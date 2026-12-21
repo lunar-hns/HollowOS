@@ -56,6 +56,18 @@ export function applyTaskSync(task, isDone) {
       }
       break;
     }
+
+    case 'subroutine': {
+      if (!task.syncTargetId) break;
+      const sub = state.routines.find(r => r.id === task.syncTargetId);
+      if (sub) {
+        sub.completedDate = isDone ? today : null;
+        sub.tasks.forEach(t => {
+          if (t.syncType !== 'subroutine') t.done = isDone;
+        });
+      }
+      break;
+    }
   }
 }
 
@@ -77,6 +89,10 @@ export function syncLabel(task) {
     case 'meal': {
       const meal = state.diet.meals.find(item => item.id === task.syncTargetId);
       return meal ? meal.name : 'refeição';
+    }
+    case 'subroutine': {
+      const sub = state.routines.find(r => r.id === task.syncTargetId);
+      return sub ? `Sub-rotina: ${sub.name} (${sub.tasks.length})` : 'sub-rotina';
     }
     default:
       return '';

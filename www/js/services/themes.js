@@ -1,129 +1,115 @@
 import { state, saveState } from '../state.js';
 import { uid, esc, toast } from '../utils.js';
 import { openModal, closeModal } from '../ui.js';
+import { applyWallpaper } from './wallpaper.js';
 
+/**
+ * Paleta oficial Hollowns.com (#050505 / #0e0e0e + Aqua / Pink / Yellow)
+ * + Identidade Hollow Blue (#187ac4) + Papel Editorial Claro + Criador de Temas.
+ */
 export const BUILTIN_THEMES = [
   {
-    id: 'hollow-neon',
-    name: 'Hollow Neon',
-    tagline: 'Identidade oficial (#187ac4)',
+    id: 'hollowns-aqua',
+    name: 'Hollow Aqua',
+    tagline: 'Paleta Hollowns.com',
     mode: 'dark',
-    bg: '#08090b',
-    panel: '#0e1014',
-    card: '#13161b',
-    cardHi: '#1b2028',
-    mutedBg: '#222832',
-    border: '#2b3340',
-    borderHi: '#3d4a5e',
-    text: '#eef1f5',
-    muted: '#9ba6b5',
-    dim: '#6c7787',
-    primary: '#2b95e8',
-    primaryFg: '#060c12',
-    radius: '2px'
-  },
-  {
-    id: 'topo-aqua',
-    name: 'Topo Aqua',
-    tagline: 'Editorial escuro + neon',
-    mode: 'dark',
-    bg: '#070809',
-    panel: '#0d0f11',
-    card: '#121518',
-    cardHi: '#1a1e22',
-    mutedBg: '#20252a',
-    border: '#2c3238',
-    borderHi: '#3d464f',
-    text: '#eef1f2',
-    muted: '#9ba3ab',
-    dim: '#6d757e',
+    bg: '#050505',
+    panel: '#0a0a0a',
+    card: '#0f0f0f',
+    cardHi: '#171717',
+    mutedBg: '#1f1f1f',
+    border: '#272727',
+    borderHi: '#383838',
+    text: '#ebebeb',
+    muted: '#9b9b9b',
+    dim: '#6e6e6e',
     primary: '#40eac4',
-    primaryFg: '#09100e',
-    radius: '2px'
+    primaryFg: '#070b0a',
+    radius: '3px'
   },
   {
-    id: 'zine-crimson',
-    name: 'Zine Crimson',
-    tagline: 'Indie punk / editorial cru',
+    id: 'hollowns-pink',
+    name: 'Hollow Pink',
+    tagline: 'Hollowns.com Pink',
     mode: 'dark',
-    bg: '#0a0809',
-    panel: '#120e10',
-    card: '#181215',
-    cardHi: '#22191d',
-    mutedBg: '#291f24',
-    border: '#382a31',
-    borderHi: '#4e3943',
-    text: '#f3ecee',
-    muted: '#b39da5',
-    dim: '#7c6970',
-    primary: '#ff4275',
-    primaryFg: '#0e0508',
-    radius: '2px'
+    bg: '#050505',
+    panel: '#0a0a0a',
+    card: '#0f0f0f',
+    cardHi: '#171717',
+    mutedBg: '#1f1f1f',
+    border: '#292427',
+    borderHi: '#3d3339',
+    text: '#ebebeb',
+    muted: '#a0969c',
+    dim: '#70666c',
+    primary: '#ff5cb8',
+    primaryFg: '#0d060a',
+    radius: '3px'
   },
   {
-    id: 'amber-field',
-    name: 'Field Map',
-    tagline: 'Cartografia oliva & ocre',
+    id: 'hollowns-yellow',
+    name: 'Hollow Yellow',
+    tagline: 'Hollowns.com Yellow',
     mode: 'dark',
-    bg: '#0a0c09',
-    panel: '#11140f',
-    card: '#161a14',
-    cardHi: '#1f251c',
-    mutedBg: '#262d23',
-    border: '#323b2e',
-    borderHi: '#465240',
-    text: '#f0efe7',
-    muted: '#a4ab9b',
-    dim: '#747c6d',
-    primary: '#f2be38',
-    primaryFg: '#120e04',
-    radius: '2px'
+    bg: '#050505',
+    panel: '#0a0a0a',
+    card: '#0f0f0f',
+    cardHi: '#171717',
+    mutedBg: '#1f1f1f',
+    border: '#2a2822',
+    borderHi: '#3e3a2e',
+    text: '#ebebeb',
+    muted: '#a09d93',
+    dim: '#706d64',
+    primary: '#f8cd00',
+    primaryFg: '#0f0d03',
+    radius: '3px'
   },
   {
-    id: 'ultraviolet',
-    name: 'Ultraviolet Tape',
-    tagline: 'Lo-fi índigo & lilás',
+    id: 'hollow-neon',
+    name: 'Hollow Blue',
+    tagline: 'Identidade oficial',
     mode: 'dark',
-    bg: '#08070f',
-    panel: '#100e1b',
-    card: '#161324',
-    cardHi: '#1f1b33',
-    mutedBg: '#272240',
-    border: '#352f54',
-    borderHi: '#4b4275',
-    text: '#efedfa',
-    muted: '#a59ec2',
-    dim: '#746d91',
-    primary: '#c084fc',
-    primaryFg: '#0d0614',
-    radius: '4px'
+    bg: '#060709',
+    panel: '#0b0d11',
+    card: '#101318',
+    cardHi: '#181d25',
+    mutedBg: '#202630',
+    border: '#262e3a',
+    borderHi: '#384457',
+    text: '#edf1f6',
+    muted: '#97a3b3',
+    dim: '#697585',
+    primary: '#2b95e8',
+    primaryFg: '#050b11',
+    radius: '3px'
   },
   {
     id: 'brutal-paper',
-    name: 'Zine Paper',
-    tagline: 'Editorial claro / papel zine',
+    name: 'Paper Light',
+    tagline: 'Editorial claro',
     mode: 'light',
-    bg: '#efeae0',
-    panel: '#f7f3eb',
-    card: '#fcfaf5',
-    cardHi: '#eae3d6',
-    mutedBg: '#e2d9c9',
-    border: '#c7beae',
-    borderHi: '#9b9180',
-    text: '#161513',
-    muted: '#575249',
-    dim: '#7a7469',
-    primary: '#d9381e',
+    bg: '#f2efe9',
+    panel: '#f8f6f2',
+    card: '#ffffff',
+    cardHi: '#ebe6dc',
+    mutedBg: '#e4ded2',
+    border: '#d3ccbe',
+    borderHi: '#aba393',
+    text: '#141413',
+    muted: '#59554d',
+    dim: '#7d776d',
+    primary: '#187ac4',
     primaryFg: '#ffffff',
-    radius: '2px'
+    radius: '3px'
   }
 ];
 
-export const TEXTURE_MODES = [
-  { id: 'topo-grain', label: 'Topografia + Grunge' },
-  { id: 'topo', label: 'Só Topografia' },
-  { id: 'grain', label: 'Só Grão Editorial' },
-  { id: 'clean', label: 'Limpo' }
+export const WALLPAPER_MODES = [
+  { id: 'topo', label: 'Mapa Topográfico' },
+  { id: 'gradient', label: 'Gradiente Sutil' },
+  { id: 'solid', label: 'Cor Sólida' },
+  { id: 'image', label: 'Minha Imagem' }
 ];
 
 function hexToRgb(hex) {
@@ -137,7 +123,7 @@ function hexToRgb(hex) {
 function contrastFg(hex) {
   const { r, g, b } = hexToRgb(hex);
   const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return lum > 0.55 ? '#0e0e0e' : '#ffffff';
+  return lum > 0.55 ? '#0a0a0a' : '#ffffff';
 }
 
 export function getAllThemes() {
@@ -157,7 +143,6 @@ export function applyThemePreferences() {
 
   root.setAttribute('data-theme', theme.id);
   root.setAttribute('data-mode', isLight ? 'light' : 'dark');
-  root.setAttribute('data-texture', state.ui.texture || 'topo-grain');
   root.setAttribute('data-animations', state.ui.animations === false ? 'off' : 'on');
 
   const vars = {
@@ -168,84 +153,66 @@ export function applyThemePreferences() {
     '--muted-bg': theme.mutedBg || theme.card,
     '--border': theme.border,
     '--border-hi': theme.borderHi || theme.border,
-    '--border-soft': isLight ? 'rgba(0,0,0,0.09)' : 'rgba(255,255,255,0.08)',
+    '--border-soft': isLight ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.06)',
     '--text': theme.text,
     '--muted': theme.muted,
     '--dim': theme.dim || theme.muted,
     '--primary': theme.primary,
     '--primary-fg': theme.primaryFg || contrastFg(theme.primary),
-    '--primary-soft': `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${isLight ? '0.13' : '0.11'})`,
-    '--primary-line': `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.42)`,
-    '--radius': theme.radius || '2px',
-    '--radius-sm': theme.radius || '2px',
-    '--topbar-bg': isLight ? 'rgba(239, 234, 224, 0.92)' : 'rgba(9, 10, 11, 0.92)'
+    '--primary-soft': `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${isLight ? '0.11' : '0.10'})`,
+    '--primary-line': `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.36)`,
+    '--radius': theme.radius || '3px',
+    '--radius-sm': theme.radius || '3px',
+    '--topbar-bg': isLight ? 'rgba(242, 239, 233, 0.88)' : 'rgba(5, 5, 5, 0.88)'
   };
 
   Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
 
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) metaTheme.setAttribute('content', theme.bg);
+
+  applyWallpaper();
 }
 
 export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => {}) {
   const base = editingTheme || getActiveTheme();
   openModal(
-    editingTheme ? `Editar Tema — ${editingTheme.name}` : 'Criar Meu Tema Personalizado',
+    editingTheme ? `Editar Tema — ${editingTheme.name}` : 'Criar Tema Personalizado',
     `
       <div class="col">
         <div class="grid-2">
+          <div class="field mb-0"><label class="label">Nome</label><input class="input" id="ct-name" value="${esc(editingTheme ? editingTheme.name : 'Meu Tema')}"></div>
           <div class="field mb-0">
-            <label class="label">Nome do Tema</label>
-            <input class="input" id="ct-name" value="${esc(editingTheme ? editingTheme.name : 'Meu Tema')}">
-          </div>
-          <div class="field mb-0">
-            <label class="label">Modo Base</label>
+            <label class="label">Base</label>
             <select class="select" id="ct-mode">
               <option value="dark" ${base.mode !== 'light' ? 'selected' : ''}>Escuro</option>
               <option value="light" ${base.mode === 'light' ? 'selected' : ''}>Claro</option>
             </select>
           </div>
         </div>
-
         <div class="grid-3">
-          <div class="field mb-0">
-            <label class="label">Fundo</label>
-            <input class="input" type="color" id="ct-bg" value="${esc(base.bg || '#070809')}" style="height:38px;padding:3px">
-          </div>
-          <div class="field mb-0">
-            <label class="label">Painel / Card</label>
-            <input class="input" type="color" id="ct-card" value="${esc(base.card || '#121518')}" style="height:38px;padding:3px">
-          </div>
-          <div class="field mb-0">
-            <label class="label">Destaque (Accent)</label>
-            <input class="input" type="color" id="ct-pri" value="${esc(base.primary || '#40eac4')}" style="height:38px;padding:3px">
-          </div>
+          <div class="field mb-0"><label class="label">Fundo</label><input class="input" type="color" id="ct-bg" value="${esc(base.bg || '#050505')}" style="height:34px;padding:2px"></div>
+          <div class="field mb-0"><label class="label">Superfície</label><input class="input" type="color" id="ct-card" value="${esc(base.card || '#0f0f0f')}" style="height:34px;padding:2px"></div>
+          <div class="field mb-0"><label class="label">Destaque</label><input class="input" type="color" id="ct-pri" value="${esc(base.primary || '#40eac4')}" style="height:34px;padding:2px"></div>
         </div>
-
         <div class="grid-3">
-          <div class="field mb-0">
-            <label class="label">Texto</label>
-            <input class="input" type="color" id="ct-txt" value="${esc(base.text || '#eef1f2')}" style="height:38px;padding:3px">
-          </div>
-          <div class="field mb-0">
-            <label class="label">Borda</label>
-            <input class="input" type="color" id="ct-brd" value="${esc(base.border || '#2c3238')}" style="height:38px;padding:3px">
-          </div>
+          <div class="field mb-0"><label class="label">Texto</label><input class="input" type="color" id="ct-txt" value="${esc(base.text || '#ebebeb')}" style="height:34px;padding:2px"></div>
+          <div class="field mb-0"><label class="label">Borda</label><input class="input" type="color" id="ct-brd" value="${esc(base.border || '#272727')}" style="height:34px;padding:2px"></div>
           <div class="field mb-0">
             <label class="label">Cantos</label>
             <select class="select" id="ct-rad">
-              <option value="2px" ${(base.radius || '2px') === '2px' ? 'selected' : ''}>Reto Editorial (2px)</option>
+              <option value="2px" ${base.radius === '2px' ? 'selected' : ''}>Reto (2px)</option>
+              <option value="3px" ${(base.radius || '3px') === '3px' ? 'selected' : ''}>Preciso (3px)</option>
               <option value="6px" ${base.radius === '6px' ? 'selected' : ''}>Suave (6px)</option>
-              <option value="12px" ${base.radius === '12px' ? 'selected' : ''}>Arredondado (12px)</option>
             </select>
           </div>
         </div>
-        <p class="tiny muted">As cores mudam ao vivo conforme você ajusta os seletores!</p>
+        <p class="tiny muted">Preview aplicado ao vivo enquanto você ajusta.</p>
       </div>
     `,
     `
       <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
-      <button type="button" class="btn btn-primary" id="ct-save">Salvar & Aplicar Tema</button>
+      <button type="button" class="btn btn-primary" id="ct-save">Salvar Tema</button>
     `
   );
 
@@ -259,46 +226,36 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
     const radius = document.getElementById('ct-rad').value;
     return {
       name: document.getElementById('ct-name').value.trim() || 'Meu Tema',
-      tagline: 'Tema personalizado',
-      mode,
-      bg,
-      panel: card,
-      card,
-      cardHi: border,
-      mutedBg: border,
-      border,
-      borderHi: border,
-      text,
-      muted: mode === 'light' ? '#575249' : '#a1a8b0',
-      dim: mode === 'light' ? '#7a7469' : '#737b84',
-      primary,
-      primaryFg: contrastFg(primary),
-      radius
+      tagline: 'Personalizado',
+      mode, bg, panel: card, card, cardHi: border, mutedBg: border,
+      border, borderHi: border, text,
+      muted: mode === 'light' ? '#59554d' : '#9b9b9b',
+      dim: mode === 'light' ? '#7d776d' : '#6e6e6e',
+      primary, primaryFg: contrastFg(primary), radius
     };
   };
 
-  // Preview ao vivo
   ['ct-bg', 'ct-card', 'ct-pri', 'ct-txt', 'ct-brd', 'ct-mode', 'ct-rad'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) {
-      el.addEventListener('input', () => {
-        const draft = readDraft();
-        const root = document.documentElement;
-        const rgb = hexToRgb(draft.primary);
-        root.setAttribute('data-mode', draft.mode);
-        root.style.setProperty('--bg', draft.bg);
-        root.style.setProperty('--panel', draft.panel);
-        root.style.setProperty('--card', draft.card);
-        root.style.setProperty('--border', draft.border);
-        root.style.setProperty('--text', draft.text);
-        root.style.setProperty('--primary', draft.primary);
-        root.style.setProperty('--primary-fg', draft.primaryFg);
-        root.style.setProperty('--primary-soft', `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.12)`);
-        root.style.setProperty('--primary-line', `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.42)`);
-        root.style.setProperty('--radius', draft.radius);
-        root.style.setProperty('--radius-sm', draft.radius);
-      });
-    }
+    if (!el) return;
+    el.addEventListener('input', () => {
+      const draft = readDraft();
+      const root = document.documentElement;
+      const rgb = hexToRgb(draft.primary);
+      root.setAttribute('data-mode', draft.mode);
+      root.style.setProperty('--bg', draft.bg);
+      root.style.setProperty('--panel', draft.panel);
+      root.style.setProperty('--card', draft.card);
+      root.style.setProperty('--border', draft.border);
+      root.style.setProperty('--text', draft.text);
+      root.style.setProperty('--primary', draft.primary);
+      root.style.setProperty('--primary-fg', draft.primaryFg);
+      root.style.setProperty('--primary-soft', `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.11)`);
+      root.style.setProperty('--primary-line', `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.36)`);
+      root.style.setProperty('--radius', draft.radius);
+      root.style.setProperty('--radius-sm', draft.radius);
+      applyWallpaper();
+    });
   });
 
   document.getElementById('ct-save').onclick = () => {
@@ -315,7 +272,7 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
     applyThemePreferences();
     saveState();
     closeModal();
-    toast(`Tema "${draft.name}" aplicado!`, 'emerald');
+    toast(`Tema "${draft.name}" salvo!`, 'emerald');
     onDone();
   };
 }

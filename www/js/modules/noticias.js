@@ -1,9 +1,11 @@
 import { state, saveState } from '../state.js';
-import { uid, esc, safeHref, todayISO, fmtFullDateBR, toast, dispatchAction } from '../utils.js';
+import { uid, esc, safeHref, todayISO, fmtFullDateBR, nowHHMM, toast, dispatchAction } from '../utils.js';
 import { openModal, closeModal } from '../ui.js';
+import { icon } from '../icons.js';
 import {
   hasGeminiKey,
-  callGeminiAPI,
+  fetchLiveNewsForCategories,
+  buildInAppNewsSummary,
   openGeminiWebWithPrompt,
   buildNewsBriefingPrompt
 } from '../services/ai.js';
@@ -22,12 +24,8 @@ const DEFAULT_NEWS_CATEGORIES = [
   'Mercado & Carreira'
 ];
 
-let liveWeatherState = {
-  cityKey: '',
-  loading: false,
-  data: null,
-  error: ''
-};
+let liveWeatherState = { cityKey: '', loading: false, data: null, error: '' };
+let fetchingNews = false;
 
 async function loadLiveWeather(render) {
   const city = String(state.userCity || '').trim();
@@ -55,54 +53,54 @@ export function renderNoticiasSection(render) {
   }
 
   const wx = liveWeatherState.data;
+  const feedItems = news.feedItems || [];
 
   return `
-    <!-- CIDADE ATUAL & CLIMA AO VIVO -->
+    <!-- CIDADE ATUAL & CLIMA -->
     <section class="panel">
-      <div class="between" style="align-items:flex-start">
+      <div class="between" style="align-items:center">
         <div>
-          <div class="sec-kicker">Localização & Clima ao Vivo</div>
+          <div class="sec-kicker">Clima & Cidade Atual</div>
           <div class="sec-title">
-            ${city ? `📍 ${esc(wx?.city || city)}` : 'Defina sua cidade atual'}
+            ${icon('mapPin', 14)}
+            <span>${city ? esc(wx?.city || city) : 'Defina sua cidade'}</span>
+            ${wx ? `<span class="mono primary" style="margin-left:6px">${wx.icon} ${wx.temp}°C</span>` : ''}
           </div>
-          ${wx ? `
-            <div class="row-wrap mt-2">
-              <span class="mono bold primary" style="font-size:20px">${wx.icon} ${wx.temp}°C</span>
-              <span class="small muted">${esc(wx.label)} · Mín ${wx.min}° / Máx ${wx.max}° · Chuva ${wx.rainProb}% · Vento ${wx.wind} km/h</span>
-            </div>
-          ` : (city ? `<div class="tiny muted mt-1">${liveWeatherState.loading ? 'Consultando clima...' : esc(liveWeatherState.error || 'Toque em atualizar para ver o clima.')}</div>` : `<div class="tiny muted mt-1">Usada no clima ao vivo, no resumo de notícias locais e na previsão dos seus encontros.</div>`)}
+          ${wx
+            ? `<div class="tiny muted mt-1">${esc(wx.label)} · Mín ${wx.min}° / Máx ${wx.max}° · Chuva ${wx.rainProb}% · Vento ${wx.wind} km/h</div>`
+            : `<div class="tiny dim mt-1">${city ? (liveWeatherState.loading ? 'Consultando clima...' : esc(liveWeatherState.error || 'Atualize para ver o clima.')) : 'Usada para notícias locais, clima ao vivo e previsão dos seus eventos.'}</div>`
+          }
         </div>
         <div class="row-wrap">
-          <button type="button" class="btn btn-xs btn-cyan" data-action="news-detect-city">📍 Detectar GPS</button>
-          ${city ? `<button type="button" class="btn btn-xs btn-ghost" data-action="news-refresh-wx">↻ Clima</button>` : ''}
+          <button type="button" class="btn btn-xs btn-cyan" data-action="news-detect-city">${icon('mapPin', 12)} GPS</button>
+          ${city ? `<button type="button" class="btn btn-xs btn-ghost" data-action="news-refresh-wx">${icon('refresh', 12)} Clima</button>` : ''}
         </div>
       </div>
 
-      <div class="row mt-3">
-        <input class="input flex-1" id="news-city-inp" value="${esc(city)}" placeholder="Digite sua cidade (ex: Curitiba, São Paulo, Belo Horizonte)">
-        <button type="button" class="btn btn-sm btn-primary" data-action="news-save-city">Salvar cidade</button>
+      <div class="row mt-2">
+        <input class="input flex-1" id="news-city-inp" value="${esc(city)}" placeholder="Sua cidade (ex: Curitiba, São Paulo, Rio de Janeiro)">
+        <button type="button" class="btn btn-sm btn-ghost" data-action="news-save-city">Salvar</button>
       </div>
     </section>
 
-    <!-- BRIEFING GEMINI -->
+    <!-- BRIEFING REAL DENTRO DO APP -->
     <section class="panel panel-hero">
       <div class="between mb-3">
         <div>
-          <div class="sec-kicker">Briefing Inteligente · ${fmtFullDateBR(todayISO())}</div>
+          <div class="sec-kicker">Briefing ao vivo · ${fmtFullDateBR(todayISO())}${news.lastFetchAt ? ` · ${esc(news.lastFetchAt)}` : ''}</div>
           <div class="sec-title">Notícias & Assuntos do Dia</div>
-          <div class="sec-sub">Escolha seus temas e clique para o Gemini resumir notícias, fofocas online, clima e puxadores de assunto.</div>
+          <div class="sec-sub">Busca manchetes reais de hoje direto aqui no app${hasGeminiKey() ? ' e sintetiza com Gemini IA' : ' (adicione sua chave Gemini gratuita em Config para resumo com IA)'}.</div>
         </div>
         <div class="row-wrap">
-          <button type="button" class="btn btn-sm btn-primary" data-action="news-open-gemini">✨ Resumo no Gemini ↗</button>
-          ${hasGeminiKey()
-            ? `<button type="button" class="btn btn-sm btn-cyan" data-action="news-gen-api">⚡ Gerar aqui</button>`
-            : ''
-          }
+          <button type="button" class="btn btn-sm btn-primary" data-action="news-fetch-real" ${fetchingNews ? 'disabled' : ''}>
+            ${icon('sparkles', 13)} ${fetchingNews ? 'Buscando...' : 'Gerar Resumo Aqui'}
+          </button>
+          <button type="button" class="btn btn-sm btn-ghost" data-action="news-open-gemini" title="Abrir prompt pronto no Gemini Web">Gemini Web ${icon('external', 12)}</button>
         </div>
       </div>
 
-      <div class="between mb-2">
-        <div class="label mb-0">Categorias ativas (${selected.length})</div>
+      <div class="between mb-1">
+        <span class="label mb-0">Categorias (${selected.length})</span>
         <button type="button" class="btn btn-xs btn-ghost" data-action="news-cat-add">+ Categoria</button>
       </div>
       <div class="row-wrap mb-3">
@@ -111,33 +109,45 @@ export function renderNoticiasSection(render) {
           return `
             <button
               type="button"
-              class="btn btn-xs ${active ? 'btn-primary' : 'btn-ghost'}"
+              class="btn btn-xs ${active ? 'btn-cyan' : 'btn-ghost'}"
               data-action="news-cat-toggle"
               data-cat="${esc(cat)}"
               aria-pressed="${active}"
-            >${active ? '✓ ' : ''}${esc(cat)}</button>
+            >${esc(cat)}</button>
           `;
         }).join('')}
       </div>
 
       ${news.lastSummary ? `
-        <div class="card mt-3">
+        <div class="card mb-3">
           <div class="between mb-2">
-            <span class="mono tiny primary">RESUMO GERADO EM ${esc(fmtFullDateBR(news.lastSummaryDate || todayISO()))}</span>
+            <span class="mono tiny primary">RESUMO DO DIA (${esc(fmtFullDateBR(news.lastSummaryDate || todayISO()))})</span>
             <button type="button" class="btn btn-xs btn-ghost" data-action="news-clear-summary">Limpar</button>
           </div>
           <div class="small muted" style="white-space:pre-line;line-height:1.6">${esc(news.lastSummary)}</div>
         </div>
       ` : ''}
+
+      ${feedItems.length ? `
+        <div class="label">Manchetes Coletadas (${feedItems.length})</div>
+        <div class="grid-2">
+          ${feedItems.map(item => `
+            <a class="card col" style="text-decoration:none;gap:4px" href="${esc(safeHref(item.url) || '#')}" target="_blank" rel="noopener noreferrer">
+              <div class="between">
+                <span class="badge badge-cyan">${esc(item.category)}</span>
+                <span class="tiny dim mono">${esc(item.source)}</span>
+              </div>
+              <div class="small bold" style="color:var(--text)">${esc(item.title)}</div>
+            </a>
+          `).join('')}
+        </div>
+      ` : ''}
     </section>
 
     <section class="panel">
-      <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Notas & Links salvos</div>
-          <div class="sec-title">Tópicos Fixados</div>
-        </div>
-        <button type="button" class="btn btn-sm btn-ghost" data-action="brief-add">+ Tópico</button>
+      <div class="between mb-2">
+        <div class="sec-title">Links & Tópicos Fixados</div>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="brief-add">+ Fixar</button>
       </div>
 
       <div class="grid-2">
@@ -151,18 +161,15 @@ export function renderNoticiasSection(render) {
                   <strong class="small">${esc(item.title)}</strong>
                 </div>
                 <div class="row" style="gap:2px">
-                  <button type="button" class="btn btn-icon" data-action="brief-edit" data-id="${esc(item.id)}" aria-label="Editar tópico">✎</button>
-                  <button type="button" class="btn btn-icon danger" data-action="brief-del" data-id="${esc(item.id)}" aria-label="Excluir tópico">✕</button>
+                  <button type="button" class="btn btn-icon" data-action="brief-edit" data-id="${esc(item.id)}" aria-label="Editar">${icon('edit', 13)}</button>
+                  <button type="button" class="btn btn-icon danger" data-action="brief-del" data-id="${esc(item.id)}" aria-label="Excluir">${icon('trash', 13)}</button>
                 </div>
               </div>
-              <p class="small muted mt-1">${esc(item.summary)}</p>
-              ${href
-                ? `<a class="tiny primary mono mt-2" style="display:inline-block" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Abrir link ↗</a>`
-                : ''
-              }
+              <p class="tiny muted mt-1">${esc(item.summary)}</p>
+              ${href ? `<a class="tiny primary mono mt-1" style="display:inline-block" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Abrir link ↗</a>` : ''}
             </div>
           `;
-        }).join('') || `<p class="small muted">Nenhum tópico fixado.</p>`}
+        }).join('') || `<p class="tiny muted">Nenhum tópico fixado.</p>`}
       </div>
     </section>
   `;
@@ -176,8 +183,8 @@ function openBriefingModal(item, render) {
         <div class="field"><label class="label">Título</label><input class="input" id="fb-t" value="${esc(item ? item.title : '')}"></div>
         <div class="field"><label class="label">Categoria</label><input class="input" id="fb-c" value="${esc(item ? item.category : 'Geral')}"></div>
       </div>
-      <div class="field"><label class="label">Resumo / Nota</label><textarea class="textarea" id="fb-s">${esc(item ? item.summary : '')}</textarea></div>
-      <div class="field mb-0"><label class="label">Link opcional (https://...)</label><input class="input" id="fb-u" value="${esc(item ? item.url : '')}"></div>
+      <div class="field"><label class="label">Nota</label><textarea class="textarea" id="fb-s">${esc(item ? item.summary : '')}</textarea></div>
+      <div class="field mb-0"><label class="label">Link opcional</label><input class="input" id="fb-u" value="${esc(item ? item.url : '')}"></div>
     `,
     `<button type="button" class="btn btn-primary" id="fb-save">Salvar</button>`
   );
@@ -185,17 +192,14 @@ function openBriefingModal(item, render) {
   document.getElementById('fb-save').onclick = () => {
     const title = document.getElementById('fb-t').value.trim();
     if (!title) return;
-
     const payload = {
       title,
       category: document.getElementById('fb-c').value.trim() || 'Geral',
       summary: document.getElementById('fb-s').value.trim(),
       url: document.getElementById('fb-u').value.trim()
     };
-
     if (item) Object.assign(item, payload);
     else state.news.items.unshift({ id: uid('br'), ...payload });
-
     saveState();
     closeModal();
     render();
@@ -204,7 +208,7 @@ function openBriefingModal(item, render) {
 
 const CLICK_ACTIONS = {
   'news-detect-city': async (_, render) => {
-    toast('Detectando sua cidade...', '');
+    toast('Detectando cidade...', '');
     try {
       const detected = await detectCurrentCity();
       state.userCity = detected.displayName;
@@ -212,9 +216,9 @@ const CLICK_ACTIONS = {
       saveState();
       render();
       loadLiveWeather(render);
-      toast(`Cidade detectada: ${detected.displayName}`, 'emerald');
+      toast(`Cidade: ${detected.displayName}`, 'emerald');
     } catch (err) {
-      toast(err.message || 'Não foi possível detectar via GPS.', 'amber');
+      toast(err.message || 'Falha no GPS.', 'amber');
     }
   },
   'news-refresh-wx': (_, render) => {
@@ -233,7 +237,7 @@ const CLICK_ACTIONS = {
   },
   'news-cat-add': (_, render) => {
     openModal(
-      'Nova Categoria de Notícias',
+      'Nova Categoria',
       `<input class="input" id="fnc-cat" placeholder="Ex: Fórmula 1, Música, Cripto, Concursos">`,
       `<button type="button" class="btn btn-primary" id="fnc-save">Adicionar</button>`
     );
@@ -257,44 +261,48 @@ const CLICK_ACTIONS = {
     loadLiveWeather(render);
     toast('Cidade salva!', 'emerald');
   },
+  'news-fetch-real': async (_, render) => {
+    const inp = document.getElementById('news-city-inp');
+    if (inp && inp.value.trim() !== state.userCity) {
+      state.userCity = inp.value.trim();
+      saveState();
+    }
+    fetchingNews = true;
+    render();
+    toast('Coletando notícias reais de hoje...', '');
+
+    try {
+      const items = await fetchLiveNewsForCategories(state.news.selectedCategories, state.userCity);
+      const summary = await buildInAppNewsSummary(items, state.userCity, liveWeatherState.data);
+      state.news.feedItems = items;
+      state.news.lastSummary = summary;
+      state.news.lastSummaryDate = todayISO();
+      state.news.lastFetchAt = nowHHMM();
+      saveState();
+      toast(hasGeminiKey() ? 'Resumo gerado com IA + manchetes reais!' : `${items.length} manchetes reais carregadas!`, 'emerald');
+    } catch (err) {
+      toast(err.message || 'Falha ao buscar notícias.', 'rose');
+    } finally {
+      fetchingNews = false;
+      render();
+    }
+  },
   'news-open-gemini': () => {
     const inp = document.getElementById('news-city-inp');
     if (inp && inp.value.trim() !== state.userCity) {
       state.userCity = inp.value.trim();
       saveState();
     }
-    const prompt = buildNewsBriefingPrompt(state.news.selectedCategories, state.userCity);
-    openGeminiWebWithPrompt(prompt, 'Prompt do resumo de notícias copiado! Cole no Gemini.');
-  },
-  'news-gen-api': async (_, render) => {
-    const inp = document.getElementById('news-city-inp');
-    if (inp && inp.value.trim() !== state.userCity) {
-      state.userCity = inp.value.trim();
-      saveState();
-    }
-    const prompt = buildNewsBriefingPrompt(state.news.selectedCategories, state.userCity);
-    toast('Gerando resumo do dia com Gemini...', '');
-    try {
-      const summary = await callGeminiAPI(prompt, { expectJson: false, useSearch: true });
-      state.news.lastSummary = summary;
-      state.news.lastSummaryDate = todayISO();
-      saveState();
-      render();
-      toast('Resumo do dia pronto!', 'emerald');
-    } catch (err) {
-      toast(err.message || 'Falha ao gerar resumo.', 'rose');
-    }
+    openGeminiWebWithPrompt(buildNewsBriefingPrompt(state.news.selectedCategories, state.userCity));
   },
   'news-clear-summary': (_, render) => {
     state.news.lastSummary = '';
+    state.news.feedItems = [];
     saveState();
     render();
   },
   'brief-add': (_, render) => openBriefingModal(null, render),
-  'brief-edit': (el, render) => {
-    const item = state.news.items.find(entry => entry.id === el.dataset.id);
-    openBriefingModal(item, render);
-  },
+  'brief-edit': (el, render) => openBriefingModal(state.news.items.find(entry => entry.id === el.dataset.id), render),
   'brief-del': (el, render) => {
     state.news.items = state.news.items.filter(item => item.id !== el.dataset.id);
     saveState();

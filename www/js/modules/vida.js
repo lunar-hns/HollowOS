@@ -6,7 +6,8 @@ import {
   callGeminiAPI,
   openGeminiWebWithPrompt,
   buildEventPlannerPrompt,
-  buildEventPlannerJsonPrompt
+  buildEventPlannerJsonPrompt,
+  searchRealPlacesInCity
 } from '../services/ai.js';
 import {
   fetchAniListUserMedia,
@@ -544,10 +545,10 @@ function openEventFormModal(ev, render) {
 
 function openEventAiDiscoverModal(render) {
   openModal(
-    '✨ Descobrir Locais, Presentes & Roteiro com IA',
+    'Descobrir Lugares, Presentes & Roteiro',
     `
       <div class="col">
-        <p class="tiny muted">Informe a cidade, ocasião e orçamento. A IA cria opções concretas com roteiro, checklist de protagonista e links do Google Maps.</p>
+        <p class="tiny muted">Busca lugares reais na sua cidade na hora (mesmo sem chave de IA) e, com Gemini configurado, cria roteiros e Plano B completos.</p>
         <div class="grid-2">
           <div class="field mb-0"><label class="label">Cidade / Bairro</label><input class="input" id="eai-city" value="${esc(state.userCity || '')}" placeholder="Ex: Curitiba, PR"></div>
           <div class="field mb-0"><label class="label">Orçamento aprox. (R$)</label><input class="input" type="number" id="eai-bud" value="150"></div>
@@ -556,14 +557,14 @@ function openEventAiDiscoverModal(render) {
           <div class="field mb-0"><label class="label">Ocasião</label><select class="select" id="eai-occ">${EVENT_OCCASIONS.map(o => `<option>${o}</option>`).join('')}</select></div>
           <div class="field mb-0"><label class="label">Tipo</label><select class="select" id="eai-typ">${EVENT_TYPES.map(t => `<option>${t}</option>`).join('')}</select></div>
         </div>
-        <div class="field mb-0"><label class="label">Vibe / Preferências</label><input class="input" id="eai-vibe" placeholder="Ex: lugar tranquilo, café diferente, presente criativo"></div>
+        <div class="field mb-0"><label class="label">O que procura (ex: cafeteria, restaurante japonês, parque, cinema)</label><input class="input" id="eai-vibe" placeholder="Deixe vazio para sugestões gerais"></div>
         <div id="eai-results" class="col"></div>
       </div>
     `,
     `
       <button type="button" class="btn btn-ghost" data-action="close-modal">Fechar</button>
-      <button type="button" class="btn btn-cyan" id="eai-web">✨ Abrir no Gemini Web</button>
-      ${hasGeminiKey() ? `<button type="button" class="btn btn-primary" id="eai-run">⚡ Gerar aqui</button>` : ''}
+      <button type="button" class="btn btn-ghost" id="eai-web">Gemini Web ↗</button>
+      <button type="button" class="btn btn-primary" id="eai-run">${hasGeminiKey() ? '✨ Gerar com IA' : '🔍 Buscar Lugares Reais'}</button>
     `
   );
 
@@ -585,77 +586,80 @@ function openEventAiDiscoverModal(render) {
   };
 
   const runBtn = document.getElementById('eai-run');
-  if (runBtn) {
-    runBtn.onclick = async () => {
-      const p = readParams();
-      if (p.city && !state.userCity) {
-        state.userCity = p.city;
-        saveState();
-      }
-      runBtn.disabled = true;
-      runBtn.textContent = 'Pesquisando...';
-      const out = document.getElementById('eai-results');
-      out.innerHTML = `<p class="tiny muted">Montando roteiros certeiros...</p>`;
-      try {
+  runBtn.onclick = async () => {
+    const p = readParams();
+    if (p.city && !state.userCity) {
+      state.userCity = p.city;
+      saveState();
+    }
+    runBtn.disabled = true;
+    runBtn.textContent = 'Buscando...';
+    const out = document.getElementById('eai-results');
+    out.innerHTML = `<p class="tiny muted">Buscando opções reais em ${esc(p.city || 'sua região')}...</p>`;
+    try {
+      let list = [];
+      if (hasGeminiKey()) {
         const res = await callGeminiAPI(buildEventPlannerJsonPrompt(p), { expectJson: true });
-        const list = Array.isArray(res?.suggestions) ? res.suggestions : [];
-        if (!list.length) throw new Error('Sem sugestões retornadas.');
-
-        out.innerHTML = list.map((s, idx) => {
-          const q = encodeURIComponent(s.searchQuery || `${s.placeName || s.title} ${p.city}`);
-          return `
-            <div class="card col" style="gap:6px">
-              <div class="between">
-                <strong class="small">${esc(s.title)}</strong>
-                <span class="badge">${money(s.budget)}</span>
-              </div>
-              <div class="tiny primary">📍 ${esc(s.placeName || '')}${s.address ? ` · ${esc(s.address)}` : ''}</div>
-              <p class="tiny muted">${esc(s.notes || '')}</p>
-              <div class="row-wrap">
-                <a class="btn btn-xs btn-ghost" href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener noreferrer">Maps ↗</a>
-                <a class="btn btn-xs btn-ghost" href="https://www.google.com/search?tbm=isch&q=${q}" target="_blank" rel="noopener noreferrer">Fotos ↗</a>
-                <button type="button" class="btn btn-xs btn-primary" data-save-sugg="${idx}">+ Salvar plano</button>
-              </div>
-            </div>
-          `;
-        }).join('');
-
-        out.querySelectorAll('[data-save-sugg]').forEach(btn => {
-          btn.onclick = () => {
-            const s = list[Number(btn.dataset.saveSugg)];
-            const q = encodeURIComponent(s.searchQuery || `${s.placeName || s.title} ${p.city}`);
-            state.vida.events.unshift({
-              id: uid('ev'),
-              title: s.title || 'Plano IA',
-              occasion: p.occasion,
-              type: p.type,
-              date: '',
-              time: '',
-              status: 'Planejando',
-              placeName: s.placeName || '',
-              address: s.address || p.city,
-              mapsUrl: `https://www.google.com/maps/search/?api=1&query=${q}`,
-              linkUrl: '',
-              imageUrl: '',
-              budget: Number(s.budget) || Number(p.budget) || 0,
-              notes: s.notes || '',
-              checklist: (s.checklist || DEFAULT_LEADER_CHECKLIST).map(t => ({ id: uid('ec'), text: String(t), done: false }))
-            });
-            saveState();
-            render();
-            btn.textContent = '✓ Salvo!';
-            btn.disabled = true;
-            toast('Plano adicionado!', 'emerald');
-          };
-        });
-      } catch (err) {
-        out.innerHTML = `<p class="tiny danger">${esc(err.message || 'Erro na IA.')}</p>`;
-      } finally {
-        runBtn.disabled = false;
-        runBtn.textContent = '⚡ Gerar aqui';
+        list = Array.isArray(res?.suggestions) ? res.suggestions : [];
+      } else {
+        list = await searchRealPlacesInCity(p);
       }
-    };
-  }
+      if (!list.length) throw new Error('Nenhuma opção encontrada.');
+
+      out.innerHTML = list.map((s, idx) => {
+        const q = encodeURIComponent(s.searchQuery || `${s.placeName || s.title} ${p.city}`);
+        return `
+          <div class="card col" style="gap:6px">
+            <div class="between">
+              <strong class="small">${esc(s.title)}</strong>
+              <span class="badge">${money(s.budget)}</span>
+            </div>
+            <div class="tiny primary">📍 ${esc(s.placeName || '')}${s.address ? ` · ${esc(s.address)}` : ''}</div>
+            <p class="tiny muted">${esc(s.notes || '')}</p>
+            <div class="row-wrap">
+              <a class="btn btn-xs btn-ghost" href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener noreferrer">Maps ↗</a>
+              <a class="btn btn-xs btn-ghost" href="https://www.google.com/search?tbm=isch&q=${q}" target="_blank" rel="noopener noreferrer">Fotos ↗</a>
+              <button type="button" class="btn btn-xs btn-primary" data-save-sugg="${idx}">+ Salvar plano</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      out.querySelectorAll('[data-save-sugg]').forEach(btn => {
+        btn.onclick = () => {
+          const s = list[Number(btn.dataset.saveSugg)];
+          const q = encodeURIComponent(s.searchQuery || `${s.placeName || s.title} ${p.city}`);
+          state.vida.events.unshift({
+            id: uid('ev'),
+            title: s.title || 'Plano',
+            occasion: p.occasion,
+            type: p.type,
+            date: '',
+            time: '',
+            status: 'Planejando',
+            placeName: s.placeName || '',
+            address: s.address || p.city,
+            mapsUrl: `https://www.google.com/maps/search/?api=1&query=${q}`,
+            linkUrl: '',
+            imageUrl: '',
+            budget: Number(s.budget) || Number(p.budget) || 0,
+            notes: s.notes || '',
+            checklist: (s.checklist || DEFAULT_LEADER_CHECKLIST).map(t => ({ id: uid('ec'), text: String(t), done: false }))
+          });
+          saveState();
+          render();
+          btn.textContent = '✓ Salvo!';
+          btn.disabled = true;
+          toast('Plano adicionado!', 'emerald');
+        };
+      });
+    } catch (err) {
+      out.innerHTML = `<p class="tiny danger">${esc(err.message || 'Erro ao buscar lugares.')}</p>`;
+    } finally {
+      runBtn.disabled = false;
+      runBtn.textContent = hasGeminiKey() ? '✨ Gerar com IA' : '🔍 Buscar Lugares Reais';
+    }
+  };
 }
 
 /* -------------------- MODAIS: ESTANTES (BUSCA COM CAPAS + TRACKERS) -------------------- */

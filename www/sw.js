@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hollowos-shell-v7';
+const CACHE_NAME = 'hollowos-shell-v8';
 const APP_SHELL = [
   './',
   './css/layout.css',
@@ -14,9 +14,11 @@ const APP_SHELL = [
   './index.html',
   './js/app.js',
   './js/defaultState.js',
+  './js/icons.js',
   './js/modules/diario.js',
   './js/modules/dieta.js',
   './js/modules/estudos.js',
+  './js/modules/guia.js',
   './js/modules/noticias.js',
   './js/modules/projetos.js',
   './js/modules/rotina.js',
@@ -27,12 +29,14 @@ const APP_SHELL = [
   './js/services/drive.js',
   './js/services/exerciseDemos.js',
   './js/services/exercisePool.js',
+  './js/services/notifications.js',
   './js/services/ocr.js',
   './js/services/session.js',
   './js/services/sync.js',
   './js/services/themes.js',
   './js/services/timer.js',
   './js/services/trackers.js',
+  './js/services/wallpaper.js',
   './js/services/weather.js',
   './js/state.js',
   './js/ui.js',
@@ -68,12 +72,10 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // Deixa chamadas externas (Gemini, Google Drive OAuth/API, AniList, Jikan) irem direto para a rede
   if (url.origin !== self.location.origin) {
     return;
   }
 
-  // Navegação HTML: network-first com fallback offline
   if (req.mode === 'navigate' || req.headers.get('accept')?.includes('text/html')) {
     event.respondWith(
       fetch(req)
@@ -87,7 +89,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Demais arquivos locais: cache-first com atualização em segundo plano
   event.respondWith(
     caches.match(req).then((cached) => {
       const fetchPromise = fetch(req)

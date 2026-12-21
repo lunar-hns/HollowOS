@@ -1,0 +1,102 @@
+import { state, saveState } from '../state.js';
+import { esc, toast, dispatchAction } from '../utils.js';
+import { openModal, closeModal } from '../ui.js';
+import { requestNotificationPermission } from '../services/notifications.js';
+
+const GUIDE_SECTIONS = [
+  {
+    title: 'Como o HollowOS ajuda quem tem TDAH',
+    body: 'O cérebro com TDAH esquece o que não vê. Por isso, a aba Hoje reúne pendências de Saúde, Radar atrasado, próxima Refeição e próxima micro-ação dos seus Projetos no mesmo lugar — e o botão ▶ Sessão guia você etapa por etapa em tela cheia sem distrações.'
+  },
+  {
+    title: 'Hoje, Rotinas & Sub-rotinas',
+    body: 'Monte rotinas curtas (Manhã, Foco, Noite), ative o Modo Lite nos dias cansados e use "Inserir Sub-rotina" para encadear uma rotina dentro de outra automaticamente.'
+  },
+  {
+    title: 'Dieta sem contagem chata de potes',
+    body: 'Preencha Café, Almoço, Lanche e Jantar na Grade Semanal. O app soma automaticamente o peso exato do que você precisa comprar e cozinhar em lote para a semana.'
+  },
+  {
+    title: 'Estudos, Cursos & Hobbies',
+    body: 'Crie um Curso, cadastre as Matérias e avance aula por aula até dominar cada matéria e completar a trilha (com link direto para sua pasta do Google Drive). Em Hobbies, acompanhe constância semanal, sequência e horas praticadas.'
+  },
+  {
+    title: 'Treino (Mente → Alongamento → Local)',
+    body: 'Clique em Iniciar Sessão para escolher Preparação Mental (respiração animada, meditação, hipnose ou livre), Alongamento e o local (Academia com ABC do Laércio, Casa sem equipamento ou Praça Calistenia). Use "+ Adicionar Exercício" direto na aba e "Trocar GIF" se alguma imagem falhar.'
+  },
+  {
+    title: 'Diário, Projetos & Vida',
+    body: 'No Diário, clique em qualquer página para ler em tela cheia e acompanhe o Mapa de Humor (30 dias). Em Projetos, organize metas reais com etapas, orçamento e quebra com IA. Em Vida, planeje encontros/presentes (com previsão do tempo para o dia!), gerencie suas Estantes com capas reais e controle Assinaturas + Freio de Impulso.'
+  },
+  {
+    title: 'Notícias ao vivo, Backup no Drive & Instalação',
+    body: 'Em Hoje → Notícias, informe sua cidade para ver clima ao vivo e gerar resumo de notícias reais dentro do app. Em Config, crie seu perfil, personalize o wallpaper topográfico, ative notificações de rotina e conecte o Google Drive. Para instalar no celular: menu do Chrome → "Instalar app" ou baixe o APK em GitHub Releases.'
+  }
+];
+
+export function openGuideModal(render = () => {}, isFirstVisit = false) {
+  openModal(
+    isFirstVisit ? 'Bem-vindo ao HollowOS — Guia Rápido' : 'Guia Prático do HollowOS',
+    `
+      <div class="col">
+        ${isFirstVisit ? `
+          <div class="card col" style="border-color:var(--primary-line)">
+            <div class="small bold primary">Comece em 10 segundos (opcional)</div>
+            <div class="grid-2">
+              <div class="field mb-0">
+                <label class="label">Como quer ser chamado(a)?</label>
+                <input class="input" id="gd-name" value="${esc(state.profile?.name || '')}" placeholder="Seu nome ou apelido">
+              </div>
+              <div class="field mb-0">
+                <label class="label">Sua cidade (clima e eventos)</label>
+                <input class="input" id="gd-city" value="${esc(state.userCity || '')}" placeholder="Ex: Curitiba, PR">
+              </div>
+            </div>
+            <div class="row-wrap">
+              <button type="button" class="btn btn-xs btn-cyan" id="gd-notif">Ativar notificações de rotina</button>
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="col" style="gap:8px">
+          ${GUIDE_SECTIONS.map((sec, i) => `
+            <details class="card" ${i < 2 ? 'open' : ''} style="padding:10px 12px">
+              <summary class="small bold" style="cursor:pointer">${esc(sec.title)}</summary>
+              <p class="tiny muted mt-2" style="line-height:1.6">${esc(sec.body)}</p>
+            </details>
+          `).join('')}
+        </div>
+      </div>
+    `,
+    `
+      <button type="button" class="btn btn-primary" id="gd-done">${isFirstVisit ? 'Começar a usar' : 'Entendi'}</button>
+    `
+  );
+
+  const notifBtn = document.getElementById('gd-notif');
+  if (notifBtn) {
+    notifBtn.onclick = async () => {
+      await requestNotificationPermission();
+    };
+  }
+
+  document.getElementById('gd-done').onclick = () => {
+    const nm = document.getElementById('gd-name');
+    const ct = document.getElementById('gd-city');
+    if (nm) state.profile.name = nm.value.trim();
+    if (ct && ct.value.trim()) state.userCity = ct.value.trim();
+    state.ui.onboardingSeen = true;
+    saveState();
+    closeModal();
+    render();
+    if (isFirstVisit) toast('Tudo pronto! Bom uso do HollowOS.', 'emerald');
+  };
+}
+
+const CLICK_ACTIONS = {
+  'open-guide': (_, render) => openGuideModal(render, false)
+};
+
+export function handleGuiaClick(act, el, render) {
+  return dispatchAction(CLICK_ACTIONS, act, el, render);
+}

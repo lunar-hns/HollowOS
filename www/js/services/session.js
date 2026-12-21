@@ -208,6 +208,37 @@ export function startCustomSession({ mode, refId, title, steps }) {
   document.getElementById('session-overlay').classList.remove('hidden');
 }
 
+function flattenRoutineSteps(routineId, visited = new Set(), prefix = '') {
+  if (!routineId || visited.has(routineId)) return [];
+  visited.add(routineId);
+
+  const routine = state.routines.find(item => item.id === routineId);
+  if (!routine) return [];
+
+  const essentialOnly = state.ui.lowBattery ? routine.tasks.filter(task => task.essential) : routine.tasks;
+  const list = essentialOnly.length ? essentialOnly : routine.tasks;
+  const out = [];
+
+  for (const task of list) {
+    if (task.syncType === 'subroutine' && task.syncTargetId) {
+      const nested = flattenRoutineSteps(task.syncTargetId, new Set(visited), `${task.title} · `);
+      if (nested.length) {
+        out.push(...nested);
+        continue;
+      }
+    }
+    out.push({
+      id: task.id,
+      routineId: routine.id,
+      kind: 'routine',
+      badge: prefix ? prefix.replace(/\s·\s$/, '') : '',
+      title: task.title,
+      durationSec: task.durationSec || 0
+    });
+  }
+  return out;
+}
+
 export function launchRoutineSession(routineId) {
   const routine = state.routines.find(item => item.id === routineId) || state.routines[0];
   if (!routine || !routine.tasks.length) {
@@ -215,19 +246,17 @@ export function launchRoutineSession(routineId) {
     return;
   }
 
-  const essentialOnly = state.ui.lowBattery ? routine.tasks.filter(task => task.essential) : routine.tasks;
-  const list = essentialOnly.length ? essentialOnly : routine.tasks;
+  const steps = flattenRoutineSteps(routine.id);
+  if (!steps.length) {
+    toast('Nenhuma etapa disponível.', 'amber');
+    return;
+  }
 
   startCustomSession({
     mode: 'routine',
     refId: routine.id,
     title: `${routine.name}`,
-    steps: list.map(task => ({
-      id: task.id,
-      kind: 'routine',
-      title: task.title,
-      durationSec: task.durationSec || 0
-    }))
+    steps
   });
 }
 
@@ -294,7 +323,7 @@ function loadSessionStep(index) {
 function getSessionRealItem(step) {
   if (!step) return null;
   if (session.mode === 'routine') {
-    const routine = state.routines.find(item => item.id === session.refId);
+    const routine = state.routines.find(item => item.id === (step.routineId || session.refId));
     return routine ? routine.tasks.find(task => task.id === step.id) : null;
   }
   if (session.mode === 'prep') {

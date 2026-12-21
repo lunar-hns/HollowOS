@@ -1,8 +1,10 @@
 import { state, saveState, checkRollover } from './state.js';
 import { NAV_ITEMS, uid, esc, toast } from './utils.js';
+import { icon } from './icons.js';
 import { openModal, closeModal, isModalOpen } from './ui.js';
 import { applyThemePreferences, handleDriveClick, handleDriveChange } from './services/drive.js';
 import { handleSessionClick, session } from './services/session.js';
+import { startNotificationScheduler } from './services/notifications.js';
 import { renderTrackerAndRoutines, handleRotinaClick } from './modules/rotina.js';
 import { renderNoticiasSection, handleNoticiasClick } from './modules/noticias.js';
 import { renderSaudeSection, renderRadarSection, handleSaudeClick } from './modules/saude.js';
@@ -12,28 +14,23 @@ import { renderTreino, handleTreinoClick, handleTreinoInput } from './modules/tr
 import { renderDiario, handleDiarioClick, handleDiarioChange, handleDiarioInput } from './modules/diario.js';
 import { renderProjetos, handleProjetosClick } from './modules/projetos.js';
 import { renderVida, handleVidaClick, handleVidaChange } from './modules/vida.js';
+import { openGuideModal, handleGuiaClick } from './modules/guia.js';
 
 /* -------------------- MAPA DE ABAS -------------------- */
 function renderRotinaTab() {
   const sub = state.subTabs.routine || 'hoje';
   const subNav = `
-    <div class="sub-tabs" role="tablist" aria-label="Visões da rotina">
+    <div class="sub-tabs" role="tablist" aria-label="Visões da aba Hoje">
       <button type="button" role="tab" aria-selected="${sub === 'hoje'}" class="sub-tab ${sub === 'hoje' ? 'active' : ''}" data-action="routine-sub" data-sub="hoje">Hoje</button>
       <button type="button" role="tab" aria-selected="${sub === 'saude'}" class="sub-tab ${sub === 'saude' ? 'active' : ''}" data-action="routine-sub" data-sub="saude">Saúde & Radar</button>
-      <button type="button" role="tab" aria-selected="${sub === 'noticias'}" class="sub-tab ${sub === 'noticias' ? 'active' : ''}" data-action="routine-sub" data-sub="noticias">Notícias ✨</button>
+      <button type="button" role="tab" aria-selected="${sub === 'noticias'}" class="sub-tab ${sub === 'noticias' ? 'active' : ''}" data-action="routine-sub" data-sub="noticias">Notícias</button>
       <button type="button" role="tab" aria-selected="${sub === 'semana'}" class="sub-tab ${sub === 'semana' ? 'active' : ''}" data-action="routine-sub" data-sub="semana">Semana</button>
     </div>
   `;
 
-  if (sub === 'saude') {
-    return subNav + renderSaudeSection() + renderRadarSection();
-  }
-  if (sub === 'noticias') {
-    return subNav + renderNoticiasSection(render);
-  }
-  if (sub === 'semana') {
-    return subNav + renderTrackerAndRoutines('semana');
-  }
+  if (sub === 'saude') return subNav + renderSaudeSection() + renderRadarSection();
+  if (sub === 'noticias') return subNav + renderNoticiasSection(render);
+  if (sub === 'semana') return subNav + renderTrackerAndRoutines('semana');
   return subNav + renderTrackerAndRoutines('hoje');
 }
 
@@ -48,6 +45,18 @@ const TAB_RENDERERS = {
 };
 
 /* -------------------- TOPBAR & NAVEGAÇÃO -------------------- */
+function renderTopActions() {
+  const bar = document.getElementById('top-actions-bar');
+  if (!bar) return;
+  bar.innerHTML = `
+    <button type="button" class="btn btn-primary btn-sm" data-action="open-session-picker" aria-label="Iniciar sessão guiada">${icon('play', 12)} <span class="hide-mob">Sessão</span></button>
+    <button type="button" class="btn btn-ghost btn-sm" data-action="open-quick-dump" aria-label="Quick Dump para Inbox" title="Quick Dump">${icon('plus', 13)} <span class="hide-mob">Dump</span></button>
+    <button type="button" class="btn btn-ghost btn-sm" data-action="open-impulse-modal" aria-label="Freio de impulso" title="Freio de Impulso">${icon('shield', 13)} <span class="hide-mob">Freio</span></button>
+    <button type="button" class="btn btn-ghost btn-sm" data-action="open-guide" aria-label="Guia prático" title="Guia Prático">${icon('help', 13)}</button>
+    <button type="button" class="btn btn-ghost btn-sm" data-action="open-drive-modal" aria-label="Configurações" title="Configurações">${icon('settings', 13)}</button>
+  `;
+}
+
 function updateClock() {
   const now = new Date();
   const hour = now.getHours();
@@ -94,7 +103,7 @@ function renderNav() {
       data-action="switch-tab"
       data-tab="${item.id}"
       aria-current="${state.activeTab === item.id ? 'page' : 'false'}"
-    ><span class="nav-num">${item.id}</span><span>${item.label}</span></button>
+    >${icon(item.ico, 13)}<span>${item.label}</span></button>
   `).join('');
 
   document.getElementById('mobile-nav').innerHTML = NAV_ITEMS.map(item => `
@@ -105,7 +114,7 @@ function renderNav() {
       data-tab="${item.id}"
       aria-current="${state.activeTab === item.id ? 'page' : 'false'}"
     >
-      <span class="ico" aria-hidden="true">${item.ico}</span><span>${item.short}</span>
+      <span class="ico" aria-hidden="true">${icon(item.ico, 15)}</span><span>${item.short}</span>
     </button>
   `).join('');
 }
@@ -126,8 +135,8 @@ function openSessionPickerModal() {
   const routineButtons = state.routines.map(routine => `
     <button
       type="button"
-      class="btn btn-lg btn-cyan"
-      style="justify-content:space-between"
+      class="btn btn-cyan"
+      style="justify-content:space-between;padding:10px 12px"
       data-action="session-start-routine"
       data-id="${esc(routine.id)}"
     >
@@ -141,12 +150,12 @@ function openSessionPickerModal() {
     `
       <div class="col">
         ${routineButtons}
-        <button type="button" class="btn btn-lg btn-ghost" style="justify-content:space-between" data-action="session-start-prep">
-          <span>Preparo da dieta (Cozinha)</span>
+        <button type="button" class="btn btn-ghost" style="justify-content:space-between;padding:10px 12px" data-action="session-start-prep">
+          <span>Preparo da Dieta</span>
           <span class="tiny muted">Iniciar →</span>
         </button>
-        <button type="button" class="btn btn-lg btn-primary" style="justify-content:space-between" data-action="session-start-workout">
-          <span>Montar Treino (Mente + Alongamento + Local)</span>
+        <button type="button" class="btn btn-primary" style="justify-content:space-between;padding:10px 12px" data-action="session-start-workout">
+          <span>Treino (Mente + Alongamento + Local)</span>
           <span class="tiny">Configurar →</span>
         </button>
       </div>
@@ -156,13 +165,13 @@ function openSessionPickerModal() {
 
 function openQuickDumpModal() {
   openModal(
-    'Captura rápida',
+    'Quick Dump',
     `
       <div class="field">
         <label class="label">Tire da cabeça agora</label>
         <input class="input" id="qd-txt" placeholder="Tarefa, ideia ou compra...">
       </div>
-      <div class="field">
+      <div class="field mb-0">
         <label class="label">Tag</label>
         <select class="select" id="qd-tag">
           <option>Pessoal</option>
@@ -222,6 +231,7 @@ const GLOBAL_CLICK_ACTIONS = {
 
 const CLICK_HANDLERS = [
   handleSessionClick,
+  handleGuiaClick,
   handleRotinaClick,
   handleNoticiasClick,
   handleSaudeClick,
@@ -299,7 +309,13 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 
 /* -------------------- INICIALIZAÇÃO -------------------- */
 checkRollover();
+renderTopActions();
 applyThemePreferences();
 updateClock();
 setInterval(updateClock, 15000);
+startNotificationScheduler();
 render();
+
+if (!state.ui.onboardingSeen) {
+  setTimeout(() => openGuideModal(render, true), 250);
+}

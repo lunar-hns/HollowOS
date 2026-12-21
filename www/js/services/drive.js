@@ -3,10 +3,17 @@ import { esc, todayISO, fmtShortDate, nowHHMM, toast, safeCopy, dispatchAction }
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import {
   BUILTIN_THEMES,
-  TEXTURE_MODES,
+  WALLPAPER_MODES,
   applyThemePreferences,
   openCustomThemeCreatorModal
 } from './themes.js';
+import { applyWallpaper } from './wallpaper.js';
+import {
+  getNotificationPermission,
+  requestNotificationPermission,
+  fireSystemNotification
+} from './notifications.js';
+import { openGuideModal } from '../modules/guia.js';
 
 export { applyThemePreferences };
 
@@ -14,7 +21,7 @@ const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const DRIVE_FILENAME = 'hollowos_v3_sync.json';
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
 
-/* -------------------- ESTADO DA SESSÃO GOOGLE DRIVE -------------------- */
+/* -------------------- SESSÃO GOOGLE DRIVE -------------------- */
 const driveSession = {
   accessToken: '',
   expiresAt: 0,
@@ -56,7 +63,6 @@ function loadGisScript() {
       existing.addEventListener('error', () => reject(new Error('Falha ao carregar Google Identity Services.')), { once: true });
       return;
     }
-
     const script = document.createElement('script');
     script.src = GIS_SRC;
     script.async = true;
@@ -74,14 +80,10 @@ function loadGisScript() {
 
 async function requestDriveToken(promptMode = 'consent') {
   const clientId = String(state.driveClientId || '').trim();
-  if (!clientId) {
-    throw new Error('Configure seu Google OAuth Client ID antes de conectar.');
-  }
+  if (!clientId) throw new Error('Informe seu Google OAuth Client ID antes de conectar.');
 
   await loadGisScript();
-  if (!window.google?.accounts?.oauth2) {
-    throw new Error('Google Identity Services indisponível neste navegador.');
-  }
+  if (!window.google?.accounts?.oauth2) throw new Error('Google Sign-In indisponível.');
 
   return new Promise((resolve, reject) => {
     const tokenClient = window.google.accounts.oauth2.initTokenClient({
@@ -98,11 +100,8 @@ async function requestDriveToken(promptMode = 'consent') {
         updateTopSyncIndicator();
         resolve(resp.access_token);
       },
-      error_callback: (err) => {
-        reject(new Error(err?.message || 'Popup bloqueado ou cancelado.'));
-      }
+      error_callback: (err) => reject(new Error(err?.message || 'Popup bloqueado ou cancelado.'))
     });
-
     tokenClient.requestAccessToken({ prompt: promptMode });
   });
 }
@@ -115,14 +114,11 @@ async function ensureToken(interactive = true) {
 
 async function findDriveFile(token) {
   const q = encodeURIComponent(`name='${DRIVE_FILENAME}' and trashed=false`);
-  const url = `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,name,modifiedTime)&pageSize=1`;
-  const res = await fetch(url, {
-    headers: { Authorization: `Bearer ${token}` }
-  });
-  if (!res.ok) {
-    const txt = await res.text().catch(() => '');
-    throw new Error(`Drive API (${res.status}): ${txt.slice(0, 120) || res.statusText}`);
-  }
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,name,modifiedTime)&pageSize=1`,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  if (!res.ok) throw new Error(`Drive API (${res.status})`);
   const data = await res.json();
   const file = data.files?.[0] || null;
   driveSession.fileId = file?.id || null;
@@ -133,7 +129,6 @@ export async function pushStateToDrive({ silent = false, interactive = true } = 
   try {
     const token = await ensureToken(interactive);
     if (!token) return false;
-
     driveSession.syncing = true;
     updateTopSyncIndicator();
 
@@ -146,35 +141,29 @@ export async function pushStateToDrive({ silent = false, interactive = true } = 
     const payload = JSON.stringify({ ...state, updatedAt: state.updatedAt || new Date().toISOString() }, null, 2);
 
     if (!fileId) {
-      const metadata = { name: DRIVE_FILENAME, parents: ['appDataFolder'] };
       const form = new FormData();
-      form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
+      form.append('metadata', new Blob([JSON.stringify({ name: DRIVE_FILENAME, parents: ['appDataFolder'] })], { type: 'application/json' }));
       form.append('file', new Blob([payload], { type: 'application/json' }));
-
       const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: form
       });
-      if (!res.ok) throw new Error(`Erro ao criar arquivo no Drive (${res.status}).`);
-      const created = await res.json();
-      driveSession.fileId = created.id;
+      if (!res.ok) throw new Error(`Erro ao criar backup no Drive (${res.status}).`);
+      driveSession.fileId = (await res.json()).id;
     } else {
       const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=media`, {
         method: 'PATCH',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: payload
       });
-      if (!res.ok) throw new Error(`Erro ao atualizar arquivo no Drive (${res.status}).`);
+      if (!res.ok) throw new Error(`Erro ao atualizar backup (${res.status}).`);
     }
 
     state.driveLastSync = `${fmtShortDate(todayISO())} ${nowHHMM()}`;
     driveSession.statusText = `Sincronizado (${state.driveLastSync})`;
     saveState({ notify: false });
-    if (!silent) toast('Backup enviado para o Google Drive!', 'emerald');
+    if (!silent) toast('Backup salvo no Google Drive!', 'emerald');
     return true;
   } catch (err) {
     if (!silent) toast(err.message || 'Falha ao enviar para o Drive.', 'rose');
@@ -193,21 +182,16 @@ export async function pullStateFromDrive(render = lastRenderFn) {
 
     const file = await findDriveFile(token);
     if (!file) {
-      toast('Nenhum backup encontrado no Google Drive ainda.', 'amber');
+      toast('Nenhum backup encontrado no Google Drive.', 'amber');
       return false;
     }
-
     const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`, {
       headers: { Authorization: `Bearer ${token}` }
     });
-    if (!res.ok) throw new Error(`Erro ao baixar do Drive (${res.status}).`);
-
+    if (!res.ok) throw new Error(`Erro ao baixar (${res.status}).`);
     const remoteData = await res.json();
-    if (!remoteData || typeof remoteData !== 'object') {
-      throw new Error('Arquivo remoto inválido.');
-    }
+    if (!remoteData || typeof remoteData !== 'object') throw new Error('Arquivo remoto inválido.');
 
-    // Preserva Client ID / API key local caso o remoto esteja vazio
     if (!remoteData.driveClientId && state.driveClientId) remoteData.driveClientId = state.driveClientId;
     if (!remoteData.geminiApiKey && state.geminiApiKey) remoteData.geminiApiKey = state.geminiApiKey;
 
@@ -239,7 +223,6 @@ export async function smartSyncDrive(render = lastRenderFn) {
       driveSession.syncing = false;
       return pushStateToDrive({ silent: false, interactive: false });
     }
-
     const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`, {
       headers: { Authorization: `Bearer ${token}` }
     });
@@ -265,7 +248,7 @@ export async function smartSyncDrive(render = lastRenderFn) {
     }
     return true;
   } catch (err) {
-    toast(err.message || 'Falha na sincronização com Drive.', 'rose');
+    toast(err.message || 'Falha na sincronização.', 'rose');
     return false;
   } finally {
     driveSession.syncing = false;
@@ -275,9 +258,7 @@ export async function smartSyncDrive(render = lastRenderFn) {
 
 function disconnectDrive() {
   if (driveSession.accessToken && window.google?.accounts?.oauth2) {
-    try {
-      window.google.accounts.oauth2.revoke(driveSession.accessToken, () => {});
-    } catch (err) {}
+    try { window.google.accounts.oauth2.revoke(driveSession.accessToken, () => {}); } catch (err) {}
   }
   driveSession.accessToken = '';
   driveSession.expiresAt = 0;
@@ -287,177 +268,280 @@ function disconnectDrive() {
   toast('Google Drive desconectado.', 'amber');
 }
 
-/* Auto-sync com debounce quando conectado */
 onStateSaved(() => {
   if (!state.driveAutoSync || !hasValidToken() || driveSession.syncing) return;
   clearTimeout(autoSyncTimer);
-  autoSyncTimer = setTimeout(() => {
-    pushStateToDrive({ silent: true, interactive: false });
-  }, 2500);
+  autoSyncTimer = setTimeout(() => { pushStateToDrive({ silent: true, interactive: false }); }, 2500);
 });
 
-/* -------------------- MODAL & CONFIGURAÇÕES -------------------- */
-export function openDriveModal(render = lastRenderFn) {
-  lastRenderFn = render;
-  const currentThemeId = state.ui.themeId || 'topo-aqua';
-  const currentTexture = state.ui.texture || 'topo-grain';
+/* -------------------- RENDER DAS 4 ABAS DE CONFIGURAÇÕES -------------------- */
+function renderSettingsPerfilTab() {
+  const p = state.profile || {};
+  return `
+    <div class="col">
+      <div class="card col">
+        <div class="small bold">Seu Perfil (Opcional)</div>
+        <div class="tiny muted">Personalize a saudação da tela inicial. Tudo fica salvo apenas no seu aparelho/Drive.</div>
+        <div class="grid-2">
+          <div class="field mb-0">
+            <label class="label">Nome / Apelido</label>
+            <input class="input" id="cfg-prof-name" value="${esc(p.name || '')}" placeholder="Como quer ser chamado(a)">
+          </div>
+          <div class="field mb-0">
+            <label class="label">Sua Cidade</label>
+            <input class="input" id="cfg-city" value="${esc(state.userCity || '')}" placeholder="Ex: São Paulo, SP">
+          </div>
+        </div>
+        <div class="field mb-0">
+          <label class="label">Foco da semana (opcional)</label>
+          <input class="input" id="cfg-prof-focus" value="${esc(p.focus || '')}" placeholder="Ex: Consistência nos treinos e estudos">
+        </div>
+        <div class="field mb-0">
+          <label class="label">Avatar (URL de imagem opcional)</label>
+          <input class="input" id="cfg-prof-avatar" value="${esc(p.avatarUrl || '')}" placeholder="https://... ou deixe vazio p/ iniciais">
+        </div>
+        <div class="row-wrap">
+          <button type="button" class="btn btn-sm btn-primary" data-action="cfg-save-profile">Salvar Perfil</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-action="cfg-open-guide">Abrir Guia Prático</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderSettingsAparenciaTab() {
+  const currentThemeId = state.ui.themeId || 'hollowns-aqua';
   const customThemes = state.ui.customThemes || [];
+  const wp = state.ui.wallpaper || { mode: 'topo', seed: 42, levels: 12, opacity: 0.16, imageUrl: '', dim: 0.72 };
   const animationsOn = state.ui.animations !== false;
+
+  return `
+    <div class="col">
+      <div class="card col">
+        <div class="between">
+          <div>
+            <div class="small bold">Paleta & Tema</div>
+            <div class="tiny muted">Paleta Hollowns.com, identidade oficial ou tema próprio.</div>
+          </div>
+          <button type="button" class="btn btn-xs btn-primary" data-action="theme-create">+ Criar Tema</button>
+        </div>
+
+        <div class="grid-2">
+          ${[...BUILTIN_THEMES, ...customThemes].map(thm => {
+            const active = currentThemeId === thm.id;
+            const isCustom = !BUILTIN_THEMES.some(b => b.id === thm.id);
+            return `
+              <div class="card between" style="padding:8px 10px;border-color:${active ? 'var(--primary)' : 'var(--border)'}">
+                <button type="button" class="row flex-1" style="background:none;border:none;text-align:left;cursor:pointer;padding:0;gap:8px" data-action="theme-select" data-tid="${esc(thm.id)}">
+                  <span style="width:16px;height:16px;border:1px solid ${esc(thm.border)};background:linear-gradient(135deg,${esc(thm.bg)} 55%,${esc(thm.primary)} 55%);display:inline-block;flex-shrink:0"></span>
+                  <div>
+                    <div class="tiny bold">${esc(thm.name)}</div>
+                    <div class="tiny dim">${esc(thm.tagline || '')}</div>
+                  </div>
+                </button>
+                ${isCustom ? `<button type="button" class="btn btn-icon danger" style="width:20px;height:20px" data-action="theme-del" data-tid="${esc(thm.id)}">✕</button>` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="card col">
+        <div class="small bold">Fundo / Wallpaper</div>
+        <div class="row-wrap">
+          ${WALLPAPER_MODES.map(m => `
+            <button type="button" class="btn btn-xs ${wp.mode === m.id ? 'btn-primary' : 'btn-ghost'}" data-action="wp-mode" data-mode="${m.id}">${m.label}</button>
+          `).join('')}
+        </div>
+
+        ${wp.mode === 'topo' ? `
+          <div class="row-wrap mt-1">
+            <button type="button" class="btn btn-xs btn-cyan" data-action="wp-new-seed">↻ Gerar novo relevo</button>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="wp-opacity" data-val="0.09">Sutil</button>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="wp-opacity" data-val="0.16">Médio</button>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="wp-opacity" data-val="0.26">Marcante</button>
+          </div>
+        ` : ''}
+
+        ${wp.mode === 'image' ? `
+          <div class="col mt-1">
+            <div class="row">
+              <input class="input flex-1" id="wp-url-inp" value="${esc(wp.imageUrl || '')}" placeholder="Cole uma URL de imagem (https://...)">
+              <button type="button" class="btn btn-xs btn-primary" data-action="wp-save-url">Aplicar</button>
+            </div>
+            <div class="between">
+              <label class="btn btn-xs btn-cyan" style="cursor:pointer">
+                Enviar foto do aparelho
+                <input type="file" accept="image/*" class="hidden" data-action="wp-upload">
+              </label>
+              <div class="row" style="gap:4px">
+                <span class="tiny dim">Escurecer:</span>
+                <button type="button" class="btn btn-xs btn-ghost" data-action="wp-dim" data-val="0.5">50%</button>
+                <button type="button" class="btn btn-xs btn-ghost" data-action="wp-dim" data-val="0.72">72%</button>
+                <button type="button" class="btn btn-xs btn-ghost" data-action="wp-dim" data-val="0.86">86%</button>
+              </div>
+            </div>
+          </div>
+        ` : ''}
+
+        <div class="between mt-1" style="padding-top:8px;border-top:1px solid var(--border-soft)">
+          <span class="small muted">Animações da interface</span>
+          <button type="button" class="btn btn-xs ${animationsOn ? 'btn-cyan' : 'btn-ghost'}" data-action="theme-animations">${animationsOn ? 'Ativas' : 'Desativadas'}</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderSettingsNotificacoesTab() {
+  const perm = getNotificationPermission();
+  const cfg = state.notifications || { enabled: false, medsEnabled: true, waterEveryHours: 2 };
+
+  return `
+    <div class="col">
+      <div class="card col">
+        <div class="between">
+          <div>
+            <div class="small bold">Notificações do Sistema</div>
+            <div class="tiny muted">Permissão: <span class="mono ${perm === 'granted' ? 'primary' : 'amber'}">${esc(perm)}</span></div>
+          </div>
+          <div class="row" style="gap:4px">
+            <button type="button" class="btn btn-xs btn-primary" data-action="notif-enable">${cfg.enabled && perm === 'granted' ? 'Ativadas ✓' : 'Ativar'}</button>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="notif-test">Testar</button>
+          </div>
+        </div>
+
+        <div class="between" style="padding-top:8px;border-top:1px solid var(--border-soft)">
+          <span class="small">Lembrar medicação / suplementos (horário)</span>
+          <button type="button" class="btn btn-xs ${cfg.medsEnabled ? 'btn-cyan' : 'btn-ghost'}" data-action="notif-toggle-meds">${cfg.medsEnabled ? 'ON' : 'OFF'}</button>
+        </div>
+
+        <div class="between">
+          <span class="small">Lembrete de água</span>
+          <div class="row" style="gap:4px">
+            ${[[0, 'OFF'], [1, '1h'], [2, '2h'], [3, '3h']].map(([hrs, lbl]) => `
+              <button type="button" class="btn btn-xs ${Number(cfg.waterEveryHours) === hrs ? 'btn-cyan' : 'btn-ghost'}" data-action="notif-water-hrs" data-hrs="${hrs}">${lbl}</button>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+
+      <div class="card col">
+        <div class="small bold">Horários das Rotinas</div>
+        <div class="tiny muted">Defina o horário para receber aviso de cada rotina.</div>
+        ${state.routines.map(rt => `
+          <div class="between" style="padding:4px 0;border-bottom:1px solid var(--border-soft)">
+            <span class="small">${esc(rt.name)}</span>
+            <input type="time" class="input" style="width:120px;padding:4px 8px" value="${esc(rt.reminderTime || '')}" data-action="notif-rt-time" data-rid="${esc(rt.id)}">
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderSettingsSyncTab() {
   const connected = hasValidToken();
   const originHint = window.location.origin && window.location.origin !== 'null'
     ? window.location.origin
     : 'https://seu-dominio.com';
 
-  openModal(
-    'Configurações & Sincronização',
-    `
-      <div class="col">
-        <!-- GOOGLE DRIVE REAL -->
-        <div class="card col">
-          <div class="between">
-            <div>
-              <div class="small bold">Google Drive (Sync Real)</div>
-              <div class="tiny muted">
-                Status: <span class="${connected ? 'primary' : 'muted'} mono">${esc(connected ? driveSession.statusText : 'Desconectado')}</span>
-                ${state.driveLastSync ? ` · Último sync: <span class="mono">${esc(state.driveLastSync)}</span>` : ''}
-              </div>
-            </div>
-            ${connected
-              ? `<button type="button" class="btn btn-xs btn-ghost" data-action="drive-disconnect">Sair</button>`
-              : `<button type="button" class="btn btn-sm btn-primary" data-action="drive-connect">Conectar Google</button>`
-            }
-          </div>
-
-          <div class="field mb-0">
-            <label class="label">Google OAuth Client ID (Web)</label>
-            <div class="row">
-              <input class="input flex-1" id="f-cid" value="${esc(state.driveClientId || '')}" placeholder="xxxxxxxx.apps.googleusercontent.com">
-              <button type="button" class="btn btn-sm btn-ghost" data-action="drive-save-cid">Salvar</button>
-            </div>
-          </div>
-
-          <div class="row-wrap">
-            <button type="button" class="btn btn-xs btn-cyan" data-action="drive-sync-smart">⇄ Sincronizar agora</button>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="drive-push">↑ Enviar p/ Drive</button>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="drive-pull">↓ Baixar do Drive</button>
-            <button type="button" class="btn btn-xs ${state.driveAutoSync ? 'btn-cyan' : 'btn-ghost'}" data-action="drive-toggle-autosync">
-              Auto-sync: ${state.driveAutoSync ? 'ON' : 'OFF'}
-            </button>
-          </div>
-
-          <details class="tiny muted">
-            <summary style="cursor:pointer">Como configurar o Client ID (1 minuto)</summary>
-            <ol style="padding-left:16px;margin-top:6px;line-height:1.6">
-              <li>Acesse <strong>console.cloud.google.com</strong> e ative a <strong>Google Drive API</strong>.</li>
-              <li>Em <em>Credenciais → Criar credenciais → ID do cliente OAuth → Aplicativo da Web</em>.</li>
-              <li>Adicione <code>${esc(originHint)}</code> em <strong>Origens JavaScript autorizadas</strong>.</li>
-              <li>Cole o Client ID acima e clique em <strong>Conectar Google</strong>. O arquivo fica privado na pasta <code>appDataFolder</code>.</li>
-            </ol>
-          </details>
-        </div>
-
-        <!-- PERFIL & IA -->
-        <div class="card col">
-          <div class="small bold">Inteligência Artificial & Perfil</div>
-          <div class="field mb-0">
-            <label class="label">Sua cidade (clima, notícias locais e recomendação de lugares)</label>
-            <div class="row">
-              <input class="input flex-1" id="f-city" value="${esc(state.userCity || '')}" placeholder="Ex: São Paulo, SP">
-              <button type="button" class="btn btn-sm btn-ghost" data-action="drive-save-city">Salvar</button>
-            </div>
-          </div>
-          <div class="field mb-0">
-            <label class="label">Chave API Gemini (opcional — OCR, Notícias, Lugares e Quebra de Tarefas)</label>
-            <div class="row">
-              <input class="input flex-1" type="password" id="f-gemini" value="${esc(state.geminiApiKey || '')}" placeholder="AIza...">
-              <button type="button" class="btn btn-sm btn-ghost" data-action="drive-save-gemini">Salvar</button>
-            </div>
-            <div class="tiny dim mt-1">Salva apenas localmente neste aparelho. Sem chave, os botões de IA abrem o Gemini Web com o prompt pronto.</div>
-          </div>
-        </div>
-
-        <!-- APARÊNCIA & TEMAS EDITORIAL / CRIADOR -->
-        <div class="card col">
-          <div class="between">
-            <div>
-              <div class="small bold">Temas & Identidade Visual</div>
-              <div class="tiny muted">Editorial indie, topografia, grunge ou crie seu próprio tema.</div>
-            </div>
-            <button type="button" class="btn btn-xs btn-primary" data-action="theme-create">+ Criar Tema</button>
-          </div>
-
-          <div class="grid-2">
-            ${[...BUILTIN_THEMES, ...customThemes].map(thm => {
-              const active = currentThemeId === thm.id;
-              const isCustom = !BUILTIN_THEMES.some(b => b.id === thm.id);
-              return `
-                <div class="card between" style="padding:8px 10px;border-color:${active ? 'var(--primary)' : 'var(--border)'}">
-                  <button type="button" class="row flex-1" style="background:none;border:none;text-align:left;cursor:pointer;padding:0;gap:8px" data-action="theme-select" data-tid="${esc(thm.id)}">
-                    <span style="width:18px;height:18px;border:1px solid ${esc(thm.border)};background:linear-gradient(135deg,${esc(thm.bg)} 55%,${esc(thm.primary)} 55%);display:inline-block;flex-shrink:0"></span>
-                    <div>
-                      <div class="tiny bold">${esc(thm.name)}</div>
-                      <div class="tiny dim">${esc(thm.tagline || '')}</div>
-                    </div>
-                  </button>
-                  ${isCustom ? `<button type="button" class="btn btn-icon danger" style="width:20px;height:20px" data-action="theme-del" data-tid="${esc(thm.id)}" aria-label="Excluir tema">✕</button>` : ''}
-                </div>
-              `;
-            }).join('')}
-          </div>
-
-          <div class="label mb-0 mt-1">Textura de Fundo</div>
-          <div class="row-wrap">
-            ${TEXTURE_MODES.map(tx => `
-              <button type="button" class="btn btn-xs ${currentTexture === tx.id ? 'btn-cyan' : 'btn-ghost'}" data-action="theme-texture" data-tx="${tx.id}">${tx.label}</button>
-            `).join('')}
-          </div>
-
-          <div class="between mt-1">
-            <span class="small muted">Animações suaves</span>
-            <button
-              type="button"
-              class="btn btn-xs ${animationsOn ? 'btn-cyan' : 'btn-ghost'}"
-              data-action="theme-animations"
-            >${animationsOn ? 'Ativas' : 'Desativadas'}</button>
-          </div>
-        </div>
-
-        <!-- BACKUP LOCAL -->
-        <div class="grid-2">
-          <div class="card between">
-            <div>
-              <div class="small bold">Exportar .json</div>
-              <div class="tiny muted">Backup offline</div>
-            </div>
-            <button type="button" class="btn btn-sm btn-cyan" data-action="drive-export">Baixar</button>
-          </div>
-
-          <div class="card between">
-            <div>
-              <div class="small bold">Importar .json</div>
-              <div class="tiny muted">Restaurar arquivo</div>
-            </div>
-            <label class="btn btn-sm btn-ghost" style="cursor:pointer">
-              Importar
-              <input type="file" accept=".json" class="hidden" data-action="drive-import">
-            </label>
-          </div>
-        </div>
-
-        <div class="card between">
+  return `
+    <div class="col">
+      <div class="card col">
+        <div class="between">
           <div>
-            <div class="small bold">Resumo do dia (Markdown)</div>
-            <div class="tiny muted">Copia texto limpo para Docs, Obsidian ou Notion.</div>
+            <div class="small bold">Google Drive (Sync Real)</div>
+            <div class="tiny muted">
+              <span class="${connected ? 'primary' : 'muted'} mono">${esc(connected ? driveSession.statusText : 'Desconectado')}</span>
+              ${state.driveLastSync ? ` · ${esc(state.driveLastSync)}` : ''}
+            </div>
           </div>
-          <button type="button" class="btn btn-sm btn-ghost" data-action="drive-md">Copiar</button>
+          ${connected
+            ? `<button type="button" class="btn btn-xs btn-ghost" data-action="drive-disconnect">Sair</button>`
+            : `<button type="button" class="btn btn-xs btn-primary" data-action="drive-connect">Conectar Google</button>`
+          }
         </div>
+        <div class="row">
+          <input class="input flex-1" id="f-cid" value="${esc(state.driveClientId || '')}" placeholder="OAuth Client ID (.apps.googleusercontent.com)">
+          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-save-cid">Salvar</button>
+        </div>
+        <div class="row-wrap">
+          <button type="button" class="btn btn-xs btn-cyan" data-action="drive-sync-smart">⇄ Sincronizar</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-push">↑ Enviar</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-pull">↓ Baixar</button>
+          <button type="button" class="btn btn-xs ${state.driveAutoSync ? 'btn-cyan' : 'btn-ghost'}" data-action="drive-toggle-autosync">Auto: ${state.driveAutoSync ? 'ON' : 'OFF'}</button>
+        </div>
+        <details class="tiny muted">
+          <summary style="cursor:pointer">Como obter o Client ID</summary>
+          <div class="mt-1">Google Cloud Console → Ative <strong>Google Drive API</strong> → Crie ID OAuth Web → Origem autorizada: <code>${esc(originHint)}</code>.</div>
+        </details>
+      </div>
 
-        <div class="card late-card between">
-          <div class="small bold rose">Restaurar dados iniciais</div>
-          <button type="button" class="btn btn-xs btn-rose" data-action="drive-reset">Resetar</button>
+      <div class="card col">
+        <div class="between">
+          <div>
+            <div class="small bold">Chave Gemini IA (Gratuita)</div>
+            <div class="tiny muted">Ativa síntese de notícias com IA, roteiros, OCR do diário e quebra de tarefas.</div>
+          </div>
+          <a class="btn btn-xs btn-cyan" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Pegar chave grátis ↗</a>
+        </div>
+        <div class="row">
+          <input class="input flex-1" type="password" id="f-gemini" value="${esc(state.geminiApiKey || '')}" placeholder="AIza...">
+          <button type="button" class="btn btn-xs btn-primary" data-action="drive-save-gemini">Salvar</button>
         </div>
       </div>
-    `,
+
+      <div class="grid-2">
+        <div class="card between">
+          <div><div class="small bold">Backup .json</div><div class="tiny muted">Exportar dados</div></div>
+          <button type="button" class="btn btn-xs btn-cyan" data-action="drive-export">Baixar</button>
+        </div>
+        <div class="card between">
+          <div><div class="small bold">Restaurar .json</div><div class="tiny muted">Importar arquivo</div></div>
+          <label class="btn btn-xs btn-ghost" style="cursor:pointer">Importar<input type="file" accept=".json" class="hidden" data-action="drive-import"></label>
+        </div>
+      </div>
+
+      <div class="card between">
+        <div class="small">Copiar resumo do dia (Markdown)</div>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="drive-md">Copiar</button>
+      </div>
+
+      <div class="card late-card between">
+        <div class="small bold rose">Restaurar dados iniciais</div>
+        <button type="button" class="btn btn-xs btn-rose" data-action="drive-reset">Resetar</button>
+      </div>
+    </div>
+  `;
+}
+
+export function openDriveModal(render = lastRenderFn) {
+  lastRenderFn = render;
+  const tab = state.ui.settingsTab || 'perfil';
+
+  let bodyHtml = '';
+  if (tab === 'aparencia') bodyHtml = renderSettingsAparenciaTab();
+  else if (tab === 'notificacoes') bodyHtml = renderSettingsNotificacoesTab();
+  else if (tab === 'sync') bodyHtml = renderSettingsSyncTab();
+  else bodyHtml = renderSettingsPerfilTab();
+
+  const tabNav = `
+    <div class="sub-tabs mb-3" style="width:100%">
+      ${[
+        ['perfil', 'Perfil'],
+        ['aparencia', 'Aparência'],
+        ['notificacoes', 'Notificações'],
+        ['sync', 'Sync & IA']
+      ].map(([id, lbl]) => `
+        <button type="button" class="sub-tab flex-1 ${tab === id ? 'active' : ''}" data-action="cfg-tab" data-tab="${id}">${lbl}</button>
+      `).join('')}
+    </div>
+  `;
+
+  openModal(
+    'Configurações',
+    tabNav + bodyHtml,
     `<button type="button" class="btn btn-ghost" data-action="close-modal">Fechar</button>`
   );
 }
@@ -469,20 +553,18 @@ export function buildMarkdownSummary() {
     .map(routine => routine.name)
     .join(', ');
 
-  const lines = [
+  return [
     `# HollowOS — Resumo (${fmtShortDate(today)})`,
     `- **Água:** ${(state.tracker.waterBlocks * 0.5).toFixed(1)}L`,
-    `- **Rotinas concluídas:** ${completedRoutines || 'Nenhuma ainda'}`,
-    `- **Treino hoje:** ${state.tracker.workoutDoneDate === today ? 'Concluído' : 'Pendente'}`,
+    `- **Rotinas:** ${completedRoutines || 'Nenhuma ainda'}`,
+    `- **Treino:** ${state.tracker.workoutDoneDate === today ? 'Concluído' : 'Pendente'}`,
     '',
-    '## Refeições de hoje',
+    '## Refeições',
     ...state.diet.meals.map(meal => `- [${meal.done ? 'x' : ' '}] ${meal.name} (${meal.time})`),
     '',
     '## Inbox',
     ...state.inbox.map(item => `- [${item.done ? 'x' : ' '}] [${item.tag}] ${item.text}`)
-  ];
-
-  return lines.join('\n');
+  ].join('\n');
 }
 
 function exportBackupJson() {
@@ -503,24 +585,32 @@ function exportBackupJson() {
 /* -------------------- EVENTOS -------------------- */
 const CLICK_ACTIONS = {
   'open-drive-modal': (_, render) => openDriveModal(render),
+  'cfg-tab': (el, render) => {
+    state.ui.settingsTab = el.dataset.tab;
+    openDriveModal(render);
+  },
+  'cfg-open-guide': (_, render) => openGuideModal(render, false),
+  'cfg-save-profile': (_, render) => {
+    state.profile = {
+      name: document.getElementById('cfg-prof-name')?.value.trim() || '',
+      focus: document.getElementById('cfg-prof-focus')?.value.trim() || '',
+      avatarUrl: document.getElementById('cfg-prof-avatar')?.value.trim() || ''
+    };
+    state.userCity = document.getElementById('cfg-city')?.value.trim() || '';
+    saveState();
+    render();
+    toast('Perfil salvo!', 'emerald');
+  },
   'theme-select': (el, render) => {
     state.ui.themeId = el.dataset.tid;
     applyThemePreferences();
     saveState();
     openDriveModal(render);
   },
-  'theme-texture': (el, render) => {
-    state.ui.texture = el.dataset.tx;
-    applyThemePreferences();
-    saveState();
-    openDriveModal(render);
-  },
-  'theme-create': (_, render) => {
-    openCustomThemeCreatorModal(null, () => openDriveModal(render));
-  },
+  'theme-create': (_, render) => openCustomThemeCreatorModal(null, () => openDriveModal(render)),
   'theme-del': (el, render) => {
     state.ui.customThemes = (state.ui.customThemes || []).filter(t => t.id !== el.dataset.tid);
-    if (state.ui.themeId === el.dataset.tid) state.ui.themeId = 'topo-aqua';
+    if (state.ui.themeId === el.dataset.tid) state.ui.themeId = 'hollowns-aqua';
     applyThemePreferences();
     saveState();
     openDriveModal(render);
@@ -531,27 +621,76 @@ const CLICK_ACTIONS = {
     saveState();
     openDriveModal(render);
   },
+  'wp-mode': (el, render) => {
+    state.ui.wallpaper = state.ui.wallpaper || {};
+    state.ui.wallpaper.mode = el.dataset.mode;
+    applyWallpaper();
+    saveState();
+    openDriveModal(render);
+  },
+  'wp-new-seed': (_, render) => {
+    state.ui.wallpaper = state.ui.wallpaper || {};
+    state.ui.wallpaper.seed = Math.floor(Math.random() * 9999) + 1;
+    applyWallpaper();
+    saveState();
+    openDriveModal(render);
+  },
+  'wp-opacity': (el, render) => {
+    state.ui.wallpaper = state.ui.wallpaper || {};
+    state.ui.wallpaper.opacity = Number(el.dataset.val) || 0.16;
+    applyWallpaper();
+    saveState();
+    openDriveModal(render);
+  },
+  'wp-dim': (el, render) => {
+    state.ui.wallpaper = state.ui.wallpaper || {};
+    state.ui.wallpaper.dim = Number(el.dataset.val) || 0.72;
+    applyWallpaper();
+    saveState();
+    openDriveModal(render);
+  },
+  'wp-save-url': (_, render) => {
+    state.ui.wallpaper = state.ui.wallpaper || {};
+    state.ui.wallpaper.imageUrl = document.getElementById('wp-url-inp')?.value.trim() || '';
+    state.ui.wallpaper.mode = 'image';
+    applyWallpaper();
+    saveState();
+    openDriveModal(render);
+    toast('Wallpaper aplicado!', 'emerald');
+  },
+  'notif-enable': async (_, render) => {
+    await requestNotificationPermission();
+    openDriveModal(render);
+  },
+  'notif-test': () => {
+    fireSystemNotification('HollowOS', 'Notificação de teste funcionando!');
+  },
+  'notif-toggle-meds': (_, render) => {
+    state.notifications.medsEnabled = !state.notifications.medsEnabled;
+    saveState();
+    openDriveModal(render);
+  },
+  'notif-water-hrs': (el, render) => {
+    state.notifications.waterEveryHours = Number(el.dataset.hrs) || 0;
+    saveState();
+    openDriveModal(render);
+  },
   'drive-export': () => exportBackupJson(),
   'drive-md': () => safeCopy(buildMarkdownSummary()),
-  'drive-save-gemini': () => {
-    state.geminiApiKey = document.getElementById('f-gemini').value.trim();
-    saveState();
-    toast('Chave Gemini salva localmente!', 'emerald');
-  },
-  'drive-save-city': (_, render) => {
-    state.userCity = document.getElementById('f-city').value.trim();
+  'drive-save-gemini': (_, render) => {
+    state.geminiApiKey = document.getElementById('f-gemini')?.value.trim() || '';
     saveState();
     render();
-    toast('Cidade salva!', 'emerald');
+    toast('Chave Gemini salva localmente!', 'emerald');
   },
   'drive-save-cid': () => {
-    state.driveClientId = document.getElementById('f-cid').value.trim();
+    state.driveClientId = document.getElementById('f-cid')?.value.trim() || '';
     saveState();
     toast('Client ID salvo!', 'emerald');
   },
   'drive-connect': async (_, render) => {
     const cidInput = document.getElementById('f-cid');
-    if (cidInput && cidInput.value.trim()) {
+    if (cidInput?.value.trim()) {
       state.driveClientId = cidInput.value.trim();
       saveState({ notify: false });
     }
@@ -560,33 +699,20 @@ const CLICK_ACTIONS = {
       toast('Google Drive conectado!', 'emerald');
       openDriveModal(render);
     } catch (err) {
-      toast(err.message || 'Não foi possível conectar.', 'rose');
+      toast(err.message || 'Falha ao conectar.', 'rose');
     }
   },
-  'drive-disconnect': (_, render) => {
-    disconnectDrive();
-    openDriveModal(render);
-  },
-  'drive-sync-smart': async (_, render) => {
-    await smartSyncDrive(render);
-    openDriveModal(render);
-  },
-  'drive-push': async (_, render) => {
-    await pushStateToDrive({ silent: false, interactive: true });
-    openDriveModal(render);
-  },
-  'drive-pull': async (_, render) => {
-    await pullStateFromDrive(render);
-    openDriveModal(render);
-  },
+  'drive-disconnect': (_, render) => { disconnectDrive(); openDriveModal(render); },
+  'drive-sync-smart': async (_, render) => { await smartSyncDrive(render); openDriveModal(render); },
+  'drive-push': async (_, render) => { await pushStateToDrive({ silent: false, interactive: true }); openDriveModal(render); },
+  'drive-pull': async (_, render) => { await pullStateFromDrive(render); openDriveModal(render); },
   'drive-toggle-autosync': (_, render) => {
     state.driveAutoSync = !state.driveAutoSync;
     saveState({ notify: false });
     openDriveModal(render);
-    toast(state.driveAutoSync ? 'Auto-sync ativado!' : 'Auto-sync desativado.', 'emerald');
   },
   'drive-reset': (_, render) => {
-    confirmModal('Resetar HollowOS', 'Restaurar todos os dados iniciais de exemplo?', () => {
+    confirmModal('Resetar HollowOS', 'Restaurar todos os dados iniciais?', () => {
       resetState();
       applyThemePreferences();
       saveState({ notify: false });
@@ -602,24 +728,49 @@ export function handleDriveClick(act, el, render) {
 }
 
 export function handleDriveChange(act, el, render) {
-  if (act !== 'drive-import' || !el.files?.[0]) return false;
+  if (act === 'notif-rt-time') {
+    const rt = state.routines.find(r => r.id === el.dataset.rid);
+    if (!rt) return false;
+    rt.reminderTime = el.value;
+    saveState();
+    render();
+    toast(`Lembrete de "${rt.name}" atualizado!`, 'emerald');
+    return true;
+  }
 
-  const reader = new FileReader();
-  reader.onload = () => {
-    try {
-      const parsed = JSON.parse(String(reader.result));
-      if (!parsed || typeof parsed !== 'object') throw new Error('inválido');
-
-      replaceState(parsed);
-      applyThemePreferences();
+  if (act === 'wp-upload' && el.files?.[0]) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      state.ui.wallpaper = state.ui.wallpaper || {};
+      state.ui.wallpaper.imageUrl = String(reader.result || '');
+      state.ui.wallpaper.mode = 'image';
+      applyWallpaper();
       saveState();
-      closeModal();
-      render();
-      toast('Backup importado!', 'emerald');
-    } catch (err) {
-      toast('Arquivo JSON inválido.', 'rose');
-    }
-  };
-  reader.readAsText(el.files[0]);
-  return true;
+      openDriveModal(render);
+      toast('Wallpaper personalizado salvo!', 'emerald');
+    };
+    reader.readAsDataURL(el.files[0]);
+    return true;
+  }
+
+  if (act === 'drive-import' && el.files?.[0]) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        if (!parsed || typeof parsed !== 'object') throw new Error('inválido');
+        replaceState(parsed);
+        applyThemePreferences();
+        saveState();
+        closeModal();
+        render();
+        toast('Backup importado!', 'emerald');
+      } catch (err) {
+        toast('Arquivo JSON inválido.', 'rose');
+      }
+    };
+    reader.readAsText(el.files[0]);
+    return true;
+  }
+  return false;
 }

@@ -10,10 +10,20 @@ export function createDefaultState() {
   const today = todayISO();
 
   return {
-    version: '3.5',
+    version: '4.0',
     updatedAt: new Date().toISOString(),
     lastDate: today,
     activeTab: '01',
+    profile: {
+      name: '',
+      avatarUrl: '',
+      focus: ''
+    },
+    notifications: {
+      enabled: false,
+      medsEnabled: true,
+      waterEveryHours: 2
+    },
     subTabs: {
       routine: 'hoje',
       diet: 'today',
@@ -24,9 +34,17 @@ export function createDefaultState() {
       vida: 'eventos'
     },
     ui: {
-      themeId: 'topo-aqua',
-      texture: 'topo-grain',
-      accent: 'aqua',
+      themeId: 'hollowns-aqua',
+      wallpaper: {
+        mode: 'topo', // 'topo' | 'gradient' | 'solid' | 'image'
+        seed: 42,
+        levels: 12,
+        opacity: 0.16,
+        imageUrl: '',
+        dim: 0.72
+      },
+      settingsTab: 'perfil',
+      onboardingSeen: false,
       animations: true,
       customThemes: [],
       activeRoutineId: 'rt_manha',
@@ -39,6 +57,8 @@ export function createDefaultState() {
         casa: 'sp_ca_a',
         praca: 'sp_pr_a'
       },
+      workoutPickerOpen: false,
+      stretchPickerRoutineId: '',
       poolEnvFilter: 'Todos',
       poolGroupFilter: 'Todos',
       poolSearch: '',
@@ -76,7 +96,7 @@ export function createDefaultState() {
       {
         id: 'rt_manha',
         name: 'Manhã',
-        emoji: '🌅',
+        reminderTime: '07:30',
         completedDate: null,
         tasks: [
           {
@@ -143,7 +163,7 @@ export function createDefaultState() {
       {
         id: 'rt_foco',
         name: 'Bloco de Foco',
-        emoji: '📚',
+        reminderTime: '14:00',
         completedDate: null,
         tasks: [
           {
@@ -176,7 +196,7 @@ export function createDefaultState() {
       {
         id: 'rt_noite',
         name: 'Noite',
-        emoji: '🌙',
+        reminderTime: '21:30',
         completedDate: null,
         tasks: [
           {
@@ -255,6 +275,8 @@ export function createDefaultState() {
       customCategories: [],
       lastSummary: '',
       lastSummaryDate: '',
+      feedItems: [],
+      lastFetchAt: '',
       items: [
         {
           id: 'br1',

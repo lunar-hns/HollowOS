@@ -575,6 +575,98 @@
 .anim-curl { animation: animCurl 2s ease-in-out infinite; }
 .anim-stretch { animation: animStretch 3s ease-in-out infinite; }
 
+/* ==================== ANTI-TDAH FOCUS FEED, PERFIL & LISTA COMPACTA DE EXERCÍCIOS ==================== */
+.focus-feed {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.focus-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s, background-color 0.12s;
+}
+
+.focus-chip:hover {
+  border-color: var(--primary-line);
+  background: var(--card-hi);
+}
+
+.focus-chip.warn {
+  border-color: var(--warn-line);
+  background: var(--warn-soft);
+}
+
+.user-avatar-sm {
+  width: 28px;
+  height: 28px;
+  object-fit: cover;
+  border: 1px solid var(--primary-line);
+  border-radius: var(--radius);
+}
+
+.user-avatar-initials {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--primary-fg);
+  background: var(--primary);
+  border-radius: var(--radius);
+}
+
+.ex-list {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  overflow: hidden;
+}
+
+.ex-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-bottom: 1px solid var(--border-soft);
+  transition: background-color 0.12s;
+}
+
+.ex-row:last-child {
+  border-bottom: none;
+}
+
+.ex-row:hover {
+  background: var(--card-hi);
+}
+
+.ex-num {
+  width: 20px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.ex-catalog-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--card);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+}
+
 /* ==================== VIDA: EVENTOS, ESTANTES EDITORIAL & MOOD MAP ==================== */
 .seg-bar {
   display: flex;
@@ -856,6 +948,12 @@ button.mood-cell {
 }
 
 @media (max-width: 720px) {
+  .focus-feed {
+    grid-template-columns: 1fr;
+  }
+  .ex-row {
+    flex-wrap: wrap;
+  }
   .shelf-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

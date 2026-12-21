@@ -258,7 +258,15 @@ export function normalizeState(parsed) {
   return {
     ...defaults,
     ...migrated,
-    version: '3.5',
+    version: '4.0',
+    profile: {
+      ...defaults.profile,
+      ...(migrated.profile || {})
+    },
+    notifications: {
+      ...defaults.notifications,
+      ...(migrated.notifications || {})
+    },
     subTabs: {
       ...defaults.subTabs,
       ...(migrated.subTabs || {})
@@ -266,6 +274,11 @@ export function normalizeState(parsed) {
     ui: {
       ...defaults.ui,
       ...(migrated.ui || {}),
+      themeId: migrated.ui?.themeId === 'topo-aqua' ? 'hollowns-aqua' : (migrated.ui?.themeId || 'hollowns-aqua'),
+      wallpaper: {
+        ...defaults.ui.wallpaper,
+        ...(migrated.ui?.wallpaper || {})
+      },
       customThemes: Array.isArray(migrated.ui?.customThemes) ? migrated.ui.customThemes : [],
       activeSplitIds: {
         ...defaults.ui.activeSplitIds,

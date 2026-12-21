@@ -1,18 +1,31 @@
-name: Build HollowOS Android APK
+name: Build & Release HollowOS
 
 on:
   workflow_dispatch:
   push:
     branches: [ main, master ]
 
+permissions:
+  contents: write
+
 jobs:
-  build-apk:
-    name: Compilar APK Debug (Capacitor 8)
+  build-and-release:
+    name: Compilar APK + Web PWA e Publicar Release
     runs-on: ubuntu-latest
 
     steps:
-      - name: Baixar codigo do repositorio
+      - name: Baixar código do repositório
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Ler versão do package.json
+        id: meta
+        run: |
+          PKG_VER=$(node -p "require('./package.json').version")
+          TAG="v${PKG_VER}-b${GITHUB_RUN_NUMBER}"
+          echo "version=${PKG_VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Configurar Node.js 22
         uses: actions/setup-node@v4
@@ -25,31 +38,48 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Instalar dependencias Capacitor
+      - name: Instalar dependências Capacitor
         run: npm install
 
-      - name: Criar projeto Android (se ainda nao existir)
+      - name: Criar projeto Android (se ainda não existir)
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
           fi
 
-      - name: Aplicar icones customizados HollowOS
+      - name: Aplicar ícones customizados HollowOS
         run: |
           cp -r android-res/* android/app/src/main/res/
 
       - name: Sincronizar arquivos web (www -> Android)
         run: npx cap sync android
 
-      - name: Compilar app-debug.apk
+      - name: Compilar APK Android
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Disponibilizar APK para download
+      - name: Empacotar APK e Web PWA versionados
+        run: |
+          mkdir -p release-dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk "release-dist/HollowOS-${{ steps.meta.outputs.tag }}.apk"
+          (cd www && zip -r "../release-dist/HollowOS-web-${{ steps.meta.outputs.tag }}.zip" .)
+
+      - name: Salvar Artifacts da Build
         uses: actions/upload-artifact@v4
         with:
-          name: HollowOS-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: HollowOS-${{ steps.meta.outputs.tag }}
+          path: release-dist/*
           retention-days: 30
+
+      - name: Publicar GitHub Release automática
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: HollowOS ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          make_latest: true
+          files: |
+            release-dist/HollowOS-${{ steps.meta.outputs.tag }}.apk
+            release-dist/HollowOS-web-${{ steps.meta.outputs.tag }}.zip
