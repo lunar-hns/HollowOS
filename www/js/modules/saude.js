@@ -75,7 +75,7 @@ export function renderSaudeSection() {
   `;
 }
 
-/* -------------------- RENDER: TRACKER DE MANUTENÇÃO -------------------- */
+/* -------------------- RENDER: MANUTENÇÃO PERIÓDICA -------------------- */
 export function renderTrackerSection() {
   const today = todayISO();
   const filtered = state.radar.filter(
@@ -86,8 +86,8 @@ export function renderTrackerSection() {
     <section class="panel">
       <div class="between mb-3">
         <div>
-          <div class="sec-kicker">Manutenção recorrente</div>
-          <div class="sec-title">Tracker</div>
+          <div class="sec-kicker">Cuidados periódicos de casa, pets e rotina</div>
+          <div class="sec-title">Manutenção</div>
         </div>
         <button type="button" class="btn btn-sm btn-ghost" data-action="radar-add">+ Item</button>
       </div>
@@ -121,8 +121,8 @@ export function renderTrackerSection() {
               <div class="between">
                 <span class="mono tiny ${statusTone}">${statusLabel}</span>
                 <div class="row" style="gap:0">
-                  <button type="button" class="btn btn-icon" data-action="radar-edit" data-id="${esc(item.id)}" aria-label="Editar item do tracker">✎</button>
-                  <button type="button" class="btn btn-icon danger" data-action="radar-del" data-id="${esc(item.id)}" aria-label="Excluir item do tracker">✕</button>
+                  <button type="button" class="btn btn-icon" data-action="radar-edit" data-id="${esc(item.id)}" aria-label="Editar item de manutenção">✎</button>
+                  <button type="button" class="btn btn-icon danger" data-action="radar-del" data-id="${esc(item.id)}" aria-label="Excluir item de manutenção">✕</button>
                 </div>
               </div>
               <div class="small bold">${esc(item.name)}</div>

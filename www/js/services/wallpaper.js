@@ -1,4 +1,5 @@
 import { state } from '../state.js';
+import { safeImageUrl } from '../utils.js';
 
 /**
  * Gerador Procedural de Wallpaper Topográfico (Marching Squares sobre ruído 2D suave)
@@ -163,9 +164,12 @@ export function applyWallpaper() {
     canvas.classList.remove('hidden');
     renderTopographicCanvas(canvas, wp);
   } else if (wp.mode === 'image' && wp.imageUrl) {
-    imgLayer.classList.remove('hidden');
-    imgLayer.style.backgroundImage = `url("${wp.imageUrl.replace(/"/g, '')}")`;
-    imgLayer.style.setProperty('--wp-dim', String(wp.dim ?? 0.72));
+    const safeUrl = safeImageUrl(wp.imageUrl);
+    if (safeUrl) {
+      imgLayer.classList.remove('hidden');
+      imgLayer.style.backgroundImage = `url("${safeUrl}")`;
+      imgLayer.style.setProperty('--wp-dim', String(wp.dim ?? 0.72));
+    }
   }
 }
 

@@ -194,22 +194,113 @@
   border-bottom: none;
 }
 
-/* ==================== MODO SESSÃO GUIADA (FULLSCREEN) ==================== */
+/* ==================== MODO SESSÃO GUIADA (FULLSCREEN ZEN) ==================== */
 .session-overlay {
   position: fixed;
   inset: 0;
   z-index: 80;
   background: var(--bg);
-  background-image: repeating-linear-gradient(
-    110deg,
-    transparent 0 48px,
-    color-mix(in srgb, var(--primary) 4%, transparent) 49px 50px
-  );
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: calc(20px + var(--safe-top)) 16px calc(20px + var(--safe-bottom));
+  padding: calc(18px + var(--safe-top)) 16px calc(18px + var(--safe-bottom));
   overflow-y: auto;
+  animation: hollowFadeIn 0.22s ease-out both;
+}
+
+.session-overlay[data-bg-mode="aurora"],
+.session-overlay:not([data-bg-mode]) {
+  background:
+    radial-gradient(ellipse 70% 55% at 20% 12%, color-mix(in srgb, var(--primary) 14%, transparent), transparent 68%),
+    radial-gradient(ellipse 65% 55% at 85% 88%, color-mix(in srgb, #6366f1 12%, transparent), transparent 68%),
+    var(--bg);
+}
+
+.session-overlay[data-bg-mode="theme"] {
+  background:
+    radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--primary) 7%, transparent), transparent 55%),
+    var(--bg);
+}
+
+.session-overlay[data-bg-mode="topo"] {
+  background:
+    radial-gradient(circle at 50% 50%, transparent 18%, color-mix(in srgb, var(--primary) 5%, transparent) 18.5%, transparent 19.5%),
+    radial-gradient(circle at 50% 50%, transparent 34%, color-mix(in srgb, var(--primary) 4%, transparent) 34.5%, transparent 35.5%),
+    radial-gradient(circle at 50% 50%, transparent 52%, color-mix(in srgb, var(--primary) 3%, transparent) 52.5%, transparent 53.5%),
+    var(--bg);
+}
+
+.zen-seg-track {
+  position: fixed;
+  top: var(--safe-top);
+  left: 12px;
+  right: 12px;
+  display: flex;
+  gap: 4px;
+  z-index: 82;
+  padding-top: 6px;
+}
+
+.zen-seg {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--border-hi) 60%, transparent);
+  transition: background-color 0.25s, transform 0.25s;
+}
+
+.zen-seg.done {
+  background: var(--primary);
+}
+
+.zen-seg.now {
+  background: var(--primary);
+  box-shadow: 0 0 10px var(--primary);
+  transform: scaleY(1.45);
+}
+
+.zen-context-pill {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--primary-line);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  backdrop-filter: blur(8px);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  animation: hollowFadeIn 0.25s ease-out both;
+}
+
+.zen-bottom-dock {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.zen-upnext-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  transition: border-color 0.16s, transform 0.14s, background-color 0.16s;
+}
+
+.zen-upnext-bar:hover {
+  border-color: var(--primary-line);
+  background: color-mix(in srgb, var(--card) 92%, transparent);
 }
 
 .session-inner {
@@ -1267,6 +1358,324 @@ button.mood-cell {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 150px;
+}
+
+/* ==================== V6.0: MICRO-ANIMAÇÕES, CHECKBOX, ESTATÍSTICAS, AVISOS & MANUAL FULLSCREEN ==================== */
+@keyframes hollowFadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes hollowChkPop {
+  0% { transform: scale(0.75); box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 65%, transparent); }
+  55% { transform: scale(1.22); box-shadow: 0 0 0 7px transparent; }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+}
+
+@keyframes hollowModalPop {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes hollowToastSlide {
+  from { opacity: 0; transform: translateX(18px) scale(0.96); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+.chk {
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+}
+
+.chk.on,
+.chk.chk-anim {
+  animation: hollowChkPop 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn {
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.965);
+}
+
+.card,
+.task-item,
+.routine-pill,
+.t-dot,
+.sub-tab,
+.nav-tab {
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, opacity 0.2s ease;
+}
+
+.card:hover {
+  border-color: var(--border-hi);
+}
+
+.t-dot:active {
+  transform: scale(0.86);
+}
+
+.modal-box {
+  animation: hollowModalPop 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.toast {
+  animation: hollowToastSlide 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Avisos fora da rotina com botão encaixar e animação suave ao marcar */
+.focus-chip-wrap {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  overflow: hidden;
+  transition: border-color 0.16s, background-color 0.2s, opacity 0.24s, transform 0.24s;
+}
+
+.focus-chip-wrap:hover {
+  border-color: var(--border-hi);
+  transform: translateY(-1px);
+}
+
+.focus-chip-wrap.warn {
+  border-color: var(--warn-line);
+  background: var(--warn-soft);
+}
+
+.focus-chip-wrap.chip-settling {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  opacity: 0.45;
+  transform: translateX(8px) scale(0.98);
+}
+
+.focus-chip-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: none;
+  border: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.focus-route-btn {
+  border: none;
+  border-left: 1px solid var(--border-soft);
+  border-radius: 0;
+  width: 32px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.focus-route-btn:hover {
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.routed-item {
+  border-left: 2px solid var(--primary);
+}
+
+/* Avatar grande em Perfil & Onboarding */
+.user-avatar-lg {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--primary-line);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+/* Tracker Score & Gráfico de Estatísticas */
+.tracker-score-pill {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 2px 4px;
+  border-radius: 3px;
+  color: var(--dim);
+  background: var(--bg);
+  border: 1px solid var(--border-soft);
+}
+
+.tracker-score-pill.mid {
+  color: var(--primary);
+  border-color: var(--primary-line);
+  background: var(--primary-soft);
+}
+
+.tracker-score-pill.hi {
+  color: var(--primary-fg);
+  background: var(--primary);
+  border-color: var(--primary);
+  font-weight: 700;
+}
+
+.stat-bars {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: 6px;
+  align-items: end;
+  height: 112px;
+  padding-top: 6px;
+}
+
+.stat-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+}
+
+.stat-bar-track {
+  width: 100%;
+  flex: 1;
+  background: var(--bg);
+  border: 1px solid var(--border-soft);
+  border-radius: 3px;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.stat-bar-fill {
+  width: 100%;
+  background: var(--border-hi);
+  border-radius: 2px 2px 0 0;
+  transition: height 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.stat-bar-fill.mid {
+  background: color-mix(in srgb, var(--primary) 55%, var(--bg));
+}
+
+.stat-bar-fill.hi {
+  background: var(--primary);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--primary) 40%, transparent);
+}
+
+/* ==================== MANUAL & SETUP INICIAL FULLSCREEN ==================== */
+.guide-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background:
+    radial-gradient(ellipse 75% 50% at 50% 0%, color-mix(in srgb, var(--primary) 12%, transparent), transparent 65%),
+    var(--bg);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(16px + var(--safe-top)) 20px calc(18px + var(--safe-bottom));
+  overflow-y: auto;
+  animation: hollowFadeIn 0.22s ease-out both;
+}
+
+.guide-topbar {
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+}
+
+.guide-stage {
+  width: 100%;
+  max-width: 820px;
+  margin: auto;
+  padding: 24px 0;
+  text-align: center;
+}
+
+.guide-hero-tag {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  color: var(--primary);
+  margin-bottom: 10px;
+}
+
+.guide-h1 {
+  font-family: var(--display);
+  font-size: clamp(20px, 3.2vw, 30px);
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--text);
+  margin-bottom: 10px;
+}
+
+.guide-lead {
+  font-size: 14px;
+  color: var(--muted);
+  max-width: 600px;
+  margin: 0 auto;
+  line-height: 1.6;
+}
+
+.guide-chapter-pills {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.guide-footer {
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.guide-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.guide-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--border-hi);
+  transition: width 0.22s, background-color 0.22s;
+}
+
+.guide-dot.done {
+  background: var(--primary-line);
+}
+
+.guide-dot.active {
+  width: 22px;
+  background: var(--primary);
+}
+
+html[data-animations="off"] *,
+html[data-animations="off"] *::before,
+html[data-animations="off"] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
 }
 
 /* ==================== RESPONSIVO ==================== */

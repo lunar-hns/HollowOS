@@ -1,30 +1,108 @@
-# HollowOS v3.0
+<div align="center">
 
-> Sistema operacional pessoal **offline-first** anti-TDAH com sincronização real via **Google Drive**, assistente **Gemini**, rotinas guiadas, dieta semanal inteligente, cursos por matérias, hobbies por constância, treino completo (Mente → Alongamento → Academia/Casa/Praça), diário com leitor completo, gestão de projetos com marcos e orçamento, planejador de eventos/presentes e estantes de mídias conectadas.
+# HOLLOWOS `v6.0`
+
+**Sistema Operacional Pessoal Offline-First Anti-TDAH**
+
+Rotinas dinâmicas · Sessões Zen · Dieta com Macros/Micros & Modo Cozinha · Estudos & Hobbies · Treino & Mindfulness · Cadernos Coloridos · Projetos · Autoconhecimento & Vida · Privacidade 100% Local + Google Drive opcional
+
+[![PWA Ready](https://img.shields.io/badge/PWA-Offline--First-40eac4?style=flat-square)](#como-rodar-localmente)
+[![Android APK](https://img.shields.io/badge/Android-Capacitor%208%20APK-38bdf8?style=flat-square)](https://github.com/lunar-hns/HollowOS/releases)
+[![Zero Backend](https://img.shields.io/badge/Privacidade-100%25%20Local-4ade80?style=flat-square)](#privacidade--segurança)
+
+</div>
 
 ---
 
-## Principais Recursos
+## Por que o HollowOS existe?
 
-- **Rotina, Saúde & Notícias:** rotinas com modo leve e sessão guiada, hidratação rápida, saúde, radar de manutenção, histórico semanal e **Briefing de Notícias com Gemini** por categorias e cidade.
-- **Dieta & Preparo:** cardápio completo de 4 refeições (Café, Almoço, Lanche e Jantar), catálogo de opções e sugestões por IA, além do cálculo automático de **quanto comprar e preparar em lote** para a semana.
-- **Estudos & Habilidades:** cursos organizados em **matérias com contagem de aulas e domínio automático**, links rápidos para pastas no Google Drive e **Hobbies & Habilidades** por constância semanal, sequência e horas acumuladas.
-- **Treino Completo:** configurador interativo ao iniciar (*Mente* com Meditação, Hipnose, Respiração animada personalizável ou Livre com guias → *Alongamento* montado ou playlists → *Local*: **Academia, Casa ou Praça** com treinos PPL/UL pré-montados e demonstrações visuais/GIF/YouTube).
-- **Diário & Notas:** modo leitura completo ao clicar na página, múltiplos cadernos, agrupamento por mês, tags, favoritos, busca instantânea e OCR de fotos via Gemini.
-- **Projetos, Inbox & Banco de Ideias:** projetos estruturados com **etapas (marcos)**, micro-tarefas, destaque da próxima ação, quebra de etapas com IA, **orçamento/compras** e vínculo com o Inbox.
-- **Vida (Eventos, Estantes & Finanças):**
-  - **Eventos & Presentes:** planejador universal (encontros, amigos, família, presentes) com local/Google Maps, fotos, checklist de protagonista e recomendações com IA.
-  - **Estantes & Mídias:** atalhos configuráveis para estantes externas, sincronização real com **AniList** / **MyAnimeList (Jikan)**, importação de CSV (Letterboxd/Goodreads) e estante unificada no app.
-  - **Finanças & Controle:** assinaturas recorrentes e **Freio de Impulso** com contagem regressiva de 10s.
-- **Sincronização Real com Google Drive:** OAuth via Google Identity Services + Drive API v3 (`appDataFolder`), com push, pull, smart sync e auto-sync, além de backup local `.json`.
+O cérebro com TDAH esquece o que não está visível — e trava quando a interface exige decisões demais. O **HollowOS** foi desenhado como um painel único, direto e sem fricção:
+
+- **Zero abstração desnecessária:** todas as 7 categorias abrem direto na sub-aba **`Hoje`** com exatamente o que importa agora.
+- **Fora da Rotina vs Encaixado:** o topo só avisa o que ainda não foi encaixado em uma rotina. Você pode jogar Treino, Estudos, Hobbies, Saúde ou Refeições dentro de qualquer rotina (**Sempre**, **por dia da semana** ou **Somente hoje**).
+- **Modo Lite:** em dias de baixa energia, esconde o excesso e mantém apenas o mínimo viável para você não perder o ritmo.
+- **Abas na sua ordem:** segure e arraste qualquer aba (desktop ou mobile) para reordenar conforme sua prioridade.
+
+---
+
+## Módulos & Recursos (v6.0)
+
+### 1. Início (`Hoje | Semana | Notícias | Estatísticas`)
+- **Rotinas Dinâmicas & Sessão Guiada:** tarefas fixas, por dia da semana ou somente hoje; insira sessões de Treino, Estudos, Cozinha ou sub-rotinas no meio de uma rotina — no Modo Sessão o app executa o bloco e devolve você ao restante da rotina.
+- **Notícias Automáticas às 06:00 + Clima Completo + Eventos do Dia:** briefing automático com abas **Hoje** e **Ontem**, botão **📌 Fixar** para salvar manchetes nos tópicos fixados, previsão completa (sensação, umidade, UV, vento, Manhã/Tarde/Noite) e agenda automática (feriados nacionais, seus eventos marcados e Hoje na História).
+- **Tracker dos Últimos 7 Dias & Estatísticas:** matriz interativa com score diário, sequência ativa (streak), gráfico de consistência de 14 dias, médias de água, treinos, estudos, projetos e distribuição de humor.
+
+### 2. Dieta (`Hoje | Semana | Cardápio | Receitas | Compras`)
+- **Cardápio com Cálculo Automático de Macros & Micros:** crie opções de Café, Almoço/Jantar e Lanche usando receitas salvas; calcula automaticamente calorias, proteína, carbo, gordura, fibras, ferro, cálcio, potássio e vitamina C.
+- **Compras por Corredor (3 Dias ou Semana Toda):** soma automática agrupada por corredor do mercado + botão **📋 Copiar Lista** pronto para WhatsApp + checklist de preparo em lote.
+- **Modo Cozinha Limpo:** uma receita selecionada na tela + ingredientes marcáveis + múltiplos timers simultâneos.
+
+### 3. Estudos (`Hoje | Semana | Acervo`)
+- **Cursos & Trilhas por Matéria:** avance aula por aula até dominar cada matéria e concluir o curso, com atalho direto para pastas no Google Drive.
+- **Hobbies por Constância:** escolha dias fixos ou modo flexível (ex.: 1×/semana sem pressão), cronômetro de prática, sequência e nível.
+- **Sessão de Foco & Estudos:** Sprint TDAH (15/5), Pomodoro (25/5), Deep Work (45/10) ou Livre.
+
+### 4. Treino (`Hoje | Semana | Treinos | Mindfulness | Alongamento`)
+- **Academia, Casa & Praça:** divisão ABC 3×1 cíclica (Laércio Refundini) na Academia, peso corporal em Casa e calistenia na Praça, com **GIFs animados multi-frame** e busca de novos GIFs.
+- **Mindfulness 100% Offline:** respiração guiada animada com som ambiente harmônico para inspirar/segurar/expirar + meditações passo a passo na tela.
+- **Ordem Pessoal Corpo & Mente:** personalize a ordem exata da sua sessão direto na engrenagem da aba.
+
+### 5. Cadernos (`Hoje | [Seus Cadernos] | Todos`)
+- Múltiplos cadernos personalizáveis com **cor própria** e **Tracker de escrita de 30 dias colorido** + **Mapa Emocional (Humor)** abaixo das notas.
+- Leitor em tela cheia, tags, favoritos, busca instantânea, exportação Markdown e OCR de fotos de caderno físico via Gemini IA.
+
+### 6. Projetos (`Hoje | Projetos | Inbox | Ideias`)
+- Projetos estruturados com marcos (etapas), micro-tarefas, quebra automática com IA, orçamento e **Quick Dump** sempre acessível na barra superior.
+
+### 7. Vida (`Hoje | Autoconhecimento | Eventos | Saúde | Manutenção | Estantes | Finanças`)
+- **Quadro Personalizável de Autoconhecimento:** blocos editáveis de Valores, Manual de Energia (recarrega vs drena), Gatilhos TDAH, Limites, Mantras e **Pergunta de Reflexão do Dia**.
+- **Saúde + Bioimpedância:** medicações, suplementos e histórico de composição corporal.
+- **Manutenção:** controle periódico de casa, pets e cuidados pessoais.
+- **Eventos & Presentes:** planejador com previsão do tempo automática na data do encontro + Google Maps.
+- **Estantes Conectadas & Finanças:** AniList, MyAnimeList, importação CSV (Letterboxd/Goodreads), assinaturas e **Freio de Impulso**.
+
+---
+
+## Experiência Zen, Som & Personalização
+
+- **Setup Inicial & Manual Profissional em Tela Cheia:** primeira configuração passo a passo (foto do aparelho, cidade, tema ao vivo, rotina e alertas) + manual completo navegável por teclado (`← / → / Esc`).
+- **Sessão Zen sem distrações:** fundo configurável (*Aurora Escura*, *Tema Limpo*, *Relevo Sutil* ou *Foto do Aparelho*), barra segmentada de progresso e prévia **"A seguir"** do que falta fazer.
+- **Áudio & Lo-fi Offline:** rádio sintetizada 100% offline (Lo-fi Rhodes, Chuva, Ruído Marrom), temas de som customizáveis e upload de MP3 próprios via IndexedDB.
+
+---
+
+## Privacidade & Segurança
+
+- **100% Local-First:** nenhum dado é enviado a servidores próprios; tudo fica no seu navegador/dispositivo (`localStorage` + `IndexedDB`).
+- **Backup & Sync opcionais:** exportação/importação `.json` com proteção contra prototype pollution, ou sincronização opcional na pasta privada `appDataFolder` do seu próprio Google Drive.
+- **Higiene de URLs e Mídia:** validação estrita de links (`http/https`) e imagens (`safeImageUrl`) contra scripts embutidos e CSS injection.
+- **IA 100% Opcional:** recursos de IA usam diretamente a chave gratuita do Google AI Studio que você salvar localmente.
+
+---
 
 ## Como rodar localmente
 
-Por usar ES Modules e Service Worker, abra via servidor HTTP local:
+Por usar ES Modules nativos e Service Worker, sirva a pasta `www/` via HTTP local:
 
 ```bash
 cd www
 python3 -m http.server 8000
 ```
 
-Depois acesse `http://localhost:8000`.
+Abra `http://localhost:8000` no navegador.
+
+### Build Android (APK)
+O projeto utiliza **Capacitor 8** e gera releases automáticas de APK via GitHub Actions sempre que há atualização na branch `main`:
+
+```bash
+npm install
+npm run cap:sync
+```
+
+---
+
+## Contato & Autor
+
+- **Site:** [hollowns.com](https://hollowns.com)
+- **Email (Bugs & Sugestões):** `Luans.almeida@outlook.com`
+- **Releases & APK:** [GitHub Releases](https://github.com/lunar-hns/HollowOS/releases)

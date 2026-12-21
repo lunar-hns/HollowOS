@@ -1,5 +1,5 @@
 import { state, saveState, replaceState, resetState, onStateSaved } from '../state.js';
-import { esc, todayISO, fmtShortDate, nowHHMM, toast, safeCopy, dispatchAction } from '../utils.js';
+import { esc, todayISO, fmtShortDate, nowHHMM, toast, safeCopy, dispatchAction, compressImageFileToDataUrl } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import {
   BUILTIN_THEMES,
@@ -22,9 +22,24 @@ import {
 import { openMusicModal } from './musicPlayer.js';
 import { callGeminiAPI, hasGeminiKey } from './ai.js';
 import { openGuideModal } from '../modules/guia.js';
-import { openContactModal } from '../modules/contato.js';
+import { icon } from '../icons.js';
 
 export { applyThemePreferences };
+
+const CONTACT_EMAIL = 'Luans.almeida@outlook.com';
+const SITE_URL = 'https://hollowns.com';
+const GITHUB_URL = 'https://github.com/lunar-hns/HollowOS';
+
+function stripProtoPollution(obj) {
+  if (!obj || typeof obj !== 'object') return obj;
+  if (Array.isArray(obj)) return obj.map(stripProtoPollution);
+  const clean = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    clean[k] = stripProtoPollution(v);
+  }
+  return clean;
+}
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const DRIVE_FILENAME = 'hollowos_v3_sync.json';
@@ -283,15 +298,31 @@ onStateSaved(() => {
   autoSyncTimer = setTimeout(() => { pushStateToDrive({ silent: true, interactive: false }); }, 2500);
 });
 
-/* -------------------- RENDER DAS 4 ABAS DE CONFIGURAÇÕES -------------------- */
+/* -------------------- RENDER DAS ABAS DE CONFIGURAÇÕES -------------------- */
 function renderSettingsPerfilTab() {
   const p = state.profile || {};
+  const initials = (p.name || 'HO').slice(0, 2).toUpperCase();
   return `
     <div class="col">
       <div class="card col">
-        <div class="small bold">Seu Perfil (Opcional)</div>
-        <div class="tiny muted">Personalize a saudação da tela inicial. Tudo fica salvo apenas no seu aparelho/Drive.</div>
-        <div class="grid-2">
+        <div class="row" style="gap:12px">
+          ${p.avatarUrl
+            ? `<img src="${esc(p.avatarUrl)}" alt="Foto de perfil" class="user-avatar-lg">`
+            : `<span class="user-avatar-lg user-avatar-initials">${esc(initials)}</span>`
+          }
+          <div class="col flex-1" style="gap:6px">
+            <div class="small bold">Foto de Perfil</div>
+            <div class="row-wrap">
+              <label class="btn btn-xs btn-cyan" style="cursor:pointer">
+                📷 Enviar do aparelho
+                <input type="file" accept="image/*" class="hidden" data-action="prof-avatar-upload">
+              </label>
+              ${p.avatarUrl ? `<button type="button" class="btn btn-xs btn-ghost" data-action="prof-avatar-clear">Remover</button>` : ''}
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2 mt-2">
           <div class="field mb-0">
             <label class="label">Nome / Apelido</label>
             <input class="input" id="cfg-prof-name" value="${esc(p.name || '')}" placeholder="Como quer ser chamado(a)">
@@ -306,15 +337,84 @@ function renderSettingsPerfilTab() {
           <input class="input" id="cfg-prof-focus" value="${esc(p.focus || '')}" placeholder="Ex: Consistência nos treinos e estudos">
         </div>
         <div class="field mb-0">
-          <label class="label">Avatar (URL de imagem opcional)</label>
-          <input class="input" id="cfg-prof-avatar" value="${esc(p.avatarUrl || '')}" placeholder="https://... ou deixe vazio p/ iniciais">
+          <label class="label">Ou cole URL de avatar (opcional)</label>
+          <input class="input" id="cfg-prof-avatar" value="${esc(p.avatarUrl && !p.avatarUrl.startsWith('data:') ? p.avatarUrl : '')}" placeholder="https://... (deixe vazio se enviou do aparelho)">
         </div>
-        <div class="row-wrap">
+        <div class="row-wrap mt-1">
           <button type="button" class="btn btn-sm btn-primary" data-action="cfg-save-profile">Salvar Perfil</button>
-          <button type="button" class="btn btn-sm btn-ghost" data-action="cfg-open-guide">Guia Prático</button>
-          <button type="button" class="btn btn-sm btn-cyan" data-action="open-contact-modal">Sobre & Contato</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-action="cfg-redo-onboarding">Refazer Setup Inicial</button>
         </div>
       </div>
+    </div>
+  `;
+}
+
+function renderSettingsSobreTab() {
+  return `
+    <div class="col">
+      <div class="card col" style="border-color:var(--primary-line);background:var(--primary-soft)">
+        <div class="between">
+          <span class="badge badge-cyan">HOLLOWOS v6.0</span>
+          <span class="tiny mono muted">Offline-first · Anti-TDAH</span>
+        </div>
+        <p class="small">
+          Sistema pessoal gratuito, privado (seus dados ficam no seu aparelho ou no seu Google Drive) e desenhado para mentes que precisam de clareza visual. Encontrou um bug ou tem uma ideia? Fale comigo!
+        </p>
+        <div class="row-wrap">
+          <button type="button" class="btn btn-xs btn-primary" data-action="cfg-open-guide">📖 Manual Completo (Tela Cheia)</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="cfg-redo-onboarding">✨ Assistente Inicial</button>
+        </div>
+      </div>
+
+      <div class="card col">
+        <div class="small bold">${icon('mail', 14)} Contato direto (Bugs & Sugestões)</div>
+        <div class="between" style="flex-wrap:wrap;gap:8px">
+          <code class="small primary">${CONTACT_EMAIL}</code>
+          <div class="row" style="gap:6px">
+            <button type="button" class="btn btn-xs btn-ghost" data-action="contact-copy-email">Copiar email</button>
+            <a class="btn btn-xs btn-primary" href="mailto:${CONTACT_EMAIL}?subject=HollowOS%20-%20Feedback%20ou%20Bug">Enviar Email ↗</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card col">
+          <div class="small bold">${icon('globe', 14)} Conheça meu trabalho</div>
+          <p class="tiny muted">Outros projetos, artes e estantes pessoais.</p>
+          <a class="btn btn-xs btn-cyan mt-1" href="${SITE_URL}" target="_blank" rel="noopener noreferrer">Visitar hollowns.com ↗</a>
+        </div>
+
+        <div class="card col">
+          <div class="small bold">${icon('code', 14)} Código Aberto (GitHub)</div>
+          <p class="tiny muted">Atualizações, APK Android nas Releases e Issues.</p>
+          <div class="row-wrap mt-1">
+            <a class="btn btn-xs btn-primary" href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">Repo ↗</a>
+            <a class="btn btn-xs btn-ghost" href="${GITHUB_URL}/releases" target="_blank" rel="noopener noreferrer">APK ↗</a>
+            <a class="btn btn-xs btn-ghost" href="${GITHUB_URL}/issues" target="_blank" rel="noopener noreferrer">Issues ↗</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="card between" style="border-style:dashed;opacity:0.9">
+        <div>
+          <div class="small bold">${icon('heart', 14)} Apoiar o Projeto (Doação)</div>
+          <div class="tiny muted">Em breve link para quem quiser apoiar o desenvolvimento.</div>
+        </div>
+        <span class="badge badge-amber">Em breve</span>
+      </div>
+
+      <details class="card">
+        <summary class="tiny bold muted" style="cursor:pointer">APIs gratuitas & bibliotecas usadas</summary>
+        <div class="col mt-2 tiny muted" style="gap:4px">
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="primary">• Google Gemini API (AI Studio) — IA opcional ↗</a>
+          <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">• Open-Meteo — Clima ao vivo e previsão detalhada (sem chave) ↗</a>
+          <a href="https://brasilapi.com.br/" target="_blank" rel="noopener noreferrer">• BrasilAPI & Wikipedia — Feriados e Hoje na História (sem chave) ↗</a>
+          <a href="https://nominatim.openstreetmap.org/" target="_blank" rel="noopener noreferrer">• OpenStreetMap / Nominatim — Busca real de lugares ↗</a>
+          <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener noreferrer">• ExerciseDB & Free Exercise DB — GIFs de exercícios ↗</a>
+          <a href="https://anilist.co/" target="_blank" rel="noopener noreferrer">• AniList / OpenLibrary / TVMaze / iTunes — Capas reais ↗</a>
+          <a href="https://capacitorjs.com/" target="_blank" rel="noopener noreferrer">• Capacitor 8 — Empacotamento PWA + Android APK ↗</a>
+        </div>
+      </details>
     </div>
   `;
 }
@@ -398,6 +498,30 @@ function renderSettingsAparenciaTab() {
           <span class="small muted">Animações da interface</span>
           <button type="button" class="btn btn-xs ${animationsOn ? 'btn-cyan' : 'btn-ghost'}" data-action="theme-animations">${animationsOn ? 'Ativas' : 'Desativadas'}</button>
         </div>
+      </div>
+
+      <div class="card col">
+        <div class="small bold">Fundo da Tela de Sessão (Modo Foco / Treino)</div>
+        <div class="tiny muted">Escolha um visual imersivo sem distrações ou envie sua própria foto do aparelho.</div>
+        <div class="row-wrap mt-1">
+          ${[
+            ['aurora', 'Aurora Escura'],
+            ['theme', 'Tema Limpo'],
+            ['topo', 'Relevo Sutil'],
+            ['image', 'Foto Própria']
+          ].map(([id, lbl]) => `
+            <button type="button" class="btn btn-xs ${(state.ui.sessionBg?.mode || 'aurora') === id ? 'btn-primary' : 'btn-ghost'}" data-action="swp-mode" data-mode="${id}">${lbl}</button>
+          `).join('')}
+        </div>
+        ${(state.ui.sessionBg?.mode || 'aurora') === 'image' ? `
+          <div class="row-wrap mt-1">
+            <label class="btn btn-xs btn-cyan" style="cursor:pointer">
+              📷 Enviar foto do aparelho
+              <input type="file" accept="image/*" class="hidden" data-action="session-wp-upload">
+            </label>
+            ${state.ui.sessionBg?.imageUrl ? `<span class="tiny primary">✓ Foto salva</span>` : `<span class="tiny dim">Nenhuma foto selecionada</span>`}
+          </div>
+        ` : ''}
       </div>
     </div>
   `;
@@ -577,19 +701,6 @@ function renderSettingsSyncTab() {
         </details>
       </div>
 
-      <details class="card">
-        <summary class="small bold" style="cursor:pointer">Links Fáceis — APIs & Bibliotecas do App</summary>
-        <div class="col mt-2 tiny muted" style="gap:5px">
-          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="primary">• Google AI Studio — Chave Gratuita Gemini ↗</a>
-          <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer" class="primary">• Google Cloud Console — Credenciais Google Drive ↗</a>
-          <a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener noreferrer">• Open-Meteo — API de Clima (gratuita, sem chave) ↗</a>
-          <a href="https://nominatim.org/release-docs/latest/api/Search/" target="_blank" rel="noopener noreferrer">• OpenStreetMap / Nominatim — Busca de Lugares (sem chave) ↗</a>
-          <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener noreferrer">• Free Exercise DB — Base aberta de exercícios ↗</a>
-          <a href="https://docs.anilist.co/" target="_blank" rel="noopener noreferrer">• AniList API · OpenLibrary · TVMaze · iTunes (Estantes) ↗</a>
-          <a href="https://capacitorjs.com/docs" target="_blank" rel="noopener noreferrer">• Capacitor 8 — Build Android APK / PWA ↗</a>
-        </div>
-      </details>
-
       <div class="card late-card between">
         <div class="small bold rose">Restaurar dados iniciais</div>
         <button type="button" class="btn btn-xs btn-rose" data-action="drive-reset">Resetar</button>
@@ -607,6 +718,7 @@ export function openDriveModal(render = lastRenderFn) {
   else if (tab === 'som') bodyHtml = renderSettingsSomTab();
   else if (tab === 'notificacoes') bodyHtml = renderSettingsNotificacoesTab();
   else if (tab === 'sync') bodyHtml = renderSettingsSyncTab();
+  else if (tab === 'sobre') bodyHtml = renderSettingsSobreTab();
   else bodyHtml = renderSettingsPerfilTab();
 
   const tabNav = `
@@ -616,7 +728,8 @@ export function openDriveModal(render = lastRenderFn) {
         ['aparencia', 'Aparência'],
         ['som', 'Som'],
         ['notificacoes', 'Alertas'],
-        ['sync', 'Sync & IA']
+        ['sync', 'Sync & IA'],
+        ['sobre', 'Sobre']
       ].map(([id, lbl]) => `
         <button type="button" class="sub-tab flex-1 ${tab === id ? 'active' : ''}" data-action="cfg-tab" data-tab="${id}">${lbl}</button>
       `).join('')}
@@ -728,12 +841,29 @@ const CLICK_ACTIONS = {
       if (err?.name !== 'AbortError') exportBackupJson();
     }
   },
-  'cfg-open-guide': (_, render) => openGuideModal(render, false),
+  'cfg-open-guide': (_, render) => { closeModal(); openGuideModal(render, false); },
+  'cfg-redo-onboarding': (_, render) => { closeModal(); openGuideModal(render, true); },
+  'prof-avatar-clear': (_, render) => {
+    state.profile = state.profile || {};
+    state.profile.avatarUrl = '';
+    saveState();
+    render();
+    openDriveModal(render);
+    toast('Foto de perfil removida.', '');
+  },
+  'swp-mode': (el, render) => {
+    state.ui.sessionBg = state.ui.sessionBg || { mode: 'aurora', imageUrl: '', dim: 0.72 };
+    state.ui.sessionBg.mode = el.dataset.mode || 'aurora';
+    saveState();
+    openDriveModal(render);
+  },
   'cfg-save-profile': (_, render) => {
+    const typedUrl = document.getElementById('cfg-prof-avatar')?.value.trim() || '';
+    const existingDataUrl = state.profile?.avatarUrl?.startsWith('data:') ? state.profile.avatarUrl : '';
     state.profile = {
       name: document.getElementById('cfg-prof-name')?.value.trim() || '',
       focus: document.getElementById('cfg-prof-focus')?.value.trim() || '',
-      avatarUrl: document.getElementById('cfg-prof-avatar')?.value.trim() || ''
+      avatarUrl: typedUrl || existingDataUrl
     };
     state.userCity = document.getElementById('cfg-city')?.value.trim() || '';
     saveState();
@@ -890,18 +1020,40 @@ export function handleDriveChange(act, el, render) {
     return true;
   }
 
+  if (act === 'prof-avatar-upload' && el.files?.[0]) {
+    compressImageFileToDataUrl(el.files[0], 240, 0.85).then((dataUrl) => {
+      state.profile = state.profile || {};
+      state.profile.avatarUrl = dataUrl;
+      saveState();
+      render();
+      openDriveModal(render);
+      toast('Foto de perfil atualizada!', 'emerald');
+    }).catch(() => toast('Não foi possível ler esta imagem.', 'rose'));
+    return true;
+  }
+
+  if (act === 'session-wp-upload' && el.files?.[0]) {
+    compressImageFileToDataUrl(el.files[0], 1440, 0.8).then((dataUrl) => {
+      state.ui.sessionBg = state.ui.sessionBg || { mode: 'image', imageUrl: '', dim: 0.72 };
+      state.ui.sessionBg.imageUrl = dataUrl;
+      state.ui.sessionBg.mode = 'image';
+      saveState();
+      openDriveModal(render);
+      toast('Wallpaper da sessão salvo!', 'emerald');
+    }).catch(() => toast('Não foi possível ler esta imagem.', 'rose'));
+    return true;
+  }
+
   if (act === 'wp-upload' && el.files?.[0]) {
-    const reader = new FileReader();
-    reader.onload = () => {
+    compressImageFileToDataUrl(el.files[0], 1440, 0.8).then((dataUrl) => {
       state.ui.wallpaper = state.ui.wallpaper || {};
-      state.ui.wallpaper.imageUrl = String(reader.result || '');
+      state.ui.wallpaper.imageUrl = dataUrl;
       state.ui.wallpaper.mode = 'image';
       applyWallpaper();
       saveState();
       openDriveModal(render);
       toast('Wallpaper personalizado salvo!', 'emerald');
-    };
-    reader.readAsDataURL(el.files[0]);
+    }).catch(() => toast('Não foi possível ler esta imagem.', 'rose'));
     return true;
   }
 
@@ -909,7 +1061,7 @@ export function handleDriveChange(act, el, render) {
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const parsed = JSON.parse(String(reader.result));
+        const parsed = stripProtoPollution(JSON.parse(String(reader.result)));
         if (!parsed || typeof parsed !== 'object') throw new Error('inválido');
         replaceState(parsed);
         applyThemePreferences();

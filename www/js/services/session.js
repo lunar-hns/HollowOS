@@ -1,5 +1,5 @@
 import { state, saveState } from '../state.js';
-import { esc, safeHref, extractYouTubeId, todayISO, fmtTimer, toast, dispatchAction } from '../utils.js';
+import { esc, safeHref, safeImageUrl, extractYouTubeId, todayISO, fmtTimer, toast, dispatchAction } from '../utils.js';
 import { icon } from '../icons.js';
 import { closeModal } from '../ui.js';
 import { playSfx, playBreathCue } from './sound.js';
@@ -9,7 +9,9 @@ import { isMusicPlaying, getMusicTitle, toggleQuickMusic, openMusicModal } from 
 import {
   buildBodyMindSteps,
   getTodayScheduledStudy,
-  buildStudySteps
+  buildStudySteps,
+  isTaskActiveToday,
+  getRoutedItemsForRoutine
 } from './sessionBuilders.js';
 
 /* -------------------- GUIA EMBUTIDO DE MEDITAÇÃO & RESPIRAÇÃO -------------------- */
@@ -241,6 +243,26 @@ export function startCustomSession({ mode, refId, title, steps }) {
   document.getElementById('session-overlay').classList.remove('hidden');
 }
 
+function applySessionOverlayBackground(overlay) {
+  if (!overlay) return;
+  const bg = state.ui.sessionBg || { mode: 'aurora', imageUrl: '', dim: 0.72 };
+  overlay.dataset.bgMode = bg.mode || 'aurora';
+
+  if (bg.mode === 'image' && bg.imageUrl) {
+    const safeUrl = safeImageUrl(bg.imageUrl);
+    if (safeUrl) {
+      const dim = Math.max(0.25, Math.min(0.92, Number(bg.dim) || 0.72));
+      overlay.style.backgroundImage = `linear-gradient(rgba(5,5,8,${dim}), rgba(5,5,8,${Math.min(0.96, dim + 0.12)})), url("${safeUrl}")`;
+      overlay.style.backgroundSize = 'cover';
+      overlay.style.backgroundPosition = 'center';
+      return;
+    }
+  }
+  overlay.style.backgroundImage = '';
+  overlay.style.backgroundSize = '';
+  overlay.style.backgroundPosition = '';
+}
+
 function flattenRoutineSteps(routineId, visited = new Set(), prefix = '') {
   if (!routineId || visited.has(routineId)) return [];
   visited.add(routineId);
@@ -248,15 +270,25 @@ function flattenRoutineSteps(routineId, visited = new Set(), prefix = '') {
   const routine = state.routines.find(item => item.id === routineId);
   if (!routine) return [];
 
-  const essentialOnly = state.ui.lowBattery ? routine.tasks.filter(task => task.essential) : routine.tasks;
-  const list = essentialOnly.length ? essentialOnly : routine.tasks;
+  const todayTasks = routine.tasks.filter(t => isTaskActiveToday(t));
+  const essentialOnly = state.ui.lowBattery ? todayTasks.filter(task => task.essential) : todayTasks;
+  const list = essentialOnly.length ? essentialOnly : todayTasks;
+  const routed = getRoutedItemsForRoutine(routine.id);
   const out = [];
 
-  for (const task of list) {
+  for (let tIdx = 0; tIdx < list.length; tIdx++) {
+    const task = list[tIdx];
+    const nextMainTitle = list[tIdx + 1]?.title || (routed[0]?.title || '');
+
     if (task.syncType === 'subroutine' && task.syncTargetId) {
       const nested = flattenRoutineSteps(task.syncTargetId, new Set(visited), `${task.title} · `);
       if (nested.length) {
-        out.push(...nested);
+        nested.forEach((s, i) => out.push({
+          ...s,
+          sectionName: task.title,
+          sectionPos: `${i + 1}/${nested.length}`,
+          returnToTitle: nextMainTitle
+        }));
         continue;
       }
     }
@@ -264,7 +296,15 @@ function flattenRoutineSteps(routineId, visited = new Set(), prefix = '') {
     if (task.syncType === 'session_body_mind') {
       const bmSteps = buildBodyMindSteps();
       if (bmSteps.length) {
-        bmSteps.forEach(s => out.push({ ...s, badge: s.badge || 'Corpo & Mente', parentTaskId: task.id, routineId: routine.id }));
+        bmSteps.forEach((s, i) => out.push({
+          ...s,
+          badge: s.badge || 'Corpo & Mente',
+          sectionName: 'Sessão Corpo & Mente',
+          sectionPos: `${i + 1}/${bmSteps.length}`,
+          returnToTitle: nextMainTitle,
+          parentTaskId: task.id,
+          routineId: routine.id
+        }));
         continue;
       }
     }
@@ -275,10 +315,17 @@ function flattenRoutineSteps(routineId, visited = new Set(), prefix = '') {
         const stSteps = buildStudySteps({
           courseId: sched.course?.id || '',
           subjectId: sched.subject?.id || '',
-          mode: sched.mode || 'pomodoro'
+          mode: sched.mode || state.studyPlan?.defaultMode || 'pomodoro'
         });
         if (stSteps.length) {
-          stSteps.forEach(s => out.push({ ...s, parentTaskId: task.id, routineId: routine.id }));
+          stSteps.forEach((s, i) => out.push({
+            ...s,
+            sectionName: 'Sessão de Estudos',
+            sectionPos: `${i + 1}/${stSteps.length}`,
+            returnToTitle: nextMainTitle,
+            parentTaskId: task.id,
+            routineId: routine.id
+          }));
           continue;
         }
       }
@@ -305,6 +352,61 @@ function flattenRoutineSteps(routineId, visited = new Set(), prefix = '') {
       durationSec: task.durationSec || 0
     });
   }
+
+  // Inclui itens encaixados dinamicamente nesta rotina hoje (Sempre / Por Dia / Só Hoje)
+  for (let rIdx = 0; rIdx < routed.length; rIdx++) {
+    const it = routed[rIdx];
+    if (it.done) continue;
+    const nextAfter = routed[rIdx + 1]?.title || '';
+
+    if (it.kind === 'workout') {
+      const bmSteps = buildBodyMindSteps();
+      if (bmSteps.length) {
+        bmSteps.forEach((s, i) => out.push({
+          ...s,
+          badge: s.badge || 'Corpo & Mente',
+          sectionName: 'Corpo & Mente (Encaixado)',
+          sectionPos: `${i + 1}/${bmSteps.length}`,
+          returnToTitle: nextAfter,
+          routineId: routine.id
+        }));
+        continue;
+      }
+    }
+
+    if (it.kind === 'study') {
+      const sched = getTodayScheduledStudy();
+      if (!sched.isOff) {
+        const stSteps = buildStudySteps({
+          courseId: sched.course?.id || '',
+          subjectId: sched.subject?.id || '',
+          mode: sched.mode || state.studyPlan?.defaultMode || 'pomodoro'
+        });
+        if (stSteps.length) {
+          stSteps.forEach((s, i) => out.push({
+            ...s,
+            sectionName: 'Foco & Estudos (Encaixado)',
+            sectionPos: `${i + 1}/${stSteps.length}`,
+            returnToTitle: nextAfter,
+            routineId: routine.id
+          }));
+          continue;
+        }
+      }
+    }
+
+    out.push({
+      id: `routed_${it.itemKey}`,
+      routineId: routine.id,
+      kind: 'routed-item',
+      routedItem: it,
+      badge: `${it.tag} · ${it.assignment.scopeLabel}`,
+      title: it.title,
+      subtitle: it.meta || '',
+      durationSec: it.kind === 'hobby' ? 900 : 0
+    });
+  }
+
   return out;
 }
 
@@ -547,6 +649,8 @@ export function renderSessionOverlay() {
     return;
   }
 
+  applySessionOverlayBackground(overlay);
+
   if (session.finished) {
     overlay.innerHTML = renderFinishedScreen();
     return;
@@ -554,18 +658,24 @@ export function renderSessionOverlay() {
 
   const step = session.steps[session.idx];
   const realItem = getSessionRealItem(step);
-  const progressPct = Math.round(((session.idx + 1) / session.steps.length) * 100);
+  const remainingCount = Math.max(0, session.steps.length - session.idx - 1);
+  const upcomingSteps = session.steps.slice(session.idx + 1, session.idx + 3);
   const timerPct = session.secTotal > 0 ? Math.round(((session.secTotal - session.secLeft) / session.secTotal) * 100) : 0;
   const urgentClass = !step.stopwatch && session.secLeft <= 10 && session.secLeft > 0 ? 'urgent' : '';
   const showStandardTimer = step.kind !== 'breathing' && (session.secTotal > 0 || step.stopwatch);
   const playing = isMusicPlaying();
   const musicTitle = getMusicTitle();
+  const curBgMode = state.ui.sessionBg?.mode || 'aurora';
+
+  const segBars = session.steps.length <= 24
+    ? `<div class="zen-seg-track" aria-hidden="true">${session.steps.map((_, i) => `<span class="zen-seg ${i < session.idx ? 'done' : (i === session.idx ? 'now' : '')}"></span>`).join('')}</div>`
+    : `<div class="zen-progress-rail"><i style="width:${Math.round(((session.idx + 1) / session.steps.length) * 100)}%"></i></div>`;
 
   overlay.innerHTML = `
-    <div class="zen-progress-rail"><i style="width:${progressPct}%"></i></div>
+    ${segBars}
 
     <div class="zen-topbar">
-      <button type="button" class="btn btn-xs btn-ghost" data-action="session-toggle-drawer" title="Ver lista de etapas">
+      <button type="button" class="btn btn-xs btn-ghost" data-action="session-toggle-drawer" title="Ver fila completa de etapas">
         <span class="mono primary">${session.idx + 1}/${session.steps.length}</span>
         <span class="hide-mob muted">${esc(session.title)}</span>
         <span class="tiny dim">▾</span>
@@ -583,21 +693,32 @@ export function renderSessionOverlay() {
     </div>
 
     <div id="zen-steps-drawer" class="zen-steps-drawer ${session.stepsDrawerOpen ? '' : 'hidden'}">
-      <div class="between mb-2">
-        <span class="tiny mono muted">ETAPAS DA SESSÃO</span>
-        <button type="button" class="btn btn-xs btn-ghost" data-action="session-toggle-auto" id="sess-auto-btn">Auto-timer: ${state.ui.autoTimer ? 'ON' : 'OFF'}</button>
+      <div class="between mb-2" style="flex-wrap:wrap;gap:6px">
+        <span class="tiny mono muted">FILA DA SESSÃO · Faltam ${remainingCount}</span>
+        <div class="row" style="gap:4px">
+          ${[['aurora', 'Aurora'], ['theme', 'Limpo'], ['topo', 'Relevo']].map(([m, l]) => `
+            <button type="button" class="btn btn-xs ${curBgMode === m ? 'btn-primary' : 'btn-ghost'}" data-action="session-bg-mode" data-mode="${m}">${l}</button>
+          `).join('')}
+          <button type="button" class="btn btn-xs btn-ghost" data-action="session-toggle-auto" id="sess-auto-btn">Auto: ${state.ui.autoTimer ? 'ON' : 'OFF'}</button>
+        </div>
       </div>
       <div class="col" style="gap:4px">
         ${session.steps.map((s, i) => `
           <button type="button" class="sub-row ${i === session.idx ? 'primary bold' : (i < session.idx ? 'muted' : '')}" style="justify-content:space-between;width:100%" data-action="session-jump-step" data-idx="${i}">
-            <span>${i < session.idx ? '✓' : (i === session.idx ? '▸' : '·')} ${esc(s.title)}</span>
-            <span class="tiny dim">${esc(s.badge || '')}</span>
+            <span>${i < session.idx ? '✓' : (i === session.idx ? '▸' : '○')} ${esc(s.title)}</span>
+            <span class="tiny dim">${esc(s.sectionName || s.badge || '')}</span>
           </button>
         `).join('')}
       </div>
     </div>
 
     <div class="zen-stage">
+      ${step.sectionName ? `
+        <div class="zen-context-pill">
+          <span class="primary bold">${esc(step.sectionName)} (${esc(step.sectionPos || '')})</span>
+          ${step.returnToTitle ? `<span class="dim">→ depois: ${esc(step.returnToTitle)}</span>` : ''}
+        </div>
+      ` : ''}
       ${step.badge ? `<span class="badge badge-cyan">${esc(step.badge)}</span>` : ''}
       <h1 class="zen-title">${esc(step.title)}</h1>
       ${step.subtitle ? `<p class="small muted" style="margin-top:-6px">${esc(step.subtitle)}</p>` : ''}
@@ -614,18 +735,34 @@ export function renderSessionOverlay() {
       ${renderChecklistSection(realItem?.preTasks || [], realItem?.subTasks || [])}
     </div>
 
-    <div class="zen-footer">
-      ${session.idx > 0 ? `<button type="button" class="btn btn-sm btn-ghost" data-action="session-prev" aria-label="Etapa anterior">←</button>` : ''}
-      ${(showStandardTimer || step.kind === 'breathing') ? `
-        <button type="button" class="btn btn-sm btn-ghost" id="sess-toggle-btn" data-action="session-timer-toggle">
-          ${session.running ? '⏸ Pausar' : '▶ Iniciar'}
+    <div class="zen-bottom-dock">
+      ${upcomingSteps.length ? `
+        <button type="button" class="zen-upnext-bar" data-action="session-toggle-drawer" title="Clique para ver todas as etapas restantes">
+          <span class="tiny mono primary bold">FALTAM ${remainingCount}</span>
+          <span class="tiny muted flex-1" style="text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+            A seguir: <strong>${esc(upcomingSteps[0].title)}</strong>${upcomingSteps[1] ? ` → ${esc(upcomingSteps[1].title)}` : ''}
+          </span>
+          <span class="tiny dim">ver fila ▴</span>
         </button>
-      ` : ''}
-      ${(showStandardTimer && !step.stopwatch) ? `
-        <button type="button" class="btn btn-sm btn-ghost" data-action="session-timer-add">+30s</button>
-      ` : ''}
-      <button type="button" class="btn btn-sm btn-ghost" data-action="session-skip">Pular</button>
-      <button type="button" class="btn btn-sm btn-primary flex-1" data-action="session-done-next">Concluir →</button>
+      ` : `
+        <div class="zen-upnext-bar" style="justify-content:center">
+          <span class="tiny mono primary bold">★ ÚLTIMA ETAPA DA SESSÃO</span>
+        </div>
+      `}
+
+      <div class="zen-footer">
+        ${session.idx > 0 ? `<button type="button" class="btn btn-sm btn-ghost" data-action="session-prev" aria-label="Etapa anterior">←</button>` : ''}
+        ${(showStandardTimer || step.kind === 'breathing') ? `
+          <button type="button" class="btn btn-sm btn-ghost" id="sess-toggle-btn" data-action="session-timer-toggle">
+            ${session.running ? '⏸ Pausar' : '▶ Iniciar'}
+          </button>
+        ` : ''}
+        ${(showStandardTimer && !step.stopwatch) ? `
+          <button type="button" class="btn btn-sm btn-ghost" data-action="session-timer-add">+30s</button>
+        ` : ''}
+        <button type="button" class="btn btn-sm btn-ghost" data-action="session-skip">Pular</button>
+        <button type="button" class="btn btn-sm btn-primary flex-1" data-action="session-done-next">Concluir →</button>
+      </div>
     </div>
   `;
 }
@@ -667,6 +804,14 @@ const CLICK_ACTIONS = {
     session.active = false;
     document.getElementById('session-overlay').classList.add('hidden');
     import('./kitchen.js').then(m => m.openKitchenMode());
+  },
+  'session-bg-mode': (el) => {
+    state.ui.sessionBg = state.ui.sessionBg || { mode: 'aurora', imageUrl: '', dim: 0.72 };
+    state.ui.sessionBg.mode = el.dataset.mode || 'aurora';
+    saveState({ notify: false });
+    applySessionOverlayBackground(document.getElementById('session-overlay'));
+    playSfx('click');
+    renderSessionOverlay();
   },
   'session-toggle-auto': () => {
     state.ui.autoTimer = !state.ui.autoTimer;
@@ -715,10 +860,36 @@ const CLICK_ACTIONS = {
   },
   'session-skip': () => loadSessionStep(session.idx + 1),
   'session-done-next': () => {
-    const realItem = getSessionRealItem(session.steps[session.idx]);
+    const curStep = session.steps[session.idx];
+    const realItem = getSessionRealItem(curStep);
     if (realItem) {
       realItem.done = true;
       if (session.mode === 'routine') applyTaskSync(realItem, true);
+    }
+    // Se for item dinâmico encaixado (saúde, manutenção, refeição, hobby), marca no estado real!
+    if (curStep?.kind === 'routed-item' && curStep.routedItem) {
+      const r = curStep.routedItem;
+      const today = todayISO();
+      if (r.kind === 'med') {
+        const it = state.healthGroups.find(g => g.id === r.gid)?.items.find(x => x.id === r.refId);
+        if (it) it.taken = true;
+      } else if (r.kind === 'meal') {
+        const m = state.diet.meals.find(x => x.id === r.refId);
+        if (m) m.done = true;
+      } else if (r.kind === 'maint') {
+        const rad = state.radar.find(x => x.id === r.refId);
+        if (rad) {
+          rad.history = rad.history || [];
+          if (!rad.history.includes(today)) rad.history.push(today);
+        }
+      } else if (r.kind === 'hobby') {
+        const hb = state.hobbies.find(x => x.id === r.refId);
+        if (hb) {
+          hb.totalMinutes = (Number(hb.totalMinutes) || 0) + 15;
+          hb.practiceDates = hb.practiceDates || [];
+          if (!hb.practiceDates.includes(today)) hb.practiceDates.push(today);
+        }
+      }
     }
     saveState();
     playSfx('check');

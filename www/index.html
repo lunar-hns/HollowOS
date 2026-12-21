@@ -63,7 +63,7 @@
 <main class="container" id="app-main"></main>
 
 <footer class="app-footer">
-  <span>HOLLOWOS v5.5</span>
+  <span>HOLLOWOS v6.0</span>
   <div class="row-wrap" style="gap:10px">
     <button type="button" class="footer-link" data-action="open-guide">Guia</button>
     <button type="button" class="footer-link" data-action="open-contact-modal">Sobre & Contato</button>
@@ -84,6 +84,9 @@
 <!-- ==================== MODO COZINHA MULTI-TIMER ==================== -->
 <div class="kitchen-overlay hidden" id="kitchen-overlay" role="dialog" aria-modal="true" aria-label="Modo Cozinha"></div>
 
+<!-- ==================== MANUAL & SETUP INICIAL FULLSCREEN ==================== -->
+<div class="guide-overlay hidden" id="guide-overlay" role="dialog" aria-modal="true" aria-label="Guia e Configuração do HollowOS"></div>
+
 <!-- ==================== MODAL REUTILIZÁVEL ==================== -->
 <div class="modal-backdrop hidden" id="modal-backdrop" role="dialog" aria-modal="true">
   <div class="modal-box" id="modal-box"></div>
@@ -92,7 +95,7 @@
 <!-- ==================== TOASTS ==================== -->
 <div class="toast-wrap" id="toast-wrap" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./js/app.js?v=5.5.0"></script>
+<script type="module" src="./js/app.js?v=6.0.0"></script>
 <script>
 setTimeout(function () {
   var m = document.getElementById('app-main');

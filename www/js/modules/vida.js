@@ -17,8 +17,63 @@ import {
 } from '../services/trackers.js';
 import { fetchWeatherForDate } from '../services/weather.js';
 import { renderSaudeSection, renderTrackerSection } from './saude.js';
-import { renderNoticiasSection } from './noticias.js';
 import { tabGearButton } from '../services/tabConfig.js';
+import { playSfx } from '../services/sound.js';
+
+const SELF_COLORS = ['#40eac4', '#38bdf8', '#4ade80', '#f59e0b', '#a855f7', '#fb7185'];
+
+const DAILY_REFLECTION_PROMPTS = [
+  'Qual foi a última coisa que fez você perder a noção do tempo de um jeito bom?',
+  'Que hábito pequeno, se feito quase todo dia nos próximos 3 meses, mudaria sua paz mental?',
+  'Qual limite saudável você precisa proteger melhor nesta semana?',
+  'Quando você sente sobrecarga ou travamento, o que realmente ajuda você a respirar e recomeçar?',
+  'Do que você tem se orgulhado ultimamente que quase nunca para para reconhecer?',
+  'Se você pudesse tirar apenas UMA fricção da sua rotina amanhã, qual seria?',
+  'Que tipo de pessoa, ambiente ou conversa deixa você mais leve depois?',
+  'O que você faz por medo de errar ou desagradar, e o que faria se escolhesse por curiosidade?',
+  'Qual habilidade ou assunto você gostaria de explorar sem a obrigação de ser perfeito?',
+  'Como você saberia, hoje à noite, que o dia valeu a pena mesmo não sendo perfeito?'
+];
+
+const SELF_BLOCK_PRESETS = [
+  {
+    kind: 'split',
+    title: 'Meus Limites Saudáveis',
+    color: '#fb7185',
+    leftLabel: 'Eu digo SIM para',
+    leftItems: ['Pausas reais sem culpa', 'Relações recíprocas e claras', 'Projetos alinhados com minha fase'],
+    rightLabel: 'Eu digo NÃO para',
+    rightItems: ['Compromissos de última hora por pressão', 'Comparação constante nas redes', 'Viver no modo urgência o dia todo']
+  },
+  {
+    kind: 'chips',
+    title: 'Coisas que me trazem paz',
+    color: '#38bdf8',
+    content: 'Pequenos âncoras sensoriais e momentos simples que regulam meu sistema nervoso.',
+    tags: ['Café sem pressa', 'Música boa no fone', 'Quarto organizado', 'Caminhada no fim da tarde', 'Banho quente']
+  },
+  {
+    kind: 'note',
+    title: 'Carta para o Eu do Futuro',
+    color: '#a855f7',
+    content: 'Lembre-se de onde você começou. Dias difíceis não apagam seu progresso — volte para o básico (água, sono, 1 passo pequeno) e siga em frente com gentileza.'
+  },
+  {
+    kind: 'split',
+    title: 'Sinais de Alerta Emocional',
+    color: '#f59e0b',
+    leftLabel: 'Sinais de que estou saturando',
+    leftItems: ['Irritabilidade por detalhes pequenos', 'Adiar até coisas simples', 'Vontade de sumir / rolar feed sem parar'],
+    rightLabel: 'Primeiros socorros',
+    rightItems: ['Ativar Modo Lite hoje', 'Comer bem + beber água + dormir cedo', 'Conversar com alguém de confiança ou escrever nos Cadernos']
+  }
+];
+
+function getDailyReflectionPrompt() {
+  const iso = todayISO();
+  const seed = iso.split('-').reduce((a, b) => a + Number(b), 0);
+  return DAILY_REFLECTION_PROMPTS[seed % DAILY_REFLECTION_PROMPTS.length];
+}
 
 const EVENT_OCCASIONS = ['Encontro', 'Amigos', 'Família', 'Aniversário', 'Presente', 'Outro'];
 const EVENT_TYPES = ['Passeio', 'Jantar', 'Presente', 'Viagem', 'Surpresa', 'Evento'];
@@ -81,10 +136,10 @@ async function populateWeatherBox(elId, cityQuery, isoDate) {
 function renderSubNav(sub) {
   const tabs = [
     ['hoje', 'Hoje'],
+    ['autoconhecimento', 'Autoconhecimento'],
     ['eventos', 'Eventos'],
     ['saude', 'Saúde'],
-    ['tracker', 'Tracker'],
-    ['noticias', 'Notícias'],
+    ['tracker', 'Manutenção'],
     ['estantes', 'Estantes'],
     ['financas', 'Finanças']
   ];
@@ -108,14 +163,27 @@ function renderVidaTodaySubTab() {
     return last !== today && diffDaysFromToday(last) >= entry.intervalDays;
   });
   const upcomingEvents = (state.vida.events || []).filter(ev => ev.status !== 'Feito' && ev.date).slice(0, 4);
-  const consuming = (state.vida.shelf || []).filter(m => m.status === 'Consumindo').slice(0, 4);
+  const consuming = (state.vida.mediaItems || []).filter(m => m.status === 'Consumindo').slice(0, 4);
+  const mantra = (state.vida.selfKnowledge || []).find(b => b.kind === 'mantra') || (state.vida.selfKnowledge || [])[0];
 
   return `
+    ${mantra ? `
+      <section class="panel" style="border-color:color-mix(in srgb, ${esc(mantra.color || 'var(--primary)')} 45%, var(--border));background:color-mix(in srgb, ${esc(mantra.color || 'var(--primary)')} 7%, var(--panel))">
+        <div class="between">
+          <div>
+            <div class="sec-kicker" style="color:${esc(mantra.color || 'var(--primary)')}">${esc(mantra.title)}</div>
+            <div class="small bold mt-1" style="font-size:14px;line-height:1.5">“${esc(mantra.content || (mantra.tags || []).join(' · '))}”</div>
+          </div>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="vida-sub" data-sub="autoconhecimento">Quadro →</button>
+        </div>
+      </section>
+    ` : ''}
+
     <div class="grid-2">
       <section class="panel">
         <div class="between mb-2">
-          <div class="sec-title">Saúde & Tracker Hoje</div>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="vida-sub" data-sub="saude">Abrir Saúde →</button>
+          <div class="sec-title">Saúde & Manutenção Hoje</div>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="vida-sub" data-sub="saude">Saúde →</button>
         </div>
         <div class="col" style="gap:6px">
           ${pendingMeds.map(({ gid, item }) => `
@@ -127,17 +195,17 @@ function renderVidaTodaySubTab() {
           ${dueTracker.map(entry => `
             <button type="button" class="sub-row" data-action="radar-toggle" data-id="${esc(entry.id)}" style="justify-content:space-between;width:100%">
               <span class="row"><span class="chk" style="width:15px;height:15px" aria-hidden="true"></span><span class="small">${esc(entry.name)}</span></span>
-              <span class="tiny mono amber">Tracker</span>
+              <span class="tiny mono amber">Manutenção</span>
             </button>
           `).join('')}
-          ${!pendingMeds.length && !dueTracker.length ? `<p class="tiny muted">Saúde e Tracker todos em dia hoje ✓</p>` : ''}
+          ${!pendingMeds.length && !dueTracker.length ? `<p class="tiny muted">Saúde e Manutenção todos em dia hoje ✓</p>` : ''}
         </div>
       </section>
 
       <section class="panel">
         <div class="between mb-2">
           <div class="sec-title">Próximos Eventos & Estante</div>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="vida-sub" data-sub="noticias">Notícias →</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="vida-sub" data-sub="estantes">Estantes →</button>
         </div>
         <div class="col" style="gap:6px">
           ${upcomingEvents.map(ev => `
@@ -157,6 +225,293 @@ function renderVidaTodaySubTab() {
       </section>
     </div>
   `;
+}
+
+/* -------------------- SUB-ABA: QUADRO PERSONALIZÁVEL DE AUTOCONHECIMENTO -------------------- */
+function renderAutoconhecimentoSubTab() {
+  const blocks = state.vida.selfKnowledge || [];
+  const prompt = getDailyReflectionPrompt();
+  const log = state.vida.selfReflectionLog || [];
+  const todayAns = log.find(x => x.date === todayISO());
+
+  return `
+    <section class="panel panel-hero">
+      <div class="between mb-3" style="flex-wrap:wrap;gap:8px">
+        <div>
+          <div class="sec-kicker">Seu Manual Pessoal · Inspirado em Stoic, Daylio & Notion Life OS</div>
+          <div class="sec-title">Quadro de Autoconhecimento</div>
+          <div class="sec-sub">Monte seu painel de valores, energia, gatilhos, limites e mantras para consultar nos dias difíceis ou se inspirar.</div>
+        </div>
+        <div class="row-wrap">
+          <button type="button" class="btn btn-sm btn-primary" data-action="sk-add">+ Novo Bloco</button>
+          <button type="button" class="btn btn-sm btn-cyan" data-action="sk-presets">✨ Ideias Prontas</button>
+        </div>
+      </div>
+
+      <!-- PERGUNTA DE REFLEXÃO DO DIA -->
+      <div class="card col mb-3" style="border-color:var(--primary-line);background:var(--primary-soft);gap:8px">
+        <div class="between">
+          <span class="tiny mono primary bold">PERGUNTA DE REFLEXÃO DE HOJE</span>
+          <span class="tiny dim mono">${fmtShortDate(todayISO())}</span>
+        </div>
+        <div class="small bold" style="font-size:14px">${esc(prompt)}</div>
+        ${todayAns ? `
+          <div class="small muted" style="padding:8px 10px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);white-space:pre-line">${esc(todayAns.answer)}</div>
+          <div class="row-wrap">
+            <button type="button" class="btn btn-xs btn-ghost" data-action="sk-answer-prompt">✎ Editar resposta de hoje</button>
+          </div>
+        ` : `
+          <div class="row-wrap">
+            <button type="button" class="btn btn-xs btn-primary" data-action="sk-answer-prompt">Responder aqui</button>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="sk-prompt-to-diary">Enviar p/ Cadernos →</button>
+          </div>
+        `}
+      </div>
+
+      <!-- BLOCOS PERSONALIZÁVEIS -->
+      <div class="grid-2">
+        ${blocks.map((blk, idx) => {
+          const color = blk.color || SELF_COLORS[idx % SELF_COLORS.length];
+          return `
+            <article class="card col" style="gap:10px;border-top:2px solid ${esc(color)}">
+              <div class="between">
+                <div class="row" style="gap:7px">
+                  <span style="width:9px;height:9px;border-radius:2px;background:${esc(color)};display:inline-block;flex-shrink:0"></span>
+                  <strong class="small">${esc(blk.title)}</strong>
+                </div>
+                <div class="row" style="gap:2px">
+                  <button type="button" class="btn btn-icon" data-action="sk-move" data-id="${esc(blk.id)}" data-dir="-1" aria-label="Subir">↑</button>
+                  <button type="button" class="btn btn-icon" data-action="sk-move" data-id="${esc(blk.id)}" data-dir="1" aria-label="Descer">↓</button>
+                  <button type="button" class="btn btn-icon" data-action="sk-edit" data-id="${esc(blk.id)}" aria-label="Editar">✎</button>
+                  <button type="button" class="btn btn-icon danger" data-action="sk-del" data-id="${esc(blk.id)}" aria-label="Excluir">✕</button>
+                </div>
+              </div>
+
+              ${blk.kind === 'mantra' ? `
+                <blockquote style="margin:4px 0;padding:12px 14px;border-left:3px solid ${esc(color)};background:color-mix(in srgb, ${esc(color)} 8%, var(--bg));font-size:14px;line-height:1.55;font-weight:500">
+                  “${esc(blk.content)}”
+                </blockquote>
+              ` : ''}
+
+              ${blk.kind === 'chips' ? `
+                ${blk.content ? `<p class="tiny muted">${esc(blk.content)}</p>` : ''}
+                <div class="row-wrap" style="gap:6px">
+                  ${(blk.tags || []).map(tag => `
+                    <span class="badge" style="border-color:color-mix(in srgb, ${esc(color)} 55%, var(--border));color:${esc(color)};background:color-mix(in srgb, ${esc(color)} 12%, transparent);padding:4px 9px;font-size:11px">${esc(tag)}</span>
+                  `).join('') || `<span class="tiny dim">Edite para adicionar tags/itens.</span>`}
+                </div>
+              ` : ''}
+
+              ${blk.kind === 'split' ? `
+                <div class="grid-2" style="gap:8px">
+                  <div style="padding:8px 10px;background:var(--bg);border:1px solid var(--border-soft);border-radius:var(--radius-sm)">
+                    <div class="tiny mono bold" style="color:${esc(color)};margin-bottom:5px">${esc(blk.leftLabel || 'Lado A')}</div>
+                    <ul class="tiny muted" style="padding-left:15px;line-height:1.55;margin:0">
+                      ${(blk.leftItems || []).map(it => `<li>${esc(it)}</li>`).join('') || `<li>—</li>`}
+                    </ul>
+                  </div>
+                  <div style="padding:8px 10px;background:var(--bg);border:1px solid var(--border-soft);border-radius:var(--radius-sm)">
+                    <div class="tiny mono bold amber" style="margin-bottom:5px">${esc(blk.rightLabel || 'Lado B')}</div>
+                    <ul class="tiny muted" style="padding-left:15px;line-height:1.55;margin:0">
+                      ${(blk.rightItems || []).map(it => `<li>${esc(it)}</li>`).join('') || `<li>—</li>`}
+                    </ul>
+                  </div>
+                </div>
+              ` : ''}
+
+              ${blk.kind === 'note' ? `
+                <div class="small muted" style="white-space:pre-line;line-height:1.6">${esc(blk.content || 'Escreva suas reflexões aqui.')}</div>
+              ` : ''}
+            </article>
+          `;
+        }).join('') || `<p class="small muted">Seu quadro está vazio — clique em <strong>+ Novo Bloco</strong> ou <strong>✨ Ideias Prontas</strong>.</p>`}
+      </div>
+
+      ${log.length > 1 ? `
+        <details class="card mt-3">
+          <summary class="tiny mono muted bold" style="cursor:pointer">HISTÓRICO DE REFLEXÕES (${log.length})</summary>
+          <div class="col mt-2" style="gap:6px">
+            ${log.slice(0, 8).map(entry => `
+              <div style="padding:8px 10px;border-left:2px solid var(--primary);background:var(--bg)">
+                <div class="tiny mono dim">${fmtShortDate(entry.date)} · ${esc(entry.prompt)}</div>
+                <div class="small mt-1" style="white-space:pre-line">${esc(entry.answer)}</div>
+              </div>
+            `).join('')}
+          </div>
+        </details>
+      ` : ''}
+    </section>
+  `;
+}
+
+function openSelfBlockModal(blk, render) {
+  const curKind = blk?.kind || 'chips';
+  const curColor = blk?.color || SELF_COLORS[0];
+
+  openModal(
+    blk ? 'Editar Bloco de Autoconhecimento' : 'Novo Bloco de Autoconhecimento',
+    `
+      <div class="col">
+        <div class="grid-2">
+          <div class="field mb-0">
+            <label class="label">Título do Bloco</label>
+            <input class="input" id="sk-title" value="${esc(blk?.title || '')}" placeholder="Ex: Meus Valores, O que me acalma">
+          </div>
+          <div class="field mb-0">
+            <label class="label">Formato</label>
+            <select class="select" id="sk-kind">
+              <option value="chips" ${curKind === 'chips' ? 'selected' : ''}>Tags / Chips (Valores, Forças)</option>
+              <option value="split" ${curKind === 'split' ? 'selected' : ''}>Dois Lados (Recarrega vs Drena)</option>
+              <option value="mantra" ${curKind === 'mantra' ? 'selected' : ''}>Mantra / Citação Destaque</option>
+              <option value="note" ${curKind === 'note' ? 'selected' : ''}>Nota / Carta Livre</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row" style="gap:6px;align-items:center">
+          <span class="tiny dim">Cor:</span>
+          <input type="hidden" id="sk-color" value="${esc(curColor)}">
+          ${SELF_COLORS.map(c => `
+            <button type="button" class="sk-color-pick" data-col="${esc(c)}" style="width:20px;height:20px;border-radius:3px;background:${esc(c)};border:${curColor === c ? '2px solid #fff' : '1px solid var(--border-hi)'};cursor:pointer;padding:0"></button>
+          `).join('')}
+        </div>
+
+        <div id="sk-box-content" class="field mb-0 ${curKind === 'split' ? 'hidden' : ''}">
+          <label class="label">${curKind === 'chips' ? 'Descrição curta (opcional)' : 'Texto / Mantra'}</label>
+          <textarea class="textarea" id="sk-content" placeholder="Escreva aqui...">${esc(blk?.content || '')}</textarea>
+        </div>
+
+        <div id="sk-box-tags" class="field mb-0 ${curKind === 'chips' ? '' : 'hidden'}">
+          <label class="label">Itens / Tags (separados por vírgula)</label>
+          <input class="input" id="sk-tags" value="${esc((blk?.tags || []).join(', '))}" placeholder="Ex: Autonomia, Curiosidade, Saúde, Presença">
+        </div>
+
+        <div id="sk-box-split" class="grid-2 ${curKind === 'split' ? '' : 'hidden'}">
+          <div class="col" style="gap:6px">
+            <input class="input" id="sk-ll" value="${esc(blk?.leftLabel || 'O que me faz bem')}" placeholder="Título lado esquerdo">
+            <textarea class="textarea" id="sk-li" placeholder="1 item por linha">${esc((blk?.leftItems || []).join('\n'))}</textarea>
+          </div>
+          <div class="col" style="gap:6px">
+            <input class="input" id="sk-rl" value="${esc(blk?.rightLabel || 'O que me drena')}" placeholder="Título lado direito">
+            <textarea class="textarea" id="sk-ri" placeholder="1 item por linha">${esc((blk?.rightItems || []).join('\n'))}</textarea>
+          </div>
+        </div>
+      </div>
+    `,
+    `
+      <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="sk-save">Salvar Bloco</button>
+    `
+  );
+
+  const kindSel = document.getElementById('sk-kind');
+  const syncBoxes = () => {
+    const k = kindSel.value;
+    document.getElementById('sk-box-content').classList.toggle('hidden', k === 'split');
+    document.getElementById('sk-box-tags').classList.toggle('hidden', k !== 'chips');
+    document.getElementById('sk-box-split').classList.toggle('hidden', k !== 'split');
+  };
+  kindSel.onchange = syncBoxes;
+
+  document.querySelectorAll('.sk-color-pick').forEach(btn => {
+    btn.onclick = () => {
+      document.getElementById('sk-color').value = btn.dataset.col;
+      document.querySelectorAll('.sk-color-pick').forEach(b => { b.style.border = b === btn ? '2px solid #fff' : '1px solid var(--border-hi)'; });
+    };
+  });
+
+  document.getElementById('sk-save').onclick = () => {
+    const title = document.getElementById('sk-title').value.trim();
+    if (!title) return toast('Informe o título do bloco.', 'amber');
+    const kind = kindSel.value;
+    const payload = {
+      kind,
+      title,
+      color: document.getElementById('sk-color').value || SELF_COLORS[0],
+      content: document.getElementById('sk-content').value.trim(),
+      tags: document.getElementById('sk-tags').value.split(',').map(s => s.trim()).filter(Boolean),
+      leftLabel: document.getElementById('sk-ll').value.trim(),
+      leftItems: document.getElementById('sk-li').value.split('\n').map(s => s.trim()).filter(Boolean),
+      rightLabel: document.getElementById('sk-rl').value.trim(),
+      rightItems: document.getElementById('sk-ri').value.split('\n').map(s => s.trim()).filter(Boolean)
+    };
+    state.vida.selfKnowledge = state.vida.selfKnowledge || [];
+    if (blk) Object.assign(blk, payload);
+    else state.vida.selfKnowledge.push({ id: uid('sk'), ...payload });
+    playSfx('pop');
+    saveState();
+    closeModal();
+    render();
+    toast('Bloco salvo no seu quadro!', 'emerald');
+  };
+}
+
+function openSelfPresetsModal(render) {
+  openModal(
+    'Ideias de Blocos para seu Quadro',
+    `
+      <div class="col">
+        <p class="tiny muted">Escolha qualquer modelo pronto para adicionar ao seu Quadro de Autoconhecimento e personalizar depois.</p>
+        ${SELF_BLOCK_PRESETS.map((p, i) => `
+          <div class="card between" style="border-left:3px solid ${esc(p.color)}">
+            <div>
+              <div class="small bold">${esc(p.title)}</div>
+              <div class="tiny dim">${p.kind === 'split' ? `${p.leftLabel} vs ${p.rightLabel}` : (p.content || p.tags?.join(', '))}</div>
+            </div>
+            <button type="button" class="btn btn-xs btn-primary" data-sk-add-preset="${i}">+ Adicionar</button>
+          </div>
+        `).join('')}
+      </div>
+    `,
+    `<button type="button" class="btn btn-ghost" data-action="close-modal">Fechar</button>`
+  );
+
+  document.querySelectorAll('[data-sk-add-preset]').forEach(btn => {
+    btn.onclick = () => {
+      const preset = SELF_BLOCK_PRESETS[Number(btn.dataset.skAddPreset)];
+      if (!preset) return;
+      state.vida.selfKnowledge = state.vida.selfKnowledge || [];
+      state.vida.selfKnowledge.push({ id: uid('sk'), content: '', tags: [], leftLabel: '', leftItems: [], rightLabel: '', rightItems: [], ...structuredClone(preset) });
+      playSfx('pop');
+      saveState();
+      closeModal();
+      render();
+      toast(`"${preset.title}" adicionado!`, 'emerald');
+    };
+  });
+}
+
+function openAnswerPromptModal(render) {
+  const today = todayISO();
+  const prompt = getDailyReflectionPrompt();
+  state.vida.selfReflectionLog = state.vida.selfReflectionLog || [];
+  const existing = state.vida.selfReflectionLog.find(x => x.date === today);
+
+  openModal(
+    'Reflexão de Hoje',
+    `
+      <div class="col">
+        <div class="small bold primary">${esc(prompt)}</div>
+        <textarea class="textarea" style="min-height:130px" id="sk-prompt-ans" placeholder="Escreva sem filtro — ninguém julga aqui...">${esc(existing?.answer || '')}</textarea>
+      </div>
+    `,
+    `
+      <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="sk-prompt-save">Salvar Reflexão</button>
+    `
+  );
+
+  document.getElementById('sk-prompt-save').onclick = () => {
+    const answer = document.getElementById('sk-prompt-ans').value.trim();
+    if (!answer) return;
+    if (existing) existing.answer = answer;
+    else state.vida.selfReflectionLog.unshift({ id: uid('sr'), date: today, prompt, answer });
+    playSfx('check');
+    saveState();
+    closeModal();
+    render();
+    toast('Reflexão registrada!', 'emerald');
+  };
 }
 
 /* -------------------- SUB-ABA 1: EVENTOS & PRESENTES -------------------- */
@@ -418,9 +773,9 @@ export function renderVida(renderFn = () => {}) {
   const sub = state.subTabs.vida || 'hoje';
   const nav = renderSubNav(sub);
   if (sub === 'hoje') return nav + renderVidaTodaySubTab();
+  if (sub === 'autoconhecimento') return nav + renderAutoconhecimentoSubTab();
   if (sub === 'saude') return nav + renderSaudeSection();
   if (sub === 'tracker') return nav + renderTrackerSection();
-  if (sub === 'noticias') return nav + renderNoticiasSection(renderFn);
   if (sub === 'estantes') return nav + renderEstantesSubTab();
   if (sub === 'financas') return nav + renderFinancasSubTab();
   return nav + renderEventosSubTab();
@@ -1183,6 +1538,48 @@ const CLICK_ACTIONS = {
     }
     saveState();
     render();
+  },
+
+  /* --- Autoconhecimento --- */
+  'sk-add': (_, render) => openSelfBlockModal(null, render),
+  'sk-presets': (_, render) => openSelfPresetsModal(render),
+  'sk-edit': (el, render) => openSelfBlockModal((state.vida.selfKnowledge || []).find(b => b.id === el.dataset.id), render),
+  'sk-del': (el, render) => {
+    confirmModal('Excluir Bloco', 'Remover este bloco do seu Quadro de Autoconhecimento?', () => {
+      state.vida.selfKnowledge = (state.vida.selfKnowledge || []).filter(b => b.id !== el.dataset.id);
+      saveState();
+      render();
+    });
+  },
+  'sk-move': (el, render) => {
+    const arr = state.vida.selfKnowledge || [];
+    const idx = arr.findIndex(b => b.id === el.dataset.id);
+    const to = idx + Number(el.dataset.dir);
+    if (idx >= 0 && to >= 0 && to < arr.length) {
+      [arr[idx], arr[to]] = [arr[to], arr[idx]];
+      saveState();
+      render();
+    }
+  },
+  'sk-answer-prompt': (_, render) => openAnswerPromptModal(render),
+  'sk-prompt-to-diary': (_, render) => {
+    const prompt = getDailyReflectionPrompt();
+    state.diary.unshift({
+      id: uid('d'),
+      book: state.diaryBooks[0]?.id || 'noite',
+      title: `Reflexão · ${fmtShortDate(todayISO())}`,
+      mood: 'Inspirado',
+      tags: ['autoconhecimento'],
+      favorite: false,
+      content: `${prompt}\n\n`,
+      date: todayISO(),
+      updatedAt: todayISO()
+    });
+    state.activeTab = '05';
+    state.subTabs.diary = 'hoje';
+    saveState();
+    render();
+    toast('Pergunta enviada para Cadernos!', 'emerald');
   },
 
   /* --- Finanças --- */

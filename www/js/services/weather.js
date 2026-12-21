@@ -1,6 +1,6 @@
 /**
- * Serviço de Clima & Localização (100% gratuito, sem chave API, CORS aberto).
- * Usa Open-Meteo Forecast API + Open-Meteo Geocoding + Nominatim reverse geocoding.
+ * Serviço de Clima, Localização & Eventos do Dia (100% gratuito, sem chave API, CORS aberto).
+ * Usa Open-Meteo Forecast API + Open-Meteo Geocoding + Nominatim + BrasilAPI Feriados + Wikipedia OnThisDay.
  */
 
 const geoCache = new Map();
@@ -27,6 +27,52 @@ const WMO_LABELS = {
   99: { icon: '⛈️', label: 'Tempestade severa', outdoorOk: false, tip: 'Considere reagendar ou ficar em local totalmente coberto.' }
 };
 
+/* Datas comemorativas & efemérides fixas (offline-first, sempre funciona!) */
+const FIXED_BR_DATES = {
+  '01-01': ['Confraternização Universal (Feriado Nacional)'],
+  '01-25': ['Aniversário de São Paulo'],
+  '01-30': ['Dia Nacional das Histórias em Quadrinhos'],
+  '02-14': ['Dia de São Valentim (Valentine\'s Day)'],
+  '03-08': ['Dia Internacional da Mulher'],
+  '03-14': ['Dia do Pi (3,14)'],
+  '03-15': ['Dia do Consumidor'],
+  '03-20': ['Início do Outono no Hemisfério Sul'],
+  '03-22': ['Dia Mundial da Água'],
+  '04-01': ['Dia da Mentira'],
+  '04-02': ['Dia Mundial de Conscientização do Autismo'],
+  '04-07': ['Dia Mundial da Saúde'],
+  '04-19': ['Dia dos Povos Indígenas'],
+  '04-21': ['Tiradentes (Feriado Nacional)'],
+  '04-22': ['Dia da Terra & Descobrimento do Brasil'],
+  '04-23': ['Dia Mundial do Livro'],
+  '05-01': ['Dia do Trabalhador (Feriado Nacional)'],
+  '05-04': ['Star Wars Day (May the 4th)'],
+  '05-25': ['Dia do Orgulho Nerd / Dia da Toalha'],
+  '06-05': ['Dia Mundial do Meio Ambiente'],
+  '06-12': ['Dia dos Namorados (Brasil)'],
+  '06-21': ['Início do Inverno no Hemisfério Sul · Dia da Música'],
+  '06-24': ['Dia de São João'],
+  '07-13': ['Dia Mundial do Rock'],
+  '07-20': ['Dia do Amigo'],
+  '08-29': ['Dia Internacional do Gamer'],
+  '09-07': ['Independência do Brasil (Feriado Nacional)'],
+  '09-13': ['Dia do Programador'],
+  '09-22': ['Início da Primavera no Hemisfério Sul'],
+  '10-01': ['Dia Internacional do Café & da Música'],
+  '10-04': ['Dia Mundial dos Animais'],
+  '10-10': ['Dia Mundial da Saúde Mental'],
+  '10-12': ['Nossa Sra. Aparecida & Dia das Crianças (Feriado Nacional)'],
+  '10-15': ['Dia do Professor'],
+  '10-31': ['Halloween · Dia do Saci'],
+  '11-02': ['Finados (Feriado Nacional)'],
+  '11-15': ['Proclamação da República (Feriado Nacional)'],
+  '11-20': ['Dia da Consciência Negra (Feriado Nacional)'],
+  '12-21': ['Início do Verão no Hemisfério Sul (Solstício)'],
+  '12-24': ['Véspera de Natal'],
+  '12-25': ['Natal (Feriado Nacional)'],
+  '12-31': ['Véspera de Ano Novo (Réveillon)']
+};
+
 export function decodeWmo(code) {
   return WMO_LABELS[Number(code)] || {
     icon: '🌤️',
@@ -36,6 +82,15 @@ export function decodeWmo(code) {
   };
 }
 
+function uvLevelLabel(uv) {
+  const n = Number(uv) || 0;
+  if (n >= 11) return 'Extremo';
+  if (n >= 8) return 'Muito alto';
+  if (n >= 6) return 'Alto';
+  if (n >= 3) return 'Moderado';
+  return 'Baixo';
+}
+
 export async function geocodeCity(cityQuery) {
   const clean = String(cityQuery || '').trim();
   if (!clean) throw new Error('Informe uma cidade para consultar o clima.');
@@ -43,7 +98,6 @@ export async function geocodeCity(cityQuery) {
   const key = clean.toLowerCase();
   if (geoCache.has(key)) return geoCache.get(key);
 
-  // Tenta nome completo e, se tiver vírgula (ex: "Curitiba, PR"), tenta a parte principal também
   const primaryName = clean.split(',')[0].trim();
   const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(primaryName)}&count=5&language=pt&format=json`;
   const res = await fetch(url);
@@ -105,36 +159,128 @@ export async function detectCurrentCity() {
 
 export async function fetchCurrentWeather(cityQuery) {
   const geo = await geocodeCity(cityQuery);
-  const cacheKey = `cur_${geo.lat.toFixed(2)}_${geo.lon.toFixed(2)}`;
+  const cacheKey = `cur_v2_${geo.lat.toFixed(2)}_${geo.lon.toFixed(2)}`;
   const cached = forecastCache.get(cacheKey);
   if (cached && Date.now() - cached.ts < 10 * 60 * 1000) return cached.data;
 
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${geo.lat}&longitude=${geo.lon}` +
-    `&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m` +
-    `&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code` +
-    `&forecast_days=1&timezone=auto`;
+    `&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m` +
+    `&hourly=temperature_2m,precipitation_probability,weather_code` +
+    `&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,sunrise,sunset,weather_code` +
+    `&forecast_days=2&timezone=auto`;
 
   const res = await fetch(url);
   if (!res.ok) throw new Error('Falha ao buscar clima atual.');
   const json = await res.json();
   const cur = json.current || {};
   const daily = json.daily || {};
+  const hourly = json.hourly || {};
   const wmo = decodeWmo(cur.weather_code);
+
+  const pickHour = (targetHour, label) => {
+    const times = hourly.time || [];
+    const idx = times.findIndex((t, i) => i < 24 && String(t).endsWith(`T${String(targetHour).padStart(2, '0')}:00`));
+    if (idx < 0) return null;
+    const hw = decodeWmo(hourly.weather_code?.[idx]);
+    return {
+      label,
+      temp: Math.round(Number(hourly.temperature_2m?.[idx]) || 0),
+      rain: Number(hourly.precipitation_probability?.[idx]) || 0,
+      icon: hw.icon
+    };
+  };
+
+  const periods = [
+    pickHour(9, 'Manhã'),
+    pickHour(15, 'Tarde'),
+    pickHour(21, 'Noite')
+  ].filter(Boolean);
+
+  const uvMax = Math.round((Number(daily.uv_index_max?.[0]) || 0) * 10) / 10;
+  const sunrise = String(daily.sunrise?.[0] || '').slice(11, 16);
+  const sunset = String(daily.sunset?.[0] || '').slice(11, 16);
+  const tomorrowWmo = daily.weather_code?.[1] != null ? decodeWmo(daily.weather_code[1]) : null;
 
   const result = {
     city: geo.displayName,
     temp: Math.round(Number(cur.temperature_2m) || 0),
     feelsLike: Math.round(Number(cur.apparent_temperature) || 0),
+    humidity: Math.round(Number(cur.relative_humidity_2m) || 0),
+    precipMm: Math.round((Number(cur.precipitation) || 0) * 10) / 10,
     wind: Math.round(Number(cur.wind_speed_10m) || 0),
     max: Math.round(Number(daily.temperature_2m_max?.[0]) || 0),
     min: Math.round(Number(daily.temperature_2m_min?.[0]) || 0),
     rainProb: Number(daily.precipitation_probability_max?.[0]) || 0,
+    uvMax,
+    uvLabel: uvLevelLabel(uvMax),
+    sunrise,
+    sunset,
+    periods,
+    tomorrow: tomorrowWmo ? {
+      icon: tomorrowWmo.icon,
+      label: tomorrowWmo.label,
+      min: Math.round(Number(daily.temperature_2m_min?.[1]) || 0),
+      max: Math.round(Number(daily.temperature_2m_max?.[1]) || 0),
+      rainProb: Number(daily.precipitation_probability_max?.[1]) || 0
+    } : null,
     ...wmo
   };
 
   forecastCache.set(cacheKey, { ts: Date.now(), data: result });
   return result;
+}
+
+/**
+ * Pesquisa automaticamente feriados, datas comemorativas e efemérides ("Hoje na História") para a data.
+ */
+export async function fetchTodayCalendarEvents(isoDate) {
+  const year = isoDate.slice(0, 4);
+  const mm = isoDate.slice(5, 7);
+  const dd = isoDate.slice(8, 10);
+  const mmdd = `${mm}-${dd}`;
+
+  const holidays = [...(FIXED_BR_DATES[mmdd] || [])];
+  const history = [];
+
+  // 1. BrasilAPI Feriados Nacionais (inclui feriados móveis: Carnaval, Páscoa, Corpus Christi)
+  try {
+    const res = await fetch(`https://brasilapi.com.br/api/feriados/v1/${encodeURIComponent(year)}`);
+    if (res.ok) {
+      const list = await res.json();
+      if (Array.isArray(list)) {
+        list.forEach(item => {
+          if (item.date === isoDate && item.name) {
+            const exists = holidays.some(h => h.toLowerCase().includes(item.name.toLowerCase()));
+            if (!exists) holidays.unshift(`${item.name} (Feriado Nacional)`);
+          }
+        });
+      }
+    }
+  } catch (err) {}
+
+  // 2. Wikipedia PT — Hoje na História (efemérides reais do dia)
+  try {
+    const res = await fetch(`https://pt.wikipedia.org/api/rest_v1/feed/onthisday/selected/${Number(mm)}/${Number(dd)}`);
+    if (res.ok) {
+      const data = await res.json();
+      const selected = Array.isArray(data?.selected) ? data.selected : [];
+      selected.slice(0, 3).forEach(ev => {
+        if (ev?.text) {
+          history.push({
+            year: ev.year || '',
+            text: String(ev.text).slice(0, 170)
+          });
+        }
+      });
+    }
+  } catch (err) {}
+
+  return {
+    date: isoDate,
+    holidays: Array.from(new Set(holidays)),
+    history
+  };
 }
 
 /**
@@ -170,7 +316,7 @@ export async function fetchWeatherForDate(cityQuery, isoDate) {
 
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${geo.lat}&longitude=${geo.lon}` +
-    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max` +
+    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max,wind_speed_10m_max` +
     `&start_date=${encodeURIComponent(isoDate)}&end_date=${encodeURIComponent(isoDate)}&timezone=auto`;
 
   const res = await fetch(url);
@@ -183,6 +329,8 @@ export async function fetchWeatherForDate(cityQuery, isoDate) {
   const max = Math.round(Number(d.temperature_2m_max[0]) || 0);
   const min = Math.round(Number(d.temperature_2m_min[0]) || 0);
   const rainProb = Number(d.precipitation_probability_max[0]) || 0;
+  const uvMax = Math.round((Number(d.uv_index_max?.[0]) || 0) * 10) / 10;
+  const windMax = Math.round(Number(d.wind_speed_10m_max?.[0]) || 0);
   const wmo = decodeWmo(code);
 
   let advice = wmo.tip;
@@ -203,6 +351,8 @@ export async function fetchWeatherForDate(cityQuery, isoDate) {
     max,
     min,
     rainProb,
+    uvMax,
+    windMax,
     icon: wmo.icon,
     label: wmo.label,
     outdoorOk: wmo.outdoorOk && rainProb < 50,

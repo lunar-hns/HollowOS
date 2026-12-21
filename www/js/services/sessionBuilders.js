@@ -1,5 +1,5 @@
 import { state } from '../state.js';
-import { todayDayPT } from '../utils.js';
+import { todayISO, todayDayPT, diffDaysFromToday } from '../utils.js';
 
 /* ==================== MEDITAÇÕES GUIADAS NATIVAS (CLARAS E 100% OFFLINE) ==================== */
 export const GUIDED_MEDITATIONS = [
@@ -302,4 +302,171 @@ export function buildStudySteps({ courseId = '', subjectId = '', mode = 'pomodor
     }
   }
   return steps;
+}
+
+/* ==================== ROTEAMENTO DINÂMICO DE ITENS EM ROTINAS (FIXO / POR DIA / SÓ HOJE) ==================== */
+export function isTaskActiveToday(task, dayKey = todayDayPT(), isoDate = todayISO()) {
+  if (!task) return false;
+  if (task.onlyDate) return task.onlyDate === isoDate;
+  if (Array.isArray(task.days) && task.days.length > 0) {
+    return task.days.includes(dayKey);
+  }
+  return true;
+}
+
+/** Verifica se algum item (workout, study, hobby:id, med:id, meal:id, maint:id) está atribuído a uma rotina hoje. */
+export function resolveItemRoutineAssignment(itemKey, dayKey = todayDayPT(), isoDate = todayISO()) {
+  const routing = state.routineRouting || { rules: [], todayOverrides: { date: '', map: {} } };
+  const validIds = new Set((state.routines || []).map(r => r.id));
+
+  // 1. Prioridade máxima: override "Somente hoje"
+  if (routing.todayOverrides?.date === isoDate && Object.prototype.hasOwnProperty.call(routing.todayOverrides.map || {}, itemKey)) {
+    const ov = routing.todayOverrides.map[itemKey];
+    if (ov === 'none') return { routineId: '', scopeLabel: '', source: 'override-none' };
+    if (validIds.has(ov)) return { routineId: ov, scopeLabel: 'Só hoje', source: 'override' };
+  }
+
+  // 2. Prioridade 2: regra específica para o dia da semana atual
+  const rules = Array.isArray(routing.rules) ? routing.rules : [];
+  const dayRule = rules.find(r =>
+    r.itemKey === itemKey &&
+    r.mode === 'weekday' &&
+    Array.isArray(r.days) &&
+    r.days.includes(dayKey) &&
+    validIds.has(r.routineId)
+  );
+  if (dayRule) {
+    return { routineId: dayRule.routineId, scopeLabel: dayRule.days.join('/'), source: 'weekday' };
+  }
+
+  // 3. Prioridade 3: regra fixa ("Sempre")
+  const alwaysRule = rules.find(r => r.itemKey === itemKey && r.mode === 'always' && validIds.has(r.routineId));
+  if (alwaysRule) {
+    return { routineId: alwaysRule.routineId, scopeLabel: 'Sempre', source: 'always' };
+  }
+
+  // 4. Fallback: já existe uma tarefa manual vinculada dentro de alguma rotina ativa hoje?
+  for (const rt of (state.routines || [])) {
+    for (const t of (rt.tasks || [])) {
+      if (!isTaskActiveToday(t, dayKey, isoDate)) continue;
+      if (itemKey === 'workout' && t.syncType === 'session_body_mind') return { routineId: rt.id, scopeLabel: 'Na rotina', source: 'task' };
+      if (itemKey === 'study' && t.syncType === 'session_study') return { routineId: rt.id, scopeLabel: 'Na rotina', source: 'task' };
+      if (itemKey.startsWith('med:') && t.syncType === 'health' && t.syncTargetId === itemKey.slice(4)) return { routineId: rt.id, scopeLabel: 'Na rotina', source: 'task' };
+      if (itemKey.startsWith('meal:') && t.syncType === 'meal' && t.syncTargetId === itemKey.slice(5)) return { routineId: rt.id, scopeLabel: 'Na rotina', source: 'task' };
+      if (itemKey.startsWith('maint:') && t.syncType === 'radar' && t.syncTargetId === itemKey.slice(6)) return { routineId: rt.id, scopeLabel: 'Na rotina', source: 'task' };
+    }
+  }
+
+  return { routineId: '', scopeLabel: '', source: 'none' };
+}
+
+/** Lista todos os itens agendados de hoje (Treino, Estudos, Hobbies do dia, Saúde, Manutenção, Próxima Refeição). */
+export function getTodayDynamicItems(dayKey = todayDayPT(), isoDate = todayISO()) {
+  const items = [];
+
+  const todayWorkout = getTodayScheduledWorkout(dayKey);
+  if (!todayWorkout.isOff) {
+    items.push({
+      itemKey: 'workout',
+      kind: 'workout',
+      tag: 'Treino',
+      title: `${LOC_META[todayWorkout.loc].short} · ${todayWorkout.split.name.split('—')[0].trim()}`,
+      done: state.tracker.workoutDoneDate === isoDate,
+      action: 'workout-run-flow',
+      actionLabel: 'Iniciar',
+      meta: ''
+    });
+  }
+
+  const todayStudy = getTodayScheduledStudy(dayKey);
+  if (!todayStudy.isOff) {
+    items.push({
+      itemKey: 'study',
+      kind: 'study',
+      tag: 'Estudo',
+      title: todayStudy.course
+        ? `${todayStudy.course.name}${todayStudy.subject ? ` · ${todayStudy.subject.name}` : ''}`
+        : 'Foco & Estudos',
+      done: !!state.tracker.history?.[isoDate]?.study,
+      action: 'study-open-session',
+      actionLabel: 'Focar',
+      meta: ''
+    });
+  }
+
+  (state.hobbies || []).forEach(hb => {
+    const isFixedToday = hb.scheduleMode === 'fixed' && Array.isArray(hb.scheduleDays) && hb.scheduleDays.includes(dayKey);
+    const hasRule = resolveItemRoutineAssignment(`hobby:${hb.id}`, dayKey, isoDate).routineId;
+    if (isFixedToday || hasRule) {
+      items.push({
+        itemKey: `hobby:${hb.id}`,
+        kind: 'hobby',
+        tag: 'Hobby',
+        title: hb.name,
+        refId: hb.id,
+        done: (hb.practiceDates || []).includes(isoDate),
+        action: 'hobby-log-min',
+        actionLabel: '+15m',
+        meta: hb.currentFocus || ''
+      });
+    }
+  });
+
+  (state.healthGroups || []).forEach(g => {
+    (g.items || []).forEach(it => {
+      items.push({
+        itemKey: `med:${it.id}`,
+        kind: 'med',
+        tag: 'Saúde',
+        title: it.name,
+        gid: g.id,
+        refId: it.id,
+        done: !!it.taken,
+        action: 'med-toggle',
+        meta: it.timeHint || ''
+      });
+    });
+  });
+
+  (state.radar || []).forEach(entry => {
+    const last = entry.history?.length ? entry.history[entry.history.length - 1] : null;
+    const isDue = last === isoDate || diffDaysFromToday(last) >= entry.intervalDays;
+    if (isDue) {
+      items.push({
+        itemKey: `maint:${entry.id}`,
+        kind: 'maint',
+        tag: 'Manutenção',
+        title: entry.name,
+        refId: entry.id,
+        done: last === isoDate,
+        action: 'radar-toggle',
+        warn: last !== isoDate,
+        meta: entry.category || ''
+      });
+    }
+  });
+
+  (state.diet?.meals || []).forEach(meal => {
+    items.push({
+      itemKey: `meal:${meal.id}`,
+      kind: 'meal',
+      tag: 'Dieta',
+      title: meal.name,
+      refId: meal.id,
+      done: !!meal.done,
+      action: 'meal-toggle',
+      meta: meal.time || ''
+    });
+  });
+
+  return items.map(it => ({
+    ...it,
+    assignment: resolveItemRoutineAssignment(it.itemKey, dayKey, isoDate)
+  }));
+}
+
+export function getRoutedItemsForRoutine(routineId, dayKey = todayDayPT(), isoDate = todayISO()) {
+  return getTodayDynamicItems(dayKey, isoDate).filter(
+    it => it.assignment.routineId === routineId && it.assignment.source !== 'task'
+  );
 }

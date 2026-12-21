@@ -391,7 +391,7 @@ function renderSubNav(sub) {
     ['hoje', 'Hoje'],
     ['agenda', 'Semana'],
     ['treinar', 'Treinos'],
-    ['mente', 'Calma & Foco'],
+    ['mente', 'Mindfulness'],
     ['alongamento', 'Alongamento']
   ];
   return `
@@ -438,7 +438,7 @@ function renderWorkoutTodaySubTab() {
         </div>
       ` : `
         <div class="row-wrap">
-          <button type="button" class="btn btn-xs btn-cyan" data-action="workout-sub" data-sub="mente">Calma & Foco →</button>
+          <button type="button" class="btn btn-xs btn-cyan" data-action="workout-sub" data-sub="mente">Mindfulness →</button>
           <button type="button" class="btn btn-xs btn-ghost" data-action="workout-sub" data-sub="alongamento">Alongamento →</button>
           <button type="button" class="btn btn-xs btn-ghost" data-action="workout-sub" data-sub="agenda">Ajustar Semana →</button>
         </div>

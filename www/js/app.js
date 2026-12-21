@@ -15,7 +15,7 @@ import {
 } from './services/musicPlayer.js';
 import { kitchen, closeKitchenMode, handleKitchenClick, handleKitchenChange } from './services/kitchen.js';
 import { renderTrackerAndRoutines, handleRotinaClick } from './modules/rotina.js';
-import { handleNoticiasClick } from './modules/noticias.js';
+import { renderNoticiasSection, handleNoticiasClick, startDailyNewsScheduler } from './modules/noticias.js';
 import { handleSaudeClick } from './modules/saude.js';
 import { renderDieta, handleDietaClick, handleDietaChange, handleDietaInput } from './modules/dieta.js';
 import { renderEstudos, handleEstudosClick, handleEstudosChange } from './modules/estudos.js';
@@ -23,25 +23,29 @@ import { renderTreino, handleTreinoClick, handleTreinoChange, handleTreinoInput 
 import { renderDiario, handleDiarioClick, handleDiarioChange, handleDiarioInput } from './modules/diario.js';
 import { renderProjetos, handleProjetosClick } from './modules/projetos.js';
 import { renderVida, handleVidaClick, handleVidaChange } from './modules/vida.js';
-import { openGuideModal, handleGuiaClick } from './modules/guia.js';
+import { openGuideModal, handleGuiaClick, handleGuiaChange, isGuideOpen, closeGuideOverlay } from './modules/guia.js';
 import { handleContatoClick } from './modules/contato.js';
 import { tabGearButton, handleTabConfigClick } from './services/tabConfig.js';
 
 /* -------------------- MAPA DE ABAS -------------------- */
 function renderRotinaTab() {
   const rawSub = state.subTabs.routine || 'hoje';
-  const sub = rawSub === 'semana' ? 'semana' : 'hoje';
+  const sub = ['hoje', 'semana', 'noticias', 'stats'].includes(rawSub) ? rawSub : 'hoje';
   const subNav = `
     <div class="tab-subbar">
       <div class="sub-tabs" role="tablist" aria-label="Visões da aba Início">
         <button type="button" role="tab" aria-selected="${sub === 'hoje'}" class="sub-tab ${sub === 'hoje' ? 'active' : ''}" data-action="routine-sub" data-sub="hoje">Hoje</button>
         <button type="button" role="tab" aria-selected="${sub === 'semana'}" class="sub-tab ${sub === 'semana' ? 'active' : ''}" data-action="routine-sub" data-sub="semana">Semana</button>
+        <button type="button" role="tab" aria-selected="${sub === 'noticias'}" class="sub-tab ${sub === 'noticias' ? 'active' : ''}" data-action="routine-sub" data-sub="noticias">Notícias</button>
+        <button type="button" role="tab" aria-selected="${sub === 'stats'}" class="sub-tab ${sub === 'stats' ? 'active' : ''}" data-action="routine-sub" data-sub="stats">Estatísticas</button>
       </div>
       ${tabGearButton('01')}
     </div>
   `;
 
+  if (sub === 'noticias') return subNav + renderNoticiasSection(render);
   if (sub === 'semana') return subNav + renderTrackerAndRoutines('semana');
+  if (sub === 'stats') return subNav + renderTrackerAndRoutines('stats');
   return subNav + renderTrackerAndRoutines('hoje');
 }
 
@@ -68,7 +72,6 @@ function renderTopActions() {
     </button>
     <button type="button" class="btn btn-ghost btn-sm" data-action="open-quick-dump" aria-label="Quick Dump para Inbox" title="Quick Dump">${icon('plus', 13)} <span class="hide-md">Dump</span></button>
     <button type="button" class="btn btn-ghost btn-sm hide-mob" data-action="open-impulse-modal" aria-label="Freio de impulso" title="Freio de Impulso">${icon('shield', 13)}</button>
-    <button type="button" class="btn btn-ghost btn-sm hide-mob" data-action="open-contact-modal" aria-label="Sobre e Contato" title="Sobre & Contato">${icon('mail', 13)}</button>
     <button type="button" class="btn btn-ghost btn-sm" data-action="open-drive-modal" aria-label="Configurações" title="Configurações">${icon('settings', 13)}</button>
   `;
 }
@@ -469,6 +472,7 @@ const CLICK_HANDLERS = [
 ];
 
 const CHANGE_HANDLERS = [
+  handleGuiaChange,
   handleKitchenChange,
   handleDietaChange,
   handleTreinoChange,
@@ -502,6 +506,23 @@ document.addEventListener('click', (event) => {
     return;
   }
 
+  // Animação tátil na checkbox de avisos fora da rotina antes de re-renderizar (nunca some seco!)
+  if (el.dataset.animateCheck === '1') {
+    const chk = el.querySelector('.chk');
+    const wrap = el.closest('.focus-chip-wrap');
+    if (chk) {
+      chk.classList.add('on', 'chk-anim');
+      chk.textContent = '✓';
+    }
+    if (wrap) wrap.classList.add('chip-settling');
+    setTimeout(() => {
+      for (const handler of CLICK_HANDLERS) {
+        if (handler(act, el, render)) return;
+      }
+    }, 240);
+    return;
+  }
+
   for (const handler of CLICK_HANDLERS) {
     if (handler(act, el, render)) return;
   }
@@ -528,6 +549,11 @@ document.addEventListener('input', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
+  if (isGuideOpen()) {
+    if (event.key === 'Escape') { closeGuideOverlay(render); return; }
+    if (event.key === 'ArrowRight') { handleGuiaClick('guide-next', null, render); return; }
+    if (event.key === 'ArrowLeft') { handleGuiaClick('guide-prev', null, render); return; }
+  }
   if (event.key !== 'Escape') return;
   if (isModalOpen()) {
     closeModal();
@@ -560,6 +586,7 @@ renderMusicMiniBar();
 updateClock();
 setInterval(updateClock, 15000);
 startNotificationScheduler();
+startDailyNewsScheduler(render);
 render();
 
 if (!state.ui.onboardingSeen) {

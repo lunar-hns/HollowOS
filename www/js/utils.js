@@ -45,6 +45,16 @@ export function safeHref(url) {
   }
 }
 
+/** Valida URLs de imagem (http/https/relativa ou data:image raster seguro) para CSS url() e <img>. */
+export function safeImageUrl(url) {
+  const raw = String(url || '').trim();
+  if (!raw || /["'()\r\n\\]/.test(raw)) return '';
+  if (/^data:image\/(png|jpe?g|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/i.test(raw)) {
+    return raw;
+  }
+  return safeHref(raw);
+}
+
 /** Extrai o ID de 11 caracteres de uma URL do YouTube (watch, youtu.be, shorts, embed). */
 export function extractYouTubeId(url) {
   const raw = String(url || '').trim();
@@ -220,4 +230,44 @@ export function dispatchAction(actions, act, el, render) {
   if (!handler) return false;
   handler(el, render);
   return true;
+}
+
+/** Comprime uma imagem enviada pelo dispositivo para DataURL leve (ideal p/ avatar e wallpapers). */
+export function compressImageFileToDataUrl(file, maxSize = 1280, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    if (!file) return reject(new Error('Arquivo inválido.'));
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
+    reader.onload = () => {
+      const rawUrl = String(reader.result || '');
+      try {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            let w = img.naturalWidth || img.width || maxSize;
+            let h = img.naturalHeight || img.height || maxSize;
+            if (w > maxSize || h > maxSize) {
+              const scale = Math.min(maxSize / w, maxSize / h);
+              w = Math.max(1, Math.round(w * scale));
+              h = Math.max(1, Math.round(h * scale));
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return resolve(rawUrl);
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          } catch (err) {
+            resolve(rawUrl);
+          }
+        };
+        img.onerror = () => resolve(rawUrl);
+        img.src = rawUrl;
+      } catch (err) {
+        resolve(rawUrl);
+      }
+    };
+    reader.readAsDataURL(file);
+  });
 }

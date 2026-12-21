@@ -10,7 +10,7 @@ export function createDefaultState() {
   const today = todayISO();
 
   return {
-    version: '5.5',
+    version: '6.0',
     updatedAt: new Date().toISOString(),
     lastDate: today,
     activeTab: '01',
@@ -51,6 +51,11 @@ export function createDefaultState() {
         seed: 42,
         levels: 12,
         opacity: 0.16,
+        imageUrl: '',
+        dim: 0.72
+      },
+      sessionBg: {
+        mode: 'aurora', // 'aurora' | 'theme' | 'topo' | 'image'
         imageUrl: '',
         dim: 0.72
       },
@@ -104,7 +109,11 @@ export function createDefaultState() {
       }
     },
 
-    /* -------------------- ABA 01: ROTINAS -------------------- */
+    /* -------------------- ABA 01: ROTINAS & ROTEAMENTO DINÂMICO -------------------- */
+    routineRouting: {
+      rules: [], // { itemKey, routineId, mode: 'always' | 'weekday', days: ['Seg', ...] }
+      todayOverrides: { date: '', map: {} } // itemKey -> routineId | 'none'
+    },
     routines: [
       {
         id: 'rt_manha',
@@ -286,6 +295,12 @@ export function createDefaultState() {
     news: {
       selectedCategories: ['TI & IA', 'Games', 'Cultura Pop & Fofocas', 'Política & Economia', 'Clima', 'Sua Cidade'],
       customCategories: [],
+      autoBriefHour: 6,
+      lastAutoBriefDate: '',
+      briefView: 'today', // 'today' | 'yesterday'
+      todayBrief: null, // { date, fetchAt, summary, feedItems: [] }
+      yesterdayBrief: null,
+      todayEventsCache: { date: '', holidays: [], history: [] },
       lastSummary: '',
       lastSummaryDate: '',
       feedItems: [],
@@ -295,7 +310,7 @@ export function createDefaultState() {
           id: 'br1',
           category: 'TI & IA',
           title: 'Resumo do dia sem scroll infinito',
-          summary: 'Defina sua cidade acima e clique em "Resumo no Gemini" para ter notícias, fofocas online, clima e puxadores de assunto.',
+          summary: 'Defina sua cidade acima para clima completo, eventos do dia e briefing automático às 06:00. Clique em "Fixar" em qualquer manchete para salvá-la aqui.',
           url: ''
         }
       ]
@@ -817,8 +832,71 @@ export function createDefaultState() {
       }
     ],
 
-    /* -------------------- ABA 07: VIDA (EVENTOS + ESTANTES + FINANÇAS) -------------------- */
+    /* -------------------- ABA 07: VIDA (AUTOCONHECIMENTO + EVENTOS + ESTANTES + FINANÇAS) -------------------- */
     vida: {
+      selfKnowledge: [
+        {
+          id: 'sk_mantra',
+          kind: 'mantra',
+          title: 'Mantra da Fase Atual',
+          color: '#40eac4',
+          content: 'Consistência imperfeita vence perfeição paralisada. Um passo pequeno por vez já muda a direção.',
+          tags: [],
+          leftLabel: '',
+          leftItems: [],
+          rightLabel: '',
+          rightItems: []
+        },
+        {
+          id: 'sk_valores',
+          kind: 'chips',
+          title: 'Meus Valores Fundamentais',
+          color: '#38bdf8',
+          content: 'O que importa de verdade na hora de tomar decisões difíceis.',
+          tags: ['Autonomia', 'Curiosidade', 'Saúde', 'Honestidade', 'Criatividade', 'Presença'],
+          leftLabel: '',
+          leftItems: [],
+          rightLabel: '',
+          rightItems: []
+        },
+        {
+          id: 'sk_energia',
+          kind: 'split',
+          title: 'Manual de Mim Mesmo (Energia)',
+          color: '#4ade80',
+          content: '',
+          tags: [],
+          leftLabel: 'O que me recarrega',
+          leftItems: ['Caminhada ou treino com música boa', 'Criar algo sem pressão', 'Silêncio / pausas curtas sem tela', 'Conversa profunda com quem importa'],
+          rightLabel: 'O que drena minha energia',
+          rightItems: ['Scroll infinito ao acordar', 'Muitas abas e decisões sem lista', 'Dormir tarde sem desligar a mente', 'Cobrança perfeccionista']
+        },
+        {
+          id: 'sk_gatilhos',
+          kind: 'split',
+          title: 'Gatilhos TDAH & Plano de Resgate',
+          color: '#f59e0b',
+          content: '',
+          tags: [],
+          leftLabel: 'Quando travo ou procrastino',
+          leftItems: ['Tarefa parece grande demais', 'Ambiente bagunçado ou barulhento', 'Fome / sede ignorada'],
+          rightLabel: 'O que destrava rápido',
+          rightItems: ['Quebrar em 1 micro-passo de 5 min', 'Ativar Modo Lite + Lo-fi', 'Beber água e fazer 3 respirações fundas']
+        },
+        {
+          id: 'sk_forcas',
+          kind: 'chips',
+          title: 'Forças, Talentos & Curiosidades',
+          color: '#a855f7',
+          content: 'Coisas em que sou naturalmente bom ou que me dão hiperfoco positivo.',
+          tags: ['Resolver problemas', 'Aprender visualmente', 'Estética & Design', 'Liderança gentil'],
+          leftLabel: '',
+          leftItems: [],
+          rightLabel: '',
+          rightItems: []
+        }
+      ],
+      selfReflectionLog: [],
       events: [
         {
           id: 'ev_1',

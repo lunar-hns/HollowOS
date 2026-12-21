@@ -271,7 +271,14 @@ export function normalizeState(parsed) {
   return {
     ...defaults,
     ...migrated,
-    version: '5.5',
+    version: '6.0',
+    routineRouting: {
+      rules: Array.isArray(migrated.routineRouting?.rules) ? migrated.routineRouting.rules : [],
+      todayOverrides: {
+        date: migrated.routineRouting?.todayOverrides?.date || '',
+        map: migrated.routineRouting?.todayOverrides?.map || {}
+      }
+    },
     studyWeekSchedule: {
       ...defaults.studyWeekSchedule,
       ...(migrated.studyWeekSchedule || {})
@@ -292,7 +299,8 @@ export function normalizeState(parsed) {
     },
     subTabs: {
       ...defaults.subTabs,
-      ...(migrated.subTabs || {})
+      ...(migrated.subTabs || {}),
+      vida: migrated.subTabs?.vida === 'noticias' ? 'hoje' : (migrated.subTabs?.vida || 'hoje')
     },
     ui: {
       ...defaults.ui,
@@ -304,6 +312,10 @@ export function normalizeState(parsed) {
       wallpaper: {
         ...defaults.ui.wallpaper,
         ...(migrated.ui?.wallpaper || {})
+      },
+      sessionBg: {
+        ...defaults.ui.sessionBg,
+        ...(migrated.ui?.sessionBg || {})
       },
       customThemes: Array.isArray(migrated.ui?.customThemes) ? migrated.ui.customThemes : [],
       activeSplitIds: {
@@ -319,7 +331,20 @@ export function normalizeState(parsed) {
     },
     news: {
       ...defaults.news,
-      ...(migrated.news || {})
+      ...(migrated.news || {}),
+      todayBrief: migrated.news?.todayBrief || (migrated.news?.lastSummary || migrated.news?.feedItems?.length
+        ? {
+            date: migrated.news.lastSummaryDate || todayISO(),
+            fetchAt: migrated.news.lastFetchAt || '',
+            summary: migrated.news.lastSummary || '',
+            feedItems: migrated.news.feedItems || []
+          }
+        : null),
+      yesterdayBrief: migrated.news?.yesterdayBrief || null,
+      todayEventsCache: {
+        ...defaults.news.todayEventsCache,
+        ...(migrated.news?.todayEventsCache || {})
+      }
     },
     diet: {
       ...defaults.diet,
@@ -353,6 +378,10 @@ export function normalizeState(parsed) {
     vida: {
       ...defaults.vida,
       ...(migrated.vida || {}),
+      selfKnowledge: Array.isArray(migrated.vida?.selfKnowledge) && migrated.vida.selfKnowledge.length
+        ? migrated.vida.selfKnowledge
+        : defaults.vida.selfKnowledge,
+      selfReflectionLog: Array.isArray(migrated.vida?.selfReflectionLog) ? migrated.vida.selfReflectionLog : [],
       trackerConfig: {
         ...defaults.vida.trackerConfig,
         ...(migrated.vida?.trackerConfig || {})
