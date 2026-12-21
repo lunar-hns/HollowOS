@@ -17,6 +17,7 @@ import {
 } from '../services/trackers.js';
 import { fetchWeatherForDate } from '../services/weather.js';
 import { renderSaudeSection, renderTrackerSection } from './saude.js';
+import { tabGearButton } from '../services/tabConfig.js';
 
 const EVENT_OCCASIONS = ['Encontro', 'Amigos', 'Família', 'Aniversário', 'Presente', 'Outro'];
 const EVENT_TYPES = ['Passeio', 'Jantar', 'Presente', 'Viagem', 'Surpresa', 'Evento'];
@@ -85,10 +86,13 @@ function renderSubNav(sub) {
     ['financas', 'Finanças']
   ];
   return `
-    <div class="sub-tabs" role="tablist" aria-label="Visões da aba Vida">
-      ${tabs.map(([id, lbl]) => `
-        <button type="button" role="tab" aria-selected="${sub === id}" class="sub-tab ${sub === id ? 'active' : ''}" data-action="vida-sub" data-sub="${id}">${lbl}</button>
-      `).join('')}
+    <div class="tab-subbar">
+      <div class="sub-tabs" role="tablist" aria-label="Visões da aba Vida">
+        ${tabs.map(([id, lbl]) => `
+          <button type="button" role="tab" aria-selected="${sub === id}" class="sub-tab ${sub === id ? 'active' : ''}" data-action="vida-sub" data-sub="${id}">${lbl}</button>
+        `).join('')}
+      </div>
+      ${tabGearButton('07')}
     </div>
   `;
 }

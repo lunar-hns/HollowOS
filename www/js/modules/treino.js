@@ -14,6 +14,7 @@ import {
   getTodayScheduledWorkout,
   buildBodyMindSteps
 } from '../services/sessionBuilders.js';
+import { tabGearButton } from '../services/tabConfig.js';
 
 const LOC_KEYS = ['academia', 'casa', 'praca'];
 const LOC_META = {
@@ -393,10 +394,13 @@ function renderSubNav(sub) {
     ['alongamento', 'Alongamento']
   ];
   return `
-    <div class="sub-tabs" role="tablist" aria-label="Seções de Corpo e Mente">
-      ${tabs.map(([id, lbl]) => `
-        <button type="button" role="tab" aria-selected="${sub === id}" class="sub-tab ${sub === id ? 'active' : ''}" data-action="workout-sub" data-sub="${id}">${lbl}</button>
-      `).join('')}
+    <div class="tab-subbar">
+      <div class="sub-tabs" role="tablist" aria-label="Seções de Corpo e Mente">
+        ${tabs.map(([id, lbl]) => `
+          <button type="button" role="tab" aria-selected="${sub === id}" class="sub-tab ${sub === id ? 'active' : ''}" data-action="workout-sub" data-sub="${id}">${lbl}</button>
+        `).join('')}
+      </div>
+      ${tabGearButton('04')}
     </div>
   `;
 }

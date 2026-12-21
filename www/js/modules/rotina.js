@@ -40,6 +40,13 @@ function renderObjectPermanenceRadar(today) {
   const todayStudy = getTodayScheduledStudy();
   const studyPending = !todayStudy.isOff && !state.tracker.history?.[today]?.study;
 
+  const todayDay = todayDayPT();
+  const dueHobbies = (state.hobbies || []).filter(hb =>
+    Array.isArray(hb.scheduleDays) &&
+    hb.scheduleDays.includes(todayDay) &&
+    !(hb.practiceDates || []).includes(today)
+  ).slice(0, 2);
+
   const nextProjectActions = [];
   (state.projects || []).filter(p => p.status === 'Ativo').forEach(p => {
     for (const ms of (p.milestones || [])) {
@@ -57,6 +64,7 @@ function renderObjectPermanenceRadar(today) {
     (nextMeal ? 1 : 0) +
     (workoutPending ? 1 : 0) +
     (studyPending ? 1 : 0) +
+    dueHobbies.length +
     nextProjectActions.slice(0, 2).length;
 
   if (!totalItems) {
@@ -96,6 +104,15 @@ function renderObjectPermanenceRadar(today) {
             <span class="tiny primary">Focar</span>
           </button>
         ` : ''}
+
+        ${dueHobbies.map(hb => `
+          <button type="button" class="focus-chip" data-action="hobby-log-min" data-id="${esc(hb.id)}" data-min="15">
+            <span class="chk" style="width:15px;height:15px" aria-hidden="true"></span>
+            <span class="tiny mono primary">Hobby</span>
+            <span class="small flex-1">${esc(hb.name)}</span>
+            <span class="tiny dim">+15m</span>
+          </button>
+        `).join('')}
 
         ${pendingMeds.map(({ gid, item }) => `
           <button type="button" class="focus-chip" data-action="med-toggle" data-gid="${esc(gid)}" data-id="${esc(item.id)}">
@@ -428,6 +445,7 @@ function renderUnifiedWeeklySchedule() {
   const workoutSched = state.workout?.weekSchedule || {};
   const studySched = state.studyWeekSchedule || {};
   const courses = state.courses || [];
+  const combos = state.diet?.combos || [];
   const allSplits = [];
   ['academia', 'casa', 'praca'].forEach(loc => {
     (state.workout?.locations?.[loc]?.splits || []).forEach(sp => {
@@ -435,13 +453,27 @@ function renderUnifiedWeeklySchedule() {
     });
   });
 
+  const dietOpts = (cat, selectedId) => {
+    const primary = combos.filter(c => c.category === cat);
+    const others = combos.filter(c => c.category !== cat);
+    return (
+      `<option value="">Livre</option>` +
+      primary.map(c => `<option value="${esc(c.id)}" ${selectedId === c.id ? 'selected' : ''}>${esc(c.name.split('+')[0].trim())}</option>`).join('') +
+      (others.length ? `<optgroup label="Outros">${others.map(c => `<option value="${esc(c.id)}" ${selectedId === c.id ? 'selected' : ''}>${esc(c.name.split('+')[0].trim())}</option>`).join('')}</optgroup>` : '')
+    );
+  };
+
   return `
     <section class="panel">
       <div class="between mb-3">
         <div>
           <div class="sec-kicker">Planejamento Automático da Semana</div>
           <div class="sec-title">Treino · Estudos · Dieta (Seg–Dom)</div>
-          <div class="sec-sub">Defina o que varia em cada dia da semana — as rotinas e sessões puxam o plano do dia automaticamente.</div>
+          <div class="sec-sub">Altere treino, estudo e dieta de cada dia aqui — tudo sincroniza automaticamente com o app.</div>
+        </div>
+        <div class="row-wrap">
+          <button type="button" class="btn btn-xs btn-cyan" data-action="diet-autofill" data-mode="weekdays">Dieta Seg–Sex</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="diet-autofill" data-mode="random">↻ Variar Dieta</button>
         </div>
       </div>
 
@@ -450,8 +482,7 @@ function renderUnifiedWeeklySchedule() {
           const wEntry = workoutSched[day] || { loc: 'off', splitId: '' };
           const wVal = !wEntry.loc || wEntry.loc === 'off' ? 'off' : `${wEntry.loc}::${wEntry.splitId}`;
           const sEntry = studySched[day] || { courseId: '' };
-          const dPlan = state.diet?.weekPlan?.[day] || {};
-          const mealCount = ['cafe', 'almoco', 'lanche', 'jantar'].filter(k => dPlan[k]).length;
+          const dPlan = state.diet?.weekPlan?.[day] || { cafe: '', almoco: '', lanche: '', jantar: '' };
           const isToday = day === todayDay;
 
           return `
@@ -470,8 +501,17 @@ function renderUnifiedWeeklySchedule() {
                 ${courses.map(c => `<option value="${esc(c.id)}" ${sEntry.courseId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
               </select>
 
-              <span class="slot-lbl">Dieta</span>
-              <div class="tiny mono ${mealCount ? 'primary' : 'dim'}">${mealCount}/4 ref.</div>
+              <span class="slot-lbl">Café</span>
+              <select class="select tiny" style="padding:4px" aria-label="Café ${day}" data-action="diet-slot" data-day="${day}" data-meal="cafe">${dietOpts('cafe', dPlan.cafe)}</select>
+
+              <span class="slot-lbl">Almoço</span>
+              <select class="select tiny" style="padding:4px" aria-label="Almoço ${day}" data-action="diet-slot" data-day="${day}" data-meal="almoco">${dietOpts('principal', dPlan.almoco)}</select>
+
+              <span class="slot-lbl">Lanche</span>
+              <select class="select tiny" style="padding:4px" aria-label="Lanche ${day}" data-action="diet-slot" data-day="${day}" data-meal="lanche">${dietOpts('lanche', dPlan.lanche)}</select>
+
+              <span class="slot-lbl">Jantar</span>
+              <select class="select tiny" style="padding:4px" aria-label="Jantar ${day}" data-action="diet-slot" data-day="${day}" data-meal="jantar">${dietOpts('principal', dPlan.jantar)}</select>
             </div>
           `;
         }).join('')}

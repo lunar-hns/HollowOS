@@ -2,6 +2,7 @@ import { state, saveState } from '../state.js';
 import { uid, esc, safeHref, fmtShortDate, money, toast, dispatchAction } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import { hasGeminiKey, callGeminiAPI, openGeminiWebWithPrompt, buildTaskBreakdownPrompt } from '../services/ai.js';
+import { tabGearButton } from '../services/tabConfig.js';
 
 const PROJECT_STATUSES = ['Ativo', 'Planejando', 'Pausado', 'Concluído'];
 const PROJECT_CATEGORIES = ['Pessoal', 'Saúde', 'Casa / Pets', 'Carreira', 'Estudos', 'Finanças', 'Criativo'];
@@ -36,10 +37,13 @@ function getProjectStats(project) {
 function renderSubNav(sub) {
   const openInbox = state.inbox.filter(i => !i.done).length;
   return `
-    <div class="sub-tabs" role="tablist" aria-label="Visões de projetos">
-      <button type="button" role="tab" aria-selected="${sub === 'ativos'}" class="sub-tab ${sub === 'ativos' ? 'active' : ''}" data-action="projects-sub" data-sub="ativos">Projetos (${state.projects.length})</button>
-      <button type="button" role="tab" aria-selected="${sub === 'inbox'}" class="sub-tab ${sub === 'inbox' ? 'active' : ''}" data-action="projects-sub" data-sub="inbox">Inbox (${openInbox})</button>
-      <button type="button" role="tab" aria-selected="${sub === 'ideias'}" class="sub-tab ${sub === 'ideias' ? 'active' : ''}" data-action="projects-sub" data-sub="ideias">Banco de Ideias</button>
+    <div class="tab-subbar">
+      <div class="sub-tabs" role="tablist" aria-label="Visões de projetos">
+        <button type="button" role="tab" aria-selected="${sub === 'ativos'}" class="sub-tab ${sub === 'ativos' ? 'active' : ''}" data-action="projects-sub" data-sub="ativos">Projetos (${state.projects.length})</button>
+        <button type="button" role="tab" aria-selected="${sub === 'inbox'}" class="sub-tab ${sub === 'inbox' ? 'active' : ''}" data-action="projects-sub" data-sub="inbox">Inbox (${openInbox})</button>
+        <button type="button" role="tab" aria-selected="${sub === 'ideias'}" class="sub-tab ${sub === 'ideias' ? 'active' : ''}" data-action="projects-sub" data-sub="ideias">Banco de Ideias</button>
+      </div>
+      ${tabGearButton('06')}
     </div>
   `;
 }

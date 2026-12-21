@@ -6,6 +6,7 @@ import { reflectSyncToTasks } from '../services/sync.js';
 import { playSfx } from '../services/sound.js';
 import { RECIPE_POOL } from '../services/recipePool.js';
 import { openKitchenMode } from '../services/kitchen.js';
+import { tabGearButton } from '../services/tabConfig.js';
 import {
   hasGeminiKey,
   callGeminiAPI,
@@ -118,10 +119,13 @@ function renderSubNav(activeSubTab) {
     ['prep', 'Preparo & Compras']
   ];
   return `
-    <div class="sub-tabs" role="tablist" aria-label="Visões da dieta">
-      ${tabs.map(([id, lbl]) => `
-        <button type="button" role="tab" aria-selected="${activeSubTab === id}" class="sub-tab ${activeSubTab === id ? 'active' : ''}" data-action="diet-sub" data-sub="${id}">${lbl}</button>
-      `).join('')}
+    <div class="tab-subbar">
+      <div class="sub-tabs" role="tablist" aria-label="Visões da dieta">
+        ${tabs.map(([id, lbl]) => `
+          <button type="button" role="tab" aria-selected="${activeSubTab === id}" class="sub-tab ${activeSubTab === id ? 'active' : ''}" data-action="diet-sub" data-sub="${id}">${lbl}</button>
+        `).join('')}
+      </div>
+      ${tabGearButton('02')}
     </div>
   `;
 }

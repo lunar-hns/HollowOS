@@ -13,6 +13,7 @@ import {
 } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import { pendingPhoto, setPendingPhoto, clearPendingPhoto, readDiaryPhotoWithAI } from '../services/ocr.js';
+import { tabGearButton } from '../services/tabConfig.js';
 
 const DIARY_MOODS = ['Inspirado', 'Bem', 'Neutro', 'Cansado', 'Ansioso'];
 
@@ -212,12 +213,14 @@ export function renderDiario() {
   const totalInBook = state.diary.filter(e => book === '__all__' || e.book === book).length;
 
   return `
-    <div class="sub-tabs" role="tablist" aria-label="Cadernos">
-      ${state.diaryBooks.map(b => `
-        <button type="button" role="tab" aria-selected="${book === b.id}" class="sub-tab ${book === b.id ? 'active' : ''}" data-action="diary-sub" data-sub="${esc(b.id)}">${esc(b.name)}</button>
-      `).join('')}
-      <button type="button" role="tab" aria-selected="${book === '__all__'}" class="sub-tab ${book === '__all__' ? 'active' : ''}" data-action="diary-sub" data-sub="__all__">Todos</button>
-      <button type="button" class="sub-tab" data-action="diary-books-manage" title="Criar, renomear ou excluir cadernos">⚙ Cadernos</button>
+    <div class="tab-subbar">
+      <div class="sub-tabs" role="tablist" aria-label="Cadernos">
+        ${state.diaryBooks.map(b => `
+          <button type="button" role="tab" aria-selected="${book === b.id}" class="sub-tab ${book === b.id ? 'active' : ''}" data-action="diary-sub" data-sub="${esc(b.id)}">${esc(b.name)}</button>
+        `).join('')}
+        <button type="button" role="tab" aria-selected="${book === '__all__'}" class="sub-tab ${book === '__all__' ? 'active' : ''}" data-action="diary-sub" data-sub="__all__">Todos</button>
+      </div>
+      ${tabGearButton('05')}
     </div>
 
     ${renderMoodMap()}

@@ -19,6 +19,7 @@ import { safeBeep } from '../services/timer.js';
 import { playSfx } from '../services/sound.js';
 import { startCustomSession } from '../services/session.js';
 import { STUDY_MODES, getTodayScheduledStudy, buildStudySteps } from '../services/sessionBuilders.js';
+import { tabGearButton } from '../services/tabConfig.js';
 
 /* -------------------- CÁLCULOS DE CURSOS & HOBBIES -------------------- */
 function getCourseStats(course) {
@@ -97,10 +98,13 @@ function renderSubNav(sub) {
     ['extras', 'Extras']
   ];
   return `
-    <div class="sub-tabs" role="tablist" aria-label="Visões de estudos">
-      ${tabs.map(([id, lbl]) => `
-        <button type="button" role="tab" aria-selected="${sub === id}" class="sub-tab ${sub === id ? 'active' : ''}" data-action="studies-sub" data-sub="${id}">${lbl}</button>
-      `).join('')}
+    <div class="tab-subbar">
+      <div class="sub-tabs" role="tablist" aria-label="Visões de estudos">
+        ${tabs.map(([id, lbl]) => `
+          <button type="button" role="tab" aria-selected="${sub === id}" class="sub-tab ${sub === id ? 'active' : ''}" data-action="studies-sub" data-sub="${id}">${lbl}</button>
+        `).join('')}
+      </div>
+      ${tabGearButton('03')}
     </div>
   `;
 }
@@ -390,6 +394,8 @@ function renderHobbiesSection() {
           const goalHit = stats.weekCount >= goal;
           const driveHref = safeHref(hobby.driveUrl);
           const resHref = safeHref(hobby.resourcesUrl);
+          const schedDays = Array.isArray(hobby.scheduleDays) ? hobby.scheduleDays : [];
+          const isPlannedToday = schedDays.includes(todayDayPT());
 
           return `
             <div class="card ${stats.doneToday ? 'done-card' : ''} col" style="gap:10px">
@@ -399,6 +405,7 @@ function renderHobbiesSection() {
                     <strong class="small" style="font-size:14px">${esc(hobby.name)}</strong>
                     <span class="badge ${hobby.status === 'Ativo' ? 'badge-cyan' : ''}">${esc(hobby.status)}</span>
                     <span class="badge">${esc(stats.level.tier)}</span>
+                    ${isPlannedToday && !stats.doneToday ? `<span class="badge badge-amber">Hoje é dia</span>` : ''}
                   </div>
                   <div class="tiny mono muted mt-1">
                     Total: <strong class="primary">${fmtMinutesHours(hobby.totalMinutes)}</strong>
@@ -417,6 +424,27 @@ function renderHobbiesSection() {
                   <span class="dim mono">FOCO ATUAL:</span> ${esc(hobby.currentFocus)}
                 </div>
               ` : ''}
+
+              <!-- Dias planejados na semana -->
+              <div>
+                <div class="tiny dim mono mb-1">DIAS DA SEMANA QUE QUERO PRATICAR</div>
+                <div class="row" style="gap:4px">
+                  ${DAYS_PT.map(d => {
+                    const active = schedDays.includes(d);
+                    return `
+                      <button
+                        type="button"
+                        class="btn btn-xs ${active ? 'btn-primary' : 'btn-ghost'}"
+                        style="flex:1;padding:4px 2px;font-size:10px"
+                        data-action="hobby-toggle-sched-day"
+                        data-id="${esc(hobby.id)}"
+                        data-day="${d}"
+                        aria-pressed="${active}"
+                      >${d}</button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
 
               <!-- Últimos 7 dias clicáveis -->
               <div>
@@ -950,6 +978,19 @@ const CLICK_ACTIONS = {
   'hobby-edit': (el, render) => openHobbyModal(state.hobbies.find(x => x.id === el.dataset.id), render),
   'hobby-del': (el, render) => {
     state.hobbies = state.hobbies.filter(x => x.id !== el.dataset.id);
+    saveState();
+    render();
+  },
+  'hobby-toggle-sched-day': (el, render) => {
+    const hobby = state.hobbies.find(x => x.id === el.dataset.id);
+    if (!hobby) return;
+    hobby.scheduleDays = Array.isArray(hobby.scheduleDays) ? hobby.scheduleDays : [];
+    const day = el.dataset.day;
+    const idx = hobby.scheduleDays.indexOf(day);
+    if (idx >= 0) hobby.scheduleDays.splice(idx, 1);
+    else hobby.scheduleDays.push(day);
+    if (hobby.scheduleDays.length > 0) hobby.weeklyGoal = hobby.scheduleDays.length;
+    playSfx('click');
     saveState();
     render();
   },

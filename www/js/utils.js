@@ -2,7 +2,7 @@
 export const DAYS_PT = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 
 export const NAV_ITEMS = [
-  { id: '01', label: 'Hoje', short: 'Hoje', ico: 'sun' },
+  { id: '01', label: 'Início', short: 'Início', ico: 'sun' },
   { id: '02', label: 'Dieta', short: 'Dieta', ico: 'utensils' },
   { id: '03', label: 'Estudos', short: 'Estudos', ico: 'book' },
   { id: '04', label: 'Treino', short: 'Treino', ico: 'dumbbell' },

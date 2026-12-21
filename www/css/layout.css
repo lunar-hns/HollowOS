@@ -567,6 +567,34 @@
   background: var(--danger-soft);
 }
 
+.tab-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.tab-subbar .sub-tabs {
+  margin-bottom: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.tab-gear-btn {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  color: var(--muted);
+}
+
+.tab-gear-btn:hover {
+  color: var(--primary);
+  border-color: var(--primary-line);
+}
+
 .sub-tabs {
   display: inline-flex;
   gap: 3px;

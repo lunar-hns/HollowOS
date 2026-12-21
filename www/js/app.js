@@ -25,16 +25,20 @@ import { renderProjetos, handleProjetosClick } from './modules/projetos.js';
 import { renderVida, handleVidaClick, handleVidaChange } from './modules/vida.js';
 import { openGuideModal, handleGuiaClick } from './modules/guia.js';
 import { handleContatoClick } from './modules/contato.js';
+import { tabGearButton, handleTabConfigClick } from './services/tabConfig.js';
 
 /* -------------------- MAPA DE ABAS -------------------- */
 function renderRotinaTab() {
   const rawSub = state.subTabs.routine || 'hoje';
   const sub = rawSub === 'saude' ? 'hoje' : rawSub;
   const subNav = `
-    <div class="sub-tabs" role="tablist" aria-label="Visões da aba Hoje">
-      <button type="button" role="tab" aria-selected="${sub === 'hoje'}" class="sub-tab ${sub === 'hoje' ? 'active' : ''}" data-action="routine-sub" data-sub="hoje">Hoje</button>
-      <button type="button" role="tab" aria-selected="${sub === 'noticias'}" class="sub-tab ${sub === 'noticias' ? 'active' : ''}" data-action="routine-sub" data-sub="noticias">Notícias</button>
-      <button type="button" role="tab" aria-selected="${sub === 'semana'}" class="sub-tab ${sub === 'semana' ? 'active' : ''}" data-action="routine-sub" data-sub="semana">Semana</button>
+    <div class="tab-subbar">
+      <div class="sub-tabs" role="tablist" aria-label="Visões da aba Início">
+        <button type="button" role="tab" aria-selected="${sub === 'hoje'}" class="sub-tab ${sub === 'hoje' ? 'active' : ''}" data-action="routine-sub" data-sub="hoje">Hoje</button>
+        <button type="button" role="tab" aria-selected="${sub === 'noticias'}" class="sub-tab ${sub === 'noticias' ? 'active' : ''}" data-action="routine-sub" data-sub="noticias">Notícias</button>
+        <button type="button" role="tab" aria-selected="${sub === 'semana'}" class="sub-tab ${sub === 'semana' ? 'active' : ''}" data-action="routine-sub" data-sub="semana">Semana</button>
+      </div>
+      ${tabGearButton('01')}
     </div>
   `;
 
@@ -292,6 +296,7 @@ const GLOBAL_CLICK_ACTIONS = {
 };
 
 const CLICK_HANDLERS = [
+  handleTabConfigClick,
   handleSessionClick,
   handleKitchenClick,
   handleMusicClick,
