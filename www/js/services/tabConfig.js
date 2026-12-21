@@ -3,8 +3,6 @@ import { esc, toast, safeCopy, dispatchAction } from '../utils.js';
 import { icon } from '../icons.js';
 import { openModal, closeModal } from '../ui.js';
 import { playSfx } from './sound.js';
-import { openWorkoutWizardModal } from '../modules/treino.js';
-import { openStudySessionModal } from '../modules/estudos.js';
 import { openDriveModal } from './drive.js';
 
 export function tabGearButton(tabId) {
@@ -106,7 +104,7 @@ export function openTabConfigModal(tabId, render = () => {}) {
               <div class="small bold">Sessão de Foco & Estudos</div>
               <div class="tiny muted">Configure Pomodoro, Sprint TDAH, Deep Work ou Livre.</div>
             </div>
-            <button type="button" class="btn btn-xs btn-primary" data-action="tcfg-study-session">Configurar</button>
+            <button type="button" class="btn btn-xs btn-primary" data-action="study-open-session">Configurar</button>
           </div>
           <div class="card between">
             <div>
@@ -143,7 +141,7 @@ export function openTabConfigModal(tabId, render = () => {}) {
               <div class="small bold primary">Ordem Pessoal da Sessão Corpo & Mente</div>
               <div class="tiny muted">Reordene (↑ ↓) respiração, meditação, alongamento e treino.</div>
             </div>
-            <button type="button" class="btn btn-xs btn-primary" data-action="tcfg-workout-order">Personalizar →</button>
+            <button type="button" class="btn btn-xs btn-primary" data-action="workout-wizard">Personalizar →</button>
           </div>
           <div class="card col">
             <div class="small bold">Local padrão exibido na aba</div>
@@ -294,17 +292,11 @@ const CLICK_ACTIONS = {
     state.ui.settingsTab = el.dataset.gtab || 'perfil';
     openDriveModal(render);
   },
-  'tcfg-workout-order': () => {
-    openWorkoutWizardModal();
-  },
   'tcfg-workout-loc': (el, render) => {
     state.ui.activeWorkoutLoc = el.dataset.loc;
     saveState();
     render();
     openTabConfigModal('04', render);
-  },
-  'tcfg-study-session': () => {
-    openStudySessionModal();
   },
   'tcfg-goto-sub': (el, render) => {
     state.subTabs[el.dataset.mod] = el.dataset.sub;
