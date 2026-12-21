@@ -2,12 +2,14 @@ import { state } from '../state.js';
 import { todayISO, fmtFullDateBR, safeCopy } from '../utils.js';
 
 const GEMINI_MODELS = [
+  'gemini-flash-latest',
   'gemini-2.5-flash',
   'gemini-2.5-flash-lite',
   'gemini-2.0-flash',
-  'gemini-2.0-flash-lite',
-  'gemini-1.5-flash-latest'
+  'gemini-2.5-pro'
 ];
+
+const NON_TEXT_MODEL_RE = /(tts|audio|image|embedding|aqa|imagen|veo|live|robotics|computer-use|transcribe|dialog|banana|lyria|chirp)/i;
 
 let discoveredGeminiModel = '';
 
@@ -20,24 +22,38 @@ export function openGeminiWebWithPrompt(prompt, toastMsg = 'Prompt copiado! Cole
   window.open('https://gemini.google.com/app', '_blank', 'noopener,noreferrer');
 }
 
-async function discoverAvailableGeminiModel(apiKey) {
+function scoreGeminiTextModel(name) {
+  const n = name.toLowerCase();
+  if (/^gemini-flash-latest$/.test(n)) return 100;
+  if (/^gemini-2\.5-flash$/.test(n)) return 95;
+  if (/^gemini-3(\.\d+)?-flash/.test(n)) return 92;
+  if (/^gemini-2\.5-flash-lite$/.test(n)) return 88;
+  if (/^gemini-2\.0-flash$/.test(n)) return 84;
+  if (/flash/.test(n) && !/preview|exp/.test(n)) return 80;
+  if (/flash/.test(n)) return 70;
+  if (/pro/.test(n) && !/preview|exp/.test(n)) return 65;
+  if (/pro/.test(n)) return 55;
+  return 40;
+}
+
+async function discoverAvailableGeminiModels(apiKey) {
   try {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
-    if (!res.ok) return '';
+    if (!res.ok) return [];
     const data = await res.json();
-    const models = (data.models || []).filter(m =>
-      Array.isArray(m.supportedGenerationMethods) &&
-      m.supportedGenerationMethods.includes('generateContent') &&
-      /gemini/i.test(m.name || '')
-    );
-    const preferred =
-      models.find(m => /gemini-2\.5-flash(?!-image)/i.test(m.name)) ||
-      models.find(m => /gemini-2\..*flash/i.test(m.name)) ||
-      models.find(m => /flash/i.test(m.name)) ||
-      models[0];
-    return preferred ? String(preferred.name).replace(/^models\//, '') : '';
+    const names = (data.models || [])
+      .filter(m =>
+        Array.isArray(m.supportedGenerationMethods) &&
+        m.supportedGenerationMethods.includes('generateContent') &&
+        /gemini/i.test(m.name || '') &&
+        !NON_TEXT_MODEL_RE.test(m.name || '')
+      )
+      .map(m => String(m.name).replace(/^models\//, ''))
+      .sort((a, b) => scoreGeminiTextModel(b) - scoreGeminiTextModel(a));
+
+    return Array.from(new Set(names));
   } catch (err) {
-    return '';
+    return [];
   }
 }
 
@@ -87,45 +103,49 @@ export async function callGeminiAPI(prompt, { expectJson = false, useSearch = fa
     throw new Error('Adicione sua chave gratuita do Google AI Studio em Config → Sync & IA.');
   }
 
-  const candidates = discoveredGeminiModel
+  const tried = new Set();
+  const initialCandidates = discoveredGeminiModel
     ? [discoveredGeminiModel, ...GEMINI_MODELS.filter(m => m !== discoveredGeminiModel)]
     : [...GEMINI_MODELS];
 
   let lastErr = null;
-  let saw404 = false;
+  let authError = false;
 
-  for (const model of candidates) {
-    try {
-      const res = await requestGeminiModel(model, apiKey, prompt, { expectJson, useSearch });
-      discoveredGeminiModel = model;
-      return res;
-    } catch (err) {
-      lastErr = err;
-      if (err.status === 404) saw404 = true;
-      if (useSearch && (err.status === 400 || err.status === 404)) {
-        try {
-          const res2 = await requestGeminiModel(model, apiKey, prompt, { expectJson, useSearch: false });
-          discoveredGeminiModel = model;
-          return res2;
-        } catch (err2) {
-          lastErr = err2;
-        }
-      }
-      if (err.status === 401 || err.status === 403) break;
-    }
-  }
-
-  if (saw404) {
-    const autoModel = await discoverAvailableGeminiModel(apiKey);
-    if (autoModel && !candidates.includes(autoModel)) {
+  const tryList = async (list, allowSearch) => {
+    for (const model of list) {
+      if (tried.has(model)) continue;
+      tried.add(model);
       try {
-        const res = await requestGeminiModel(autoModel, apiKey, prompt, { expectJson, useSearch: false });
-        discoveredGeminiModel = autoModel;
-        return res;
+        const res = await requestGeminiModel(model, apiKey, prompt, { expectJson, useSearch: allowSearch });
+        discoveredGeminiModel = model;
+        return { ok: true, value: res };
       } catch (err) {
         lastErr = err;
+        if (allowSearch && (err.status === 400 || err.status === 404)) {
+          try {
+            const res2 = await requestGeminiModel(model, apiKey, prompt, { expectJson, useSearch: false });
+            discoveredGeminiModel = model;
+            return { ok: true, value: res2 };
+          } catch (err2) {
+            lastErr = err2;
+          }
+        }
+        if (err.status === 401 || err.status === 403) {
+          authError = true;
+          break;
+        }
       }
     }
+    return { ok: false };
+  };
+
+  const firstPass = await tryList(initialCandidates, useSearch);
+  if (firstPass.ok) return firstPass.value;
+
+  if (!authError) {
+    const autoModels = await discoverAvailableGeminiModels(apiKey);
+    const secondPass = await tryList(autoModels.slice(0, 6), false);
+    if (secondPass.ok) return secondPass.value;
   }
 
   throw lastErr || new Error('Não foi possível consultar a IA agora. Verifique sua chave em Config → Sync & IA.');
