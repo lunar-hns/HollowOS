@@ -42,6 +42,7 @@ function renderObjectPermanenceRadar(today) {
 
   const todayDay = todayDayPT();
   const dueHobbies = (state.hobbies || []).filter(hb =>
+    hb.scheduleMode === 'fixed' &&
     Array.isArray(hb.scheduleDays) &&
     hb.scheduleDays.includes(todayDay) &&
     !(hb.practiceDates || []).includes(today)
@@ -446,76 +447,95 @@ function renderUnifiedWeeklySchedule() {
   const studySched = state.studyWeekSchedule || {};
   const courses = state.courses || [];
   const combos = state.diet?.combos || [];
-  const allSplits = [];
-  ['academia', 'casa', 'praca'].forEach(loc => {
-    (state.workout?.locations?.[loc]?.splits || []).forEach(sp => {
-      allSplits.push({ value: `${loc}::${sp.id}`, label: `${LOC_META[loc].short} · ${sp.name.split('—')[0].trim()}` });
-    });
-  });
+  const hobbies = state.hobbies || [];
 
-  const dietOpts = (cat, selectedId) => {
-    const primary = combos.filter(c => c.category === cat);
-    const others = combos.filter(c => c.category !== cat);
-    return (
-      `<option value="">Livre</option>` +
-      primary.map(c => `<option value="${esc(c.id)}" ${selectedId === c.id ? 'selected' : ''}>${esc(c.name.split('+')[0].trim())}</option>`).join('') +
-      (others.length ? `<optgroup label="Outros">${others.map(c => `<option value="${esc(c.id)}" ${selectedId === c.id ? 'selected' : ''}>${esc(c.name.split('+')[0].trim())}</option>`).join('')}</optgroup>` : '')
-    );
+  const resolveWorkoutText = (day) => {
+    const entry = workoutSched[day];
+    if (!entry || !entry.loc || entry.loc === 'off') return { text: 'Descanso', active: false };
+    const splits = state.workout?.locations?.[entry.loc]?.splits || [];
+    const sp = splits.find(s => s.id === entry.splitId) || splits[0];
+    if (!sp) return { text: 'Descanso', active: false };
+    return { text: `${LOC_META[entry.loc].short} · ${sp.name.split('—')[0].trim()}`, active: true };
   };
+
+  const resolveStudyText = (day) => {
+    const entry = studySched[day];
+    if (entry?.courseId === 'off' || entry?.mode === 'off') return { text: 'Livre', active: false };
+    const crs = courses.find(c => c.id === entry?.courseId) || courses[0];
+    return crs ? { text: crs.name, active: true } : { text: 'Foco livre', active: false };
+  };
+
+  const resolveDietText = (day) => {
+    const plan = state.diet?.weekPlan?.[day] || {};
+    const count = ['cafe', 'almoco', 'lanche', 'jantar'].filter(k => plan[k]).length;
+    const lunch = plan.almoco ? combos.find(c => c.id === plan.almoco) : null;
+    if (!count) return { text: 'Livre', active: false };
+    return {
+      text: lunch ? `${count}/4 · ${lunch.name.split('+')[0].trim()}` : `${count}/4 refeições`,
+      active: true
+    };
+  };
+
+  const flexibleHobbies = hobbies.filter(hb => hb.scheduleMode !== 'fixed');
 
   return `
     <section class="panel">
       <div class="between mb-3">
         <div>
-          <div class="sec-kicker">Planejamento Automático da Semana</div>
-          <div class="sec-title">Treino · Estudos · Dieta (Seg–Dom)</div>
-          <div class="sec-sub">Altere treino, estudo e dieta de cada dia aqui — tudo sincroniza automaticamente com o app.</div>
+          <div class="sec-kicker">Visão Geral · Clique em qualquer bloco para configurar na aba</div>
+          <div class="sec-title">Resumo da Semana (Seg–Dom)</div>
         </div>
         <div class="row-wrap">
-          <button type="button" class="btn btn-xs btn-cyan" data-action="diet-autofill" data-mode="weekdays">Dieta Seg–Sex</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="diet-autofill" data-mode="random">↻ Variar Dieta</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="goto-tab-sub" data-tab="04" data-mod="workout" data-sub="agenda">Treino ↗</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="goto-tab-sub" data-tab="03" data-mod="studies" data-sub="agenda">Estudos ↗</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="goto-tab-sub" data-tab="02" data-mod="diet" data-sub="plan">Dieta ↗</button>
         </div>
       </div>
 
       <div class="grid-7">
         ${DAYS_PT.map(day => {
-          const wEntry = workoutSched[day] || { loc: 'off', splitId: '' };
-          const wVal = !wEntry.loc || wEntry.loc === 'off' ? 'off' : `${wEntry.loc}::${wEntry.splitId}`;
-          const sEntry = studySched[day] || { courseId: '' };
-          const dPlan = state.diet?.weekPlan?.[day] || { cafe: '', almoco: '', lanche: '', jantar: '' };
+          const w = resolveWorkoutText(day);
+          const s = resolveStudyText(day);
+          const d = resolveDietText(day);
+          const fixedHbs = hobbies.filter(hb => hb.scheduleMode === 'fixed' && Array.isArray(hb.scheduleDays) && hb.scheduleDays.includes(day));
           const isToday = day === todayDay;
 
           return `
             <div class="day-col" style="${isToday ? 'border-color:var(--primary)' : ''}">
-              <h4>${day}${isToday ? ' ·' : ''}</h4>
-              <span class="slot-lbl">Treino</span>
-              <select class="select tiny" style="padding:4px" aria-label="Treino ${day}" data-action="workout-sched-day" data-day="${day}">
-                <option value="off" ${wVal === 'off' ? 'selected' : ''}>Descanso</option>
-                ${allSplits.map(o => `<option value="${esc(o.value)}" ${wVal === o.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
-              </select>
+              <h4>${day}${isToday ? ' · Hoje' : ''}</h4>
 
-              <span class="slot-lbl">Estudo</span>
-              <select class="select tiny" style="padding:4px" aria-label="Estudo ${day}" data-action="study-sched-course" data-day="${day}">
-                <option value="off" ${sEntry.courseId === 'off' ? 'selected' : ''}>Livre / Off</option>
-                <option value="" ${!sEntry.courseId ? 'selected' : ''}>Auto (1º curso)</option>
-                ${courses.map(c => `<option value="${esc(c.id)}" ${sEntry.courseId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
-              </select>
+              <button type="button" class="sub-row" style="padding:5px 6px;flex-direction:column;align-items:flex-start;gap:2px" data-action="goto-tab-sub" data-tab="04" data-mod="workout" data-sub="agenda" title="Configurar semana de Treino">
+                <span class="slot-lbl" style="margin:0">Treino</span>
+                <span class="tiny ${w.active ? 'primary bold' : 'dim'}" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">${esc(w.text)}</span>
+              </button>
 
-              <span class="slot-lbl">Café</span>
-              <select class="select tiny" style="padding:4px" aria-label="Café ${day}" data-action="diet-slot" data-day="${day}" data-meal="cafe">${dietOpts('cafe', dPlan.cafe)}</select>
+              <button type="button" class="sub-row" style="padding:5px 6px;flex-direction:column;align-items:flex-start;gap:2px" data-action="goto-tab-sub" data-tab="03" data-mod="studies" data-sub="agenda" title="Configurar semana de Estudos">
+                <span class="slot-lbl" style="margin:0">Estudos</span>
+                <span class="tiny ${s.active ? 'bold' : 'dim'}" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">${esc(s.text)}</span>
+                ${fixedHbs.length ? `<span class="tiny primary" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">+ ${esc(fixedHbs.map(h => h.name).join(', '))}</span>` : ''}
+              </button>
 
-              <span class="slot-lbl">Almoço</span>
-              <select class="select tiny" style="padding:4px" aria-label="Almoço ${day}" data-action="diet-slot" data-day="${day}" data-meal="almoco">${dietOpts('principal', dPlan.almoco)}</select>
-
-              <span class="slot-lbl">Lanche</span>
-              <select class="select tiny" style="padding:4px" aria-label="Lanche ${day}" data-action="diet-slot" data-day="${day}" data-meal="lanche">${dietOpts('lanche', dPlan.lanche)}</select>
-
-              <span class="slot-lbl">Jantar</span>
-              <select class="select tiny" style="padding:4px" aria-label="Jantar ${day}" data-action="diet-slot" data-day="${day}" data-meal="jantar">${dietOpts('principal', dPlan.jantar)}</select>
+              <button type="button" class="sub-row" style="padding:5px 6px;flex-direction:column;align-items:flex-start;gap:2px" data-action="goto-tab-sub" data-tab="02" data-mod="diet" data-sub="plan" title="Configurar semana de Dieta">
+                <span class="slot-lbl" style="margin:0">Dieta</span>
+                <span class="tiny ${d.active ? '' : 'dim'}" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">${esc(d.text)}</span>
+              </button>
             </div>
           `;
         }).join('')}
       </div>
+
+      ${flexibleHobbies.length ? `
+        <div class="between mt-3" style="padding-top:10px;border-top:1px solid var(--border-soft);flex-wrap:wrap;gap:6px">
+          <span class="tiny mono muted">SEM DIA FIXO (FLEXÍVEL NA SEMANA):</span>
+          <div class="row-wrap">
+            ${flexibleHobbies.map(hb => `
+              <button type="button" class="badge" style="cursor:pointer" data-action="goto-tab-sub" data-tab="03" data-mod="studies" data-sub="hobbies">
+                ${esc(hb.name)} · ${hb.weeklyGoal || 1}×/sem
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
     </section>
   `;
 }

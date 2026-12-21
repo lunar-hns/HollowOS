@@ -113,7 +113,7 @@ function estimateTargetsFromBio(bio, goal = 'manter') {
 function renderSubNav(activeSubTab) {
   const tabs = [
     ['today', 'Hoje'],
-    ['plan', 'Grade'],
+    ['plan', 'Semana'],
     ['recipes', 'Receitas'],
     ['bio', 'Bioimpedância'],
     ['prep', 'Preparo & Compras']

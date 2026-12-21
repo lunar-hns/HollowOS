@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hollowos-shell-v14';
+const CACHE_NAME = 'hollowos-shell-v15';
 const APP_SHELL = [
   './',
   './css/layout.css',

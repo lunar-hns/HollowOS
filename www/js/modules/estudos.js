@@ -93,7 +93,7 @@ function markStudyToday() {
 function renderSubNav(sub) {
   const tabs = [
     ['cursos', 'Cursos & Trilhas'],
-    ['agenda', 'Agenda Semanal'],
+    ['agenda', 'Semana'],
     ['hobbies', 'Hobbies'],
     ['extras', 'Extras']
   ];
@@ -394,8 +394,9 @@ function renderHobbiesSection() {
           const goalHit = stats.weekCount >= goal;
           const driveHref = safeHref(hobby.driveUrl);
           const resHref = safeHref(hobby.resourcesUrl);
+          const schedMode = hobby.scheduleMode === 'fixed' ? 'fixed' : 'flexible';
           const schedDays = Array.isArray(hobby.scheduleDays) ? hobby.scheduleDays : [];
-          const isPlannedToday = schedDays.includes(todayDayPT());
+          const isPlannedToday = schedMode === 'fixed' && schedDays.includes(todayDayPT());
 
           return `
             <div class="card ${stats.doneToday ? 'done-card' : ''} col" style="gap:10px">
@@ -425,25 +426,41 @@ function renderHobbiesSection() {
                 </div>
               ` : ''}
 
-              <!-- Dias planejados na semana -->
-              <div>
-                <div class="tiny dim mono mb-1">DIAS DA SEMANA QUE QUERO PRATICAR</div>
-                <div class="row" style="gap:4px">
-                  ${DAYS_PT.map(d => {
-                    const active = schedDays.includes(d);
-                    return `
-                      <button
-                        type="button"
-                        class="btn btn-xs ${active ? 'btn-primary' : 'btn-ghost'}"
-                        style="flex:1;padding:4px 2px;font-size:10px"
-                        data-action="hobby-toggle-sched-day"
-                        data-id="${esc(hobby.id)}"
-                        data-day="${d}"
-                        aria-pressed="${active}"
-                      >${d}</button>
-                    `;
-                  }).join('')}
+              <!-- Frequência opcional: Flexível (sem dia fixo) ou Dias Fixos -->
+              <div class="col" style="gap:6px">
+                <div class="between">
+                  <span class="tiny dim mono">FREQUÊNCIA NA SEMANA</span>
+                  <div class="row" style="gap:4px">
+                    <button type="button" class="btn btn-xs ${schedMode === 'flexible' ? 'btn-cyan' : 'btn-ghost'}" data-action="hobby-sched-mode" data-id="${esc(hobby.id)}" data-mode="flexible">Flexível</button>
+                    <button type="button" class="btn btn-xs ${schedMode === 'fixed' ? 'btn-cyan' : 'btn-ghost'}" data-action="hobby-sched-mode" data-id="${esc(hobby.id)}" data-mode="fixed">Dias fixos</button>
+                  </div>
                 </div>
+                ${schedMode === 'fixed' ? `
+                  <div class="row" style="gap:4px">
+                    ${DAYS_PT.map(d => {
+                      const active = schedDays.includes(d);
+                      return `
+                        <button
+                          type="button"
+                          class="btn btn-xs ${active ? 'btn-primary' : 'btn-ghost'}"
+                          style="flex:1;padding:4px 2px;font-size:10px"
+                          data-action="hobby-toggle-sched-day"
+                          data-id="${esc(hobby.id)}"
+                          data-day="${d}"
+                          aria-pressed="${active}"
+                        >${d}</button>
+                      `;
+                    }).join('')}
+                  </div>
+                ` : `
+                  <div class="between" style="padding:5px 8px;background:var(--bg);border:1px solid var(--border-soft);border-radius:var(--radius)">
+                    <span class="tiny muted">Sem dia fixo — meta livre: <strong class="primary">${goal}× na semana</strong></span>
+                    <div class="row" style="gap:4px">
+                      <button type="button" class="btn btn-xs btn-ghost" data-action="hobby-goal-step" data-id="${esc(hobby.id)}" data-delta="-1">−</button>
+                      <button type="button" class="btn btn-xs btn-ghost" data-action="hobby-goal-step" data-id="${esc(hobby.id)}" data-delta="1">+</button>
+                    </div>
+                  </div>
+                `}
               </div>
 
               <!-- Últimos 7 dias clicáveis -->
@@ -558,6 +575,27 @@ function renderStudyAgendaSection() {
           `;
         }).join('')}
       </div>
+
+      ${state.hobbies.length ? `
+        <div class="mt-4">
+          <div class="label">Hobbies na Semana (Dias Fixos ou Flexíveis)</div>
+          <div class="grid-2">
+            ${state.hobbies.map(hb => {
+              const mode = hb.scheduleMode === 'fixed' ? 'fixed' : 'flexible';
+              const days = Array.isArray(hb.scheduleDays) ? hb.scheduleDays : [];
+              return `
+                <div class="card between">
+                  <div>
+                    <div class="small bold">${esc(hb.name)}</div>
+                    <div class="tiny muted">${mode === 'fixed' ? (days.length ? `Dias fixos: ${days.join(', ')}` : 'Nenhum dia fixo marcado') : `Flexível: ${hb.weeklyGoal || 1}× na semana (sem dia fixo)`}</div>
+                  </div>
+                  <button type="button" class="btn btn-xs btn-ghost" data-action="studies-sub" data-sub="hobbies">Ajustar</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      ` : ''}
     </section>
   `;
 }
@@ -981,9 +1019,26 @@ const CLICK_ACTIONS = {
     saveState();
     render();
   },
+  'hobby-sched-mode': (el, render) => {
+    const hobby = state.hobbies.find(x => x.id === el.dataset.id);
+    if (!hobby) return;
+    hobby.scheduleMode = el.dataset.mode === 'fixed' ? 'fixed' : 'flexible';
+    playSfx('click');
+    saveState();
+    render();
+  },
+  'hobby-goal-step': (el, render) => {
+    const hobby = state.hobbies.find(x => x.id === el.dataset.id);
+    if (!hobby) return;
+    hobby.weeklyGoal = Math.max(1, Math.min(7, (Number(hobby.weeklyGoal) || 1) + Number(el.dataset.delta)));
+    playSfx('click');
+    saveState();
+    render();
+  },
   'hobby-toggle-sched-day': (el, render) => {
     const hobby = state.hobbies.find(x => x.id === el.dataset.id);
     if (!hobby) return;
+    hobby.scheduleMode = 'fixed';
     hobby.scheduleDays = Array.isArray(hobby.scheduleDays) ? hobby.scheduleDays : [];
     const day = el.dataset.day;
     const idx = hobby.scheduleDays.indexOf(day);

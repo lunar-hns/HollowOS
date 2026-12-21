@@ -15,7 +15,7 @@ import {
 } from './services/musicPlayer.js';
 import { kitchen, closeKitchenMode, handleKitchenClick } from './services/kitchen.js';
 import { renderTrackerAndRoutines, handleRotinaClick } from './modules/rotina.js';
-import { renderNoticiasSection, handleNoticiasClick } from './modules/noticias.js';
+import { handleNoticiasClick } from './modules/noticias.js';
 import { handleSaudeClick } from './modules/saude.js';
 import { renderDieta, handleDietaClick, handleDietaChange, handleDietaInput } from './modules/dieta.js';
 import { renderEstudos, handleEstudosClick, handleEstudosChange } from './modules/estudos.js';
@@ -30,19 +30,17 @@ import { tabGearButton, handleTabConfigClick } from './services/tabConfig.js';
 /* -------------------- MAPA DE ABAS -------------------- */
 function renderRotinaTab() {
   const rawSub = state.subTabs.routine || 'hoje';
-  const sub = rawSub === 'saude' ? 'hoje' : rawSub;
+  const sub = rawSub === 'semana' ? 'semana' : 'hoje';
   const subNav = `
     <div class="tab-subbar">
       <div class="sub-tabs" role="tablist" aria-label="Visões da aba Início">
         <button type="button" role="tab" aria-selected="${sub === 'hoje'}" class="sub-tab ${sub === 'hoje' ? 'active' : ''}" data-action="routine-sub" data-sub="hoje">Hoje</button>
-        <button type="button" role="tab" aria-selected="${sub === 'noticias'}" class="sub-tab ${sub === 'noticias' ? 'active' : ''}" data-action="routine-sub" data-sub="noticias">Notícias</button>
         <button type="button" role="tab" aria-selected="${sub === 'semana'}" class="sub-tab ${sub === 'semana' ? 'active' : ''}" data-action="routine-sub" data-sub="semana">Semana</button>
       </div>
       ${tabGearButton('01')}
     </div>
   `;
 
-  if (sub === 'noticias') return subNav + renderNoticiasSection(render);
   if (sub === 'semana') return subNav + renderTrackerAndRoutines('semana');
   return subNav + renderTrackerAndRoutines('hoje');
 }
@@ -54,7 +52,7 @@ const TAB_RENDERERS = {
   '04': renderTreino,
   '05': renderDiario,
   '06': renderProjetos,
-  '07': renderVida
+  '07': () => renderVida(render)
 };
 
 /* -------------------- TOPBAR & NAVEGAÇÃO -------------------- */
@@ -273,6 +271,13 @@ const GLOBAL_CLICK_ACTIONS = {
   'close-modal': () => closeModal(),
   'switch-tab': (el) => {
     state.activeTab = el.dataset.tab;
+    playSfx('click');
+    saveState();
+    render();
+  },
+  'goto-tab-sub': (el) => {
+    if (el.dataset.tab) state.activeTab = el.dataset.tab;
+    if (el.dataset.mod && el.dataset.sub) state.subTabs[el.dataset.mod] = el.dataset.sub;
     playSfx('click');
     saveState();
     render();

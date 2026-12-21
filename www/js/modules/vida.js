@@ -17,6 +17,7 @@ import {
 } from '../services/trackers.js';
 import { fetchWeatherForDate } from '../services/weather.js';
 import { renderSaudeSection, renderTrackerSection } from './saude.js';
+import { renderNoticiasSection } from './noticias.js';
 import { tabGearButton } from '../services/tabConfig.js';
 
 const EVENT_OCCASIONS = ['Encontro', 'Amigos', 'Família', 'Aniversário', 'Presente', 'Outro'];
@@ -79,9 +80,10 @@ async function populateWeatherBox(elId, cityQuery, isoDate) {
 /* -------------------- SUB-NAV -------------------- */
 function renderSubNav(sub) {
   const tabs = [
-    ['eventos', 'Eventos & Presentes'],
+    ['eventos', 'Eventos'],
     ['saude', 'Saúde'],
     ['tracker', 'Tracker'],
+    ['noticias', 'Notícias'],
     ['estantes', 'Estantes'],
     ['financas', 'Finanças']
   ];
@@ -352,11 +354,12 @@ function renderFinancasSubTab() {
   `;
 }
 
-export function renderVida() {
+export function renderVida(renderFn = () => {}) {
   const sub = state.subTabs.vida || 'eventos';
   const nav = renderSubNav(sub);
   if (sub === 'saude') return nav + renderSaudeSection();
   if (sub === 'tracker') return nav + renderTrackerSection();
+  if (sub === 'noticias') return nav + renderNoticiasSection(renderFn);
   if (sub === 'estantes') return nav + renderEstantesSubTab();
   if (sub === 'financas') return nav + renderFinancasSubTab();
   return nav + renderEventosSubTab();

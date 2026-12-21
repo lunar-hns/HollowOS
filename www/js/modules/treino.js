@@ -389,7 +389,7 @@ function launchDirectSplit(locKey, split) {
 function renderSubNav(sub) {
   const tabs = [
     ['treinar', 'Treinos'],
-    ['agenda', 'Agenda Semanal'],
+    ['agenda', 'Semana'],
     ['mente', 'Calma & Foco'],
     ['alongamento', 'Alongamento']
   ];
