@@ -11,11 +11,49 @@ export function onStateSaved(cb) {
   if (typeof cb === 'function') saveListeners.push(cb);
 }
 
+/* -------------------- SANITIZAÇÃO DE EXEMPLOS PESSOAIS LEGADOS -------------------- */
+function sanitizePersonalSeedData(data) {
+  if (!data || typeof data !== 'object') return data;
+
+  // Remove/neutraliza exemplos antigos da v2.6 ("Gabi", "Fafa") que vieram do localStorage
+  if (Array.isArray(data.healthGroups)) {
+    data.healthGroups = data.healthGroups.map(g => {
+      const name = String(g.name || '');
+      const cleanId = /gabi/i.test(String(g.id || '')) ? 'hg_fam' : g.id;
+      const cleanName = /gabi/i.test(name) ? 'Família / Cuidados' : name;
+      const items = (g.items || []).map(it => ({
+        ...it,
+        name: /gabi/i.test(String(it.name || '')) ? 'Lembrete de cuidado diário' : it.name
+      }));
+      return { ...g, id: cleanId, name: cleanName, items };
+    });
+  }
+
+  if (Array.isArray(data.radar)) {
+    data.radar = data.radar.map(r => ({
+      ...r,
+      name: String(r.name || '')
+        .replace(/\bda\s+fafa\b/gi, 'do pet')
+        .replace(/\bgabi\b/gi, 'pessoa querida')
+    }));
+  }
+
+  if (Array.isArray(data.inbox)) {
+    data.inbox = data.inbox.map(i => ({
+      ...i,
+      text: String(i.text || '')
+        .replace(/\bda\s+fafa\b/gi, 'do pet')
+        .replace(/\bgabi\b/gi, 'família')
+    }));
+  }
+
+  return data;
+}
+
 /* -------------------- MIGRAÇÃO & NORMALIZAÇÃO ÚNICA -------------------- */
 function migrateLegacyToV3(parsed, defaults) {
   const out = { ...parsed };
 
-  // Migra estudos v2.6 (studies -> courses)
   if (!Array.isArray(out.courses) && Array.isArray(parsed.studies)) {
     out.courses = parsed.studies.map(st => ({
       id: st.id || uid('crs'),
@@ -38,7 +76,6 @@ function migrateLegacyToV3(parsed, defaults) {
     }));
   }
 
-  // Migra hobbies v2.6
   if (Array.isArray(parsed.hobbies)) {
     out.hobbies = parsed.hobbies.map(hb => ({
       id: hb.id || uid('hb'),
@@ -56,22 +93,10 @@ function migrateLegacyToV3(parsed, defaults) {
     }));
   }
 
-  // Migra splits antigos para workout.locations.academia
   if (!out.workout && Array.isArray(parsed.splits)) {
     out.workout = structuredClone(defaults.workout);
-    if (parsed.splits.length) {
-      out.workout.locations.academia.splits = parsed.splits.map(sp => ({
-        ...sp,
-        exercises: (sp.exercises || []).map(ex => ({
-          demoKey: '',
-          mediaUrl: '',
-          ...ex
-        }))
-      }));
-    }
   }
 
-  // Migra contentBoard -> ideaBank
   if (!Array.isArray(out.ideaBank) && Array.isArray(parsed.contentBoard)) {
     out.ideaBank = parsed.contentBoard.map(item => ({
       id: item.id || uid('ct'),
@@ -83,7 +108,6 @@ function migrateLegacyToV3(parsed, defaults) {
     }));
   }
 
-  // Migra dates -> vida.events
   if (!out.vida && Array.isArray(parsed.dates)) {
     out.vida = structuredClone(defaults.vida);
     out.vida.events = parsed.dates.map(d => ({
@@ -105,7 +129,6 @@ function migrateLegacyToV3(parsed, defaults) {
     }));
   }
 
-  // Migra briefing -> news.items
   if (!out.news && Array.isArray(parsed.briefing)) {
     out.news = {
       ...defaults.news,
@@ -119,7 +142,6 @@ function migrateLegacyToV3(parsed, defaults) {
     };
   }
 
-  // Migra dieta combos antigos (gProt/gCarb/gBean/gVeg -> ingredients[])
   if (parsed.diet && Array.isArray(parsed.diet.combos)) {
     const needsUpgrade = parsed.diet.combos.some(c => !Array.isArray(c.ingredients));
     if (needsUpgrade) {
@@ -147,7 +169,6 @@ function migrateLegacyToV3(parsed, defaults) {
     }
   }
 
-  // Migra diary tags/favorite
   if (Array.isArray(parsed.diary)) {
     out.diary = parsed.diary.map(entry => ({
       tags: [],
@@ -160,13 +181,41 @@ function migrateLegacyToV3(parsed, defaults) {
   return out;
 }
 
+/**
+ * Se o usuário ainda estava com os splits padrão v3.0 não modificados ("sp_ac_push", "sp_ca_push", "sp_pr_push"),
+ * atualiza automaticamente para os novos treinos v3.5 (Laércio ABC 3x1 + Casa sem equipamento + Praça Calistenia).
+ */
+function upgradeDefaultWorkoutsV30ToV35(migrated, defaults) {
+  if (!migrated.workout?.locations) return;
+  const ac = migrated.workout.locations.academia;
+  const ca = migrated.workout.locations.casa;
+  const pr = migrated.workout.locations.praca;
+
+  if (ac?.splits?.some(s => s.id === 'sp_ac_push') && !ac.splits.some(s => s.id === 'sp_ac_a')) {
+    migrated.workout.locations.academia = structuredClone(defaults.workout.locations.academia);
+    if (migrated.ui?.activeSplitIds) migrated.ui.activeSplitIds.academia = 'sp_ac_a';
+  }
+  if (ca?.splits?.some(s => s.id === 'sp_ca_push') && !ca.splits.some(s => s.id === 'sp_ca_a')) {
+    migrated.workout.locations.casa = structuredClone(defaults.workout.locations.casa);
+    if (migrated.ui?.activeSplitIds) migrated.ui.activeSplitIds.casa = 'sp_ca_a';
+  }
+  if (pr?.splits?.some(s => s.id === 'sp_pr_push') && !pr.splits.some(s => s.id === 'sp_pr_a')) {
+    migrated.workout.locations.praca = structuredClone(defaults.workout.locations.praca);
+    if (migrated.ui?.activeSplitIds) migrated.ui.activeSplitIds.praca = 'sp_pr_a';
+  }
+}
+
 export function normalizeState(parsed) {
   const defaults = createDefaultState();
   if (!parsed || typeof parsed !== 'object') return defaults;
 
-  const migrated = parsed.version !== '3.0' ? migrateLegacyToV3(parsed, defaults) : parsed;
+  const isOldV2 = !parsed.version || String(parsed.version).startsWith('2.');
+  let migrated = isOldV2 ? migrateLegacyToV3(parsed, defaults) : { ...parsed };
+  migrated = sanitizePersonalSeedData(migrated);
+  if (migrated.version === '3.0') {
+    upgradeDefaultWorkoutsV30ToV35(migrated, defaults);
+  }
 
-  // Normaliza weekPlan para garantir 4 slots por dia
   const weekPlan = { ...defaults.diet.weekPlan };
   if (migrated.diet?.weekPlan) {
     Object.keys(weekPlan).forEach(day => {
@@ -181,6 +230,7 @@ export function normalizeState(parsed) {
   }
 
   const workout = {
+    poolMediaOverrides: migrated.workout?.poolMediaOverrides || {},
     mind: {
       ...defaults.workout.mind,
       ...(migrated.workout?.mind || {})
@@ -208,7 +258,7 @@ export function normalizeState(parsed) {
   return {
     ...defaults,
     ...migrated,
-    version: '3.0',
+    version: '3.5',
     subTabs: {
       ...defaults.subTabs,
       ...(migrated.subTabs || {})
@@ -216,6 +266,7 @@ export function normalizeState(parsed) {
     ui: {
       ...defaults.ui,
       ...(migrated.ui || {}),
+      customThemes: Array.isArray(migrated.ui?.customThemes) ? migrated.ui.customThemes : [],
       activeSplitIds: {
         ...defaults.ui.activeSplitIds,
         ...(migrated.ui?.activeSplitIds || {})
@@ -327,13 +378,11 @@ function writeStorage(notify = true) {
   }
 }
 
-/** Atualiza o snapshot de hoje e salva o estado no localStorage. */
 export function saveState(options = {}) {
   snapshotToday();
   writeStorage(options.notify !== false);
 }
 
-/** Salva no localStorage sem recalcular o snapshot do dia (ex.: edição manual do histórico). */
 export function persistRawState() {
   writeStorage(true);
 }

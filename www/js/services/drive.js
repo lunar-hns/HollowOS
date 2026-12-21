@@ -1,12 +1,14 @@
 import { state, saveState, replaceState, resetState, onStateSaved } from '../state.js';
 import { esc, todayISO, fmtShortDate, nowHHMM, toast, safeCopy, dispatchAction } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
+import {
+  BUILTIN_THEMES,
+  TEXTURE_MODES,
+  applyThemePreferences,
+  openCustomThemeCreatorModal
+} from './themes.js';
 
-const ACCENT_OPTIONS = [
-  { id: 'aqua', label: 'Aqua', color: '#40eac4' },
-  { id: 'pink', label: 'Pink', color: '#ff5cb8' },
-  { id: 'yellow', label: 'Yellow', color: '#f8cd00' }
-];
+export { applyThemePreferences };
 
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const DRIVE_FILENAME = 'hollowos_v3_sync.json';
@@ -294,17 +296,12 @@ onStateSaved(() => {
   }, 2500);
 });
 
-/* -------------------- TEMA -------------------- */
-export function applyThemePreferences() {
-  const accent = ['aqua', 'pink', 'yellow'].includes(state.ui.accent) ? state.ui.accent : 'aqua';
-  document.documentElement.setAttribute('data-accent', accent);
-  document.documentElement.setAttribute('data-animations', state.ui.animations === false ? 'off' : 'on');
-}
-
 /* -------------------- MODAL & CONFIGURAÇÕES -------------------- */
 export function openDriveModal(render = lastRenderFn) {
   lastRenderFn = render;
-  const currentAccent = state.ui.accent || 'aqua';
+  const currentThemeId = state.ui.themeId || 'topo-aqua';
+  const currentTexture = state.ui.texture || 'topo-grain';
+  const customThemes = state.ui.customThemes || [];
   const animationsOn = state.ui.animations !== false;
   const connected = hasValidToken();
   const originHint = window.location.origin && window.location.origin !== 'null'
@@ -379,23 +376,43 @@ export function openDriveModal(render = lastRenderFn) {
           </div>
         </div>
 
-        <!-- APARÊNCIA -->
-        <div class="card">
-          <div class="label mb-2">Cor de destaque</div>
+        <!-- APARÊNCIA & TEMAS EDITORIAL / CRIADOR -->
+        <div class="card col">
+          <div class="between">
+            <div>
+              <div class="small bold">Temas & Identidade Visual</div>
+              <div class="tiny muted">Editorial indie, topografia, grunge ou crie seu próprio tema.</div>
+            </div>
+            <button type="button" class="btn btn-xs btn-primary" data-action="theme-create">+ Criar Tema</button>
+          </div>
+
+          <div class="grid-2">
+            ${[...BUILTIN_THEMES, ...customThemes].map(thm => {
+              const active = currentThemeId === thm.id;
+              const isCustom = !BUILTIN_THEMES.some(b => b.id === thm.id);
+              return `
+                <div class="card between" style="padding:8px 10px;border-color:${active ? 'var(--primary)' : 'var(--border)'}">
+                  <button type="button" class="row flex-1" style="background:none;border:none;text-align:left;cursor:pointer;padding:0;gap:8px" data-action="theme-select" data-tid="${esc(thm.id)}">
+                    <span style="width:18px;height:18px;border:1px solid ${esc(thm.border)};background:linear-gradient(135deg,${esc(thm.bg)} 55%,${esc(thm.primary)} 55%);display:inline-block;flex-shrink:0"></span>
+                    <div>
+                      <div class="tiny bold">${esc(thm.name)}</div>
+                      <div class="tiny dim">${esc(thm.tagline || '')}</div>
+                    </div>
+                  </button>
+                  ${isCustom ? `<button type="button" class="btn btn-icon danger" style="width:20px;height:20px" data-action="theme-del" data-tid="${esc(thm.id)}" aria-label="Excluir tema">✕</button>` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="label mb-0 mt-1">Textura de Fundo</div>
           <div class="row-wrap">
-            ${ACCENT_OPTIONS.map(opt => `
-              <button
-                type="button"
-                class="btn btn-sm ${currentAccent === opt.id ? 'btn-primary' : 'btn-ghost'}"
-                data-action="theme-accent"
-                data-accent="${opt.id}"
-              >
-                <span style="width:8px;height:8px;background:${opt.color};display:inline-block;border:1px solid rgba(0,0,0,0.4)"></span>
-                ${opt.label}
-              </button>
+            ${TEXTURE_MODES.map(tx => `
+              <button type="button" class="btn btn-xs ${currentTexture === tx.id ? 'btn-cyan' : 'btn-ghost'}" data-action="theme-texture" data-tx="${tx.id}">${tx.label}</button>
             `).join('')}
           </div>
-          <div class="between mt-3">
+
+          <div class="between mt-1">
             <span class="small muted">Animações suaves</span>
             <button
               type="button"
@@ -486,8 +503,24 @@ function exportBackupJson() {
 /* -------------------- EVENTOS -------------------- */
 const CLICK_ACTIONS = {
   'open-drive-modal': (_, render) => openDriveModal(render),
-  'theme-accent': (el, render) => {
-    state.ui.accent = el.dataset.accent;
+  'theme-select': (el, render) => {
+    state.ui.themeId = el.dataset.tid;
+    applyThemePreferences();
+    saveState();
+    openDriveModal(render);
+  },
+  'theme-texture': (el, render) => {
+    state.ui.texture = el.dataset.tx;
+    applyThemePreferences();
+    saveState();
+    openDriveModal(render);
+  },
+  'theme-create': (_, render) => {
+    openCustomThemeCreatorModal(null, () => openDriveModal(render));
+  },
+  'theme-del': (el, render) => {
+    state.ui.customThemes = (state.ui.customThemes || []).filter(t => t.id !== el.dataset.tid);
+    if (state.ui.themeId === el.dataset.tid) state.ui.themeId = 'topo-aqua';
     applyThemePreferences();
     saveState();
     openDriveModal(render);

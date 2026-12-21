@@ -1,13 +1,16 @@
 import { esc, safeHref, extractYouTubeId } from '../utils.js';
+import { fdbFrames, getDefaultPoolEntryForName } from './exercisePool.js';
 
 /**
- * Biblioteca de demonstrações visuais animadas (100% offline-first em SVG)
- * + suporte a GIF/imagem customizada ou vídeo do YouTube por exercício/alongamento.
+ * Demonstrações visuais híbridas:
+ * 1) GIF/imagem salva pelo usuário (mediaUrl)
+ * 2) Fotos reais animadas (0.jpg <-> 1.jpg) do free-exercise-db (fdbId)
+ * 3) Fallback automático 100% offline em SVG biomecânico animado caso a imagem falhe ou esteja offline!
  */
 const DEMO_META = {
   push: {
-    label: 'Empurrar (Peito / Tríceps)',
-    cue: 'Escápulas encaixadas, descida controlada (2–3s), empurre firme sem travar cotovelos.',
+    label: 'Empurrar (Peito)',
+    cue: 'Escápulas encaixadas, descida controlada (2–3s), empurre firme até próximo da falha.',
     svg: `
       <svg viewBox="0 0 180 110" class="demo-svg" aria-hidden="true">
         <line x1="18" y1="92" x2="162" y2="92" stroke="var(--border-hi)" stroke-width="2"/>
@@ -25,7 +28,7 @@ const DEMO_META = {
   },
   pushup: {
     label: 'Flexão / Paralelas',
-    cue: 'Corpo alinhado em prancha, cotovelos a ~45° do tronco, peito próximo ao solo/apoio.',
+    cue: 'Corpo alinhado em prancha, cotovelos a ~45° do tronco, amplitude completa.',
     svg: `
       <svg viewBox="0 0 180 110" class="demo-svg" aria-hidden="true">
         <line x1="18" y1="92" x2="162" y2="92" stroke="var(--border-hi)" stroke-width="2"/>
@@ -40,7 +43,7 @@ const DEMO_META = {
   },
   shoulder: {
     label: 'Ombros / Elevação',
-    cue: 'Tronco estável sem roubar com a lombar, suba até a linha dos ombros e controle a descida.',
+    cue: 'Tronco estável sem roubar com a lombar, controle a descida.',
     svg: `
       <svg viewBox="0 0 180 110" class="demo-svg" aria-hidden="true">
         <line x1="25" y1="96" x2="155" y2="96" stroke="var(--border-hi)" stroke-width="2"/>
@@ -61,7 +64,7 @@ const DEMO_META = {
   },
   pull: {
     label: 'Puxada / Barra Fixa',
-    cue: 'Inicie deprimindo as escápulas, puxe com os cotovelos para baixo/trás e segure 1s.',
+    cue: 'Inicie deprimindo escápulas, puxe com os cotovelos para baixo e segure 1s.',
     svg: `
       <svg viewBox="0 0 180 110" class="demo-svg" aria-hidden="true">
         <line x1="35" y1="16" x2="145" y2="16" stroke="var(--border-hi)" stroke-width="4" stroke-linecap="round"/>
@@ -78,7 +81,7 @@ const DEMO_META = {
   },
   row: {
     label: 'Remada (Costas)',
-    cue: 'Coluna neutra, puxe em direção ao umbigo fechando as escápulas sem encolher os ombros.',
+    cue: 'Coluna neutra, esmague as escápulas sem encolher os ombros.',
     svg: `
       <svg viewBox="0 0 180 110" class="demo-svg" aria-hidden="true">
         <line x1="20" y1="95" x2="160" y2="95" stroke="var(--border-hi)" stroke-width="2"/>
@@ -95,7 +98,7 @@ const DEMO_META = {
   },
   curl: {
     label: 'Bíceps / Tríceps',
-    cue: 'Cotovelos fixos ao lado do tronco, amplitude completa sem balançar o corpo.',
+    cue: 'Cotovelos fixos ao lado do tronco, amplitude completa sem balançar.',
     svg: `
       <svg viewBox="0 0 180 110" class="demo-svg" aria-hidden="true">
         <line x1="25" y1="96" x2="155" y2="96" stroke="var(--border-hi)" stroke-width="2"/>
@@ -113,7 +116,7 @@ const DEMO_META = {
   },
   squat: {
     label: 'Agachamento / Pernas',
-    cue: 'Pés firmes, joelhos acompanhando a ponta dos pés, desça controlando e suba empurrando o chão.',
+    cue: 'Pés firmes, joelhos acompanhando a ponta dos pés, controle na descida.',
     svg: `
       <svg viewBox="0 0 180 110" class="demo-svg" aria-hidden="true">
         <line x1="20" y1="96" x2="160" y2="96" stroke="var(--border-hi)" stroke-width="2"/>
@@ -131,7 +134,7 @@ const DEMO_META = {
   },
   hinge: {
     label: 'Stiff / Posterior & Glúteo',
-    cue: 'Quadril para trás mantendo a coluna reta, joelhos semiflexionados, sinta alongar o posterior.',
+    cue: 'Quadril para trás mantendo coluna alinhada, sinta alongar o posterior.',
     svg: `
       <svg viewBox="0 0 180 110" class="demo-svg" aria-hidden="true">
         <line x1="20" y1="96" x2="160" y2="96" stroke="var(--border-hi)" stroke-width="2"/>
@@ -148,7 +151,7 @@ const DEMO_META = {
   },
   stretch: {
     label: 'Alongamento / Mobilidade',
-    cue: 'Respire fundo e lento, avance no alongamento sem dor aguda e mantenha o controle.',
+    cue: 'Respire fundo e lento, avance sem dor aguda e mantenha o controle.',
     svg: `
       <svg viewBox="0 0 180 110" class="demo-svg" aria-hidden="true">
         <line x1="20" y1="94" x2="160" y2="94" stroke="var(--border-hi)" stroke-width="2"/>
@@ -165,7 +168,7 @@ const DEMO_META = {
   },
   core: {
     label: 'Core / Estabilidade',
-    cue: 'Abdômen contraído, pelve encaixada, respiração contínua sem prender o ar.',
+    cue: 'Abdômen contraído, pelve encaixada, respiração contínua.',
     svg: `
       <svg viewBox="0 0 180 110" class="demo-svg" aria-hidden="true">
         <line x1="18" y1="92" x2="162" y2="92" stroke="var(--border-hi)" stroke-width="2"/>
@@ -185,16 +188,36 @@ export const DEMO_KEYS = Object.keys(DEMO_META);
 export function getDemoMeta(key, name = '') {
   if (key && DEMO_META[key]) return DEMO_META[key];
   const lower = String(name || '').toLowerCase();
-  if (/supino|cross|peito|crucifixo|fly/.test(lower)) return DEMO_META.push;
+  if (/supino|dumbbell press|cross|peito|crucifixo|fly/.test(lower)) return DEMO_META.push;
   if (/flexão|paralela|dip|mergulho/.test(lower)) return DEMO_META.pushup;
-  if (/ombro|desenvolv|elevação lateral|face/.test(lower)) return DEMO_META.shoulder;
-  if (/barra|puxada|pulley|pull-up|chin-up/.test(lower)) return DEMO_META.pull;
+  if (/ombro|desenvolv|elevação lateral|elevação frontal|face/.test(lower)) return DEMO_META.shoulder;
+  if (/barra|puxada|pulley frente|pull-up|chin-up/.test(lower)) return DEMO_META.pull;
   if (/remada|serrote|superman/.test(lower)) return DEMO_META.row;
   if (/rosca|bíceps|tríceps|corda|testa/.test(lower)) return DEMO_META.curl;
-  if (/agach|leg press|afundo|búlgaro|step|extensora|panturrilha|salto/.test(lower)) return DEMO_META.squat;
-  if (/stiff|flexora|pélvica|posterior|glúteo|terra/.test(lower)) return DEMO_META.hinge;
-  if (/prancha|abdom|core|hanging|knee/.test(lower)) return DEMO_META.core;
+  if (/agach|leg press|afundo|avanço|búlgaro|step|extensora|panturrilha|salto|pistol/.test(lower)) return DEMO_META.squat;
+  if (/stiff|flexora|pélvica|ponte|posterior|glúteo|terra/.test(lower)) return DEMO_META.hinge;
+  if (/prancha|abdom|core|hanging|knee|walkout|escalador|mountain/.test(lower)) return DEMO_META.core;
   return DEMO_META.stretch;
+}
+
+export function resolveExerciseImages(item) {
+  const href = safeHref(item?.mediaUrl || '');
+  const ytId = extractYouTubeId(href);
+  if (href && ytId) return { kind: 'youtube', ytId, href };
+  if (href) {
+    // Se for um 0.jpg do free-exercise-db, também tenta alternar com 1.jpg
+    if (/\/0\.jpg(\?|$)/i.test(href)) {
+      return { kind: 'frames', frames: [href, href.replace(/\/0\.jpg/i, '/1.jpg')], href };
+    }
+    return { kind: 'image', url: href, href };
+  }
+
+  const fdbId = item?.fdbId || getDefaultPoolEntryForName(item?.name)?.fdbId || '';
+  if (fdbId) {
+    const frames = fdbFrames(fdbId);
+    return { kind: 'frames', frames, href: frames[0] };
+  }
+  return { kind: 'svg', href: '' };
 }
 
 export function buildYouTubeSearchUrl(exerciseName, extra = 'execucao correta') {
@@ -202,29 +225,36 @@ export function buildYouTubeSearchUrl(exerciseName, extra = 'execucao correta') 
   return `https://www.youtube.com/results?search_query=${q}`;
 }
 
-export function renderExerciseDemoBlock(item, compact = false) {
+export function renderExerciseDemoBlock(item, { compact = false, showRefetch = false, refetchAttrs = '' } = {}) {
   const meta = getDemoMeta(item?.demoKey, item?.name);
-  const href = safeHref(item?.mediaUrl || '');
-  const ytId = extractYouTubeId(href);
-  const isImage = href && !ytId && (/\.(gif|png|jpe?g|webp|svg)(\?|$)/i.test(href) || href.includes('giphy') || href.includes('tenor'));
+  const resolved = resolveExerciseImages(item);
 
   let visualHtml = '';
-  if (isImage) {
-    visualHtml = `
-      <div class="demo-frame ${compact ? 'compact' : ''}">
-        <img src="${esc(href)}" alt="Execução de ${esc(item?.name || 'exercício')}" class="demo-img" loading="lazy">
-      </div>
-    `;
-  } else if (ytId && !compact) {
+  if (resolved.kind === 'youtube' && !compact) {
     visualHtml = `
       <div class="yt-embed-wrap">
         <iframe
-          src="https://www.youtube-nocookie.com/embed/${esc(ytId)}"
+          src="https://www.youtube-nocookie.com/embed/${esc(resolved.ytId)}"
           title="Execução: ${esc(item?.name || 'Exercício')}"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           allowfullscreen
           loading="lazy"
         ></iframe>
+      </div>
+    `;
+  } else if (resolved.kind === 'image') {
+    visualHtml = `
+      <div class="demo-frame ${compact ? 'compact' : ''}">
+        <img src="${esc(resolved.url)}" alt="Execução de ${esc(item?.name || 'exercício')}" class="demo-img" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
+        <div style="display:none;width:100%">${meta.svg}</div>
+      </div>
+    `;
+  } else if (resolved.kind === 'frames' && resolved.frames.length >= 2) {
+    visualHtml = `
+      <div class="demo-frame demo-flipbook ${compact ? 'compact' : ''}">
+        <img src="${esc(resolved.frames[0])}" alt="Posição 1 — ${esc(item?.name || '')}" class="demo-img flip-a" loading="lazy" onerror="this.parentElement.classList.add('img-failed')">
+        <img src="${esc(resolved.frames[1])}" alt="Posição 2 — ${esc(item?.name || '')}" class="demo-img flip-b" loading="lazy" onerror="this.style.display='none'">
+        <div class="flip-fallback">${meta.svg}</div>
       </div>
     `;
   } else {
@@ -235,15 +265,18 @@ export function renderExerciseDemoBlock(item, compact = false) {
     `;
   }
 
-  const ytSearch = buildYouTubeSearchUrl(item?.name || 'exercicio', item?.demoKey === 'stretch' ? 'alongamento como fazer' : 'execucao correta Laercio Refundini');
+  const ytSearch = buildYouTubeSearchUrl(
+    item?.name || 'exercicio',
+    item?.demoKey === 'stretch' ? 'alongamento como fazer' : 'execucao correta Laercio Refundini'
+  );
 
   return `
     <div class="demo-box">
       ${visualHtml}
       <div class="tiny muted mt-2">${esc(item?.note || meta.cue)}</div>
       <div class="row-wrap mt-2" style="justify-content:center">
-        ${href ? `<a class="btn btn-xs btn-cyan" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Abrir mídia salva ↗</a>` : ''}
-        <a class="btn btn-xs btn-ghost" href="${esc(ytSearch)}" target="_blank" rel="noopener noreferrer">Ver execução no YouTube ↗</a>
+        ${showRefetch ? `<button type="button" class="btn btn-xs btn-cyan" ${refetchAttrs}>↻ Rebuscar outra imagem/GIF</button>` : ''}
+        <a class="btn btn-xs btn-ghost" href="${esc(ytSearch)}" target="_blank" rel="noopener noreferrer">YouTube ↗</a>
       </div>
     </div>
   `;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hollowos-shell-v5';
+const CACHE_NAME = 'hollowos-shell-v6';
 const APP_SHELL = [
   './',
   './css/layout.css',
@@ -23,11 +23,14 @@ const APP_SHELL = [
   './js/services/ai.js',
   './js/services/drive.js',
   './js/services/exerciseDemos.js',
+  './js/services/exercisePool.js',
   './js/services/ocr.js',
   './js/services/session.js',
   './js/services/sync.js',
+  './js/services/themes.js',
   './js/services/timer.js',
   './js/services/trackers.js',
+  './js/services/weather.js',
   './js/state.js',
   './js/ui.js',
   './js/utils.js',

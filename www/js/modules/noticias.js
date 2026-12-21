@@ -7,6 +7,7 @@ import {
   openGeminiWebWithPrompt,
   buildNewsBriefingPrompt
 } from '../services/ai.js';
+import { fetchCurrentWeather, detectCurrentCity } from '../services/weather.js';
 
 const DEFAULT_NEWS_CATEGORIES = [
   'TI & IA',
@@ -21,12 +22,69 @@ const DEFAULT_NEWS_CATEGORIES = [
   'Mercado & Carreira'
 ];
 
-export function renderNoticiasSection() {
+let liveWeatherState = {
+  cityKey: '',
+  loading: false,
+  data: null,
+  error: ''
+};
+
+async function loadLiveWeather(render) {
+  const city = String(state.userCity || '').trim();
+  if (!city || liveWeatherState.loading) return;
+  if (liveWeatherState.cityKey === city.toLowerCase() && liveWeatherState.data) return;
+
+  liveWeatherState = { cityKey: city.toLowerCase(), loading: true, data: null, error: '' };
+  try {
+    const data = await fetchCurrentWeather(city);
+    liveWeatherState = { cityKey: city.toLowerCase(), loading: false, data, error: '' };
+  } catch (err) {
+    liveWeatherState = { cityKey: city.toLowerCase(), loading: false, data: null, error: err.message || 'Erro no clima' };
+  }
+  if (typeof render === 'function') render();
+}
+
+export function renderNoticiasSection(render) {
   const news = state.news;
   const selected = news.selectedCategories || [];
   const allCats = Array.from(new Set([...DEFAULT_NEWS_CATEGORIES, ...(news.customCategories || [])]));
+  const city = String(state.userCity || '').trim();
+
+  if (city && liveWeatherState.cityKey !== city.toLowerCase() && !liveWeatherState.loading) {
+    setTimeout(() => loadLiveWeather(render), 20);
+  }
+
+  const wx = liveWeatherState.data;
 
   return `
+    <!-- CIDADE ATUAL & CLIMA AO VIVO -->
+    <section class="panel">
+      <div class="between" style="align-items:flex-start">
+        <div>
+          <div class="sec-kicker">Localização & Clima ao Vivo</div>
+          <div class="sec-title">
+            ${city ? `📍 ${esc(wx?.city || city)}` : 'Defina sua cidade atual'}
+          </div>
+          ${wx ? `
+            <div class="row-wrap mt-2">
+              <span class="mono bold primary" style="font-size:20px">${wx.icon} ${wx.temp}°C</span>
+              <span class="small muted">${esc(wx.label)} · Mín ${wx.min}° / Máx ${wx.max}° · Chuva ${wx.rainProb}% · Vento ${wx.wind} km/h</span>
+            </div>
+          ` : (city ? `<div class="tiny muted mt-1">${liveWeatherState.loading ? 'Consultando clima...' : esc(liveWeatherState.error || 'Toque em atualizar para ver o clima.')}</div>` : `<div class="tiny muted mt-1">Usada no clima ao vivo, no resumo de notícias locais e na previsão dos seus encontros.</div>`)}
+        </div>
+        <div class="row-wrap">
+          <button type="button" class="btn btn-xs btn-cyan" data-action="news-detect-city">📍 Detectar GPS</button>
+          ${city ? `<button type="button" class="btn btn-xs btn-ghost" data-action="news-refresh-wx">↻ Clima</button>` : ''}
+        </div>
+      </div>
+
+      <div class="row mt-3">
+        <input class="input flex-1" id="news-city-inp" value="${esc(city)}" placeholder="Digite sua cidade (ex: Curitiba, São Paulo, Belo Horizonte)">
+        <button type="button" class="btn btn-sm btn-primary" data-action="news-save-city">Salvar cidade</button>
+      </div>
+    </section>
+
+    <!-- BRIEFING GEMINI -->
     <section class="panel panel-hero">
       <div class="between mb-3">
         <div>
@@ -43,15 +101,10 @@ export function renderNoticiasSection() {
         </div>
       </div>
 
-      <div class="row-wrap mb-3">
-        <div class="row flex-1" style="min-width:220px">
-          <input class="input flex-1" id="news-city-inp" value="${esc(state.userCity || '')}" placeholder="Sua cidade (para clima e notícias locais)">
-          <button type="button" class="btn btn-sm btn-ghost" data-action="news-save-city">Salvar cidade</button>
-        </div>
-        <button type="button" class="btn btn-sm btn-ghost" data-action="news-cat-add">+ Categoria</button>
+      <div class="between mb-2">
+        <div class="label mb-0">Categorias ativas (${selected.length})</div>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="news-cat-add">+ Categoria</button>
       </div>
-
-      <div class="label">Categorias ativas no resumo (${selected.length})</div>
       <div class="row-wrap mb-3">
         ${allCats.map(cat => {
           const active = selected.includes(cat);
@@ -115,7 +168,6 @@ export function renderNoticiasSection() {
   `;
 }
 
-/* -------------------- MODAIS -------------------- */
 function openBriefingModal(item, render) {
   openModal(
     item ? 'Editar Tópico' : 'Novo Tópico / Link',
@@ -150,8 +202,25 @@ function openBriefingModal(item, render) {
   };
 }
 
-/* -------------------- EVENTOS -------------------- */
 const CLICK_ACTIONS = {
+  'news-detect-city': async (_, render) => {
+    toast('Detectando sua cidade...', '');
+    try {
+      const detected = await detectCurrentCity();
+      state.userCity = detected.displayName;
+      liveWeatherState = { cityKey: '', loading: false, data: null, error: '' };
+      saveState();
+      render();
+      loadLiveWeather(render);
+      toast(`Cidade detectada: ${detected.displayName}`, 'emerald');
+    } catch (err) {
+      toast(err.message || 'Não foi possível detectar via GPS.', 'amber');
+    }
+  },
+  'news-refresh-wx': (_, render) => {
+    liveWeatherState = { cityKey: '', loading: false, data: null, error: '' };
+    loadLiveWeather(render);
+  },
   'news-cat-toggle': (el, render) => {
     const cat = el.dataset.cat;
     const list = state.news.selectedCategories || [];
@@ -182,8 +251,10 @@ const CLICK_ACTIONS = {
   'news-save-city': (_, render) => {
     const inp = document.getElementById('news-city-inp');
     if (inp) state.userCity = inp.value.trim();
+    liveWeatherState = { cityKey: '', loading: false, data: null, error: '' };
     saveState();
     render();
+    loadLiveWeather(render);
     toast('Cidade salva!', 'emerald');
   },
   'news-open-gemini': () => {

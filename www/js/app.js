@@ -8,7 +8,7 @@ import { renderNoticiasSection, handleNoticiasClick } from './modules/noticias.j
 import { renderSaudeSection, renderRadarSection, handleSaudeClick } from './modules/saude.js';
 import { renderDieta, handleDietaClick, handleDietaChange } from './modules/dieta.js';
 import { renderEstudos, handleEstudosClick } from './modules/estudos.js';
-import { renderTreino, handleTreinoClick } from './modules/treino.js';
+import { renderTreino, handleTreinoClick, handleTreinoInput } from './modules/treino.js';
 import { renderDiario, handleDiarioClick, handleDiarioChange, handleDiarioInput } from './modules/diario.js';
 import { renderProjetos, handleProjetosClick } from './modules/projetos.js';
 import { renderVida, handleVidaClick, handleVidaChange } from './modules/vida.js';
@@ -29,7 +29,7 @@ function renderRotinaTab() {
     return subNav + renderSaudeSection() + renderRadarSection();
   }
   if (sub === 'noticias') {
-    return subNav + renderNoticiasSection();
+    return subNav + renderNoticiasSection(render);
   }
   if (sub === 'semana') {
     return subNav + renderTrackerAndRoutines('semana');
@@ -94,7 +94,7 @@ function renderNav() {
       data-action="switch-tab"
       data-tab="${item.id}"
       aria-current="${state.activeTab === item.id ? 'page' : 'false'}"
-    >${item.label}</button>
+    ><span class="nav-num">${item.id}</span><span>${item.label}</span></button>
   `).join('');
 
   document.getElementById('mobile-nav').innerHTML = NAV_ITEMS.map(item => `
@@ -275,7 +275,8 @@ document.addEventListener('input', (event) => {
   const el = event.target;
   if (!el?.dataset?.action) return;
 
-  handleDiarioInput(el.dataset.action, el, render);
+  if (handleDiarioInput(el.dataset.action, el, render)) return;
+  handleTreinoInput(el.dataset.action, el, render);
 });
 
 document.addEventListener('keydown', (event) => {

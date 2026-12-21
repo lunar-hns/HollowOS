@@ -7,7 +7,7 @@
   z-index: 40;
   height: calc(var(--top-h) + var(--safe-top));
   padding: var(--safe-top) 16px 0;
-  background: rgba(9, 9, 9, 0.94);
+  background: var(--topbar-bg);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
   display: flex;
@@ -133,11 +133,12 @@
   z-index: 39;
   height: var(--nav-h);
   padding: 0 16px;
-  background: var(--bg);
+  background: var(--panel);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: stretch;
-  gap: 2px;
+  justify-content: center;
+  gap: 4px;
   overflow-x: auto;
 }
 
@@ -154,16 +155,30 @@
   padding: 0 14px;
   cursor: pointer;
   white-space: nowrap;
-  transition: color 0.12s, border-color 0.12s;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: color 0.12s, border-color 0.12s, background-color 0.12s;
+}
+
+.nav-tab .nav-num {
+  font-size: 9px;
+  opacity: 0.55;
 }
 
 .nav-tab:hover {
   color: var(--text);
+  background: var(--border-soft);
 }
 
 .nav-tab.active {
   color: var(--primary);
   border-bottom-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.nav-tab.active .nav-num {
+  opacity: 1;
 }
 
 /* ==================== NAVEGAÇÃO INFERIOR MOBILE ==================== */
@@ -176,7 +191,7 @@
   z-index: 40;
   height: calc(var(--mob-nav-h) + var(--safe-bottom));
   padding: 0 4px var(--safe-bottom);
-  background: rgba(9, 9, 9, 0.96);
+  background: var(--topbar-bg);
   backdrop-filter: blur(12px);
   border-top: 1px solid var(--border);
   align-items: stretch;
@@ -223,6 +238,7 @@
 .panel {
   background: var(--panel);
   border: 1px solid var(--border);
+  border-radius: var(--radius);
   padding: 20px;
   margin-bottom: 16px;
 }
@@ -231,19 +247,30 @@
   position: relative;
   overflow: hidden;
   background: var(--card);
+  border-color: var(--border-hi);
 }
 
-/* Textura diagonal assinatura de hollowns.com (.home-banner:before) */
+/* Textura topográfica + marca de registro editorial no painel hero */
 .panel-hero::before {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: repeating-linear-gradient(
-    110deg,
-    transparent 0 44px,
-    color-mix(in srgb, var(--primary) 5%, transparent) 45px 46px
-  );
+  opacity: 0.14;
+  background-size: 320px 320px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320' viewBox='0 0 320 320' fill='none'%3E%3Cpath d='M-20 80 C60 40 120 120 200 75 C265 38 300 95 350 65' stroke='%23888888' stroke-width='1.1'/%3E%3Cpath d='M-20 120 C70 78 130 165 210 118 C275 80 305 135 350 105' stroke='%23888888' stroke-width='0.9'/%3E%3Cpath d='M160 220 C210 185 280 200 298 250 C316 300 245 335 190 308 C145 285 130 242 160 220 Z' stroke='%23888888' stroke-width='1'/%3E%3C/svg%3E");
+}
+
+.panel-hero::after {
+  content: "+";
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--primary);
+  opacity: 0.6;
+  pointer-events: none;
 }
 
 .panel-hero > * {
@@ -253,6 +280,7 @@
 .card {
   background: var(--card);
   border: 1px solid var(--border);
+  border-radius: var(--radius);
   padding: 14px;
   transition: border-color 0.14s, background-color 0.14s;
 }
@@ -513,10 +541,14 @@
 }
 
 .sub-tabs {
-  display: flex;
+  display: inline-flex;
   gap: 4px;
+  max-width: 100%;
   overflow-x: auto;
-  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px;
   margin-bottom: 16px;
 }
 
@@ -526,23 +558,26 @@
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  padding: 8px 14px;
+  padding: 7px 13px;
   background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
   color: var(--muted);
   cursor: pointer;
   white-space: nowrap;
-  transition: color 0.12s, border-color 0.12s;
+  transition: color 0.12s, border-color 0.12s, background-color 0.12s;
 }
 
 .sub-tab:hover {
   color: var(--text);
+  background: var(--border-soft);
 }
 
 .sub-tab.active {
-  color: var(--primary);
-  border-bottom-color: var(--primary);
+  color: var(--primary-fg);
+  background: var(--primary);
+  border-color: var(--primary);
+  font-weight: 600;
 }
 
 .prog {

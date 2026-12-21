@@ -575,7 +575,254 @@
 .anim-curl { animation: animCurl 2s ease-in-out infinite; }
 .anim-stretch { animation: animStretch 3s ease-in-out infinite; }
 
-/* ==================== VIDA: EVENTOS & ESTANTES ==================== */
+/* ==================== VIDA: EVENTOS, ESTANTES EDITORIAL & MOOD MAP ==================== */
+.seg-bar {
+  display: flex;
+  gap: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px;
+}
+
+.seg-btn {
+  flex: 1;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  cursor: pointer;
+  transition: background-color 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.seg-btn:hover {
+  color: var(--text);
+}
+
+.seg-btn.active {
+  background: var(--primary-soft);
+  border-color: var(--primary-line);
+  color: var(--primary);
+}
+
+/* Flipbook animado para fotos 0.jpg <-> 1.jpg do free-exercise-db */
+.demo-flipbook {
+  position: relative;
+  min-height: 150px;
+  overflow: hidden;
+}
+
+.demo-flipbook .flip-a,
+.demo-flipbook .flip-b {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  max-height: 170px;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.demo-flipbook .flip-a {
+  animation: flipShowA 2.4s steps(1, end) infinite;
+}
+
+.demo-flipbook .flip-b {
+  animation: flipShowB 2.4s steps(1, end) infinite;
+}
+
+.demo-flipbook .flip-fallback {
+  display: none;
+  width: 100%;
+}
+
+.demo-flipbook.img-failed .flip-a,
+.demo-flipbook.img-failed .flip-b {
+  display: none;
+}
+
+.demo-flipbook.img-failed .flip-fallback {
+  display: block;
+}
+
+@keyframes flipShowA {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+@keyframes flipShowB {
+  0%, 49% { opacity: 0; }
+  50%, 100% { opacity: 1; }
+}
+
+/* Mapa de Humor (30 dias) */
+.mood-grid {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.mood-cell {
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--dim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+button.mood-cell {
+  cursor: pointer;
+  color: var(--primary-fg);
+  font-weight: 600;
+}
+
+.mood-cell.mood-inspirado { background: var(--primary); border-color: var(--primary); }
+.mood-cell.mood-bem { background: #58d68d; border-color: #58d68d; color: #09130d; }
+.mood-cell.mood-neutro { background: var(--muted); border-color: var(--muted); color: #0b0b0b; }
+.mood-cell.mood-cansado { background: var(--warn); border-color: var(--warn); color: #120e04; }
+.mood-cell.mood-ansioso { background: var(--danger); border-color: var(--danger); color: #ffffff; }
+
+/* Estante Visual (Poster / Book Covers Grid) */
+.shelf-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.shelf-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.14s, border-color 0.14s;
+}
+
+.shelf-card:hover {
+  border-color: var(--primary-line);
+  transform: translateY(-2px);
+}
+
+.shelf-card.done {
+  border-color: var(--primary-line);
+}
+
+.shelf-poster {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  background: linear-gradient(155deg, var(--card-hi) 0%, var(--bg) 100%);
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.shelf-poster img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 2;
+}
+
+.shelf-poster-fallback {
+  position: absolute;
+  inset: 0;
+  padding: 14px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  z-index: 1;
+}
+
+.shelf-poster-title {
+  font-family: var(--display);
+  font-size: 13px;
+  line-height: 1.25;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.shelf-type-pill {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  z-index: 3;
+  font-family: var(--mono);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  background: rgba(7, 8, 9, 0.82);
+  border: 1px solid var(--border-hi);
+  color: #eef1f2;
+}
+
+.shelf-rating-pill {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  z-index: 3;
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 2px 6px;
+  background: rgba(7, 8, 9, 0.85);
+  border: 1px solid var(--warn-line);
+  color: var(--warn);
+}
+
+.shelf-prog {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: rgba(0, 0, 0, 0.6);
+  z-index: 3;
+}
+
+.shelf-prog > i {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+}
+
+.shelf-body {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1;
+}
+
+.shelf-title {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shelf-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: auto;
+}
+
 .event-thumb {
   width: 100%;
   height: 120px;
@@ -599,7 +846,22 @@
 }
 
 .modal-box {
-  max-width: 560px;
+  max-width: 580px;
+}
+
+@media (max-width: 960px) {
+  .shelf-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .shelf-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mood-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
 }
 
 /* ==================== RESPONSIVO ==================== */

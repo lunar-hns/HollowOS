@@ -2,7 +2,7 @@ import { uid } from '../utils.js';
 
 const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 
-const ANILIST_QUERY = `
+const ANILIST_USER_QUERY = `
 query ($userName: String, $type: MediaType) {
   MediaListCollection(userName: $userName, type: $type) {
     lists {
@@ -17,9 +17,24 @@ query ($userName: String, $type: MediaType) {
           episodes
           chapters
           title { romaji english }
-          coverImage { medium }
+          coverImage { large medium }
         }
       }
+    }
+  }
+}
+`;
+
+const ANILIST_SEARCH_QUERY = `
+query ($search: String, $type: MediaType) {
+  Page(perPage: 6) {
+    media(search: $search, type: $type, sort: POPULARITY_DESC) {
+      id
+      siteUrl
+      episodes
+      chapters
+      title { romaji english }
+      coverImage { large medium }
     }
   }
 }
@@ -43,7 +58,86 @@ function mapAniListStatus(status) {
 }
 
 /**
- * Busca listas reais do AniList direto do navegador (API GraphQL oficial com CORS liberado).
+ * Busca títulos + capas reais online (100% grátis, sem chave API, CORS aberto):
+ * - Anime / Mangá: AniList GraphQL
+ * - Livro: Open Library
+ * - Série: TVMaze
+ * - Filme: iTunes Search API
+ */
+export async function searchMediaCatalogOnline(type, query) {
+  const q = String(query || '').trim();
+  if (!q) return [];
+
+  if (type === 'Anime' || type === 'Mangá') {
+    const mediaType = type === 'Anime' ? 'ANIME' : 'MANGA';
+    const res = await fetch(ANILIST_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ query: ANILIST_SEARCH_QUERY, variables: { search: q, type: mediaType } })
+    });
+    if (!res.ok) return [];
+    const json = await res.json();
+    return (json.data?.Page?.media || []).map(m => ({
+      type,
+      title: m.title?.english || m.title?.romaji || q,
+      total: Number(mediaType === 'ANIME' ? m.episodes : m.chapters) || 0,
+      unit: mediaType === 'ANIME' ? 'ep' : 'cap',
+      coverUrl: m.coverImage?.large || m.coverImage?.medium || '',
+      url: m.siteUrl || '',
+      source: 'anilist'
+    }));
+  }
+
+  if (type === 'Livro') {
+    const res = await fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=6`);
+    if (!res.ok) return [];
+    const json = await res.json();
+    return (json.docs || []).map(b => ({
+      type: 'Livro',
+      title: b.title || q,
+      total: Number(b.number_of_pages_median) || 0,
+      unit: 'pág',
+      coverUrl: b.cover_i ? `https://covers.openlibrary.org/b/id/${b.cover_i}-M.jpg` : '',
+      url: b.key ? `https://openlibrary.org${b.key}` : '',
+      source: 'openlibrary'
+    }));
+  }
+
+  if (type === 'Série') {
+    const res = await fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(q)}`);
+    if (!res.ok) return [];
+    const json = await res.json();
+    return (json || []).slice(0, 6).map(({ show }) => ({
+      type: 'Série',
+      title: show?.name || q,
+      total: 0,
+      unit: 'ep',
+      coverUrl: show?.image?.medium || show?.image?.original || '',
+      url: show?.url || '',
+      source: 'tvmaze'
+    }));
+  }
+
+  if (type === 'Filme') {
+    const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=movie&limit=6`);
+    if (!res.ok) return [];
+    const json = await res.json();
+    return (json.results || []).map(m => ({
+      type: 'Filme',
+      title: m.trackName || q,
+      total: 1,
+      unit: 'filme',
+      coverUrl: (m.artworkUrl100 || '').replace('100x100bb', '400x600bb'),
+      url: m.trackViewUrl || '',
+      source: 'itunes'
+    }));
+  }
+
+  return [];
+}
+
+/**
+ * Busca listas reais do AniList direto do navegador (CORS liberado).
  */
 export async function fetchAniListUserMedia(userName) {
   const cleanUser = String(userName || '').trim();
@@ -58,7 +152,7 @@ export async function fetchAniListUserMedia(userName) {
         Accept: 'application/json'
       },
       body: JSON.stringify({
-        query: ANILIST_QUERY,
+        query: ANILIST_USER_QUERY,
         variables: { userName: cleanUser, type: mediaType }
       })
     });
@@ -90,7 +184,7 @@ export async function fetchAniListUserMedia(userName) {
           total: Number(mediaType === 'ANIME' ? media.episodes : media.chapters) || 0,
           unit: mediaType === 'ANIME' ? 'ep' : 'cap',
           rating: Number(entry.score) || 0,
-          coverUrl: media.coverImage?.medium || '',
+          coverUrl: media.coverImage?.large || media.coverImage?.medium || '',
           url: media.siteUrl || `https://anilist.co/${mediaType.toLowerCase()}/${media.id}`,
           source: 'anilist',
           notes: ''
@@ -102,9 +196,6 @@ export async function fetchAniListUserMedia(userName) {
   return results;
 }
 
-/**
- * Busca favoritos e perfil público no MyAnimeList via Jikan API v4 (CORS liberado).
- */
 export async function fetchMalUserFavorites(userName) {
   const cleanUser = String(userName || '').trim();
   if (!cleanUser) throw new Error('Informe seu username do MyAnimeList.');
@@ -127,7 +218,7 @@ export async function fetchMalUserFavorites(userName) {
       total: 0,
       unit: 'ep',
       rating: 0,
-      coverUrl: a.images?.jpg?.image_url || '',
+      coverUrl: a.images?.jpg?.large_image_url || a.images?.jpg?.image_url || '',
       url: a.url || '',
       source: 'mal',
       notes: 'Favorito no MyAnimeList'
@@ -144,7 +235,7 @@ export async function fetchMalUserFavorites(userName) {
       total: 0,
       unit: 'cap',
       rating: 0,
-      coverUrl: m.images?.jpg?.image_url || '',
+      coverUrl: m.images?.jpg?.large_image_url || m.images?.jpg?.image_url || '',
       url: m.url || '',
       source: 'mal',
       notes: 'Favorito no MyAnimeList'
@@ -154,10 +245,6 @@ export async function fetchMalUserFavorites(userName) {
   return results;
 }
 
-/**
- * Parser CSV simples para arquivos exportados do Letterboxd (watched.csv / watchlist.csv)
- * ou Goodreads (goodreads_library_export.csv).
- */
 function parseCsvRow(line) {
   const cols = [];
   let cur = '';

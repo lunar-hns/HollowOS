@@ -1,76 +1,59 @@
-/* ==================== TOKENS DE TEMA — HOLLOWNS.COM ==================== */
-:root,
-:root[data-accent="aqua"] {
+/* ==================== TOKENS EDITORIAIS & TOPOGRÁFICOS — HOLLOWOS v3.5 ==================== */
+:root {
   color-scheme: dark;
 
-  /* Superfícies neutras (espelhando oklch de hollowns.com) */
-  --bg: #050505;          /* oklch(11.5% 0 0) */
-  --panel: #090909;       /* oklch(14% 0 0) — sidebar */
-  --card: #0e0e0e;        /* oklch(16.5% 0 0) */
-  --card-hi: #171717;     /* oklch(20.5% 0 0) — popover / hover */
-  --muted-bg: #1f1f1f;    /* oklch(24% 0 0) — secondary / muted */
-  --border: #303030;      /* oklch(31% 0 0) */
-  --border-hi: #3a3a3a;   /* oklch(35% 0 0) — input */
+  --bg: #070809;
+  --panel: #0d0f11;
+  --card: #121518;
+  --card-hi: #1a1e22;
+  --muted-bg: #20252a;
+  --border: #2c3238;
+  --border-hi: #3d464f;
   --border-soft: rgba(255, 255, 255, 0.08);
+  --topbar-bg: rgba(9, 10, 11, 0.92);
 
-  /* Tipografia & contraste */
-  --text: #ebebeb;        /* oklch(94% 0 0) */
-  --muted: #9b9b9b;       /* oklch(69% 0 0) */
-  --dim: #737373;         /* legível > 4:1 sobre #050505 */
+  --text: #eef1f2;
+  --muted: #9ba3ab;
+  --dim: #6d757e;
 
-  /* Destaque principal (hollowns.com data-accent="aqua") */
-  --primary: #40eac4;     /* oklch(84.3% 0.146 174) */
-  --primary-fg: #0f0f0f;  /* oklch(17% 0 0) */
-  --primary-soft: rgba(64, 234, 196, 0.1);
-  --primary-line: rgba(64, 234, 196, 0.35);
+  --primary: #40eac4;
+  --primary-fg: #09100e;
+  --primary-soft: rgba(64, 234, 196, 0.11);
+  --primary-line: rgba(64, 234, 196, 0.42);
 
-  /* Semântica contida (alinhada ao hollowns.com) */
-  --danger: #f75c61;      /* oklch(68% 0.19 22) */
-  --danger-soft: rgba(247, 92, 97, 0.1);
-  --danger-line: rgba(247, 92, 97, 0.4);
-  --warn: #e5c04f;
-  --warn-soft: rgba(229, 192, 79, 0.08);
-  --warn-line: rgba(229, 192, 79, 0.35);
-  --pink: #ff5cb8;        /* oklch(72% 0.22 350) */
+  --danger: #f75c61;
+  --danger-soft: rgba(247, 92, 97, 0.11);
+  --danger-line: rgba(247, 92, 97, 0.42);
+  --warn: #e8c24a;
+  --warn-soft: rgba(232, 194, 74, 0.1);
+  --warn-line: rgba(232, 194, 74, 0.4);
+  --pink: #ff5cb8;
 
-  /* Aliases legados para módulos existentes */
+  /* Aliases legados */
   --cyan: var(--primary);
   --emerald: var(--primary);
   --purple: var(--text);
   --amber: var(--warn);
   --rose: var(--danger);
 
-  /* Geometria reta arquitetônica (estilo hollowns.com) */
   --radius: 2px;
   --radius-sm: 2px;
   --display: "Unbounded", "Space Grotesk", system-ui, sans-serif;
   --font: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Dimensões fixas e safe-areas */
   --top-h: 60px;
-  --nav-h: 42px;
-  --mob-nav-h: 60px;
+  --nav-h: 46px;
+  --mob-nav-h: 62px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Alternadores oficiais do hollowns.com */
-:root[data-accent="pink"] {
-  --primary: #ff5cb8;
-  --primary-fg: #0f0f0f;
-  --primary-soft: rgba(255, 92, 184, 0.12);
-  --primary-line: rgba(255, 92, 184, 0.4);
+:root[data-mode="light"] {
+  color-scheme: light;
 }
 
-:root[data-accent="yellow"] {
-  --primary: #f8cd00;
-  --primary-fg: #0f0f0f;
-  --primary-soft: rgba(248, 205, 0, 0.11);
-  --primary-line: rgba(248, 205, 0, 0.38);
-}
-
-/* ==================== RESET BASE ==================== */
+/* ==================== RESET BASE & TEXTURAS TOPOGRÁFICA + GRUNGE ==================== */
 *,
 *::before,
 *::after {
@@ -93,8 +76,54 @@ body {
 }
 
 body {
+  position: relative;
   padding-top: calc(var(--top-h) + var(--nav-h) + var(--safe-top));
   padding-bottom: calc(36px + var(--safe-bottom));
+}
+
+/* Camada 1: Curvas de nível topográficas sutis (SVG inline — 100% offline) */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.085;
+  background-size: 460px 460px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='460' height='460' viewBox='0 0 460 460' fill='none'%3E%3Cpath d='M-40 110 C60 60 140 180 240 130 C340 80 410 150 500 100' stroke='%23888888' stroke-width='1'/%3E%3Cpath d='M-40 145 C70 95 155 215 255 160 C355 105 415 185 500 135' stroke='%23888888' stroke-width='0.9'/%3E%3Cpath d='M-40 185 C85 135 165 255 270 195 C375 135 425 220 500 175' stroke='%23888888' stroke-width='0.8'/%3E%3Cpath d='M35 340 C75 265 190 250 230 315 C270 380 155 435 80 400 C30 375 10 385 35 340 Z' stroke='%23888888' stroke-width='1'/%3E%3Cpath d='M75 345 C100 300 165 292 192 330 C218 368 148 398 102 378 C72 365 60 370 75 345 Z' stroke='%23888888' stroke-width='0.9'/%3E%3Cpath d='M290 260 C340 220 420 240 445 305 C470 370 380 430 315 395 C260 365 245 295 290 260 Z' stroke='%23888888' stroke-width='1'/%3E%3Cpath d='M325 290 C355 265 400 280 412 318 C425 356 375 388 338 366 C308 348 300 312 325 290 Z' stroke='%23888888' stroke-width='0.8'/%3E%3Cpath d='M-30 40 C90 10 170 75 280 35 C370 0 430 45 500 25' stroke='%23888888' stroke-width='0.8'/%3E%3C/svg%3E");
+}
+
+/* Camada 2: Grão editorial / textura grunge analógica */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 999;
+  opacity: 0.036;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+}
+
+:root[data-texture="topo"] body::after,
+:root[data-texture="clean"] body::after {
+  display: none;
+}
+
+:root[data-texture="grain"] body::before,
+:root[data-texture="clean"] body::before {
+  display: none;
+}
+
+:root[data-mode="light"] body::before {
+  opacity: 0.14;
+}
+
+main,
+header,
+nav,
+footer {
+  position: relative;
+  z-index: 1;
 }
 
 button,
@@ -131,34 +160,15 @@ textarea {
 }
 
 /* ==================== SCROLLBARS ==================== */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: var(--bg);
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--border);
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--border-hi);
-}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); }
+::-webkit-scrollbar-thumb:hover { background: var(--border-hi); }
 
 /* ==================== CLASSES UTILITÁRIAS ==================== */
 .sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
 
 .mono { font-family: var(--mono); }
@@ -166,81 +176,33 @@ textarea {
 .hidden { display: none !important; }
 .muted { color: var(--muted); }
 .dim { color: var(--dim); }
-.cyan,
-.emerald,
-.primary { color: var(--primary); }
+.cyan, .emerald, .primary { color: var(--primary); }
 .purple { color: var(--text); }
 .amber { color: var(--warn); }
-.rose,
-.danger { color: var(--danger); }
+.rose, .danger { color: var(--danger); }
 .pink { color: var(--pink); }
 .strike { text-decoration: line-through; opacity: 0.48; }
 .tiny { font-size: 11px; }
 .small { font-size: 13px; }
 .bold { font-weight: 600; }
 
-/* Flex e grids */
-.row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
+.row { display: flex; align-items: center; gap: 8px; }
+.row-wrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.col { display: flex; flex-direction: column; gap: 10px; }
+.flex-1 { flex: 1; min-width: 0; }
 
-.row-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.grid-7 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 
-.between {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.col {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.flex-1 {
-  flex: 1;
-  min-width: 0;
-}
-
-.grid-2 {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.grid-3 {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.grid-4 {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.grid-7 {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 8px;
-}
-
-/* Espaçamentos (escala 4px/8px) */
 .mt-1 { margin-top: 4px; }
 .mt-2 { margin-top: 8px; }
 .mt-3 { margin-top: 12px; }
 .mt-4 { margin-top: 16px; }
+.mb-0 { margin-bottom: 0 !important; }
+.mb-1 { margin-bottom: 4px; }
 .mb-2 { margin-bottom: 8px; }
 .mb-3 { margin-bottom: 12px; }
 .mb-4 { margin-bottom: 16px; }
