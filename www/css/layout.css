@@ -34,20 +34,21 @@
 }
 
 .brand-title {
-  font-family: var(--display);
-  font-weight: 600;
-  font-size: 13px;
+  font-family: var(--brand-font);
+  font-weight: 400;
+  font-size: 16px;
   letter-spacing: 0.08em;
-  color: var(--primary);
-  line-height: 1.1;
+  color: var(--text);
+  line-height: 1.05;
   white-space: nowrap;
 }
 
 .brand-outline {
-  color: transparent;
-  -webkit-text-stroke: 0.7px var(--primary);
-  font-weight: 500;
-  margin-left: 3px;
+  font-family: var(--brand-outline-font);
+  color: var(--primary);
+  -webkit-text-stroke: 0;
+  font-weight: 400;
+  margin-left: 4px;
 }
 
 .clock-line {

@@ -4,6 +4,25 @@ import { openModal, closeModal } from '../ui.js';
 
 export const BUILTIN_THEMES = [
   {
+    id: 'hollow-neon',
+    name: 'Hollow Neon',
+    tagline: 'Identidade oficial (#187ac4)',
+    mode: 'dark',
+    bg: '#08090b',
+    panel: '#0e1014',
+    card: '#13161b',
+    cardHi: '#1b2028',
+    mutedBg: '#222832',
+    border: '#2b3340',
+    borderHi: '#3d4a5e',
+    text: '#eef1f5',
+    muted: '#9ba6b5',
+    dim: '#6c7787',
+    primary: '#2b95e8',
+    primaryFg: '#060c12',
+    radius: '2px'
+  },
+  {
     id: 'topo-aqua',
     name: 'Topo Aqua',
     tagline: 'Editorial escuro + neon',

@@ -1,3 +1,28 @@
+/* ==================== FONTES OFICIAIS DA IDENTIDADE VISUAL ==================== */
+@font-face {
+  font-family: "Kogapunk";
+  src: url("../fonts/Kogapunk.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Altero";
+  src: url("../fonts/Altero-Regular.otf") format("opentype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "AlteroOutline";
+  src: url("../fonts/Altero-Outline.otf") format("opentype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* ==================== TOKENS EDITORIAIS & TOPOGRÁFICOS — HOLLOWOS v3.5 ==================== */
 :root {
   color-scheme: dark;
@@ -38,7 +63,9 @@
 
   --radius: 2px;
   --radius-sm: 2px;
-  --display: "Unbounded", "Space Grotesk", system-ui, sans-serif;
+  --brand-font: "Kogapunk", "Unbounded", system-ui, sans-serif;
+  --brand-outline-font: "AlteroOutline", "Unbounded", system-ui, sans-serif;
+  --display: "Altero", "Unbounded", "Space Grotesk", system-ui, sans-serif;
   --font: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 

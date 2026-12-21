@@ -1,9 +1,12 @@
-const CACHE_NAME = 'hollowos-shell-v6';
+const CACHE_NAME = 'hollowos-shell-v7';
 const APP_SHELL = [
   './',
   './css/layout.css',
   './css/modules.css',
   './css/tokens.css',
+  './fonts/Altero-Outline.otf',
+  './fonts/Altero-Regular.otf',
+  './fonts/Kogapunk.otf',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
