@@ -18,8 +18,8 @@ import { renderTrackerAndRoutines, handleRotinaClick } from './modules/rotina.js
 import { renderNoticiasSection, handleNoticiasClick } from './modules/noticias.js';
 import { renderSaudeSection, renderRadarSection, handleSaudeClick } from './modules/saude.js';
 import { renderDieta, handleDietaClick, handleDietaChange, handleDietaInput } from './modules/dieta.js';
-import { renderEstudos, handleEstudosClick } from './modules/estudos.js';
-import { renderTreino, handleTreinoClick, handleTreinoInput } from './modules/treino.js';
+import { renderEstudos, handleEstudosClick, handleEstudosChange } from './modules/estudos.js';
+import { renderTreino, handleTreinoClick, handleTreinoChange, handleTreinoInput } from './modules/treino.js';
 import { renderDiario, handleDiarioClick, handleDiarioChange, handleDiarioInput } from './modules/diario.js';
 import { renderProjetos, handleProjetosClick } from './modules/projetos.js';
 import { renderVida, handleVidaClick, handleVidaChange } from './modules/vida.js';
@@ -176,24 +176,36 @@ function openSessionPickerModal() {
   `).join('');
 
   openModal(
-    'Qual modo iniciar agora?',
+    'Qual sessão iniciar agora?',
     `
       <div class="col">
         <div class="session-mode-grid">
-          <button type="button" class="session-mode-card" data-action="session-start-workout">
+          <button type="button" class="session-mode-card" data-action="workout-run-flow">
             <span class="sm-ico">${icon('dumbbell', 16)}</span>
-            <div class="small bold">Sessão de Treino</div>
-            <div class="tiny muted">Respiração / Meditação → Alongamento → Academia, Casa ou Praça.</div>
+            <div class="small bold">Corpo & Mente</div>
+            <div class="tiny muted">Sua ordem pessoal de calma, alongamento e o treino agendado de hoje.</div>
+          </button>
+
+          <button type="button" class="session-mode-card" data-action="study-open-session">
+            <span class="sm-ico">${icon('book', 16)}</span>
+            <div class="small bold">Foco & Estudos</div>
+            <div class="tiny muted">Pomodoro, Sprint TDAH ou Deep Work no curso/matéria agendado de hoje.</div>
           </button>
 
           <button type="button" class="session-mode-card" data-action="open-kitchen-mode">
             <span class="sm-ico">${icon('flame', 16)}</span>
-            <div class="small bold">Modo Cozinha (Dieta)</div>
-            <div class="tiny muted">Receitas e ingredientes na tela + vários timers rodando ao mesmo tempo.</div>
+            <div class="small bold">Modo Cozinha</div>
+            <div class="tiny muted">Receitas na tela, ingredientes e vários timers simultâneos.</div>
+          </button>
+
+          <button type="button" class="session-mode-card" data-action="session-start-workout">
+            <span class="sm-ico">${icon('settings', 16)}</span>
+            <div class="small bold">Personalizar Corpo & Mente</div>
+            <div class="tiny muted">Escolha a ordem exata de respiração, meditação, alongamento e treino.</div>
           </button>
         </div>
 
-        <div class="label mb-0">Rotinas Guiadas (passo a passo)</div>
+        <div class="label mb-0">Rotinas Guiadas (executam sessões e sub-rotinas incluídas)</div>
         <div class="col" style="gap:6px">
           ${routineButtons}
         </div>
@@ -300,6 +312,8 @@ const CLICK_HANDLERS = [
 
 const CHANGE_HANDLERS = [
   handleDietaChange,
+  handleTreinoChange,
+  handleEstudosChange,
   handleDiarioChange,
   handleVidaChange,
   handleMusicChange,

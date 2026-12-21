@@ -1,5 +1,5 @@
 import { state, saveState } from '../state.js';
-import { uid, esc, safeHref, todayISO, fmtShortDate, fmtTimer, fmtDurationShort, toast, dispatchAction } from '../utils.js';
+import { DAYS_PT, uid, esc, safeHref, todayISO, todayDayPT, fmtShortDate, fmtTimer, fmtDurationShort, toast, dispatchAction } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { restTimer, startRest, adjustRest, stopRest } from '../services/timer.js';
@@ -7,6 +7,13 @@ import { startCustomSession, MIND_GUIDES_HTML } from '../services/session.js';
 import { DEMO_KEYS, renderExerciseDemoBlock, getDemoMeta } from '../services/exerciseDemos.js';
 import { EXERCISE_POOL, searchExerciseMediaOnline } from '../services/exercisePool.js';
 import { hasGeminiKey, callGeminiAPI } from '../services/ai.js';
+import { playSfx } from '../services/sound.js';
+import {
+  GUIDED_MEDITATIONS,
+  BLOCK_TYPE_LABELS,
+  getTodayScheduledWorkout,
+  buildBodyMindSteps
+} from '../services/sessionBuilders.js';
 
 const LOC_KEYS = ['academia', 'casa', 'praca'];
 const LOC_META = {
@@ -166,171 +173,198 @@ async function autoCreateExerciseInSplit(name, split, locKey, render) {
   toast(mediaUrl ? `"${cleanName}" criado com GIF/imagem!` : `"${cleanName}" criado!`, 'emerald');
 }
 
-/* -------------------- WIZARD LIMPO DE INÍCIO DE TREINO -------------------- */
+/* -------------------- CONFIGURADOR PESSOAL DA SESSÃO CORPO & MENTE -------------------- */
+function buildAllSplitOptionsFlat() {
+  const opts = [];
+  LOC_KEYS.forEach(loc => {
+    (state.workout.locations[loc]?.splits || []).forEach(sp => {
+      opts.push({ value: `${loc}::${sp.id}`, label: `${LOC_META[loc].short} — ${sp.name}`, loc, splitId: sp.id });
+    });
+  });
+  return opts;
+}
+
 export function openWorkoutWizardModal() {
   const mind = state.workout.mind;
   const stretch = state.workout.stretching;
-  const currentLoc = getCurrentLocation().key;
+  const todaySched = getTodayScheduledWorkout();
 
-  const wiz = {
-    mindType: 'respiracao',
-    mindItemId: mind.breathingPatterns[0]?.id || '',
-    stretchType: 'montado',
-    stretchItemId: stretch.routines[0]?.id || '',
-    locKey: currentLoc,
-    splitId: getActiveSplit(currentLoc)?.id || ''
-  };
+  if (!Array.isArray(state.workout.sessionTemplate) || !state.workout.sessionTemplate.length) {
+    state.workout.sessionTemplate = [
+      { id: 'blk_breath', type: 'breathing', enabled: true, refId: mind.breathingPatterns[0]?.id || '' },
+      { id: 'blk_med', type: 'meditation_guided', enabled: false, refId: GUIDED_MEDITATIONS[0].id },
+      { id: 'blk_str', type: 'stretch_routine', enabled: true, refId: stretch.routines[0]?.id || '' },
+      { id: 'blk_wrk', type: 'workout_auto', enabled: true, loc: 'auto', splitId: '' }
+    ];
+  }
 
-  const renderWizardBody = () => {
+  const renderTemplateModalBody = () => {
     const body = document.getElementById('modal-body');
     if (!body) return;
+    const blocks = state.workout.sessionTemplate;
+    const allSplits = buildAllSplitOptionsFlat();
 
-    let mindSubHtml = '';
-    if (wiz.mindType === 'meditacao') {
-      const list = mind.meditationLinks || [];
-      if (list.length && !list.some(x => x.id === wiz.mindItemId)) wiz.mindItemId = list[0].id;
-      mindSubHtml = list.length
-        ? `<select class="select mt-2" id="wiz-mind-item">${list.map(v => `<option value="${esc(v.id)}" ${wiz.mindItemId === v.id ? 'selected' : ''}>${esc(v.title)} (${v.durationMin || 10}m)</option>`).join('')}</select>`
-        : `<p class="tiny amber mt-2">Adicione links na aba Mente.</p>`;
-    } else if (wiz.mindType === 'respiracao') {
-      const list = mind.breathingPatterns || [];
-      if (list.length && !list.some(x => x.id === wiz.mindItemId)) wiz.mindItemId = list[0].id;
-      mindSubHtml = list.length
-        ? `<select class="select mt-2" id="wiz-mind-item">${list.map(p => `<option value="${esc(p.id)}" ${wiz.mindItemId === p.id ? 'selected' : ''}>${esc(p.name)} — ${p.cycles} ciclos</option>`).join('')}</select>`
-        : '';
-    } else if (wiz.mindType === 'livre') {
-      mindSubHtml = `<div class="tiny muted mt-2">Cronômetro livre + guia prático de meditação e respiração.</div>`;
-    }
-
-    let stretchSubHtml = '';
-    if (wiz.stretchType === 'montado') {
-      const list = stretch.routines || [];
-      if (list.length && !list.some(x => x.id === wiz.stretchItemId)) wiz.stretchItemId = list[0].id;
-      stretchSubHtml = list.length
-        ? `<select class="select mt-2" id="wiz-str-item">${list.map(r => `<option value="${esc(r.id)}" ${wiz.stretchItemId === r.id ? 'selected' : ''}>${esc(r.name)} (${r.items.length} mov.)</option>`).join('')}</select>`
-        : '';
-    } else if (wiz.stretchType === 'guiado') {
-      const list = stretch.playlists || [];
-      if (list.length && !list.some(x => x.id === wiz.stretchItemId)) wiz.stretchItemId = list[0].id;
-      stretchSubHtml = list.length
-        ? `<select class="select mt-2" id="wiz-str-item">${list.map(p => `<option value="${esc(p.id)}" ${wiz.stretchItemId === p.id ? 'selected' : ''}>${esc(p.title)} (${p.durationMin || 10}m)</option>`).join('')}</select>`
-        : '';
-    }
-
-    const locSplits = state.workout.locations[wiz.locKey]?.splits || [];
-    if (locSplits.length && !locSplits.some(s => s.id === wiz.splitId)) wiz.splitId = locSplits[0].id;
+    const renderBlockSelector = (blk, idx) => {
+      if (blk.type === 'breathing') {
+        const list = mind.breathingPatterns || [];
+        return `<select class="select tiny" style="padding:4px 7px" data-tpl-ref="${idx}">${list.map(p => `<option value="${esc(p.id)}" ${blk.refId === p.id ? 'selected' : ''}>${esc(p.name)} (${p.cycles}×)</option>`).join('')}</select>`;
+      }
+      if (blk.type === 'meditation_guided') {
+        return `<select class="select tiny" style="padding:4px 7px" data-tpl-ref="${idx}">${GUIDED_MEDITATIONS.map(m => `<option value="${esc(m.id)}" ${blk.refId === m.id ? 'selected' : ''}>${esc(m.name)} (${m.durationMin}m)</option>`).join('')}</select>`;
+      }
+      if (blk.type === 'meditation_video') {
+        const list = mind.meditationLinks || [];
+        return list.length
+          ? `<select class="select tiny" style="padding:4px 7px" data-tpl-ref="${idx}">${list.map(v => `<option value="${esc(v.id)}" ${blk.refId === v.id ? 'selected' : ''}>${esc(v.title)}</option>`).join('')}</select>`
+          : `<span class="tiny dim">Sem vídeos cadastrados</span>`;
+      }
+      if (blk.type === 'stretch_routine') {
+        const list = stretch.routines || [];
+        return `<select class="select tiny" style="padding:4px 7px" data-tpl-ref="${idx}">${list.map(r => `<option value="${esc(r.id)}" ${blk.refId === r.id ? 'selected' : ''}>${esc(r.name)} (${r.items.length})</option>`).join('')}</select>`;
+      }
+      if (blk.type === 'stretch_video') {
+        const list = stretch.playlists || [];
+        return list.length
+          ? `<select class="select tiny" style="padding:4px 7px" data-tpl-ref="${idx}">${list.map(p => `<option value="${esc(p.id)}" ${blk.refId === p.id ? 'selected' : ''}>${esc(p.title)}</option>`).join('')}</select>`
+          : `<span class="tiny dim">Sem playlists cadastradas</span>`;
+      }
+      if (blk.type === 'workout_auto') {
+        const curVal = blk.loc === 'auto' ? 'auto' : `${blk.loc}::${blk.splitId}`;
+        const autoLbl = todaySched.isOff
+          ? `Automático do dia (${todaySched.day}: Descanso)`
+          : `Automático do dia (${todaySched.day}: ${LOC_META[todaySched.loc].short} · ${todaySched.split.name.split('—')[0].trim()})`;
+        return `
+          <select class="select tiny" style="padding:4px 7px" data-tpl-wrk="${idx}">
+            <option value="auto" ${curVal === 'auto' ? 'selected' : ''}>${esc(autoLbl)}</option>
+            ${allSplits.map(o => `<option value="${esc(o.value)}" ${curVal === o.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+          </select>
+        `;
+      }
+      return `<span class="tiny dim">Cronômetro livre + guia de calma</span>`;
+    };
 
     body.innerHTML = `
       <div class="col">
-        <div class="card">
-          <div class="label">Mente</div>
-          <div class="row-wrap">
-            ${[['respiracao', 'Respiração'], ['meditacao', 'Meditação'], ['livre', 'Livre + Guia'], ['none', 'Pular']].map(([val, lbl]) => `
-              <button type="button" class="btn btn-xs ${wiz.mindType === val ? 'btn-primary' : 'btn-ghost'}" data-wiz-mind="${val}">${lbl}</button>
-            `).join('')}
-          </div>
-          ${mindSubHtml}
+        <div class="card" style="border-color:var(--primary-line);background:var(--primary-soft)">
+          <div class="tiny bold primary">Monte sua ordem pessoal — igual a uma rotina</div>
+          <div class="tiny muted">Ative, desative ou reordene (↑ ↓) os blocos na ordem que funciona melhor pra você. Sua ordem fica salva!</div>
         </div>
 
-        <div class="card">
-          <div class="label">Alongamento</div>
-          <div class="row-wrap">
-            ${[['montado', 'Rotina'], ['guiado', 'Playlist'], ['livre', 'Livre'], ['none', 'Pular']].map(([val, lbl]) => `
-              <button type="button" class="btn btn-xs ${wiz.stretchType === val ? 'btn-primary' : 'btn-ghost'}" data-wiz-str="${val}">${lbl}</button>
-            `).join('')}
-          </div>
-          ${stretchSubHtml}
+        <div class="col" style="gap:6px">
+          ${blocks.map((blk, idx) => `
+            <div class="tpl-row ${blk.enabled === false ? 'off' : ''}">
+              <button type="button" class="chk ${blk.enabled !== false ? 'on' : ''}" data-tpl-toggle="${idx}" aria-label="Ativar ou desativar bloco">${blk.enabled !== false ? '✓' : ''}</button>
+              <div class="flex-1 col" style="gap:4px;min-width:0">
+                <div class="tiny bold">${idx + 1}. ${esc(BLOCK_TYPE_LABELS[blk.type] || blk.type)}</div>
+                ${renderBlockSelector(blk, idx)}
+              </div>
+              <div class="row" style="gap:2px;flex-shrink:0">
+                <button type="button" class="btn btn-icon" data-tpl-move="${idx}" data-dir="-1" aria-label="Subir">↑</button>
+                <button type="button" class="btn btn-icon" data-tpl-move="${idx}" data-dir="1" aria-label="Descer">↓</button>
+                <button type="button" class="btn btn-icon danger" data-tpl-del="${idx}" aria-label="Remover">✕</button>
+              </div>
+            </div>
+          `).join('') || `<p class="tiny muted">Adicione pelo menos um bloco abaixo.</p>`}
         </div>
 
-        <div class="card">
-          <div class="label">Local & Treino</div>
-          <div class="seg-bar mb-2">
-            ${LOC_KEYS.map(key => `<button type="button" class="seg-btn ${wiz.locKey === key ? 'active' : ''}" data-wiz-loc="${key}">${LOC_META[key].short}</button>`).join('')}
-          </div>
-          <select class="select" id="wiz-split">
-            <option value="__none__">— Só Mente / Alongamento —</option>
-            ${locSplits.map(sp => `<option value="${esc(sp.id)}" ${wiz.splitId === sp.id ? 'selected' : ''}>${esc(sp.name)} (${sp.exercises.length})</option>`).join('')}
+        <div class="row" style="gap:6px">
+          <select class="select flex-1 tiny" id="tpl-add-type" style="padding:6px 8px">
+            ${Object.entries(BLOCK_TYPE_LABELS).map(([k, lbl]) => `<option value="${k}">+ Adicionar: ${lbl}</option>`).join('')}
           </select>
+          <button type="button" class="btn btn-xs btn-cyan" id="tpl-add-btn">+ Bloco</button>
         </div>
       </div>
     `;
 
-    body.querySelectorAll('[data-wiz-mind]').forEach(btn => {
-      btn.onclick = () => { wiz.mindType = btn.dataset.wizMind; wiz.mindItemId = ''; renderWizardBody(); };
-    });
-    body.querySelectorAll('[data-wiz-str]').forEach(btn => {
-      btn.onclick = () => { wiz.stretchType = btn.dataset.wizStr; wiz.stretchItemId = ''; renderWizardBody(); };
-    });
-    body.querySelectorAll('[data-wiz-loc]').forEach(btn => {
-      btn.onclick = () => { wiz.locKey = btn.dataset.wizLoc; wiz.splitId = getActiveSplit(wiz.locKey)?.id || ''; renderWizardBody(); };
+    body.querySelectorAll('[data-tpl-toggle]').forEach(btn => {
+      btn.onclick = () => {
+        const b = blocks[Number(btn.dataset.tplToggle)];
+        if (!b) return;
+        b.enabled = b.enabled === false;
+        saveState();
+        playSfx('click');
+        renderTemplateModalBody();
+      };
     });
 
-    const mindSel = document.getElementById('wiz-mind-item');
-    if (mindSel) mindSel.onchange = () => { wiz.mindItemId = mindSel.value; };
-    const strSel = document.getElementById('wiz-str-item');
-    if (strSel) strSel.onchange = () => { wiz.stretchItemId = strSel.value; };
-    const spSel = document.getElementById('wiz-split');
-    if (spSel) spSel.onchange = () => { wiz.splitId = spSel.value; };
+    body.querySelectorAll('[data-tpl-move]').forEach(btn => {
+      btn.onclick = () => {
+        const i = Number(btn.dataset.tplMove);
+        const j = i + Number(btn.dataset.dir);
+        if (j < 0 || j >= blocks.length) return;
+        const [moved] = blocks.splice(i, 1);
+        blocks.splice(j, 0, moved);
+        saveState();
+        playSfx('click');
+        renderTemplateModalBody();
+      };
+    });
+
+    body.querySelectorAll('[data-tpl-del]').forEach(btn => {
+      btn.onclick = () => {
+        blocks.splice(Number(btn.dataset.tplDel), 1);
+        saveState();
+        renderTemplateModalBody();
+      };
+    });
+
+    body.querySelectorAll('[data-tpl-ref]').forEach(sel => {
+      sel.onchange = () => {
+        const b = blocks[Number(sel.dataset.tplRef)];
+        if (b) { b.refId = sel.value; saveState(); }
+      };
+    });
+
+    body.querySelectorAll('[data-tpl-wrk]').forEach(sel => {
+      sel.onchange = () => {
+        const b = blocks[Number(sel.dataset.tplWrk)];
+        if (!b) return;
+        if (sel.value === 'auto') {
+          b.loc = 'auto';
+          b.splitId = '';
+        } else {
+          const [loc, spId] = sel.value.split('::');
+          b.loc = loc;
+          b.splitId = spId;
+        }
+        saveState();
+      };
+    });
+
+    const addBtn = document.getElementById('tpl-add-btn');
+    if (addBtn) {
+      addBtn.onclick = () => {
+        const type = document.getElementById('tpl-add-type')?.value || 'breathing';
+        const newBlk = { id: uid('blk'), type, enabled: true, refId: '', loc: 'auto', splitId: '' };
+        if (type === 'breathing') newBlk.refId = mind.breathingPatterns[0]?.id || '';
+        if (type === 'meditation_guided') newBlk.refId = GUIDED_MEDITATIONS[0].id;
+        if (type === 'stretch_routine') newBlk.refId = stretch.routines[0]?.id || '';
+        blocks.push(newBlk);
+        saveState();
+        playSfx('pop');
+        renderTemplateModalBody();
+      };
+    }
   };
 
   openModal(
-    'Iniciar Sessão de Treino',
+    'Sessão Corpo & Mente — Sua Ordem',
     `<div id="wiz-placeholder"></div>`,
     `
-      <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
-      <button type="button" class="btn btn-primary" id="wiz-launch">${icon('play', 12)} Começar</button>
+      <button type="button" class="btn btn-ghost" data-action="close-modal">Salvar & Fechar</button>
+      <button type="button" class="btn btn-primary" id="wiz-launch">${icon('play', 12)} Iniciar Agora</button>
     `
   );
-  renderWizardBody();
+  renderTemplateModalBody();
 
   document.getElementById('wiz-launch').onclick = () => {
-    const steps = [];
-    if (wiz.mindType === 'respiracao') {
-      const pat = mind.breathingPatterns.find(p => p.id === wiz.mindItemId) || mind.breathingPatterns[0];
-      if (pat) steps.push({ id: pat.id, kind: 'breathing', badge: 'Respiração', title: pat.name, note: pat.desc, pattern: pat });
-    } else if (wiz.mindType === 'meditacao') {
-      const vid = mind.meditationLinks.find(v => v.id === wiz.mindItemId);
-      if (vid) steps.push({ id: vid.id, kind: 'video', badge: 'Meditação', title: vid.title, url: vid.url, durationSec: (Number(vid.durationMin) || 10) * 60 });
-    } else if (wiz.mindType === 'livre') {
-      steps.push({ id: 'mind_free', kind: 'mind-free', badge: 'Mente Livre', title: 'Meditação / Respiração Livre', stopwatch: true });
-    }
-
-    if (wiz.stretchType === 'montado') {
-      const routine = stretch.routines.find(r => r.id === wiz.stretchItemId);
-      if (routine) {
-        routine.items.forEach(item => {
-          steps.push({
-            id: item.id, kind: 'stretch-item', badge: routine.name, title: item.name, rawName: item.name,
-            note: item.note, demoKey: item.demoKey || 'stretch', mediaUrl: item.mediaUrl || '', demoItem: item, durationSec: Number(item.durationSec) || 45
-          });
-        });
-      }
-    } else if (wiz.stretchType === 'guiado') {
-      const pl = stretch.playlists.find(p => p.id === wiz.stretchItemId);
-      if (pl) steps.push({ id: pl.id, kind: 'video', badge: 'Alongamento', title: pl.title, url: pl.url, durationSec: (Number(pl.durationMin) || 10) * 60 });
-    } else if (wiz.stretchType === 'livre') {
-      steps.push({ id: 'str_free', kind: 'routine', badge: 'Alongamento Livre', title: 'Alongamento & Mobilidade', stopwatch: true });
-    }
-
-    let splitTitle = 'Mente & Mobilidade';
-    if (wiz.splitId && wiz.splitId !== '__none__') {
-      const split = state.workout.locations[wiz.locKey]?.splits.find(s => s.id === wiz.splitId);
-      if (split) {
-        state.ui.activeWorkoutLoc = wiz.locKey;
-        state.ui.activeSplitIds[wiz.locKey] = split.id;
-        saveState();
-        splitTitle = `${LOC_META[wiz.locKey].short} · ${split.name}`;
-        split.exercises.forEach(ex => {
-          steps.push({
-            id: ex.id, kind: 'exercise', badge: LOC_META[wiz.locKey].short,
-            title: `${ex.name} (${ex.sets}× ${ex.reps})`, rawName: ex.name, note: ex.note, load: ex.load,
-            demoKey: ex.demoKey, mediaUrl: ex.mediaUrl, demoItem: ex, durationSec: Number(ex.restSec) || 0
-          });
-        });
-      }
+    saveState();
+    const steps = buildBodyMindSteps();
+    if (!steps.length) {
+      return toast('Ative pelo menos um bloco (ou hoje está marcado como Descanso na Agenda).', 'amber');
     }
     closeModal();
-    startCustomSession({ mode: 'workout', refId: wiz.splitId || 'custom', title: splitTitle, steps });
+    startCustomSession({ mode: 'workout', refId: 'body_mind', title: 'Corpo & Mente', steps });
   };
 }
 
@@ -341,20 +375,28 @@ function launchDirectSplit(locKey, split) {
     refId: split.id,
     title: `${LOC_META[locKey].short} · ${split.name}`,
     steps: split.exercises.map(ex => ({
-      id: ex.id, kind: 'exercise', badge: LOC_META[locKey].short,
-      title: `${ex.name} (${ex.sets}× ${ex.reps})`, rawName: ex.name, note: ex.note, load: ex.load,
-      demoKey: ex.demoKey, mediaUrl: ex.mediaUrl, demoItem: ex, durationSec: Number(ex.restSec) || 0
+      id: ex.id, kind: 'exercise', badge: `${LOC_META[locKey].short} · ${split.name}`,
+      title: ex.name, rawName: ex.name,
+      subtitle: `${ex.sets}× ${ex.reps}${ex.restSec ? ` · descanso ${ex.restSec}s` : ' · descanso por percepção'}`,
+      note: ex.note, load: ex.load,
+      demoKey: ex.demoKey, mediaUrl: ex.mediaUrl, demoItem: ex, durationSec: 0
     }))
   });
 }
 
-/* -------------------- RENDER SUB-NAV (APENAS 3 ABAS LIMPAS!) -------------------- */
+/* -------------------- RENDER SUB-NAV -------------------- */
 function renderSubNav(sub) {
+  const tabs = [
+    ['treinar', 'Treinos'],
+    ['agenda', 'Agenda Semanal'],
+    ['mente', 'Calma & Foco'],
+    ['alongamento', 'Alongamento']
+  ];
   return `
-    <div class="sub-tabs" role="tablist" aria-label="Seções de treino">
-      <button type="button" role="tab" aria-selected="${sub === 'treinar'}" class="sub-tab ${sub === 'treinar' ? 'active' : ''}" data-action="workout-sub" data-sub="treinar">Treinos</button>
-      <button type="button" role="tab" aria-selected="${sub === 'mente'}" class="sub-tab ${sub === 'mente' ? 'active' : ''}" data-action="workout-sub" data-sub="mente">Mente</button>
-      <button type="button" role="tab" aria-selected="${sub === 'alongamento'}" class="sub-tab ${sub === 'alongamento' ? 'active' : ''}" data-action="workout-sub" data-sub="alongamento">Alongamento</button>
+    <div class="sub-tabs" role="tablist" aria-label="Seções de Corpo e Mente">
+      ${tabs.map(([id, lbl]) => `
+        <button type="button" role="tab" aria-selected="${sub === id}" class="sub-tab ${sub === id ? 'active' : ''}" data-action="workout-sub" data-sub="${id}">${lbl}</button>
+      `).join('')}
     </div>
   `;
 }
@@ -495,17 +537,24 @@ function renderTreinarSubTab() {
   const { key: locKey, data: locData } = getCurrentLocation();
   const activeSplit = getActiveSplit(locKey);
 
+  const todaySched = getTodayScheduledWorkout();
+  const todayLabel = todaySched.isOff
+    ? `Hoje (${todaySched.day}): Dia de Descanso (Off)`
+    : `Hoje (${todaySched.day}): ${LOC_META[todaySched.loc].short} · ${todaySched.split.name}`;
+
   return `
     <!-- BARRA DE INÍCIO RÁPIDO COMPACTA -->
     <section class="panel panel-hero" style="padding:14px 16px">
       <div class="between">
         <div>
-          <div class="sec-kicker">Sessão de Treino</div>
-          <div class="sec-title">Mente · Alongamento · Treino</div>
+          <div class="sec-kicker">Sessão Corpo & Mente</div>
+          <div class="sec-title">${esc(todayLabel)}</div>
+          <div class="tiny muted">Sua ordem pessoal de respiração, meditação, alongamento e treino.</div>
         </div>
         <div class="row-wrap">
-          <button type="button" class="btn btn-sm btn-primary" data-action="workout-wizard">${icon('play', 12)} Iniciar Sessão</button>
-          ${activeSplit ? `<button type="button" class="btn btn-sm btn-ghost" data-action="workout-start-direct">Direto: ${esc(activeSplit.name.split('—')[0].trim())}</button>` : ''}
+          <button type="button" class="btn btn-sm btn-primary" data-action="workout-run-flow">${icon('play', 12)} Iniciar Corpo & Mente</button>
+          <button type="button" class="btn btn-sm btn-cyan" data-action="workout-wizard">${icon('settings', 12)} Personalizar Ordem</button>
+          ${activeSplit ? `<button type="button" class="btn btn-xs btn-ghost" data-action="workout-start-direct">Só ${esc(activeSplit.name.split('—')[0].trim())}</button>` : ''}
           <button type="button" class="btn btn-xs ${workoutDone ? 'btn-cyan' : 'btn-ghost'}" data-action="workout-toggle-today">
             ${workoutDone ? '✓ Feito hoje' : 'Marcar feito'}
           </button>
@@ -579,15 +628,77 @@ function renderTreinarSubTab() {
   `;
 }
 
-/* -------------------- RENDER: MENTE -------------------- */
+/* -------------------- RENDER: AGENDA SEMANAL DE TREINOS -------------------- */
+function renderAgendaSubTab() {
+  const todayDay = todayDayPT();
+  const allSplits = buildAllSplitOptionsFlat();
+  const sched = state.workout.weekSchedule || {};
+
+  return `
+    <section class="panel">
+      <div class="between mb-3">
+        <div>
+          <div class="sec-kicker">Automático na sua rotina & sessão</div>
+          <div class="sec-title">Agenda Semanal de Treinos</div>
+          <div class="sec-sub">Defina o treino (ou Descanso) para cada dia — quando você iniciar Corpo & Mente ou uma Rotina, o app puxa o treino certo do dia automaticamente.</div>
+        </div>
+        <button type="button" class="btn btn-xs btn-cyan" data-action="workout-wizard">${icon('settings', 12)} Ordem da Sessão</button>
+      </div>
+
+      <div class="grid-7">
+        ${DAYS_PT.map(day => {
+          const entry = sched[day] || { loc: 'off', splitId: '' };
+          const curVal = !entry.loc || entry.loc === 'off' ? 'off' : `${entry.loc}::${entry.splitId}`;
+          const isToday = day === todayDay;
+          return `
+            <div class="day-col" style="${isToday ? 'border-color:var(--primary)' : ''}">
+              <h4>${day}${isToday ? ' · Hoje' : ''}</h4>
+              <span class="slot-lbl">Treino do dia</span>
+              <select class="select tiny" style="padding:5px" aria-label="Treino de ${day}" data-action="workout-sched-day" data-day="${day}">
+                <option value="off" ${curVal === 'off' ? 'selected' : ''}>Descanso (Off)</option>
+                ${allSplits.map(o => `<option value="${esc(o.value)}" ${curVal === o.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+              </select>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </section>
+  `;
+}
+
+/* -------------------- RENDER: CALMA & FOCO (MEDITAÇÃO CLARA + RESPIRAÇÃO) -------------------- */
 function renderMenteSubTab() {
   const mind = state.workout.mind;
   return `
     <section class="panel">
       <div class="between mb-3">
         <div>
-          <div class="sec-kicker">Protocolos Guiados</div>
-          <div class="sec-title">Respiração</div>
+          <div class="sec-kicker">Prática Guiada na Tela (100% Offline)</div>
+          <div class="sec-title">Meditação Passo a Passo</div>
+          <div class="sec-sub">Instruções curtas e calmas aparecem na tela com sino suave a cada etapa — fácil de seguir mesmo para iniciantes.</div>
+        </div>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="mind-run-free">${icon('clock', 12)} Timer Livre</button>
+      </div>
+
+      <div class="grid-2">
+        ${GUIDED_MEDITATIONS.map(med => `
+          <div class="card col" style="gap:6px">
+            <div class="between">
+              <strong class="small">${esc(med.name)}</strong>
+              <span class="badge badge-cyan">${med.durationMin} min · ${med.cues.length} passos</span>
+            </div>
+            <div class="tiny muted">${esc(med.desc)}</div>
+            <button type="button" class="btn btn-xs btn-primary mt-1" data-action="guided-med-run" data-id="${esc(med.id)}">${icon('play', 11)} Começar prática</button>
+          </div>
+        `).join('')}
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="between mb-3">
+        <div>
+          <div class="sec-kicker">Círculo Animado de Ritmo</div>
+          <div class="sec-title">Respiração Guiada</div>
         </div>
         <button type="button" class="btn btn-xs btn-primary" data-action="breath-add">+ Respiração</button>
       </div>
@@ -612,35 +723,37 @@ function renderMenteSubTab() {
       </div>
     </section>
 
-    <section class="panel">
-      <div class="between mb-2">
-        <div class="sec-title">Meditação Guiada (YouTube)</div>
-        <button type="button" class="btn btn-xs btn-ghost" data-action="mind-link-add" data-kind="meditationLinks">+ Vídeo</button>
-      </div>
-      <div class="grid-2">
-        ${mind.meditationLinks.map(item => `
-          <div class="card between" style="padding:10px">
-            <div class="flex-1">
-              <div class="small bold">${esc(item.title)}</div>
-              <div class="tiny dim mono">${item.durationMin || 10} min</div>
+    <details class="panel">
+      <summary class="between" style="cursor:pointer;list-style:none">
+        <div>
+          <div class="sec-kicker">Opcional</div>
+          <div class="sec-title">Vídeos de Meditação (YouTube) & Guia Rápido</div>
+        </div>
+        <span class="tiny muted">Abrir ▼</span>
+      </summary>
+      <div class="col mt-3">
+        <div class="between">
+          <div class="small bold">Seus vídeos salvos</div>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="mind-link-add" data-kind="meditationLinks">+ Vídeo</button>
+        </div>
+        <div class="grid-2">
+          ${mind.meditationLinks.map(item => `
+            <div class="card between" style="padding:10px">
+              <div class="flex-1">
+                <div class="small bold">${esc(item.title)}</div>
+                <div class="tiny dim mono">${item.durationMin || 10} min</div>
+              </div>
+              <div class="row" style="gap:2px">
+                <a class="btn btn-xs btn-cyan" href="${esc(safeHref(item.url) || '#')}" target="_blank" rel="noopener noreferrer">Abrir ↗</a>
+                <button type="button" class="btn btn-icon" data-action="mind-link-edit" data-kind="meditationLinks" data-id="${esc(item.id)}">${icon('edit', 13)}</button>
+                <button type="button" class="btn btn-icon danger" data-action="mind-link-del" data-kind="meditationLinks" data-id="${esc(item.id)}">${icon('trash', 13)}</button>
+              </div>
             </div>
-            <div class="row" style="gap:2px">
-              <a class="btn btn-xs btn-cyan" href="${esc(safeHref(item.url) || '#')}" target="_blank" rel="noopener noreferrer">Abrir ↗</a>
-              <button type="button" class="btn btn-icon" data-action="mind-link-edit" data-kind="meditationLinks" data-id="${esc(item.id)}">${icon('edit', 13)}</button>
-              <button type="button" class="btn btn-icon danger" data-action="mind-link-del" data-kind="meditationLinks" data-id="${esc(item.id)}">${icon('trash', 13)}</button>
-            </div>
-          </div>
-        `).join('') || `<p class="tiny muted">Sem links de meditação ainda.</p>`}
+          `).join('') || `<p class="tiny muted">Sem links de meditação ainda.</p>`}
+        </div>
+        <div class="mt-2">${MIND_GUIDES_HTML}</div>
       </div>
-    </section>
-
-    <section class="panel">
-      <div class="between mb-2">
-        <div class="sec-title">Guia de Meditação & Respiração</div>
-        <button type="button" class="btn btn-xs btn-cyan" data-action="mind-run-free">${icon('play', 11)} Sessão Livre</button>
-      </div>
-      ${MIND_GUIDES_HTML}
-    </section>
+    </details>
   `;
 }
 
@@ -741,6 +854,7 @@ function renderAlongamentoSubTab() {
 export function renderTreino() {
   const sub = state.subTabs.workout === 'piscina' ? 'treinar' : (state.subTabs.workout || 'treinar');
   const nav = renderSubNav(sub);
+  if (sub === 'agenda') return nav + renderAgendaSubTab();
   if (sub === 'mente') return nav + renderMenteSubTab();
   if (sub === 'alongamento') return nav + renderAlongamentoSubTab();
   return nav + renderTreinarSubTab();
@@ -1059,7 +1173,25 @@ const CLICK_ACTIONS = {
   'breath-del': (el, render) => { state.workout.mind.breathingPatterns = state.workout.mind.breathingPatterns.filter(p => p.id !== el.dataset.id); saveState(); render(); },
   'breath-run': (el) => {
     const pat = state.workout.mind.breathingPatterns.find(p => p.id === el.dataset.id);
-    if (pat) startCustomSession({ mode: 'mind', refId: pat.id, title: pat.name, steps: [{ id: pat.id, kind: 'breathing', badge: 'Respiração', title: pat.name, note: pat.desc, pattern: pat }] });
+    if (pat) startCustomSession({ mode: 'mind', refId: pat.id, title: pat.name, steps: [{ id: pat.id, kind: 'breathing', badge: 'Respiração Guiada', title: pat.name, note: pat.desc, pattern: pat }] });
+  },
+  'guided-med-run': (el) => {
+    const med = GUIDED_MEDITATIONS.find(m => m.id === el.dataset.id);
+    if (!med) return;
+    startCustomSession({
+      mode: 'mind',
+      refId: med.id,
+      title: `Meditação · ${med.name}`,
+      steps: med.cues.map((cue, i) => ({
+        id: `${med.id}_${i}`, kind: 'guided-cue', badge: `Meditação · ${med.name}`, title: cue.title, cueText: cue.text, durationSec: cue.sec
+      }))
+    });
+  },
+  'workout-run-flow': () => {
+    const steps = buildBodyMindSteps();
+    if (!steps.length) return openWorkoutWizardModal();
+    closeModal();
+    startCustomSession({ mode: 'workout', refId: 'body_mind', title: 'Corpo & Mente', steps });
   },
   'mind-run-free': () => startCustomSession({ mode: 'mind', refId: 'free', title: 'Mente Livre', steps: [{ id: 'mind_free', kind: 'mind-free', badge: 'Mente Livre', title: 'Meditação & Respiração Livre', stopwatch: true }] }),
   'mind-link-add': (el, render) => openVideoLinkModal(state.workout.mind.meditationLinks, null, 'Meditação', render),
@@ -1104,6 +1236,24 @@ const CLICK_ACTIONS = {
 
 export function handleTreinoClick(act, el, render) {
   return dispatchAction(CLICK_ACTIONS, act, el, render);
+}
+
+export function handleTreinoChange(act, el, render) {
+  if (act === 'workout-sched-day') {
+    const day = el.dataset.day;
+    state.workout.weekSchedule = state.workout.weekSchedule || {};
+    if (el.value === 'off') {
+      state.workout.weekSchedule[day] = { loc: 'off', splitId: '' };
+    } else {
+      const [loc, splitId] = el.value.split('::');
+      state.workout.weekSchedule[day] = { loc, splitId };
+    }
+    saveState();
+    playSfx('click');
+    render();
+    return true;
+  }
+  return false;
 }
 
 export function handleTreinoInput(act, el) {

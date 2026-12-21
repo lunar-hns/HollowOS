@@ -1,9 +1,16 @@
 import { state, saveState } from '../state.js';
 import { esc, safeHref, extractYouTubeId, todayISO, fmtTimer, toast, dispatchAction } from '../utils.js';
+import { icon } from '../icons.js';
 import { closeModal } from '../ui.js';
-import { safeBeep } from './timer.js';
-import { applyTaskSync, syncLabel } from './sync.js';
-import { renderExerciseDemoBlock } from './exerciseDemos.js';
+import { playSfx } from './sound.js';
+import { applyTaskSync } from './sync.js';
+import { renderExerciseDemoBlock, preloadExerciseMedia } from './exerciseDemos.js';
+import { isMusicPlaying, getMusicTitle, toggleQuickMusic, openMusicModal } from './musicPlayer.js';
+import {
+  buildBodyMindSteps,
+  getTodayScheduledStudy,
+  buildStudySteps
+} from './sessionBuilders.js';
 
 /* -------------------- GUIA EMBUTIDO DE MEDITAÇÃO & RESPIRAÇÃO -------------------- */
 export const MIND_GUIDES_HTML = `
@@ -11,35 +18,26 @@ export const MIND_GUIDES_HTML = `
     <details class="card" open>
       <summary class="small bold primary" style="cursor:pointer">O que realmente funciona na meditação</summary>
       <ul class="tiny muted mt-2" style="padding-left:16px;line-height:1.6">
-        <li><strong>Não tente "zerar" a mente:</strong> o exercício é perceber que se distraiu e voltar gentilmente à âncora (respiração ou som). Cada retorno é uma "repetição" de foco.</li>
-        <li><strong>Postura confortável e alerta:</strong> coluna ereta sem rigidez, ombros soltos, mandíbula relaxada.</li>
+        <li><strong>Não tente "zerar" a mente:</strong> o exercício é perceber que se distraiu e voltar gentilmente à respiração. Cada retorno é uma "repetição" de foco.</li>
+        <li><strong>Postura confortável e alerta:</strong> coluna alongada sem rigidez, ombros soltos, mandíbula relaxada.</li>
         <li><strong>Curto e consistente ganha:</strong> 3 a 5 minutos todos os dias mudam muito mais do que 40 minutos uma vez por mês.</li>
-      </ul>
-    </details>
-    <details class="card">
-      <summary class="small bold" style="cursor:pointer">Tipos de Meditação</summary>
-      <ul class="tiny muted mt-2" style="padding-left:16px;line-height:1.6">
-        <li><strong>Mindfulness (Atenção Plena):</strong> foco no ar entrando e saindo pelas narinas ou no movimento do abdômen.</li>
-        <li><strong>Body Scan (Escaneamento Corporal):</strong> leve a atenção dos pés até a cabeça, soltando cada músculo tensionado.</li>
-        <li><strong>Âncora Sonora:</strong> escute todos os sons ao redor sem julgar ou rotular, como se fossem ondas.</li>
-        <li><strong>Visualização Pré-Treino:</strong> imagine-se executando os exercícios com postura firme, calma e energia.</li>
       </ul>
     </details>
     <details class="card">
       <summary class="small bold" style="cursor:pointer">Técnicas de Respiração Rápidas</summary>
       <ul class="tiny muted mt-2" style="padding-left:16px;line-height:1.6">
-        <li><strong>Box Breathing (4-4-4-4):</strong> inspira 4s, segura 4s, expira 4s, segura vazio 4s. Foco imediato.</li>
+        <li><strong>Box Breathing (4-4-4-4):</strong> inspira 4s, segura 4s, expira 4s, pausa 4s. Equilíbrio imediato.</li>
         <li><strong>4-7-8 Relaxante:</strong> inspira 4s, segura 7s, expira lento em 8s. Reduz ansiedade e aceleração.</li>
-        <li><strong>Suspiro Fisiológico:</strong> duas inspirações curtas seguidas pelo nariz + expiração bem longa pela boca.</li>
+        <li><strong>Suspiro Fisiológico:</strong> duas inspirações curtas pelo nariz + expiração longa pela boca.</li>
       </ul>
     </details>
   </div>
 `;
 
-/* -------------------- ESTADO DA SESSÃO GUIADA -------------------- */
+/* -------------------- ESTADO DA SESSÃO ZEN -------------------- */
 export const session = {
   active: false,
-  mode: 'routine', // 'routine' | 'prep' | 'workout'
+  mode: 'routine', // 'routine' | 'workout' | 'study' | 'mind' | 'stretch'
   refId: null,
   title: '',
   steps: [],
@@ -49,9 +47,9 @@ export const session = {
   stopwatchSec: 0,
   running: false,
   finished: false,
-  checklistOpen: true,
+  checklistOpen: false,
+  stepsDrawerOpen: false,
   timerId: null,
-  // Estado da respiração guiada
   breath: {
     phaseIdx: 0,
     phaseSecLeft: 0,
@@ -61,13 +59,35 @@ export const session = {
   }
 };
 
-/* -------------------- CONTROLE DE TIMER & RESPIRAÇÃO -------------------- */
+/* -------------------- CONTROLE DE TIMER & ATUALIZAÇÃO IN-PLACE (ZERO FLICKER/TRAVAMENTO) -------------------- */
 function clearSessionTimer() {
   if (session.timerId) {
     clearInterval(session.timerId);
     session.timerId = null;
   }
   session.running = false;
+  syncSessionTimerButtonDom();
+}
+
+function syncSessionTimerButtonDom() {
+  const btn = document.getElementById('sess-toggle-btn');
+  if (btn) {
+    btn.textContent = session.running ? '⏸ Pausar' : '▶ Iniciar';
+  }
+}
+
+function syncSessionMusicDom() {
+  const pill = document.getElementById('zen-music-pill');
+  if (!pill) return;
+  const playing = isMusicPlaying();
+  const title = getMusicTitle();
+  pill.innerHTML = `
+    <div class="eq-bars ${playing ? 'playing primary' : 'muted'}" aria-hidden="true"><span></span><span></span><span></span></div>
+    <button type="button" class="btn btn-xs btn-ghost" style="border:none;padding:2px 5px" data-action="session-music-toggle">
+      ${playing ? `■ ${esc(title.slice(0, 14))}` : '▶ Lo-fi'}
+    </button>
+    <button type="button" class="btn btn-xs btn-ghost" style="border:none;padding:2px 5px" data-action="session-music-picker" title="Escolher playlist / MP3">♪</button>
+  `;
 }
 
 function initBreathState(pattern) {
@@ -127,6 +147,7 @@ function startSessionTimer() {
 
   if (step.kind === 'breathing') {
     session.running = true;
+    syncSessionTimerButtonDom();
     session.timerId = setInterval(() => {
       if (!session.active || session.finished) {
         clearSessionTimer();
@@ -140,15 +161,13 @@ function startSessionTimer() {
           session.breath.cycle++;
           if (session.breath.cycle > session.breath.totalCycles) {
             clearSessionTimer();
-            safeBeep(820, 0.25);
-            setTimeout(() => safeBeep(980, 0.25), 200);
+            playSfx('calm');
             toast('Respiração concluída!', 'emerald');
-            renderSessionOverlay();
             return;
           }
         }
         session.breath.phaseSecLeft = session.breath.phases[session.breath.phaseIdx].dur;
-        safeBeep(session.breath.phaseIdx === 0 ? 640 : 520, 0.08);
+        playSfx('click');
       }
       updateBreathDom();
     }, 1000);
@@ -157,6 +176,7 @@ function startSessionTimer() {
 
   if (step.stopwatch) {
     session.running = true;
+    syncSessionTimerButtonDom();
     session.timerId = setInterval(() => {
       if (!session.active || session.finished) {
         clearSessionTimer();
@@ -171,29 +191,36 @@ function startSessionTimer() {
   if (session.secLeft <= 0) return;
 
   session.running = true;
+  syncSessionTimerButtonDom();
   session.timerId = setInterval(() => {
     if (!session.active || session.finished) {
       clearSessionTimer();
       return;
     }
-
     session.secLeft = Math.max(0, session.secLeft - 1);
     updateTimerDom();
 
     if (session.secLeft === 0) {
       clearSessionTimer();
-      safeBeep(820, 0.28);
-      setTimeout(() => safeBeep(980, 0.25), 220);
-      toast('Tempo da etapa concluído!', 'amber');
-      renderSessionOverlay();
+      if (step.kind === 'guided-cue') {
+        playSfx('calm');
+        // Em meditação guiada, avança suavemente para a próxima orientação
+        if (session.idx + 1 < session.steps.length && session.steps[session.idx + 1].kind === 'guided-cue') {
+          loadSessionStep(session.idx + 1);
+          return;
+        }
+      } else {
+        playSfx('alarm');
+      }
+      toast('Tempo da etapa concluído!', 'emerald');
     }
   }, 1000);
 }
 
-/* -------------------- INÍCIO & PROGRESSÃO DE SESSÕES -------------------- */
+/* -------------------- INÍCIO & EXPANSÃO DE ROTINAS + SESSÕES EMBUTIDAS -------------------- */
 export function startCustomSession({ mode, refId, title, steps }) {
   if (!steps || !steps.length) {
-    toast('Nenhuma etapa selecionada para iniciar.', 'amber');
+    toast('Nenhuma etapa disponível para iniciar.', 'amber');
     return;
   }
   session.active = true;
@@ -203,6 +230,8 @@ export function startCustomSession({ mode, refId, title, steps }) {
   session.steps = steps;
   session.idx = 0;
   session.finished = false;
+  session.stepsDrawerOpen = false;
+  session.checklistOpen = false;
 
   loadSessionStep(0);
   document.getElementById('session-overlay').classList.remove('hidden');
@@ -227,6 +256,42 @@ function flattenRoutineSteps(routineId, visited = new Set(), prefix = '') {
         continue;
       }
     }
+
+    if (task.syncType === 'session_body_mind') {
+      const bmSteps = buildBodyMindSteps();
+      if (bmSteps.length) {
+        bmSteps.forEach(s => out.push({ ...s, badge: s.badge || 'Corpo & Mente', parentTaskId: task.id, routineId: routine.id }));
+        continue;
+      }
+    }
+
+    if (task.syncType === 'session_study') {
+      const sched = getTodayScheduledStudy();
+      if (!sched.isOff) {
+        const stSteps = buildStudySteps({
+          courseId: sched.course?.id || '',
+          subjectId: sched.subject?.id || '',
+          mode: sched.mode || 'pomodoro'
+        });
+        if (stSteps.length) {
+          stSteps.forEach(s => out.push({ ...s, parentTaskId: task.id, routineId: routine.id }));
+          continue;
+        }
+      }
+    }
+
+    if (task.syncType === 'session_kitchen') {
+      out.push({
+        id: task.id,
+        routineId: routine.id,
+        kind: 'kitchen-jump',
+        badge: 'Modo Cozinha',
+        title: task.title,
+        durationSec: 0
+      });
+      continue;
+    }
+
     out.push({
       id: task.id,
       routineId: routine.id,
@@ -255,7 +320,7 @@ export function launchRoutineSession(routineId) {
   startCustomSession({
     mode: 'routine',
     refId: routine.id,
-    title: `${routine.name}`,
+    title: routine.name,
     steps
   });
 }
@@ -281,15 +346,24 @@ export function launchPrepSession() {
 
 function finishSession() {
   session.finished = true;
+  const today = todayISO();
+
   if (session.mode === 'routine') {
     const routine = state.routines.find(item => item.id === session.refId);
-    if (routine) routine.completedDate = todayISO();
-  } else if (session.mode === 'workout') {
-    state.tracker.workoutDoneDate = todayISO();
+    if (routine) routine.completedDate = today;
+  }
+  if (session.mode === 'workout' || session.steps.some(s => s.kind === 'exercise')) {
+    state.tracker.workoutDoneDate = today;
+  }
+  if (session.mode === 'study' || session.steps.some(s => s.kind === 'study-focus')) {
+    state.tracker.history[today] = state.tracker.history[today] || {
+      water: state.tracker.waterBlocks, routines: 0, meds: 0, meals: 0, workout: false, study: true
+    };
+    state.tracker.history[today].study = true;
   }
 
   saveState();
-  safeBeep(880, 0.25);
+  playSfx('complete');
   renderSessionOverlay();
 }
 
@@ -311,9 +385,15 @@ function loadSessionStep(index) {
     initBreathState(step.pattern);
   }
 
+  // Pré-carrega imagem/GIF do próximo exercício para transição instantânea sem travar!
+  const nextStep = session.steps[index + 1];
+  if (nextStep && (nextStep.kind === 'exercise' || nextStep.kind === 'stretch-item')) {
+    preloadExerciseMedia(nextStep.demoItem || nextStep);
+  }
+
   renderSessionOverlay();
 
-  if (step.kind === 'breathing') {
+  if (step.kind === 'breathing' || step.kind === 'guided-cue') {
     startSessionTimer();
   } else if (state.ui.autoTimer && (session.secTotal > 0 || step.stopwatch)) {
     startSessionTimer();
@@ -324,7 +404,7 @@ function getSessionRealItem(step) {
   if (!step) return null;
   if (session.mode === 'routine') {
     const routine = state.routines.find(item => item.id === (step.routineId || session.refId));
-    return routine ? routine.tasks.find(task => task.id === step.id) : null;
+    return routine ? routine.tasks.find(task => task.id === (step.parentTaskId || step.id)) : null;
   }
   if (session.mode === 'prep') {
     return state.diet.prepSteps.find(item => item.id === step.id);
@@ -332,23 +412,26 @@ function getSessionRealItem(step) {
   return null;
 }
 
-/* -------------------- RENDERIZAÇÃO FULLSCREEN -------------------- */
+/* -------------------- RENDERIZAÇÃO ZEN CLEAN -------------------- */
 function renderFinishedScreen() {
-  const restartBtn =
-    session.mode === 'routine'
-      ? `<button type="button" class="btn btn-lg btn-ghost" data-action="session-unmark-restart">Desmarcar e refazer</button>`
-      : '';
+  const studyStep = session.steps.find(s => s.kind === 'study-focus' && s.courseId && s.subjectId);
+  const restartBtn = session.mode === 'routine'
+    ? `<button type="button" class="btn btn-sm btn-ghost" data-action="session-unmark-restart">Refazer</button>`
+    : '';
 
   return `
-    <div class="session-inner" style="margin:auto">
-      <div class="session-card">
-        <div style="font-size:32px;color:var(--primary)">✓</div>
-        <h2 class="mt-2" style="font-family:var(--display);font-size:20px;font-weight:500;color:var(--primary)">Sessão Concluída</h2>
-        <p class="small muted mt-2">${esc(session.title)} salva no seu histórico de hoje.</p>
-        <div class="row-wrap mt-4" style="justify-content:center">
-          <button type="button" class="btn btn-lg btn-primary" data-action="session-close">Voltar ao HollowOS</button>
-          ${restartBtn}
-        </div>
+    <div class="zen-stage" style="margin:auto">
+      <div style="font-size:38px;color:var(--primary)">✓</div>
+      <h2 class="zen-title primary">Sessão Concluída</h2>
+      <p class="small muted">${esc(session.title)} registrada no seu histórico de hoje.</p>
+      <div class="row-wrap mt-2" style="justify-content:center">
+        ${studyStep ? `
+          <button type="button" class="btn btn-sm btn-cyan" data-action="session-study-plus-lesson" data-cid="${esc(studyStep.courseId)}" data-sid="${esc(studyStep.subjectId)}">
+            +1 Aula Concluída na Matéria
+          </button>
+        ` : ''}
+        <button type="button" class="btn btn-sm btn-primary" data-action="session-close">Voltar ao HollowOS</button>
+        ${restartBtn}
       </div>
     </div>
   `;
@@ -357,34 +440,28 @@ function renderFinishedScreen() {
 function renderChecklistSection(pre, sub) {
   const total = pre.length + sub.length;
   if (!total) return '';
-
   const doneCount = [...pre, ...sub].filter(item => item.done).length;
-  const rowsHtml = session.checklistOpen
-    ? `
-      <div class="col mt-2" style="gap:6px">
+
+  return `
+    <div id="sess-checklist-wrap" class="session-check mt-2" style="width:100%;max-width:520px;text-align:left">
+      <button type="button" class="between" style="width:100%;background:none;border:none;cursor:pointer;padding:0" data-action="session-toggle-checklist">
+        <span class="mono tiny muted">SUBTAREFAS (${doneCount}/${total})</span>
+        <span class="tiny muted">${session.checklistOpen ? '▲' : '▼'}</span>
+      </button>
+      <div id="sess-checklist-rows" class="${session.checklistOpen ? 'col mt-2' : 'hidden'}" style="gap:6px">
         ${pre.map(item => `
           <button type="button" class="sub-row" data-action="session-check-item" data-kind="preTasks" data-id="${esc(item.id)}">
-            <span class="chk ${item.done ? 'on' : ''}" style="width:16px;height:16px;font-size:10px" aria-hidden="true">${item.done ? '✓' : ''}</span>
+            <span class="chk ${item.done ? 'on' : ''}" style="width:15px;height:15px;font-size:10px" aria-hidden="true">${item.done ? '✓' : ''}</span>
             <span class="small ${item.done ? 'strike' : ''}"><span class="amber tiny mono">pré</span> ${esc(item.text)}</span>
           </button>
         `).join('')}
         ${sub.map(item => `
           <button type="button" class="sub-row" data-action="session-check-item" data-kind="subTasks" data-id="${esc(item.id)}">
-            <span class="chk ${item.done ? 'on' : ''}" style="width:16px;height:16px;font-size:10px" aria-hidden="true">${item.done ? '✓' : ''}</span>
+            <span class="chk ${item.done ? 'on' : ''}" style="width:15px;height:15px;font-size:10px" aria-hidden="true">${item.done ? '✓' : ''}</span>
             <span class="small ${item.done ? 'strike' : ''}">${esc(item.text)}</span>
           </button>
         `).join('')}
       </div>
-    `
-    : '';
-
-  return `
-    <div class="session-check mt-4">
-      <div class="between" style="cursor:pointer" data-action="session-toggle-checklist">
-        <span class="mono tiny bold muted">PRÉ & SUBTAREFAS (${doneCount}/${total})</span>
-        <span class="tiny muted">${session.checklistOpen ? '▲' : '▼'}</span>
-      </div>
-      ${rowsHtml}
     </div>
   `;
 }
@@ -393,18 +470,37 @@ function renderStepSpecificBody(step) {
   if (step.kind === 'breathing') {
     const phase = session.breath.phases[session.breath.phaseIdx] || { label: 'Inspire', cls: 'inhale' };
     return `
-      <div class="breath-wrap mt-3">
+      <div class="breath-wrap">
         <div class="breath-circle ${phase.cls}" id="breath-circle">
           <div class="mono bold" id="breath-phase-lbl" style="font-size:15px">${esc(phase.label)}</div>
           <div class="mono primary" id="breath-phase-sec" style="font-size:28px">${session.breath.phaseSecLeft}s</div>
         </div>
         <div class="tiny mono muted mt-2" id="breath-cycle-lbl">Ciclo ${session.breath.cycle} de ${session.breath.totalCycles}</div>
-        ${step.note ? `<p class="tiny muted mt-2">${esc(step.note)}</p>` : ''}
-        <div class="row mt-3" style="justify-content:center">
-          <button type="button" class="btn btn-sm btn-cyan" data-action="session-timer-toggle">
-            ${session.running ? '⏸ Pausar' : '▶ Retomar'}
-          </button>
-        </div>
+        ${step.note ? `<p class="tiny muted mt-1">${esc(step.note)}</p>` : ''}
+      </div>
+    `;
+  }
+
+  if (step.kind === 'guided-cue') {
+    return `<div class="zen-cue-card">${esc(step.cueText || '')}</div>`;
+  }
+
+  if (step.kind === 'study-focus') {
+    const driveHref = safeHref(step.driveUrl);
+    const platHref = safeHref(step.platformUrl);
+    return (driveHref || platHref) ? `
+      <div class="row-wrap" style="justify-content:center">
+        ${driveHref ? `<a class="btn btn-xs btn-cyan" href="${esc(driveHref)}" target="_blank" rel="noopener noreferrer">📁 Materiais no Drive ↗</a>` : ''}
+        ${platHref ? `<a class="btn btn-xs btn-ghost" href="${esc(platHref)}" target="_blank" rel="noopener noreferrer">Abrir Aula ↗</a>` : ''}
+      </div>
+    ` : '';
+  }
+
+  if (step.kind === 'kitchen-jump') {
+    return `
+      <div class="zen-cue-card">
+        <p class="small muted mb-2">Esta etapa usa o Modo Cozinha com receitas e múltiplos timers simultâneos.</p>
+        <button type="button" class="btn btn-sm btn-primary" data-action="session-open-kitchen">${icon('flame', 13)} Abrir Modo Cozinha</button>
       </div>
     `;
   }
@@ -413,32 +509,23 @@ function renderStepSpecificBody(step) {
     const href = safeHref(step.url);
     const ytId = extractYouTubeId(href);
     return `
-      <div class="mt-3 col">
+      <div class="col" style="width:100%;max-width:520px">
         ${ytId ? `
           <div class="yt-embed-wrap">
-            <iframe
-              src="https://www.youtube-nocookie.com/embed/${esc(ytId)}"
-              title="${esc(step.title)}"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowfullscreen
-            ></iframe>
+            <iframe src="https://www.youtube-nocookie.com/embed/${esc(ytId)}" title="${esc(step.title)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
           </div>
         ` : ''}
-        ${href ? `
-          <div class="row" style="justify-content:center">
-            <a class="btn btn-sm btn-primary" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Abrir vídeo / playlist no YouTube ↗</a>
-          </div>
-        ` : ''}
+        ${href ? `<a class="btn btn-xs btn-cyan" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Abrir no YouTube ↗</a>` : ''}
       </div>
     `;
   }
 
   if (step.kind === 'mind-free') {
-    return `<div class="mt-3">${MIND_GUIDES_HTML}</div>`;
+    return `<div style="width:100%;max-width:520px">${MIND_GUIDES_HTML}</div>`;
   }
 
   if (step.kind === 'exercise' || step.kind === 'stretch-item') {
-    return `<div class="mt-3">${renderExerciseDemoBlock(step.demoItem || { name: step.rawName || step.title, note: step.note, demoKey: step.demoKey, mediaUrl: step.mediaUrl })}</div>`;
+    return `<div style="width:100%;max-width:480px">${renderExerciseDemoBlock(step.demoItem || { name: step.rawName || step.title, note: step.note, demoKey: step.demoKey, mediaUrl: step.mediaUrl })}</div>`;
   }
 
   return '';
@@ -446,6 +533,7 @@ function renderStepSpecificBody(step) {
 
 export function renderSessionOverlay() {
   const overlay = document.getElementById('session-overlay');
+  if (!overlay) return;
   if (!session.active) {
     overlay.classList.add('hidden');
     return;
@@ -458,69 +546,83 @@ export function renderSessionOverlay() {
 
   const step = session.steps[session.idx];
   const realItem = getSessionRealItem(step);
-  const progressPct = Math.round((session.idx / session.steps.length) * 100);
-  const timerPct =
-    session.secTotal > 0 ? Math.round(((session.secTotal - session.secLeft) / session.secTotal) * 100) : 0;
-  const syncText = realItem?.syncType ? syncLabel(realItem) : '';
+  const progressPct = Math.round(((session.idx + 1) / session.steps.length) * 100);
+  const timerPct = session.secTotal > 0 ? Math.round(((session.secTotal - session.secLeft) / session.secTotal) * 100) : 0;
   const urgentClass = !step.stopwatch && session.secLeft <= 10 && session.secLeft > 0 ? 'urgent' : '';
-
   const showStandardTimer = step.kind !== 'breathing' && (session.secTotal > 0 || step.stopwatch);
+  const playing = isMusicPlaying();
+  const musicTitle = getMusicTitle();
 
   overlay.innerHTML = `
-    <div class="session-inner">
-      <div class="between">
-        <div class="row-wrap">
-          <div class="mono tiny primary bold">${esc(session.title)}</div>
-          <div class="mono tiny muted">${session.idx + 1} / ${session.steps.length}</div>
-        </div>
-        <div class="row">
-          <button type="button" class="btn btn-sm ${state.ui.autoTimer ? 'btn-cyan' : 'btn-ghost'}" data-action="session-toggle-auto">
-            Auto-timer: ${state.ui.autoTimer ? 'ON' : 'OFF'}
+    <div class="zen-progress-rail"><i style="width:${progressPct}%"></i></div>
+
+    <div class="zen-topbar">
+      <button type="button" class="btn btn-xs btn-ghost" data-action="session-toggle-drawer" title="Ver lista de etapas">
+        <span class="mono primary">${session.idx + 1}/${session.steps.length}</span>
+        <span class="hide-mob muted">${esc(session.title)}</span>
+        <span class="tiny dim">▾</span>
+      </button>
+
+      <div class="zen-music-bar" id="zen-music-pill">
+        <div class="eq-bars ${playing ? 'playing primary' : 'muted'}" aria-hidden="true"><span></span><span></span><span></span></div>
+        <button type="button" class="btn btn-xs btn-ghost" style="border:none;padding:2px 5px" data-action="session-music-toggle">
+          ${playing ? `■ ${esc(musicTitle.slice(0, 14))}` : '▶ Lo-fi'}
+        </button>
+        <button type="button" class="btn btn-xs btn-ghost" style="border:none;padding:2px 5px" data-action="session-music-picker" title="Escolher playlist / MP3">♪</button>
+      </div>
+
+      <button type="button" class="btn btn-xs btn-ghost" data-action="session-close" aria-label="Sair da sessão">✕</button>
+    </div>
+
+    <div id="zen-steps-drawer" class="zen-steps-drawer ${session.stepsDrawerOpen ? '' : 'hidden'}">
+      <div class="between mb-2">
+        <span class="tiny mono muted">ETAPAS DA SESSÃO</span>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="session-toggle-auto" id="sess-auto-btn">Auto-timer: ${state.ui.autoTimer ? 'ON' : 'OFF'}</button>
+      </div>
+      <div class="col" style="gap:4px">
+        ${session.steps.map((s, i) => `
+          <button type="button" class="sub-row ${i === session.idx ? 'primary bold' : (i < session.idx ? 'muted' : '')}" style="justify-content:space-between;width:100%" data-action="session-jump-step" data-idx="${i}">
+            <span>${i < session.idx ? '✓' : (i === session.idx ? '▸' : '·')} ${esc(s.title)}</span>
+            <span class="tiny dim">${esc(s.badge || '')}</span>
           </button>
-          <button type="button" class="btn btn-sm btn-ghost" data-action="session-close">Sair</button>
+        `).join('')}
+      </div>
+    </div>
+
+    <div class="zen-stage">
+      ${step.badge ? `<span class="badge badge-cyan">${esc(step.badge)}</span>` : ''}
+      <h1 class="zen-title">${esc(step.title)}</h1>
+      ${step.subtitle ? `<p class="small muted" style="margin-top:-6px">${esc(step.subtitle)}</p>` : ''}
+      ${step.load ? `<span class="badge">Última carga: ${esc(step.load)}</span>` : ''}
+
+      ${showStandardTimer ? `
+        <div style="width:100%;max-width:340px">
+          <div class="session-timer ${urgentClass}" id="sess-timer-val" style="margin:2px 0 8px">${fmtTimer(step.stopwatch ? session.stopwatchSec : session.secLeft)}</div>
+          ${!step.stopwatch ? `<div class="prog amber-bar"><i id="sess-timer-bar" style="width:${timerPct}%"></i></div>` : ''}
         </div>
-      </div>
-      <div class="prog"><i style="width:${progressPct}%"></i></div>
+      ` : ''}
+
+      ${renderStepSpecificBody(step)}
+      ${renderChecklistSection(realItem?.preTasks || [], realItem?.subTasks || [])}
     </div>
 
-    <div class="session-inner">
-      <div class="session-card">
-        ${step.badge ? `<div class="mb-2"><span class="badge badge-cyan">${esc(step.badge)}</span></div>` : ''}
-        ${syncText ? `<div class="mb-2"><span class="badge badge-emerald">Sincroniza: ${esc(syncText)}</span></div>` : ''}
-        <h1 style="font-family:var(--display);font-size:19px;line-height:1.35;font-weight:500">${esc(step.title)}</h1>
-        ${step.subtitle ? `<p class="small muted mt-1">${esc(step.subtitle)}</p>` : ''}
-        ${step.load ? `<p class="tiny mono primary mt-1">Última carga: ${esc(step.load)}</p>` : ''}
-
-        ${showStandardTimer
-          ? `
-            <div class="session-timer ${urgentClass}" id="sess-timer-val">${fmtTimer(step.stopwatch ? session.stopwatchSec : session.secLeft)}</div>
-            ${!step.stopwatch ? `<div class="prog amber-bar mb-3"><i id="sess-timer-bar" style="width:${timerPct}%"></i></div>` : ''}
-            <div class="row" style="justify-content:center">
-              <button type="button" class="btn btn-sm btn-cyan" data-action="session-timer-toggle">
-                ${session.running ? '⏸ Pausar' : '▶ Retomar'}
-              </button>
-              ${!step.stopwatch ? `<button type="button" class="btn btn-sm" data-action="session-timer-add">+30s</button>` : ''}
-            </div>
-          `
-          : (step.kind === 'breathing' ? '' : `<p class="tiny dim mono mt-3">Sem cronômetro nesta etapa</p>`)
-        }
-
-        ${renderStepSpecificBody(step)}
-        ${renderChecklistSection(realItem?.preTasks || [], realItem?.subTasks || [])}
-      </div>
-    </div>
-
-    <div class="session-inner">
-      <div class="row" style="gap:10px">
-        ${session.idx > 0 ? `<button type="button" class="btn btn-lg btn-ghost" data-action="session-prev">←</button>` : ''}
-        <button type="button" class="btn btn-lg btn-ghost" data-action="session-skip">Pular</button>
-        <button type="button" class="btn btn-lg btn-primary flex-1" data-action="session-done-next">Concluir etapa →</button>
-      </div>
+    <div class="zen-footer">
+      ${session.idx > 0 ? `<button type="button" class="btn btn-sm btn-ghost" data-action="session-prev" aria-label="Etapa anterior">←</button>` : ''}
+      ${(showStandardTimer || step.kind === 'breathing') ? `
+        <button type="button" class="btn btn-sm btn-ghost" id="sess-toggle-btn" data-action="session-timer-toggle">
+          ${session.running ? '⏸ Pausar' : '▶ Iniciar'}
+        </button>
+      ` : ''}
+      ${(showStandardTimer && !step.stopwatch) ? `
+        <button type="button" class="btn btn-sm btn-ghost" data-action="session-timer-add">+30s</button>
+      ` : ''}
+      <button type="button" class="btn btn-sm btn-ghost" data-action="session-skip">Pular</button>
+      <button type="button" class="btn btn-sm btn-primary flex-1" data-action="session-done-next">Concluir →</button>
     </div>
   `;
 }
 
-/* -------------------- EVENTOS -------------------- */
+/* -------------------- EVENTOS (SEM RE-RENDERIZAR IMAGENS/GIFS!) -------------------- */
 const CLICK_ACTIONS = {
   'session-start-routine': (el) => {
     closeModal();
@@ -536,32 +638,69 @@ const CLICK_ACTIONS = {
     document.getElementById('session-overlay').classList.add('hidden');
     render();
   },
+  'session-toggle-drawer': () => {
+    session.stepsDrawerOpen = !session.stepsDrawerOpen;
+    const dr = document.getElementById('zen-steps-drawer');
+    if (dr) dr.classList.toggle('hidden', !session.stepsDrawerOpen);
+  },
+  'session-jump-step': (el) => {
+    session.stepsDrawerOpen = false;
+    loadSessionStep(Number(el.dataset.idx) || 0);
+  },
+  'session-music-toggle': () => {
+    toggleQuickMusic();
+    syncSessionMusicDom();
+  },
+  'session-music-picker': (_, render) => {
+    openMusicModal(render);
+  },
+  'session-open-kitchen': () => {
+    clearSessionTimer();
+    session.active = false;
+    document.getElementById('session-overlay').classList.add('hidden');
+    import('./kitchen.js').then(m => m.openKitchenMode());
+  },
   'session-toggle-auto': () => {
     state.ui.autoTimer = !state.ui.autoTimer;
     saveState();
-    renderSessionOverlay();
+    const btn = document.getElementById('sess-auto-btn');
+    if (btn) btn.textContent = `Auto-timer: ${state.ui.autoTimer ? 'ON' : 'OFF'}`;
   },
   'session-timer-toggle': () => {
     if (session.running) clearSessionTimer();
     else startSessionTimer();
-    renderSessionOverlay();
+    // Atualiza APENAS o botão — nunca destrói o GIF ou embed na tela!
+    syncSessionTimerButtonDom();
   },
   'session-timer-add': () => {
     session.secLeft += 30;
     session.secTotal += 30;
-    renderSessionOverlay();
+    updateTimerDom();
+    playSfx('click');
   },
   'session-toggle-checklist': () => {
     session.checklistOpen = !session.checklistOpen;
-    renderSessionOverlay();
+    const rows = document.getElementById('sess-checklist-rows');
+    if (rows) {
+      rows.classList.toggle('hidden', !session.checklistOpen);
+      rows.classList.toggle('col', session.checklistOpen);
+      rows.classList.toggle('mt-2', session.checklistOpen);
+    }
   },
   'session-check-item': (el) => {
     const realItem = getSessionRealItem(session.steps[session.idx]);
     const item = realItem?.[el.dataset.kind]?.find(x => x.id === el.dataset.id);
     if (!item) return;
     item.done = !item.done;
+    playSfx(item.done ? 'check' : 'uncheck');
     saveState();
-    renderSessionOverlay();
+    const chk = el.querySelector('.chk');
+    if (chk) {
+      chk.classList.toggle('on', item.done);
+      chk.textContent = item.done ? '✓' : '';
+    }
+    const span = el.querySelector('.small');
+    if (span) span.classList.toggle('strike', item.done);
   },
   'session-prev': () => {
     if (session.idx > 0) loadSessionStep(session.idx - 1);
@@ -574,8 +713,20 @@ const CLICK_ACTIONS = {
       if (session.mode === 'routine') applyTaskSync(realItem, true);
     }
     saveState();
-    safeBeep(720, 0.1);
+    playSfx('check');
     loadSessionStep(session.idx + 1);
+  },
+  'session-study-plus-lesson': (el, render) => {
+    const crs = state.courses.find(c => c.id === el.dataset.cid);
+    const sub = crs?.subjects?.find(s => s.id === el.dataset.sid);
+    if (!sub) return;
+    sub.completedLessons = Math.min(Number(sub.totalLessons) || 9999, (Number(sub.completedLessons) || 0) + 1);
+    saveState();
+    playSfx('complete');
+    toast(`+1 aula em "${sub.name}" (${sub.completedLessons}/${sub.totalLessons})!`, 'emerald');
+    el.disabled = true;
+    el.textContent = `✓ Aula registrada (${sub.completedLessons}/${sub.totalLessons})`;
+    render();
   },
   'session-unmark-restart': () => {
     const routine = state.routines.find(item => item.id === session.refId);

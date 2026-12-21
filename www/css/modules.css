@@ -700,11 +700,12 @@
   color: var(--primary);
 }
 
-/* Flipbook animado para fotos 0.jpg <-> 1.jpg do free-exercise-db */
+/* Transição suave (crossfade GPU) para fotos 0.jpg <-> 1.jpg sem travamento/flash */
 .demo-flipbook {
   position: relative;
-  min-height: 150px;
+  min-height: 164px;
   overflow: hidden;
+  contain: layout paint;
 }
 
 .demo-flipbook .flip-a,
@@ -712,17 +713,21 @@
   position: absolute;
   inset: 0;
   margin: auto;
-  max-height: 170px;
+  max-height: 185px;
   max-width: 100%;
   object-fit: contain;
+  transform: translateZ(0);
+  will-change: opacity;
 }
 
 .demo-flipbook .flip-a {
-  animation: flipShowA 2.4s steps(1, end) infinite;
+  opacity: 1;
+  z-index: 1;
 }
 
 .demo-flipbook .flip-b {
-  animation: flipShowB 2.4s steps(1, end) infinite;
+  z-index: 2;
+  animation: flipCrossfade 3.2s ease-in-out infinite;
 }
 
 .demo-flipbook .flip-fallback {
@@ -739,14 +744,117 @@
   display: block;
 }
 
-@keyframes flipShowA {
-  0%, 49% { opacity: 1; }
-  50%, 100% { opacity: 0; }
+@keyframes flipCrossfade {
+  0%, 34% { opacity: 0; }
+  50%, 84% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
-@keyframes flipShowB {
-  0%, 49% { opacity: 0; }
-  50%, 100% { opacity: 1; }
+/* ==================== SESSÃO ZEN CLEAN & CONTROLE DE MÚSICA EMBUTIDO ==================== */
+.zen-progress-rail {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--border-soft);
+  z-index: 70;
+}
+
+.zen-progress-rail > i {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  transition: width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.zen-topbar {
+  max-width: 680px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0 8px;
+}
+
+.zen-stage {
+  max-width: 620px;
+  width: 100%;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  padding: 18px 16px;
+}
+
+.zen-title {
+  font-family: var(--display);
+  font-size: 22px;
+  line-height: 1.3;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.zen-cue-card {
+  max-width: 520px;
+  width: 100%;
+  background: var(--card);
+  border: 1px solid var(--primary-line);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--text);
+}
+
+.zen-music-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+}
+
+.zen-steps-drawer {
+  max-width: 620px;
+  width: 100%;
+  margin: 0 auto 8px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.zen-footer {
+  max-width: 620px;
+  width: 100%;
+  margin: 0 auto;
+  padding-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tpl-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.tpl-row.off {
+  opacity: 0.5;
 }
 
 /* Mapa de Humor (30 dias) */

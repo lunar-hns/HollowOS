@@ -1,8 +1,10 @@
 import { state, saveState, persistRawState } from '../state.js';
 import {
+  DAYS_PT,
   uid,
   esc,
   todayISO,
+  todayDayPT,
   isoDaysAgo,
   diffDaysFromToday,
   fmtShortDate,
@@ -15,6 +17,11 @@ import { openModal, closeModal, confirmModal } from '../ui.js';
 import { playSfx } from '../services/sound.js';
 import { applyTaskSync, syncLabel } from '../services/sync.js';
 import { icon } from '../icons.js';
+import {
+  LOC_META,
+  getTodayScheduledWorkout,
+  getTodayScheduledStudy
+} from '../services/sessionBuilders.js';
 
 /* -------------------- PAINEL ANTI-TDAH: TUDO NA FRENTE DOS OLHOS -------------------- */
 function renderObjectPermanenceRadar(today) {
@@ -28,6 +35,10 @@ function renderObjectPermanenceRadar(today) {
   }).slice(0, 3);
 
   const nextMeal = state.diet.meals.find(m => !m.done);
+  const todayWorkout = getTodayScheduledWorkout();
+  const workoutPending = !todayWorkout.isOff && state.tracker.workoutDoneDate !== today;
+  const todayStudy = getTodayScheduledStudy();
+  const studyPending = !todayStudy.isOff && !state.tracker.history?.[today]?.study;
 
   const nextProjectActions = [];
   (state.projects || []).filter(p => p.status === 'Ativo').forEach(p => {
@@ -40,12 +51,19 @@ function renderObjectPermanenceRadar(today) {
     }
   });
 
-  const totalItems = pendingMeds.length + dueRadar.length + (nextMeal ? 1 : 0) + nextProjectActions.slice(0, 2).length;
+  const totalItems =
+    pendingMeds.length +
+    dueRadar.length +
+    (nextMeal ? 1 : 0) +
+    (workoutPending ? 1 : 0) +
+    (studyPending ? 1 : 0) +
+    nextProjectActions.slice(0, 2).length;
+
   if (!totalItems) {
     return `
       <div class="card done-card between mb-3" style="padding:10px 14px">
         <span class="small primary bold">Tudo em dia agora</span>
-        <span class="tiny muted">Sem remédios, radar ou refeições atrasadas no momento.</span>
+        <span class="tiny muted">Sem pendências de saúde, treino, estudos ou radar no momento.</span>
       </div>
     `;
   }
@@ -54,13 +72,31 @@ function renderObjectPermanenceRadar(today) {
     <section class="panel" style="padding:14px 16px">
       <div class="between mb-2">
         <div>
-          <div class="sec-kicker">Na sua frente agora (Anti-TDAH)</div>
-          <div class="sec-title">Pendências Visíveis de Hoje</div>
+          <div class="sec-kicker">Na sua frente agora (Automático de ${todayDayPT()})</div>
+          <div class="sec-title">Agenda & Pendências de Hoje</div>
         </div>
         <span class="badge badge-cyan">${totalItems} itens</span>
       </div>
 
       <div class="focus-feed">
+        ${workoutPending ? `
+          <button type="button" class="focus-chip" data-action="workout-run-flow">
+            ${icon('play', 12)}
+            <span class="tiny mono primary">Corpo</span>
+            <span class="small flex-1">${esc(LOC_META[todayWorkout.loc].short)} · ${esc(todayWorkout.split.name.split('—')[0].trim())}</span>
+            <span class="tiny primary">Iniciar</span>
+          </button>
+        ` : ''}
+
+        ${studyPending ? `
+          <button type="button" class="focus-chip" data-action="study-open-session">
+            ${icon('play', 12)}
+            <span class="tiny mono primary">Estudo</span>
+            <span class="small flex-1">${esc(todayStudy.course ? `${todayStudy.course.name}${todayStudy.subject ? ` · ${todayStudy.subject.name}` : ''}` : 'Foco & Estudos')}</span>
+            <span class="tiny primary">Focar</span>
+          </button>
+        ` : ''}
+
         ${pendingMeds.map(({ gid, item }) => `
           <button type="button" class="focus-chip" data-action="med-toggle" data-gid="${esc(gid)}" data-id="${esc(item.id)}">
             <span class="chk" style="width:15px;height:15px" aria-hidden="true"></span>
@@ -379,10 +415,7 @@ function renderRoutinesSection(today) {
             || `<p class="small muted">Nenhuma tarefa exibida neste filtro.</p>`}
           <div class="row-wrap mt-1">
             <button type="button" class="btn btn-xs btn-primary" data-action="task-add" data-rid="${esc(activeRoutine.id)}">+ Tarefa</button>
-            ${state.routines.length > 1
-              ? `<button type="button" class="btn btn-xs btn-cyan" data-action="task-add-subroutine" data-rid="${esc(activeRoutine.id)}">${icon('layers', 12)} Inserir Sub-rotina</button>`
-              : ''
-            }
+            <button type="button" class="btn btn-xs btn-cyan" data-action="task-add-subroutine" data-rid="${esc(activeRoutine.id)}">${icon('layers', 12)} Inserir Sessão / Sub-rotina</button>
           </div>
         </div>
       ` : `<p class="small muted">Crie sua primeira rotina para começar.</p>`}
@@ -390,10 +423,67 @@ function renderRoutinesSection(today) {
   `;
 }
 
+function renderUnifiedWeeklySchedule() {
+  const todayDay = todayDayPT();
+  const workoutSched = state.workout?.weekSchedule || {};
+  const studySched = state.studyWeekSchedule || {};
+  const courses = state.courses || [];
+  const allSplits = [];
+  ['academia', 'casa', 'praca'].forEach(loc => {
+    (state.workout?.locations?.[loc]?.splits || []).forEach(sp => {
+      allSplits.push({ value: `${loc}::${sp.id}`, label: `${LOC_META[loc].short} · ${sp.name.split('—')[0].trim()}` });
+    });
+  });
+
+  return `
+    <section class="panel">
+      <div class="between mb-3">
+        <div>
+          <div class="sec-kicker">Planejamento Automático da Semana</div>
+          <div class="sec-title">Treino · Estudos · Dieta (Seg–Dom)</div>
+          <div class="sec-sub">Defina o que varia em cada dia da semana — as rotinas e sessões puxam o plano do dia automaticamente.</div>
+        </div>
+      </div>
+
+      <div class="grid-7">
+        ${DAYS_PT.map(day => {
+          const wEntry = workoutSched[day] || { loc: 'off', splitId: '' };
+          const wVal = !wEntry.loc || wEntry.loc === 'off' ? 'off' : `${wEntry.loc}::${wEntry.splitId}`;
+          const sEntry = studySched[day] || { courseId: '' };
+          const dPlan = state.diet?.weekPlan?.[day] || {};
+          const mealCount = ['cafe', 'almoco', 'lanche', 'jantar'].filter(k => dPlan[k]).length;
+          const isToday = day === todayDay;
+
+          return `
+            <div class="day-col" style="${isToday ? 'border-color:var(--primary)' : ''}">
+              <h4>${day}${isToday ? ' ·' : ''}</h4>
+              <span class="slot-lbl">Treino</span>
+              <select class="select tiny" style="padding:4px" aria-label="Treino ${day}" data-action="workout-sched-day" data-day="${day}">
+                <option value="off" ${wVal === 'off' ? 'selected' : ''}>Descanso</option>
+                ${allSplits.map(o => `<option value="${esc(o.value)}" ${wVal === o.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+              </select>
+
+              <span class="slot-lbl">Estudo</span>
+              <select class="select tiny" style="padding:4px" aria-label="Estudo ${day}" data-action="study-sched-course" data-day="${day}">
+                <option value="off" ${sEntry.courseId === 'off' ? 'selected' : ''}>Livre / Off</option>
+                <option value="" ${!sEntry.courseId ? 'selected' : ''}>Auto (1º curso)</option>
+                ${courses.map(c => `<option value="${esc(c.id)}" ${sEntry.courseId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+              </select>
+
+              <span class="slot-lbl">Dieta</span>
+              <div class="tiny mono ${mealCount ? 'primary' : 'dim'}">${mealCount}/4 ref.</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </section>
+  `;
+}
+
 export function renderTrackerAndRoutines(view = 'hoje') {
   const today = todayISO();
   if (view === 'semana') {
-    return renderWeeklyTracker();
+    return renderUnifiedWeeklySchedule() + renderWeeklyTracker();
   }
   return renderTodayStrip(today) + renderObjectPermanenceRadar(today) + renderRoutinesSection(today);
 }
@@ -492,44 +582,62 @@ export function openTaskModal(routineId, taskId = null, render = () => {}) {
 function openAddSubroutineModal(routineId, render) {
   const routine = state.routines.find(r => r.id === routineId);
   const others = state.routines.filter(r => r.id !== routineId);
-  if (!routine || !others.length) return;
+  if (!routine) return;
 
   openModal(
-    `Inserir Sub-rotina em "${routine.name}"`,
+    `Inserir Sessão ou Sub-rotina em "${routine.name}"`,
     `
-      <p class="tiny muted mb-3">Ao iniciar a sessão guiada de "${esc(routine.name)}", todas as etapas da sub-rotina escolhida serão executadas automaticamente em sequência.</p>
+      <p class="tiny muted mb-3">Integre sessões inteiras dentro de "${esc(routine.name)}". Ao iniciar a rotina, o app executa tudo em sequência automaticamente (usando o plano de hoje).</p>
       <div class="field mb-0">
-        <label class="label">Escolha a rotina</label>
+        <label class="label">Escolha o que inserir</label>
         <select class="select" id="fsr-target">
-          ${others.map(r => `<option value="${esc(r.id)}">${esc(r.name)} (${r.tasks.length} tarefas)</option>`).join('')}
+          <optgroup label="Sessões Automáticas do Dia">
+            <option value="session_body_mind|">Sessão Corpo & Mente (sua ordem + treino de hoje)</option>
+            <option value="session_study|">Sessão de Foco & Estudos (curso/matéria de hoje)</option>
+            <option value="session_kitchen|">Modo Cozinha (abrir receitas & multi-timer)</option>
+          </optgroup>
+          ${others.length ? `
+            <optgroup label="Outra Rotina (Sub-rotina)">
+              ${others.map(r => `<option value="subroutine|${esc(r.id)}">Rotina: ${esc(r.name)} (${r.tasks.length} tarefas)</option>`).join('')}
+            </optgroup>
+          ` : ''}
         </select>
       </div>
     `,
     `
       <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
-      <button type="button" class="btn btn-primary" id="fsr-add-go">Inserir</button>
+      <button type="button" class="btn btn-primary" id="fsr-add-go">Inserir na Rotina</button>
     `
   );
 
   document.getElementById('fsr-add-go').onclick = () => {
-    const targetId = document.getElementById('fsr-target').value;
-    const target = state.routines.find(r => r.id === targetId);
-    if (!target) return;
+    const [syncType, targetId] = (document.getElementById('fsr-target').value || '|').split('|');
+    let title = 'Sessão';
+    if (syncType === 'session_body_mind') title = 'Sessão Corpo & Mente (Automática do dia)';
+    else if (syncType === 'session_study') title = 'Sessão de Foco & Estudos (Automática do dia)';
+    else if (syncType === 'session_kitchen') title = 'Preparar refeição no Modo Cozinha';
+    else if (syncType === 'subroutine') {
+      const target = state.routines.find(r => r.id === targetId);
+      if (!target) return;
+      title = `Executar: ${target.name}`;
+    }
+
     routine.tasks.push({
       id: uid('t'),
-      title: `Executar: ${target.name}`,
+      title,
       durationSec: 0,
       essential: true,
       done: false,
-      syncType: 'subroutine',
-      syncTargetId: target.id,
+      syncType,
+      syncTargetId: targetId || '',
       preTasks: [],
       subTasks: []
     });
     saveState();
+    playSfx('pop');
     closeModal();
     render();
-    toast(`Sub-rotina "${target.name}" adicionada!`, 'emerald');
+    toast(`"${title}" inserido em ${routine.name}!`, 'emerald');
   };
 }
 

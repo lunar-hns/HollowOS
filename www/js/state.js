@@ -240,6 +240,13 @@ export function normalizeState(parsed) {
 
   const workout = {
     poolMediaOverrides: migrated.workout?.poolMediaOverrides || {},
+    weekSchedule: {
+      ...defaults.workout.weekSchedule,
+      ...(migrated.workout?.weekSchedule || {})
+    },
+    sessionTemplate: Array.isArray(migrated.workout?.sessionTemplate) && migrated.workout.sessionTemplate.length
+      ? migrated.workout.sessionTemplate
+      : defaults.workout.sessionTemplate,
     mind: cleanMind,
     stretching: {
       ...defaults.workout.stretching,
@@ -264,7 +271,11 @@ export function normalizeState(parsed) {
   return {
     ...defaults,
     ...migrated,
-    version: '4.5',
+    version: '5.0',
+    studyWeekSchedule: {
+      ...defaults.studyWeekSchedule,
+      ...(migrated.studyWeekSchedule || {})
+    },
     profile: {
       ...defaults.profile,
       ...(migrated.profile || {})

@@ -1,9 +1,11 @@
 import { state, saveState } from '../state.js';
 import {
+  DAYS_PT,
   uid,
   esc,
   safeHref,
   todayISO,
+  todayDayPT,
   isoDaysAgo,
   fmtShortDate,
   fmtTimer,
@@ -12,7 +14,11 @@ import {
   dispatchAction
 } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
+import { icon } from '../icons.js';
 import { safeBeep } from '../services/timer.js';
+import { playSfx } from '../services/sound.js';
+import { startCustomSession } from '../services/session.js';
+import { STUDY_MODES, getTodayScheduledStudy, buildStudySteps } from '../services/sessionBuilders.js';
 
 /* -------------------- CÁLCULOS DE CURSOS & HOBBIES -------------------- */
 function getCourseStats(course) {
@@ -84,13 +90,111 @@ function markStudyToday() {
 
 /* -------------------- RENDER SUB-NAV -------------------- */
 function renderSubNav(sub) {
+  const tabs = [
+    ['cursos', 'Cursos & Trilhas'],
+    ['agenda', 'Agenda Semanal'],
+    ['hobbies', 'Hobbies'],
+    ['extras', 'Extras']
+  ];
   return `
     <div class="sub-tabs" role="tablist" aria-label="Visões de estudos">
-      <button type="button" role="tab" aria-selected="${sub === 'cursos'}" class="sub-tab ${sub === 'cursos' ? 'active' : ''}" data-action="studies-sub" data-sub="cursos">Cursos & Trilhas</button>
-      <button type="button" role="tab" aria-selected="${sub === 'hobbies'}" class="sub-tab ${sub === 'hobbies' ? 'active' : ''}" data-action="studies-sub" data-sub="hobbies">Hobbies & Habilidades</button>
-      <button type="button" role="tab" aria-selected="${sub === 'extras'}" class="sub-tab ${sub === 'extras' ? 'active' : ''}" data-action="studies-sub" data-sub="extras">Extras & Revisões</button>
+      ${tabs.map(([id, lbl]) => `
+        <button type="button" role="tab" aria-selected="${sub === id}" class="sub-tab ${sub === id ? 'active' : ''}" data-action="studies-sub" data-sub="${id}">${lbl}</button>
+      `).join('')}
     </div>
   `;
+}
+
+/* -------------------- MODAL: SESSÃO DE FOCO & ESTUDOS -------------------- */
+export function openStudySessionModal(preselectCourseId = '') {
+  const todaySched = getTodayScheduledStudy();
+  const courses = state.courses || [];
+  let chosenCourseId = preselectCourseId || (todaySched.course?.id || '');
+  let chosenSubjectId = (!preselectCourseId && todaySched.subject?.id) || '';
+  let chosenMode = todaySched.mode && STUDY_MODES[todaySched.mode] ? todaySched.mode : 'pomodoro';
+
+  const renderBody = () => {
+    const body = document.getElementById('modal-body');
+    if (!body) return;
+    const crs = courses.find(c => c.id === chosenCourseId) || null;
+    const subjects = crs?.subjects || [];
+    if (subjects.length && !subjects.some(s => s.id === chosenSubjectId)) {
+      const nextUnfinished = subjects.find(s => (Number(s.completedLessons) || 0) < (Number(s.totalLessons) || 1)) || subjects[0];
+      chosenSubjectId = nextUnfinished?.id || '';
+    }
+
+    body.innerHTML = `
+      <div class="col">
+        <div class="field mb-0">
+          <label class="label">O que você vai estudar / focar?</label>
+          <select class="select" id="st-ses-crs">
+            <option value="">— Foco Livre / Tarefa avulsa —</option>
+            ${courses.map(c => `<option value="${esc(c.id)}" ${chosenCourseId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+          </select>
+        </div>
+
+        ${crs && subjects.length ? `
+          <div class="field mb-0">
+            <label class="label">Matéria / Módulo</label>
+            <select class="select" id="st-ses-sub">
+              ${subjects.map(s => `<option value="${esc(s.id)}" ${chosenSubjectId === s.id ? 'selected' : ''}>${esc(s.name)} (${s.completedLessons || 0}/${s.totalLessons || 0})</option>`).join('')}
+            </select>
+          </div>
+        ` : `
+          <div class="field mb-0">
+            <label class="label">Título do foco (opcional)</label>
+            <input class="input" id="st-ses-title" placeholder="Ex: Leitura, Revisão, Projeto, Trabalho profundo">
+          </div>
+        `}
+
+        <div class="col" style="gap:6px">
+          <label class="label mb-0">Ritmo de Foco</label>
+          <div class="grid-2">
+            ${Object.entries(STUDY_MODES).map(([k, m]) => `
+              <button type="button" class="card ${chosenMode === k ? 'done-card' : ''}" style="text-align:left;cursor:pointer;padding:9px 10px" data-st-mode="${k}">
+                <div class="tiny bold ${chosenMode === k ? 'primary' : ''}">${esc(m.label)}</div>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+
+    const crsSel = document.getElementById('st-ses-crs');
+    if (crsSel) crsSel.onchange = () => { chosenCourseId = crsSel.value; chosenSubjectId = ''; renderBody(); };
+    const subSel = document.getElementById('st-ses-sub');
+    if (subSel) subSel.onchange = () => { chosenSubjectId = subSel.value; };
+    body.querySelectorAll('[data-st-mode]').forEach(b => {
+      b.onclick = () => { chosenMode = b.dataset.stMode; playSfx('click'); renderBody(); };
+    });
+  };
+
+  openModal(
+    'Sessão de Foco & Estudos',
+    `<div id="st-ses-ph"></div>`,
+    `
+      <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="st-ses-go">${icon('play', 12)} Iniciar Foco</button>
+    `
+  );
+  renderBody();
+
+  document.getElementById('st-ses-go').onclick = () => {
+    const customTitle = document.getElementById('st-ses-title')?.value.trim() || '';
+    const steps = buildStudySteps({
+      courseId: chosenCourseId,
+      subjectId: chosenSubjectId,
+      mode: chosenMode,
+      customTitle
+    });
+    closeModal();
+    startCustomSession({
+      mode: 'study',
+      refId: chosenCourseId || 'free',
+      title: 'Foco & Estudos',
+      steps
+    });
+  };
 }
 
 /* -------------------- RENDER: CURSOS & MATÉRIAS -------------------- */
@@ -191,15 +295,33 @@ function renderCourseDetail(course) {
 }
 
 function renderCoursesList() {
+  const todaySched = getTodayScheduledStudy();
+  const todayText = todaySched.isOff
+    ? `Hoje (${todaySched.day}): Dia livre de estudos`
+    : (todaySched.course
+        ? `Hoje (${todaySched.day}): ${todaySched.course.name}${todaySched.subject ? ` · ${todaySched.subject.name}` : ''}`
+        : `Hoje (${todaySched.day}): Foco livre (${STUDY_MODES[todaySched.mode]?.label || 'Pomodoro'})`);
+
   return `
+    <section class="panel panel-hero" style="padding:14px 16px">
+      <div class="between">
+        <div>
+          <div class="sec-kicker">Sessão de Foco & Estudos</div>
+          <div class="sec-title">${esc(todayText)}</div>
+        </div>
+        <div class="row-wrap">
+          <button type="button" class="btn btn-sm btn-primary" data-action="study-open-session">${icon('play', 12)} Iniciar Foco</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-action="course-add">+ Novo Curso</button>
+        </div>
+      </div>
+    </section>
+
     <section class="panel">
       <div class="between mb-3">
         <div>
           <div class="sec-kicker">Cursos → Matérias → Aulas → Domínio</div>
           <div class="sec-title">Trilhas & Cursos</div>
-          <div class="sec-sub">Clique em qualquer curso para gerenciar matérias, aulas e pasta de materiais no Drive.</div>
         </div>
-        <button type="button" class="btn btn-sm btn-primary" data-action="course-add">+ Novo Curso</button>
       </div>
 
       <div class="grid-2">
@@ -371,10 +493,52 @@ function renderExtrasSection() {
   `;
 }
 
+function renderStudyAgendaSection() {
+  const todayDay = todayDayPT();
+  const sched = state.studyWeekSchedule || {};
+  const courses = state.courses || [];
+
+  return `
+    <section class="panel">
+      <div class="between mb-3">
+        <div>
+          <div class="sec-kicker">Automático na sua rotina & sessão de foco</div>
+          <div class="sec-title">Agenda Semanal de Estudos</div>
+          <div class="sec-sub">Escolha qual curso/trilha (ou dia livre) estudar em cada dia da semana.</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" data-action="study-open-session">${icon('play', 12)} Estudar Agora</button>
+      </div>
+
+      <div class="grid-7">
+        ${DAYS_PT.map(day => {
+          const entry = sched[day] || { courseId: '', mode: 'pomodoro' };
+          const isToday = day === todayDay;
+          return `
+            <div class="day-col" style="${isToday ? 'border-color:var(--primary)' : ''}">
+              <h4>${day}${isToday ? ' · Hoje' : ''}</h4>
+              <span class="slot-lbl">Curso / Trilha</span>
+              <select class="select tiny" style="padding:4px" aria-label="Curso de ${day}" data-action="study-sched-course" data-day="${day}">
+                <option value="off" ${entry.courseId === 'off' ? 'selected' : ''}>Folga / Livre</option>
+                <option value="" ${entry.courseId === '' ? 'selected' : ''}>Automático (1º curso)</option>
+                ${courses.map(c => `<option value="${esc(c.id)}" ${entry.courseId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+              </select>
+              <span class="slot-lbl">Ritmo</span>
+              <select class="select tiny" style="padding:4px" aria-label="Ritmo de ${day}" data-action="study-sched-mode" data-day="${day}">
+                ${Object.entries(STUDY_MODES).map(([k, m]) => `<option value="${k}" ${(entry.mode || 'pomodoro') === k ? 'selected' : ''}>${esc(m.label.split(' ')[0])}</option>`).join('')}
+              </select>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </section>
+  `;
+}
+
 export function renderEstudos() {
   const sub = state.subTabs.studies || 'cursos';
   const nav = renderSubNav(sub);
 
+  if (sub === 'agenda') return nav + renderStudyAgendaSection();
   if (sub === 'hobbies') return nav + renderHobbiesSection();
   if (sub === 'extras') return nav + renderExtrasSection();
 
@@ -832,6 +996,7 @@ const CLICK_ACTIONS = {
   },
   'extra-add': (_, render) => openExtraModal(null, render),
   'extra-edit': (el, render) => openExtraModal(state.extraStudies.find(x => x.id === el.dataset.id), render),
+  'study-open-session': (el) => openStudySessionModal(el?.dataset?.cid || ''),
   'extra-del': (el, render) => {
     state.extraStudies = state.extraStudies.filter(x => x.id !== el.dataset.id);
     saveState();
@@ -841,4 +1006,24 @@ const CLICK_ACTIONS = {
 
 export function handleEstudosClick(act, el, render) {
   return dispatchAction(CLICK_ACTIONS, act, el, render);
+}
+
+export function handleEstudosChange(act, el, render) {
+  if (act === 'study-sched-course' || act === 'study-sched-mode') {
+    const day = el.dataset.day;
+    state.studyWeekSchedule = state.studyWeekSchedule || {};
+    state.studyWeekSchedule[day] = state.studyWeekSchedule[day] || { courseId: '', subjectId: '', minutes: 25, mode: 'pomodoro' };
+    if (act === 'study-sched-course') {
+      state.studyWeekSchedule[day].courseId = el.value;
+      if (el.value === 'off') state.studyWeekSchedule[day].mode = 'off';
+      else if (state.studyWeekSchedule[day].mode === 'off') state.studyWeekSchedule[day].mode = 'pomodoro';
+    } else {
+      state.studyWeekSchedule[day].mode = el.value;
+    }
+    saveState();
+    playSfx('click');
+    render();
+    return true;
+  }
+  return false;
 }

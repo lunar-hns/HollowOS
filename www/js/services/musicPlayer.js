@@ -106,6 +106,19 @@ export function isMusicPlaying() {
   return player.playing;
 }
 
+export function getMusicTitle() {
+  return player.playing ? player.title : '';
+}
+
+export function toggleQuickMusic() {
+  if (player.playing) {
+    stopMusic();
+    return false;
+  }
+  startOfflineStation(player.activeId && OFFLINE_STATIONS.some(s => s.id === player.activeId) ? player.activeId : 'lofi-synth');
+  return true;
+}
+
 function getMusicVol() {
   return Math.max(0.02, Math.min(1, Number(state.audio?.musicVolume ?? 0.35)));
 }

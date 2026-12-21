@@ -10,7 +10,7 @@ export function createDefaultState() {
   const today = todayISO();
 
   return {
-    version: '4.5',
+    version: '5.0',
     updatedAt: new Date().toISOString(),
     lastDate: today,
     activeTab: '01',
@@ -491,9 +491,33 @@ export function createDefaultState() {
       }
     ],
 
+    studyWeekSchedule: {
+      Seg: { courseId: '', subjectId: '', minutes: 25, mode: 'pomodoro' },
+      Ter: { courseId: '', subjectId: '', minutes: 25, mode: 'pomodoro' },
+      Qua: { courseId: '', subjectId: '', minutes: 25, mode: 'pomodoro' },
+      Qui: { courseId: '', subjectId: '', minutes: 25, mode: 'pomodoro' },
+      Sex: { courseId: '', subjectId: '', minutes: 25, mode: 'pomodoro' },
+      Sab: { courseId: '', subjectId: '', minutes: 30, mode: 'free' },
+      Dom: { courseId: 'off', subjectId: '', minutes: 0, mode: 'off' }
+    },
     /* -------------------- ABA 04: TREINO (LAÉRCIO ABC 3x1 + CASA + PRAÇA CALISTENIA) -------------------- */
     workout: {
       poolMediaOverrides: {},
+      weekSchedule: {
+        Seg: { loc: 'academia', splitId: 'sp_ac_a' },
+        Ter: { loc: 'academia', splitId: 'sp_ac_b' },
+        Qua: { loc: 'academia', splitId: 'sp_ac_c' },
+        Qui: { loc: 'off', splitId: '' },
+        Sex: { loc: 'academia', splitId: 'sp_ac_a' },
+        Sab: { loc: 'praca', splitId: 'sp_pr_a' },
+        Dom: { loc: 'off', splitId: '' }
+      },
+      sessionTemplate: [
+        { id: 'blk_breath', type: 'breathing', enabled: true, refId: 'br_box' },
+        { id: 'blk_med', type: 'meditation_guided', enabled: false, refId: 'mg_foco' },
+        { id: 'blk_str', type: 'stretch_routine', enabled: true, refId: 'str_din' },
+        { id: 'blk_wrk', type: 'workout_auto', enabled: true, loc: 'auto', splitId: '' }
+      ],
       mind: {
         meditationLinks: [
           { id: 'med_1', title: 'Meditação Guiada — Foco e Presença (10 min)', url: 'https://www.youtube.com/results?search_query=meditacao+guiada+foco+10+minutos', durationMin: 10 },

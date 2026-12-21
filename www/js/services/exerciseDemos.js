@@ -225,6 +225,23 @@ export function buildYouTubeSearchUrl(exerciseName, extra = 'execucao correta') 
   return `https://www.youtube.com/results?search_query=${q}`;
 }
 
+export function preloadExerciseMedia(item) {
+  try {
+    const resolved = resolveExerciseImages(item);
+    if (resolved.kind === 'image' && resolved.url) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = resolved.url;
+    } else if (resolved.kind === 'frames' && resolved.frames?.length) {
+      resolved.frames.forEach(src => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = src;
+      });
+    }
+  } catch (err) {}
+}
+
 export function renderExerciseDemoBlock(item, { compact = false, showRefetch = false, refetchAttrs = '' } = {}) {
   const meta = getDemoMeta(item?.demoKey, item?.name);
   const resolved = resolveExerciseImages(item);
@@ -245,15 +262,15 @@ export function renderExerciseDemoBlock(item, { compact = false, showRefetch = f
   } else if (resolved.kind === 'image') {
     visualHtml = `
       <div class="demo-frame ${compact ? 'compact' : ''}">
-        <img src="${esc(resolved.url)}" alt="Execução de ${esc(item?.name || 'exercício')}" class="demo-img" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
+        <img src="${esc(resolved.url)}" alt="Execução de ${esc(item?.name || 'exercício')}" class="demo-img" decoding="async" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
         <div style="display:none;width:100%">${meta.svg}</div>
       </div>
     `;
   } else if (resolved.kind === 'frames' && resolved.frames.length >= 2) {
     visualHtml = `
       <div class="demo-frame demo-flipbook ${compact ? 'compact' : ''}">
-        <img src="${esc(resolved.frames[0])}" alt="Posição 1 — ${esc(item?.name || '')}" class="demo-img flip-a" loading="lazy" onerror="this.parentElement.classList.add('img-failed')">
-        <img src="${esc(resolved.frames[1])}" alt="Posição 2 — ${esc(item?.name || '')}" class="demo-img flip-b" loading="lazy" onerror="this.style.display='none'">
+        <img src="${esc(resolved.frames[0])}" alt="Posição inicial — ${esc(item?.name || '')}" class="demo-img flip-a" decoding="async" onerror="this.parentElement.classList.add('img-failed')">
+        <img src="${esc(resolved.frames[1])}" alt="Posição final — ${esc(item?.name || '')}" class="demo-img flip-b" decoding="async" onerror="this.style.display='none'">
         <div class="flip-fallback">${meta.svg}</div>
       </div>
     `;

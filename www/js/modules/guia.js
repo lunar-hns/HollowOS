@@ -9,8 +9,8 @@ const GUIDE_SECTIONS = [
     body: 'O cérebro com TDAH esquece o que não vê. Por isso, a aba Hoje reúne pendências de Saúde, Radar atrasado, próxima Refeição e próxima micro-ação dos seus Projetos no mesmo lugar — e o botão ▶ Sessão guia você etapa por etapa em tela cheia sem distrações.'
   },
   {
-    title: 'Hoje, Rotinas & Sub-rotinas',
-    body: 'Monte rotinas curtas (Manhã, Foco, Noite), ative o Modo Lite nos dias cansados e use "Inserir Sub-rotina" para encadear uma rotina dentro de outra automaticamente.'
+    title: 'Hoje, Rotinas & Agenda Semanal Automática',
+    body: 'Defina na Agenda Semanal (Hoje → Semana, Treino ou Estudos) o que varia em cada dia da semana. Insira Sessão Corpo & Mente, Foco & Estudos, Modo Cozinha ou outra sub-rotina dentro da sua rotina da Manhã/Noite para rodar tudo automaticamente!'
   },
   {
     title: 'Dieta, Modo Cozinha, Pool de Receitas & Bioimpedância',
@@ -21,8 +21,8 @@ const GUIDE_SECTIONS = [
     body: 'Crie um Curso, cadastre as Matérias e avance aula por aula até dominar cada matéria e completar a trilha (com link direto para sua pasta do Google Drive). Em Hobbies, acompanhe constância semanal, sequência e horas praticadas.'
   },
   {
-    title: 'Treino (Mente → Alongamento → Local)',
-    body: 'Clique em Iniciar Sessão para escolher Preparação Mental (respiração animada, meditação guiada ou livre), Alongamento e o local (Academia com ABC do Laércio, Casa sem equipamento ou Praça Calistenia). Use "+ Adicionar Exercício" direto na aba e "Trocar GIF" se alguma imagem falhar.'
+    title: 'Corpo & Mente (Ordem Pessoal + Calma & Foco)',
+    body: 'Personalize a ordem exata da sua sessão Corpo & Mente (respiração animada, meditação passo a passo no app, alongamento e o treino agendado do dia). As sessões têm visual Zen limpo com controle de música Lo-fi direto na barra superior.'
   },
   {
     title: 'Diário, Projetos & Vida',

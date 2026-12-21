@@ -68,6 +68,21 @@ export function applyTaskSync(task, isDone) {
       }
       break;
     }
+
+    case 'session_body_mind': {
+      if (isDone) state.tracker.workoutDoneDate = today;
+      break;
+    }
+
+    case 'session_study': {
+      if (isDone) {
+        state.tracker.history[today] = state.tracker.history[today] || {
+          water: state.tracker.waterBlocks, routines: 0, meds: 0, meals: 0, workout: false, study: true
+        };
+        state.tracker.history[today].study = true;
+      }
+      break;
+    }
   }
 }
 
@@ -94,6 +109,12 @@ export function syncLabel(task) {
       const sub = state.routines.find(r => r.id === task.syncTargetId);
       return sub ? `Sub-rotina: ${sub.name} (${sub.tasks.length})` : 'sub-rotina';
     }
+    case 'session_body_mind':
+      return 'Sessão Corpo & Mente';
+    case 'session_study':
+      return 'Sessão Foco & Estudos';
+    case 'session_kitchen':
+      return 'Modo Cozinha';
     default:
       return '';
   }
