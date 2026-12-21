@@ -1,8 +1,8 @@
 {
   "name": "hollowos-android",
-  "version": "2.6.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "HollowOS - Sistema operacional pessoal anti-TDAH empacotado para Android via Capacitor 8.",
+  "description": "Sistema operacional pessoal offline-first anti-TDAH: rotinas guiadas, dieta semanal, cursos/hobbies, treino com mente e alongamento, diario, projetos, eventos com IA, estantes e sync real com Google Drive.",
   "scripts": {
     "cap:add": "npx cap add android",
     "cap:sync": "npx cap sync android",

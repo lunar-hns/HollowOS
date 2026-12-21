@@ -1,0 +1,217 @@
+/* -------------------- CONSTANTES GLOBAIS -------------------- */
+export const DAYS_PT = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+
+export const NAV_ITEMS = [
+  { id: '01', label: 'Rotina', short: 'Rotina', ico: '◈' },
+  { id: '02', label: 'Dieta', short: 'Dieta', ico: '▤' },
+  { id: '03', label: 'Estudos', short: 'Estudos', ico: '◫' },
+  { id: '04', label: 'Treino', short: 'Treino', ico: '△' },
+  { id: '05', label: 'Diário', short: 'Diário', ico: '◻' },
+  { id: '06', label: 'Projetos', short: 'Projetos', ico: '⊞' },
+  { id: '07', label: 'Vida', short: 'Vida', ico: '✦' }
+];
+
+/* -------------------- IDS & SEGURANÇA HTML -------------------- */
+export function uid(prefix = 'id') {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function esc(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Permite apenas URLs http(s) ou caminhos relativos, bloqueando esquemas inseguros (ex.: javascript:). */
+export function safeHref(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return '';
+  if (raw.startsWith('/') || raw.startsWith('./') || raw.startsWith('#')) return raw;
+  try {
+    const withProto = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(raw) ? raw : `https://${raw}`;
+    const parsed = new URL(withProto);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : '';
+  } catch (err) {
+    return '';
+  }
+}
+
+/** Extrai o ID de 11 caracteres de uma URL do YouTube (watch, youtu.be, shorts, embed). */
+export function extractYouTubeId(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return '';
+  const match = raw.match(
+    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
+  );
+  return match ? match[1] : '';
+}
+
+/** Extrai ID de playlist do YouTube quando presente. */
+export function extractYouTubePlaylistId(url) {
+  const raw = String(url || '').trim();
+  const match = raw.match(/[?&]list=([a-zA-Z0-9_-]+)/);
+  return match ? match[1] : '';
+}
+
+/* -------------------- DATAS & TIMERS -------------------- */
+export function todayISO() {
+  const now = new Date();
+  const offsetMs = now.getTimezoneOffset() * 60000;
+  return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
+}
+
+export function todayDayPT() {
+  const jsDay = new Date().getDay(); // 0=Dom, 1=Seg...
+  const map = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  return map[jsDay] || 'Seg';
+}
+
+export function isoDaysAgo(days) {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  const offsetMs = date.getTimezoneOffset() * 60000;
+  return new Date(date.getTime() - offsetMs).toISOString().slice(0, 10);
+}
+
+export function diffDaysFromToday(iso) {
+  if (!iso) return 999;
+  const today = new Date(`${todayISO()}T00:00:00`);
+  const target = new Date(`${iso}T00:00:00`);
+  return Math.round((today - target) / 86400000);
+}
+
+export function fmtShortDate(iso) {
+  if (!iso || iso.length < 10) return '--/--';
+  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+}
+
+export function fmtFullDateBR(iso) {
+  if (!iso || iso.length < 10) return '--/--/----';
+  return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+}
+
+const MONTHS_PT = [
+  'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+  'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+];
+
+export function fmtMonthYear(iso) {
+  if (!iso || iso.length < 7) return 'Sem data';
+  const year = iso.slice(0, 4);
+  const monthIdx = Math.max(0, Math.min(11, Number(iso.slice(5, 7)) - 1));
+  return `${MONTHS_PT[monthIdx]} ${year}`;
+}
+
+export function nowHHMM() {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+
+export function fmtTimer(seconds) {
+  const total = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function fmtDurationShort(seconds) {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0));
+  if (!total) return '';
+  if (total < 60) return `${total}s`;
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return secs ? `${mins}m${String(secs).padStart(2, '0')}` : `${mins}m`;
+}
+
+export function fmtMinutesHours(totalMinutes) {
+  const mins = Math.max(0, Math.round(Number(totalMinutes) || 0));
+  if (mins < 60) return `${mins} min`;
+  const h = Math.floor(mins / 60);
+  const rem = mins % 60;
+  return rem ? `${h}h ${rem}m` : `${h}h`;
+}
+
+/* -------------------- FORMATAÇÃO -------------------- */
+export function money(value) {
+  const amount = Number(value) || 0;
+  return `R$ ${amount.toFixed(2).replace('.', ',')}`;
+}
+
+/* -------------------- FEEDBACK & CLIPBOARD -------------------- */
+export function toast(message, tone = '') {
+  try {
+    const wrap = document.getElementById('toast-wrap');
+    if (!wrap) return;
+
+    const el = document.createElement('div');
+    el.className = `toast ${tone}`;
+    el.textContent = message;
+    wrap.appendChild(el);
+
+    setTimeout(() => {
+      try {
+        el.remove();
+      } catch (err) {}
+    }, 3000);
+  } catch (err) {}
+}
+
+export function safeCopy(text, successMsg = 'Copiado!') {
+  try {
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard
+        .writeText(text)
+        .then(() => toast(successMsg, 'emerald'))
+        .catch(() => fallbackCopy(text, successMsg));
+      return;
+    }
+  } catch (err) {}
+  fallbackCopy(text, successMsg);
+}
+
+export function fallbackCopy(text, successMsg = 'Copiado!') {
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
+
+    const ok = document.execCommand('copy');
+    textarea.remove();
+    toast(ok ? successMsg : 'Use Ctrl+C para copiar', ok ? 'emerald' : 'amber');
+  } catch (err) {
+    toast('Use Ctrl+C para copiar', 'amber');
+  }
+}
+
+/* -------------------- HELPERS DE LISTAS & EVENTOS -------------------- */
+/** Converte linhas em subitens preservando status `done` de itens com mesmo texto. */
+export function parseLinesToSub(text, existing = []) {
+  const prevByText = new Map(
+    (existing || []).map(item => [String(item.text || '').trim().toLowerCase(), item])
+  );
+
+  return String(text || '')
+    .split('\n')
+    .map(line => line.trim())
+    .filter(Boolean)
+    .map(line => {
+      const prev = prevByText.get(line.toLowerCase());
+      return prev
+        ? { id: prev.id, text: line, done: !!prev.done }
+        : { id: uid('st'), text: line, done: false };
+    });
+}
+
+/** Executa a função associada à ação `act` dentro do mapa `actions`. */
+export function dispatchAction(actions, act, el, render) {
+  const handler = actions[act];
+  if (!handler) return false;
+  handler(el, render);
+  return true;
+}

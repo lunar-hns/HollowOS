@@ -1,0 +1,246 @@
+/* ==================== TOKENS DE TEMA — HOLLOWNS.COM ==================== */
+:root,
+:root[data-accent="aqua"] {
+  color-scheme: dark;
+
+  /* Superfícies neutras (espelhando oklch de hollowns.com) */
+  --bg: #050505;          /* oklch(11.5% 0 0) */
+  --panel: #090909;       /* oklch(14% 0 0) — sidebar */
+  --card: #0e0e0e;        /* oklch(16.5% 0 0) */
+  --card-hi: #171717;     /* oklch(20.5% 0 0) — popover / hover */
+  --muted-bg: #1f1f1f;    /* oklch(24% 0 0) — secondary / muted */
+  --border: #303030;      /* oklch(31% 0 0) */
+  --border-hi: #3a3a3a;   /* oklch(35% 0 0) — input */
+  --border-soft: rgba(255, 255, 255, 0.08);
+
+  /* Tipografia & contraste */
+  --text: #ebebeb;        /* oklch(94% 0 0) */
+  --muted: #9b9b9b;       /* oklch(69% 0 0) */
+  --dim: #737373;         /* legível > 4:1 sobre #050505 */
+
+  /* Destaque principal (hollowns.com data-accent="aqua") */
+  --primary: #40eac4;     /* oklch(84.3% 0.146 174) */
+  --primary-fg: #0f0f0f;  /* oklch(17% 0 0) */
+  --primary-soft: rgba(64, 234, 196, 0.1);
+  --primary-line: rgba(64, 234, 196, 0.35);
+
+  /* Semântica contida (alinhada ao hollowns.com) */
+  --danger: #f75c61;      /* oklch(68% 0.19 22) */
+  --danger-soft: rgba(247, 92, 97, 0.1);
+  --danger-line: rgba(247, 92, 97, 0.4);
+  --warn: #e5c04f;
+  --warn-soft: rgba(229, 192, 79, 0.08);
+  --warn-line: rgba(229, 192, 79, 0.35);
+  --pink: #ff5cb8;        /* oklch(72% 0.22 350) */
+
+  /* Aliases legados para módulos existentes */
+  --cyan: var(--primary);
+  --emerald: var(--primary);
+  --purple: var(--text);
+  --amber: var(--warn);
+  --rose: var(--danger);
+
+  /* Geometria reta arquitetônica (estilo hollowns.com) */
+  --radius: 2px;
+  --radius-sm: 2px;
+  --display: "Unbounded", "Space Grotesk", system-ui, sans-serif;
+  --font: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Dimensões fixas e safe-areas */
+  --top-h: 60px;
+  --nav-h: 42px;
+  --mob-nav-h: 60px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Alternadores oficiais do hollowns.com */
+:root[data-accent="pink"] {
+  --primary: #ff5cb8;
+  --primary-fg: #0f0f0f;
+  --primary-soft: rgba(255, 92, 184, 0.12);
+  --primary-line: rgba(255, 92, 184, 0.4);
+}
+
+:root[data-accent="yellow"] {
+  --primary: #f8cd00;
+  --primary-fg: #0f0f0f;
+  --primary-soft: rgba(248, 205, 0, 0.11);
+  --primary-line: rgba(248, 205, 0, 0.38);
+}
+
+/* ==================== RESET BASE ==================== */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.5;
+  min-height: 100vh;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  padding-top: calc(var(--top-h) + var(--nav-h) + var(--safe-top));
+  padding-bottom: calc(36px + var(--safe-bottom));
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 1px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+:root[data-animations="off"] *,
+:root[data-animations="off"] *::before,
+:root[data-animations="off"] *::after {
+  scroll-behavior: auto !important;
+  transition-duration: 0.01ms !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+}
+
+/* ==================== SCROLLBARS ==================== */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-hi);
+}
+
+/* ==================== CLASSES UTILITÁRIAS ==================== */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.mono { font-family: var(--mono); }
+.display { font-family: var(--display); }
+.hidden { display: none !important; }
+.muted { color: var(--muted); }
+.dim { color: var(--dim); }
+.cyan,
+.emerald,
+.primary { color: var(--primary); }
+.purple { color: var(--text); }
+.amber { color: var(--warn); }
+.rose,
+.danger { color: var(--danger); }
+.pink { color: var(--pink); }
+.strike { text-decoration: line-through; opacity: 0.48; }
+.tiny { font-size: 11px; }
+.small { font-size: 13px; }
+.bold { font-weight: 600; }
+
+/* Flex e grids */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.row-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.flex-1 {
+  flex: 1;
+  min-width: 0;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.grid-7 {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* Espaçamentos (escala 4px/8px) */
+.mt-1 { margin-top: 4px; }
+.mt-2 { margin-top: 8px; }
+.mt-3 { margin-top: 12px; }
+.mt-4 { margin-top: 16px; }
+.mb-2 { margin-bottom: 8px; }
+.mb-3 { margin-bottom: 12px; }
+.mb-4 { margin-bottom: 16px; }

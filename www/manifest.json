@@ -1,13 +1,13 @@
 {
   "name": "HollowOS — Sistema Pessoal",
   "short_name": "HollowOS",
-  "description": "Organizacao pessoal para TDAH: sessoes guiadas com auto-timer, agua, treino PPL/UL, marmitas de fim de semana, diario OCR e Drive Sync.",
+  "description": "Sistema operacional pessoal offline-first anti-TDAH: rotinas guiadas, dieta, cursos, treino completo, diario, projetos, eventos com IA, estantes e Google Drive.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#07080d",
-  "theme_color": "#07080d",
+  "background_color": "#050505",
+  "theme_color": "#050505",
   "lang": "pt-BR",
   "categories": [
     "productivity",

@@ -1,0 +1,95 @@
+import { state } from '../state.js';
+import { todayISO, nowHHMM } from '../utils.js';
+
+/* -------------------- SINCRONIZAÇÃO BIDIRECIONAL -------------------- */
+export function findHealthItem(id) {
+  for (const group of state.healthGroups) {
+    const item = group.items.find(entry => entry.id === id);
+    if (item) return { group, item };
+  }
+  return null;
+}
+
+/** Propaga o check de uma tarefa de rotina para o módulo vinculado. */
+export function applyTaskSync(task, isDone) {
+  if (!task?.syncType) return;
+  const today = todayISO();
+
+  switch (task.syncType) {
+    case 'water': {
+      if (isDone && !task._waterCredited) {
+        state.tracker.waterBlocks = Math.min(6, state.tracker.waterBlocks + 1);
+        task._waterCredited = true;
+      } else if (!isDone && task._waterCredited) {
+        state.tracker.waterBlocks = Math.max(0, state.tracker.waterBlocks - 1);
+        task._waterCredited = false;
+      }
+      break;
+    }
+
+    case 'health': {
+      if (!task.syncTargetId) break;
+      const found = findHealthItem(task.syncTargetId);
+      if (found) {
+        found.item.taken = isDone;
+        found.item.takenAt = isDone ? nowHHMM() : null;
+      }
+      break;
+    }
+
+    case 'radar': {
+      if (!task.syncTargetId) break;
+      const entry = state.radar.find(item => item.id === task.syncTargetId);
+      if (!entry) break;
+      const lastDate = entry.history[entry.history.length - 1];
+      if (isDone && lastDate !== today) entry.history.push(today);
+      if (!isDone && lastDate === today) entry.history.pop();
+      break;
+    }
+
+    case 'meal': {
+      if (!task.syncTargetId) break;
+      const meal = state.diet.meals.find(item => item.id === task.syncTargetId);
+      if (meal) {
+        meal.done = isDone;
+        meal.doneAt = isDone ? nowHHMM() : null;
+      }
+      break;
+    }
+  }
+}
+
+/** Retorna o texto da badge que mostra com qual módulo a tarefa sincroniza. */
+export function syncLabel(task) {
+  if (!task?.syncType) return '';
+
+  switch (task.syncType) {
+    case 'water':
+      return 'água';
+    case 'health': {
+      const found = findHealthItem(task.syncTargetId);
+      return found ? found.item.name : 'saúde';
+    }
+    case 'radar': {
+      const entry = state.radar.find(item => item.id === task.syncTargetId);
+      return entry ? entry.name : 'radar';
+    }
+    case 'meal': {
+      const meal = state.diet.meals.find(item => item.id === task.syncTargetId);
+      return meal ? meal.name : 'refeição';
+    }
+    default:
+      return '';
+  }
+}
+
+/** Reflete de volta na rotina quando o item é marcado em Saúde, Radar ou Dieta. */
+export function reflectSyncToTasks(syncType, syncTargetId, isDone) {
+  state.routines.forEach(routine => {
+    routine.tasks.forEach(task => {
+      if (task.syncType === syncType && task.syncTargetId === syncTargetId) {
+        task.done = isDone;
+      }
+    });
+  });
+}

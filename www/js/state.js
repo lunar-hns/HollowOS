@@ -1,0 +1,374 @@
+import { todayISO, toast, uid } from './utils.js';
+import { createDefaultState } from './defaultState.js';
+
+export { createDefaultState };
+
+export const STORAGE_KEY = 'hollowos_v30_state';
+const LEGACY_STORAGE_KEY = 'hollowos_v26_state';
+
+let saveListeners = [];
+export function onStateSaved(cb) {
+  if (typeof cb === 'function') saveListeners.push(cb);
+}
+
+/* -------------------- MIGRAÇÃO & NORMALIZAÇÃO ÚNICA -------------------- */
+function migrateLegacyToV3(parsed, defaults) {
+  const out = { ...parsed };
+
+  // Migra estudos v2.6 (studies -> courses)
+  if (!Array.isArray(out.courses) && Array.isArray(parsed.studies)) {
+    out.courses = parsed.studies.map(st => ({
+      id: st.id || uid('crs'),
+      name: st.name || 'Trilha',
+      category: 'Estudos',
+      schedule: st.schedule || 'Diário',
+      driveUrl: '',
+      platformUrl: '',
+      notes: '',
+      subjects: (st.steps || []).length
+        ? st.steps.map(s => ({
+            id: s.id || uid('sub'),
+            name: s.text || 'Matéria',
+            completedLessons: s.done ? 1 : 0,
+            totalLessons: 1,
+            driveUrl: '',
+            notes: ''
+          }))
+        : [{ id: uid('sub'), name: 'Aulas Gerais', completedLessons: Math.round((st.progress || 0) / 10), totalLessons: 10, driveUrl: '', notes: '' }]
+    }));
+  }
+
+  // Migra hobbies v2.6
+  if (Array.isArray(parsed.hobbies)) {
+    out.hobbies = parsed.hobbies.map(hb => ({
+      id: hb.id || uid('hb'),
+      name: hb.name || 'Hobby',
+      status: hb.status === 'Lite' ? 'Leve' : (hb.status || 'Ativo'),
+      weeklyGoal: Number(hb.weeklyGoal) || 3,
+      totalMinutes: Number(hb.totalMinutes) || 0,
+      practiceDates: Array.isArray(hb.practiceDates)
+        ? hb.practiceDates
+        : (hb.doneToday ? [todayISO()] : []),
+      currentFocus: hb.currentFocus || hb.note || '',
+      driveUrl: hb.driveUrl || '',
+      resourcesUrl: hb.resourcesUrl || '',
+      note: hb.note || ''
+    }));
+  }
+
+  // Migra splits antigos para workout.locations.academia
+  if (!out.workout && Array.isArray(parsed.splits)) {
+    out.workout = structuredClone(defaults.workout);
+    if (parsed.splits.length) {
+      out.workout.locations.academia.splits = parsed.splits.map(sp => ({
+        ...sp,
+        exercises: (sp.exercises || []).map(ex => ({
+          demoKey: '',
+          mediaUrl: '',
+          ...ex
+        }))
+      }));
+    }
+  }
+
+  // Migra contentBoard -> ideaBank
+  if (!Array.isArray(out.ideaBank) && Array.isArray(parsed.contentBoard)) {
+    out.ideaBank = parsed.contentBoard.map(item => ({
+      id: item.id || uid('ct'),
+      title: item.title || 'Ideia',
+      stage: item.stage === 'Publicado' ? 'Concluído' : (item.stage === 'Fazendo' ? 'Em andamento' : 'Ideia'),
+      category: item.channel || 'Conteúdo',
+      notes: '',
+      url: ''
+    }));
+  }
+
+  // Migra dates -> vida.events
+  if (!out.vida && Array.isArray(parsed.dates)) {
+    out.vida = structuredClone(defaults.vida);
+    out.vida.events = parsed.dates.map(d => ({
+      id: d.id || uid('ev'),
+      title: d.title || 'Evento',
+      occasion: 'Encontro',
+      type: d.category || 'Passeio',
+      date: '',
+      time: '',
+      status: d.status === 'Planejado' ? 'Planejando' : (d.status || 'Ideia'),
+      placeName: '',
+      address: '',
+      mapsUrl: '',
+      linkUrl: '',
+      imageUrl: '',
+      budget: Number(d.budget) || 0,
+      notes: '',
+      checklist: []
+    }));
+  }
+
+  // Migra briefing -> news.items
+  if (!out.news && Array.isArray(parsed.briefing)) {
+    out.news = {
+      ...defaults.news,
+      items: parsed.briefing.map(b => ({
+        id: b.id || uid('br'),
+        category: 'Geral',
+        title: b.title || 'Tópico',
+        summary: b.summary || '',
+        url: b.url || ''
+      }))
+    };
+  }
+
+  // Migra dieta combos antigos (gProt/gCarb/gBean/gVeg -> ingredients[])
+  if (parsed.diet && Array.isArray(parsed.diet.combos)) {
+    const needsUpgrade = parsed.diet.combos.some(c => !Array.isArray(c.ingredients));
+    if (needsUpgrade) {
+      out.diet = {
+        ...defaults.diet,
+        ...parsed.diet,
+        combos: parsed.diet.combos.map(c => {
+          if (Array.isArray(c.ingredients)) return c;
+          const ingredients = [];
+          if (c.protein && c.gProt) ingredients.push({ name: c.protein, qty: Number(c.gProt), unit: 'g', batch: true });
+          if (c.carb && c.gCarb) ingredients.push({ name: c.carb, qty: Number(c.gCarb), unit: 'g', batch: true });
+          if (c.gBean) ingredients.push({ name: 'Feijão cozido', qty: Number(c.gBean), unit: 'g', batch: true });
+          if (c.gVeg) ingredients.push({ name: 'Legumes variados', qty: Number(c.gVeg), unit: 'g', batch: true });
+          return {
+            id: c.id || uid('cb'),
+            name: c.name || 'Refeição',
+            category: 'principal',
+            kcal: 0,
+            proteinG: 0,
+            prepNote: '',
+            ingredients
+          };
+        })
+      };
+    }
+  }
+
+  // Migra diary tags/favorite
+  if (Array.isArray(parsed.diary)) {
+    out.diary = parsed.diary.map(entry => ({
+      tags: [],
+      favorite: false,
+      updatedAt: entry.date || todayISO(),
+      ...entry
+    }));
+  }
+
+  return out;
+}
+
+export function normalizeState(parsed) {
+  const defaults = createDefaultState();
+  if (!parsed || typeof parsed !== 'object') return defaults;
+
+  const migrated = parsed.version !== '3.0' ? migrateLegacyToV3(parsed, defaults) : parsed;
+
+  // Normaliza weekPlan para garantir 4 slots por dia
+  const weekPlan = { ...defaults.diet.weekPlan };
+  if (migrated.diet?.weekPlan) {
+    Object.keys(weekPlan).forEach(day => {
+      weekPlan[day] = {
+        cafe: '',
+        almoco: '',
+        lanche: '',
+        jantar: '',
+        ...(migrated.diet.weekPlan[day] || {})
+      };
+    });
+  }
+
+  const workout = {
+    mind: {
+      ...defaults.workout.mind,
+      ...(migrated.workout?.mind || {})
+    },
+    stretching: {
+      ...defaults.workout.stretching,
+      ...(migrated.workout?.stretching || {})
+    },
+    locations: {
+      academia: {
+        ...defaults.workout.locations.academia,
+        ...(migrated.workout?.locations?.academia || {})
+      },
+      casa: {
+        ...defaults.workout.locations.casa,
+        ...(migrated.workout?.locations?.casa || {})
+      },
+      praca: {
+        ...defaults.workout.locations.praca,
+        ...(migrated.workout?.locations?.praca || {})
+      }
+    }
+  };
+
+  return {
+    ...defaults,
+    ...migrated,
+    version: '3.0',
+    subTabs: {
+      ...defaults.subTabs,
+      ...(migrated.subTabs || {})
+    },
+    ui: {
+      ...defaults.ui,
+      ...(migrated.ui || {}),
+      activeSplitIds: {
+        ...defaults.ui.activeSplitIds,
+        ...(migrated.ui?.activeSplitIds || {})
+      },
+      expandedTasks: migrated.ui?.expandedTasks || {}
+    },
+    tracker: {
+      ...defaults.tracker,
+      ...(migrated.tracker || {}),
+      history: migrated.tracker?.history || {}
+    },
+    news: {
+      ...defaults.news,
+      ...(migrated.news || {})
+    },
+    diet: {
+      ...defaults.diet,
+      ...(migrated.diet || {}),
+      weekPlan,
+      meals: Array.isArray(migrated.diet?.meals) && migrated.diet.meals.length
+        ? migrated.diet.meals.map((m, i) => ({
+            slotKey: m.slotKey || ['cafe', 'almoco', 'lanche', 'jantar'][i] || '',
+            customDesc: m.customDesc ?? m.desc ?? '',
+            ...m
+          }))
+        : defaults.diet.meals
+    },
+    courses: Array.isArray(migrated.courses) ? migrated.courses : defaults.courses,
+    extraStudies: Array.isArray(migrated.extraStudies) ? migrated.extraStudies : defaults.extraStudies,
+    hobbies: Array.isArray(migrated.hobbies) ? migrated.hobbies : defaults.hobbies,
+    workout,
+    diaryBooks: Array.isArray(migrated.diaryBooks) && migrated.diaryBooks.length
+      ? migrated.diaryBooks
+      : defaults.diaryBooks,
+    diary: Array.isArray(migrated.diary) ? migrated.diary : defaults.diary,
+    projects: Array.isArray(migrated.projects) ? migrated.projects : defaults.projects,
+    inbox: Array.isArray(migrated.inbox) ? migrated.inbox : defaults.inbox,
+    ideaBank: Array.isArray(migrated.ideaBank) ? migrated.ideaBank : defaults.ideaBank,
+    vida: {
+      ...defaults.vida,
+      ...(migrated.vida || {}),
+      trackerConfig: {
+        ...defaults.vida.trackerConfig,
+        ...(migrated.vida?.trackerConfig || {})
+      }
+    },
+    subs: Array.isArray(migrated.subs) ? migrated.subs : defaults.subs,
+    impulseHistory: Array.isArray(migrated.impulseHistory) ? migrated.impulseHistory : defaults.impulseHistory
+  };
+}
+
+/* -------------------- ESTADO ÚNICO EM MEMÓRIA -------------------- */
+export let state = loadState();
+
+export function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (!raw) return normalizeState(null);
+    return normalizeState(JSON.parse(raw));
+  } catch (err) {
+    return normalizeState(null);
+  }
+}
+
+export function replaceState(parsed) {
+  state = normalizeState(parsed);
+}
+
+export function resetState() {
+  state = normalizeState(null);
+}
+
+/* -------------------- SNAPSHOT & PERSISTÊNCIA -------------------- */
+export function snapshotToday() {
+  const today = todayISO();
+  const totalMeds = state.healthGroups.reduce((sum, group) => sum + group.items.length, 0);
+  const doneMeds = state.healthGroups.reduce((sum, group) => sum + group.items.filter(item => item.taken).length, 0);
+  const doneRoutines = state.routines.filter(routine => routine.completedDate === today).length;
+  const doneMeals = state.diet.meals.filter(meal => meal.done).length;
+  const prevTodayStudy = !!state.tracker.history[today]?.study;
+  const doneStudy =
+    prevTodayStudy ||
+    state.extraStudies.some(extra => extra.done) ||
+    state.hobbies.some(hb => (hb.practiceDates || []).includes(today));
+
+  state.tracker.history[today] = {
+    water: state.tracker.waterBlocks,
+    routines: doneRoutines,
+    meds: doneMeds,
+    medsTotal: totalMeds,
+    meals: doneMeals,
+    workout: state.tracker.workoutDoneDate === today,
+    study: doneStudy
+  };
+}
+
+function writeStorage(notify = true) {
+  try {
+    state.updatedAt = new Date().toISOString();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    if (notify) {
+      saveListeners.forEach(cb => {
+        try { cb(); } catch (err) {}
+      });
+    }
+  } catch (err) {
+    console.error('HollowOS storage error:', err);
+    toast('Erro ao salvar no navegador (armazenamento cheio?).', 'rose');
+  }
+}
+
+/** Atualiza o snapshot de hoje e salva o estado no localStorage. */
+export function saveState(options = {}) {
+  snapshotToday();
+  writeStorage(options.notify !== false);
+}
+
+/** Salva no localStorage sem recalcular o snapshot do dia (ex.: edição manual do histórico). */
+export function persistRawState() {
+  writeStorage(true);
+}
+
+/* -------------------- VIRADA DE DIA (ROLLOVER) -------------------- */
+export function checkRollover() {
+  const today = todayISO();
+  if (state.lastDate === today) return;
+
+  state.lastDate = today;
+  state.tracker.waterBlocks = 0;
+
+  state.routines.forEach(routine => {
+    routine.completedDate = null;
+    routine.tasks.forEach(task => {
+      task.done = false;
+      task._waterCredited = false;
+      (task.preTasks || []).forEach(pre => { pre.done = false; });
+      (task.subTasks || []).forEach(sub => { sub.done = false; });
+    });
+  });
+
+  state.healthGroups.forEach(group => {
+    group.items.forEach(item => {
+      item.taken = false;
+      item.takenAt = null;
+    });
+  });
+
+  state.diet.meals.forEach(meal => {
+    meal.done = false;
+    meal.doneAt = null;
+  });
+
+  state.extraStudies.forEach(extra => { extra.done = false; });
+
+  saveState({ notify: false });
+}

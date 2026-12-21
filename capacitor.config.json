@@ -2,12 +2,12 @@
   "appId": "com.hollowns.hollowos",
   "appName": "HollowOS",
   "webDir": "www",
-  "backgroundColor": "#07080d",
+  "backgroundColor": "#050505",
   "server": {
     "androidScheme": "https"
   },
   "android": {
-    "backgroundColor": "#07080d",
+    "backgroundColor": "#050505",
     "allowMixedContent": false
   }
 }

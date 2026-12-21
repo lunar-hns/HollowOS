@@ -1,12 +1,37 @@
-const CACHE_NAME = 'hollowos-shell-v1';
+const CACHE_NAME = 'hollowos-shell-v5';
 const APP_SHELL = [
   './',
-  './index.html',
-  './manifest.json',
+  './css/layout.css',
+  './css/modules.css',
+  './css/tokens.css',
+  './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
-  './icons/apple-touch-icon.png'
+  './index.html',
+  './js/app.js',
+  './js/defaultState.js',
+  './js/modules/diario.js',
+  './js/modules/dieta.js',
+  './js/modules/estudos.js',
+  './js/modules/noticias.js',
+  './js/modules/projetos.js',
+  './js/modules/rotina.js',
+  './js/modules/saude.js',
+  './js/modules/treino.js',
+  './js/modules/vida.js',
+  './js/services/ai.js',
+  './js/services/drive.js',
+  './js/services/exerciseDemos.js',
+  './js/services/ocr.js',
+  './js/services/session.js',
+  './js/services/sync.js',
+  './js/services/timer.js',
+  './js/services/trackers.js',
+  './js/state.js',
+  './js/ui.js',
+  './js/utils.js',
+  './manifest.json'
 ];
 
 self.addEventListener('install', (event) => {
@@ -19,13 +44,15 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
+    caches.keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE_NAME)
+            .map((key) => caches.delete(key))
+        )
       )
-    ).then(() => self.clients.claim())
+      .then(() => self.clients.claim())
   );
 });
 
@@ -35,12 +62,12 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // Deixa chamadas externas (Gemini OCR, Google Drive OAuth/API) irem direto para a rede
+  // Deixa chamadas externas (Gemini, Google Drive OAuth/API, AniList, Jikan) irem direto para a rede
   if (url.origin !== self.location.origin) {
     return;
   }
 
-  // Navegacao HTML: network-first com fallback offline
+  // Navegação HTML: network-first com fallback offline
   if (req.mode === 'navigate' || req.headers.get('accept')?.includes('text/html')) {
     event.respondWith(
       fetch(req)
@@ -54,7 +81,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Demais arquivos locais: cache-first com atualizacao em segundo plano
+  // Demais arquivos locais: cache-first com atualização em segundo plano
   event.respondWith(
     caches.match(req).then((cached) => {
       const fetchPromise = fetch(req)
@@ -66,6 +93,7 @@ self.addEventListener('fetch', (event) => {
           return res;
         })
         .catch(() => cached);
+
       return cached || fetchPromise;
     })
   );
