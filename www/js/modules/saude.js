@@ -12,6 +12,7 @@ import {
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import { reflectSyncToTasks } from '../services/sync.js';
 import { playSfx } from '../services/sound.js';
+import { renderBioimpedancePanel } from './dieta.js';
 
 const RADAR_CATEGORIES = ['Todos', 'Beleza', 'Casa', 'Pets', 'Geral'];
 const RADAR_ITEM_CATEGORIES = ['Beleza', 'Casa', 'Pets', 'Geral'];
@@ -70,6 +71,7 @@ export function renderSaudeSection() {
         `).join('')}
       </div>
     </section>
+    ${renderBioimpedancePanel()}
   `;
 }
 

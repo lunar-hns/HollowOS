@@ -115,7 +115,6 @@ function renderSubNav(activeSubTab) {
     ['today', 'Hoje'],
     ['plan', 'Semana'],
     ['recipes', 'Receitas'],
-    ['bio', 'Bioimpedância'],
     ['prep', 'Preparo & Compras']
   ];
   return `
@@ -390,7 +389,7 @@ function renderRecipesSubTab(subNav) {
   `;
 }
 
-function renderBioSubTab(subNav) {
+export function renderBioimpedancePanel() {
   const list = state.diet.bioimpedance || [];
   const latest = list[0] || null;
   const prev = list[1] || null;
@@ -408,7 +407,6 @@ function renderBioSubTab(subNav) {
   const tBulk = latest ? estimateTargetsFromBio(latest, 'ganhar') : null;
 
   return `
-    ${subNav}
     <section class="panel">
       <div class="between mb-3">
         <div>
@@ -590,12 +588,12 @@ function renderPrepSubTab(subNav) {
 }
 
 export function renderDieta() {
-  const activeSubTab = state.subTabs.diet || 'today';
+  const rawSub = state.subTabs.diet || 'today';
+  const activeSubTab = rawSub === 'bio' ? 'today' : rawSub;
   const subNav = renderSubNav(activeSubTab);
 
   if (activeSubTab === 'plan') return renderPlanSubTab(subNav);
   if (activeSubTab === 'recipes') return renderRecipesSubTab(subNav);
-  if (activeSubTab === 'bio') return renderBioSubTab(subNav);
   if (activeSubTab === 'prep') return renderPrepSubTab(subNav);
   return renderTodaySubTab(subNav);
 }
@@ -652,7 +650,7 @@ function openDietGeneratorModal(render) {
             <div class="tiny muted">${esc(bioSummary)}</div>
           </div>
         ` : `
-          <div class="tiny muted">Dica: registre sua bioimpedância na aba <strong>Bioimpedância</strong> para metas ainda mais precisas.</div>
+          <div class="tiny muted">Dica: registre sua bioimpedância em <strong>Vida → Saúde</strong> para metas ainda mais precisas.</div>
         `}
 
         <div class="grid-2">
