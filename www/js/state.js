@@ -271,7 +271,7 @@ export function normalizeState(parsed) {
   return {
     ...defaults,
     ...migrated,
-    version: '5.0',
+    version: '5.5',
     studyWeekSchedule: {
       ...defaults.studyWeekSchedule,
       ...(migrated.studyWeekSchedule || {})
@@ -297,6 +297,9 @@ export function normalizeState(parsed) {
     ui: {
       ...defaults.ui,
       ...(migrated.ui || {}),
+      navOrder: Array.isArray(migrated.ui?.navOrder) && migrated.ui.navOrder.length
+        ? migrated.ui.navOrder
+        : defaults.ui.navOrder,
       themeId: migrated.ui?.themeId === 'topo-aqua' ? 'hollowns-aqua' : (migrated.ui?.themeId || 'hollowns-aqua'),
       wallpaper: {
         ...defaults.ui.wallpaper,
@@ -321,6 +324,7 @@ export function normalizeState(parsed) {
     diet: {
       ...defaults.diet,
       ...(migrated.diet || {}),
+      targets: { ...defaults.diet.targets, ...(migrated.diet?.targets || {}) },
       bioimpedance: Array.isArray(migrated.diet?.bioimpedance) ? migrated.diet.bioimpedance : [],
       weekPlan,
       meals: Array.isArray(migrated.diet?.meals) && migrated.diet.meals.length
@@ -335,9 +339,13 @@ export function normalizeState(parsed) {
     extraStudies: Array.isArray(migrated.extraStudies) ? migrated.extraStudies : defaults.extraStudies,
     hobbies: Array.isArray(migrated.hobbies) ? migrated.hobbies : defaults.hobbies,
     workout,
-    diaryBooks: Array.isArray(migrated.diaryBooks) && migrated.diaryBooks.length
+    diaryBooks: (Array.isArray(migrated.diaryBooks) && migrated.diaryBooks.length
       ? migrated.diaryBooks
-      : defaults.diaryBooks,
+      : defaults.diaryBooks
+    ).map((b, i) => ({
+      color: ['#40eac4', '#ff5cb8', '#f8cd00', '#2b95e8', '#58d68d', '#a78bfa'][i % 6],
+      ...b
+    })),
     diary: Array.isArray(migrated.diary) ? migrated.diary : defaults.diary,
     projects: Array.isArray(migrated.projects) ? migrated.projects : defaults.projects,
     inbox: Array.isArray(migrated.inbox) ? migrated.inbox : defaults.inbox,

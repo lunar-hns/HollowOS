@@ -89,13 +89,12 @@ function markStudyToday() {
   state.tracker.history[today].study = true;
 }
 
-/* -------------------- RENDER SUB-NAV -------------------- */
+/* -------------------- RENDER SUB-NAV (3 ABAS LIMPAS: HOJE · SEMANA · ACERVO) -------------------- */
 function renderSubNav(sub) {
   const tabs = [
-    ['cursos', 'Cursos & Trilhas'],
+    ['hoje', 'Hoje'],
     ['agenda', 'Semana'],
-    ['hobbies', 'Hobbies'],
-    ['extras', 'Extras']
+    ['acervo', 'Acervo']
   ];
   return `
     <div class="tab-subbar">
@@ -105,6 +104,82 @@ function renderSubNav(sub) {
         `).join('')}
       </div>
       ${tabGearButton('03')}
+    </div>
+  `;
+}
+
+function renderStudyTodaySection() {
+  const today = todayISO();
+  const todayDay = todayDayPT();
+  const sched = getTodayScheduledStudy();
+  const doneToday = !!state.tracker.history?.[today]?.study;
+  const openExtras = (state.extraStudies || []).filter(e => !e.done);
+  const fixedTodayHobbies = (state.hobbies || []).filter(h => h.scheduleMode === 'fixed' && Array.isArray(h.scheduleDays) && h.scheduleDays.includes(todayDay));
+  const flexHobbies = (state.hobbies || []).filter(h => h.scheduleMode !== 'fixed');
+
+  return `
+    <section class="panel panel-hero">
+      <div class="between mb-2">
+        <div>
+          <div class="sec-kicker">Plano de Estudos · ${todayDay}</div>
+          <div class="sec-title">
+            ${sched.isOff
+              ? 'Dia livre de estudos'
+              : (sched.course ? `${esc(sched.course.name)}${sched.subject ? ` · ${esc(sched.subject.name)}` : ''}` : 'Sessão de Foco Livre')
+            }
+          </div>
+          <div class="tiny muted">
+            ${sched.subject ? `Progresso na matéria: ${sched.subject.completedLessons || 0}/${sched.subject.totalLessons || 0} aulas` : (STUDY_MODES[sched.mode]?.label || 'Pomodoro')}
+          </div>
+        </div>
+        <div class="row-wrap">
+          <button type="button" class="btn btn-sm btn-primary" data-action="study-open-session">${icon('play', 12)} Iniciar Foco</button>
+          ${sched.course && sched.subject ? `<button type="button" class="btn btn-sm btn-cyan" data-action="subject-step" data-cid="${esc(sched.course.id)}" data-sid="${esc(sched.subject.id)}" data-delta="1">+1 Aula</button>` : ''}
+          ${sched.course?.driveUrl ? `<a class="btn btn-xs btn-ghost" href="${esc(safeHref(sched.course.driveUrl))}" target="_blank" rel="noopener noreferrer">📁 Drive ↗</a>` : ''}
+          ${doneToday ? `<span class="badge badge-emerald">Estudado hoje ✓</span>` : ''}
+        </div>
+      </div>
+    </section>
+
+    <div class="grid-2">
+      <section class="panel">
+        <div class="between mb-2">
+          <div class="sec-title">Hobbies de Hoje</div>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="studies-sub" data-sub="acervo">Ver todos →</button>
+        </div>
+        <div class="col" style="gap:6px">
+          ${[...fixedTodayHobbies, ...flexHobbies].slice(0, 4).map(hb => {
+            const st = getHobbyStats(hb);
+            return `
+              <div class="card ${st.doneToday ? 'done-card' : ''} between" style="padding:9px 10px">
+                <div>
+                  <div class="small bold">${esc(hb.name)} ${hb.scheduleMode === 'fixed' ? '<span class="badge badge-amber">Hoje</span>' : '<span class="tiny dim">flexível</span>'}</div>
+                  <div class="tiny muted">${st.weekCount}/${hb.weeklyGoal || 1}× na semana · ${fmtMinutesHours(hb.totalMinutes)}</div>
+                </div>
+                <div class="row" style="gap:4px">
+                  <button type="button" class="btn btn-xs btn-cyan" data-action="hobby-log-min" data-id="${esc(hb.id)}" data-min="15">+15m</button>
+                  <button type="button" class="btn btn-xs btn-ghost" data-action="hobby-timer" data-id="${esc(hb.id)}">⏱</button>
+                </div>
+              </div>
+            `;
+          }).join('') || `<p class="tiny muted">Nenhum hobby cadastrado no Acervo.</p>`}
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="between mb-2">
+          <div class="sec-title">Revisões & Extras Pendentes</div>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="extra-add">+ Extra</button>
+        </div>
+        <div class="col" style="gap:6px">
+          ${openExtras.map(ex => `
+            <button type="button" class="sub-row" data-action="extra-toggle" data-id="${esc(ex.id)}" style="justify-content:space-between;width:100%">
+              <span class="row"><span class="chk" style="width:15px;height:15px" aria-hidden="true"></span><span class="small">${esc(ex.title)}</span></span>
+              <span class="tiny dim">${esc(ex.tag)}</span>
+            </button>
+          `).join('') || `<p class="tiny muted">Sem revisões avulsas pendentes hoje.</p>`}
+        </div>
+      </section>
     </div>
   `;
 }
@@ -589,7 +664,7 @@ function renderStudyAgendaSection() {
                     <div class="small bold">${esc(hb.name)}</div>
                     <div class="tiny muted">${mode === 'fixed' ? (days.length ? `Dias fixos: ${days.join(', ')}` : 'Nenhum dia fixo marcado') : `Flexível: ${hb.weeklyGoal || 1}× na semana (sem dia fixo)`}</div>
                   </div>
-                  <button type="button" class="btn btn-xs btn-ghost" data-action="studies-sub" data-sub="hobbies">Ajustar</button>
+                  <button type="button" class="btn btn-xs btn-ghost" data-action="studies-sub" data-sub="acervo">Ajustar</button>
                 </div>
               `;
             }).join('')}
@@ -601,18 +676,20 @@ function renderStudyAgendaSection() {
 }
 
 export function renderEstudos() {
-  const sub = state.subTabs.studies || 'cursos';
+  const rawSub = state.subTabs.studies || 'hoje';
+  const sub = rawSub === 'agenda' ? 'agenda' : (rawSub === 'hoje' ? 'hoje' : 'acervo');
   const nav = renderSubNav(sub);
 
+  if (sub === 'hoje') return nav + renderStudyTodaySection();
   if (sub === 'agenda') return nav + renderStudyAgendaSection();
-  if (sub === 'hobbies') return nav + renderHobbiesSection();
-  if (sub === 'extras') return nav + renderExtrasSection();
 
   const activeCourse = state.ui.activeCourseId
     ? state.courses.find(c => c.id === state.ui.activeCourseId)
     : null;
 
-  return nav + (activeCourse ? renderCourseDetail(activeCourse) : renderCoursesList());
+  if (activeCourse) return nav + renderCourseDetail(activeCourse);
+
+  return nav + renderCoursesList() + renderHobbiesSection() + renderExtrasSection();
 }
 
 /* -------------------- MODAIS -------------------- */

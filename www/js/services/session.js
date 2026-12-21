@@ -2,9 +2,9 @@ import { state, saveState } from '../state.js';
 import { esc, safeHref, extractYouTubeId, todayISO, fmtTimer, toast, dispatchAction } from '../utils.js';
 import { icon } from '../icons.js';
 import { closeModal } from '../ui.js';
-import { playSfx } from './sound.js';
+import { playSfx, playBreathCue } from './sound.js';
 import { applyTaskSync } from './sync.js';
-import { renderExerciseDemoBlock, preloadExerciseMedia } from './exerciseDemos.js';
+import { renderExerciseDemoBlock, preloadExerciseMedia, upgradeExerciseGifInDom } from './exerciseDemos.js';
 import { isMusicPlaying, getMusicTitle, toggleQuickMusic, openMusicModal } from './musicPlayer.js';
 import {
   buildBodyMindSteps,
@@ -148,6 +148,9 @@ function startSessionTimer() {
   if (step.kind === 'breathing') {
     session.running = true;
     syncSessionTimerButtonDom();
+    const curPhase = session.breath.phases[session.breath.phaseIdx];
+    if (curPhase) playBreathCue(curPhase.cls, curPhase.dur);
+
     session.timerId = setInterval(() => {
       if (!session.active || session.finished) {
         clearSessionTimer();
@@ -161,13 +164,14 @@ function startSessionTimer() {
           session.breath.cycle++;
           if (session.breath.cycle > session.breath.totalCycles) {
             clearSessionTimer();
-            playSfx('calm');
+            playSfx('complete');
             toast('Respiração concluída!', 'emerald');
             return;
           }
         }
-        session.breath.phaseSecLeft = session.breath.phases[session.breath.phaseIdx].dur;
-        playSfx('click');
+        const nextPhase = session.breath.phases[session.breath.phaseIdx];
+        session.breath.phaseSecLeft = nextPhase.dur;
+        playBreathCue(nextPhase.cls, nextPhase.dur);
       }
       updateBreathDom();
     }, 1000);
@@ -393,6 +397,10 @@ function loadSessionStep(index) {
 
   renderSessionOverlay();
 
+  if (step.kind === 'exercise' || step.kind === 'stretch-item') {
+    upgradeExerciseGifInDom(step.demoItem || step, 'sess-demo-slot');
+  }
+
   if (step.kind === 'breathing' || step.kind === 'guided-cue') {
     startSessionTimer();
   } else if (state.ui.autoTimer && (session.secTotal > 0 || step.stopwatch)) {
@@ -525,7 +533,7 @@ function renderStepSpecificBody(step) {
   }
 
   if (step.kind === 'exercise' || step.kind === 'stretch-item') {
-    return `<div style="width:100%;max-width:480px">${renderExerciseDemoBlock(step.demoItem || { name: step.rawName || step.title, note: step.note, demoKey: step.demoKey, mediaUrl: step.mediaUrl })}</div>`;
+    return `<div id="sess-demo-slot" style="width:100%;max-width:480px">${renderExerciseDemoBlock(step.demoItem || { name: step.rawName || step.title, note: step.note, demoKey: step.demoKey, mediaUrl: step.mediaUrl })}</div>`;
   }
 
   return '';

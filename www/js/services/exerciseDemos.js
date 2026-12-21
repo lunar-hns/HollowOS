@@ -1,5 +1,8 @@
 import { esc, safeHref, extractYouTubeId } from '../utils.js';
-import { fdbFrames, getDefaultPoolEntryForName } from './exercisePool.js';
+import { fdbFrames, getDefaultPoolEntryForName, searchExerciseMediaOnline } from './exercisePool.js';
+import { state, saveState } from '../state.js';
+
+const gifLookupCache = new Map();
 
 /**
  * Demonstrações visuais híbridas:
@@ -201,23 +204,69 @@ export function getDemoMeta(key, name = '') {
 }
 
 export function resolveExerciseImages(item) {
-  const href = safeHref(item?.mediaUrl || '');
+  const poolEntry = getDefaultPoolEntryForName(item?.name);
+  const cachedOverride = poolEntry?.id ? state.workout?.poolMediaOverrides?.[poolEntry.id] : '';
+  const href = safeHref(item?.mediaUrl || cachedOverride || '');
   const ytId = extractYouTubeId(href);
   if (href && ytId) return { kind: 'youtube', ytId, href };
   if (href) {
-    // Se for um 0.jpg do free-exercise-db, também tenta alternar com 1.jpg
     if (/\/0\.jpg(\?|$)/i.test(href)) {
       return { kind: 'frames', frames: [href, href.replace(/\/0\.jpg/i, '/1.jpg')], href };
     }
     return { kind: 'image', url: href, href };
   }
 
-  const fdbId = item?.fdbId || getDefaultPoolEntryForName(item?.name)?.fdbId || '';
+  const fdbId = item?.fdbId || poolEntry?.fdbId || '';
   if (fdbId) {
     const frames = fdbFrames(fdbId);
     return { kind: 'frames', frames, href: frames[0] };
   }
   return { kind: 'svg', href: '' };
+}
+
+/**
+ * Busca automaticamente um GIF animado real (multi-frame > 2 frames) no ExerciseDB
+ * e substitui suavemente a foto de 2 frames no DOM, salvando em cache para as próximas vezes!
+ */
+export async function upgradeExerciseGifInDom(item, containerId) {
+  try {
+    if (!item?.name) return;
+    const current = resolveExerciseImages(item);
+    if (current.kind === 'image' && /\.gif(\?|$)/i.test(current.url)) return;
+    if (current.kind === 'youtube') return;
+
+    const poolEntry = getDefaultPoolEntryForName(item.name);
+    const query = poolEntry?.enQuery || item.enQuery || item.name;
+    const key = String(query).toLowerCase().trim();
+    if (!key) return;
+
+    let gifUrl = gifLookupCache.get(key);
+    if (gifUrl === undefined) {
+      const results = await searchExerciseMediaOnline(query);
+      const realGif = results.find(r => /\.gif(\?|$)/i.test(r.url) || /exercisedb/i.test(r.source || ''));
+      gifUrl = realGif ? realGif.url : '';
+      gifLookupCache.set(key, gifUrl);
+    }
+
+    if (!gifUrl) return;
+
+    if (poolEntry?.id) {
+      state.workout.poolMediaOverrides = state.workout.poolMediaOverrides || {};
+      state.workout.poolMediaOverrides[poolEntry.id] = gifUrl;
+    }
+    if (item && typeof item === 'object' && !item.mediaUrl) {
+      item.mediaUrl = gifUrl;
+    }
+    saveState({ notify: false });
+
+    const wrap = document.getElementById(containerId);
+    if (!wrap) return;
+    const frame = wrap.querySelector('.demo-frame');
+    if (frame) {
+      frame.classList.remove('demo-flipbook');
+      frame.innerHTML = `<img src="${esc(gifUrl)}" alt="GIF animado — ${esc(item.name)}" class="demo-img" decoding="async">`;
+    }
+  } catch (err) {}
 }
 
 export function buildYouTubeSearchUrl(exerciseName, extra = 'execucao correta') {

@@ -17,6 +17,14 @@ import { tabGearButton } from '../services/tabConfig.js';
 
 const DIARY_MOODS = ['Inspirado', 'Bem', 'Neutro', 'Cansado', 'Ansioso'];
 
+const BOOK_COLORS = ['#40eac4', '#38bdf8', '#f59e0b', '#a855f7', '#fb7185', '#4ade80'];
+
+function getBookColor(book, idx = 0) {
+  if (book?.color) return book.color;
+  const foundIdx = state.diaryBooks.findIndex(b => b.id === book?.id);
+  return BOOK_COLORS[(foundIdx >= 0 ? foundIdx : idx) % BOOK_COLORS.length];
+}
+
 const MOOD_META = {
   Inspirado: { cls: 'mood-inspirado', color: 'var(--primary)', short: 'Ins' },
   Bem: { cls: 'mood-bem', color: '#58d68d', short: 'Bem' },
@@ -26,7 +34,7 @@ const MOOD_META = {
 };
 
 function getFilteredEntries() {
-  const book = state.subTabs.diary || state.diaryBooks[0]?.id || 'noite';
+  const book = state.subTabs.diary || 'hoje';
   const query = (state.ui.diarySearch || '').trim().toLowerCase();
   const moodFilter = state.ui.diaryMoodFilter || 'Todos';
   const tagFilter = state.ui.diaryTagFilter || 'Todas';
@@ -34,7 +42,7 @@ function getFilteredEntries() {
 
   return state.diary
     .filter(entry =>
-      (book === '__all__' || entry.book === book) &&
+      (book === '__all__' || book === 'hoje' || entry.book === book) &&
       (!favOnly || !!entry.favorite) &&
       (moodFilter === 'Todos' || entry.mood === moodFilter) &&
       (tagFilter === 'Todas' || (entry.tags || []).includes(tagFilter)) &&
@@ -44,12 +52,118 @@ function getFilteredEntries() {
 }
 
 function getAllTagsForBook() {
-  const book = state.subTabs.diary || state.diaryBooks[0]?.id || 'noite';
+  const book = state.subTabs.diary || 'hoje';
   const set = new Set();
   state.diary
-    .filter(e => book === '__all__' || e.book === book)
+    .filter(e => book === '__all__' || book === 'hoje' || e.book === book)
     .forEach(e => (e.tags || []).forEach(t => set.add(t)));
   return Array.from(set).sort();
+}
+
+/* -------------------- TRACKER POR CADERNO (ÚLTIMOS 30 DIAS) -------------------- */
+function renderBookTracker(activeSub) {
+  const last30 = Array.from({ length: 30 }, (_, i) => isoDaysAgo(29 - i));
+
+  // Visão individual de um caderno específico
+  const activeBook = state.diaryBooks.find(b => b.id === activeSub);
+  if (activeBook) {
+    const color = getBookColor(activeBook);
+    const byDate = new Map();
+    state.diary
+      .filter(e => e.book === activeBook.id && e.date)
+      .forEach(e => { if (!byDate.has(e.date)) byDate.set(e.date, e); });
+
+    const writtenDays = last30.filter(d => byDate.has(d)).length;
+
+    return `
+      <details class="panel" open>
+        <summary class="between" style="cursor:pointer;list-style:none">
+          <div class="row" style="gap:8px">
+            <span style="width:10px;height:10px;border-radius:2px;background:${esc(color)};display:inline-block;flex-shrink:0"></span>
+            <div>
+              <div class="sec-kicker">Tracker do Caderno · Últimos 30 dias</div>
+              <div class="sec-title">${esc(activeBook.name)} (${writtenDays}/30 dias escritos)</div>
+            </div>
+          </div>
+          <span class="tiny mono dim">Clique no dia p/ abrir</span>
+        </summary>
+
+        <div class="mood-grid mt-3">
+          ${last30.map(date => {
+            const entry = byDate.get(date);
+            if (entry) {
+              return `
+                <button
+                  type="button"
+                  class="mood-cell"
+                  style="background:color-mix(in srgb, ${esc(color)} 24%, transparent);border-color:${esc(color)};color:${esc(color)};font-weight:700"
+                  data-action="diary-open"
+                  data-id="${esc(entry.id)}"
+                  title="${fmtShortDate(date)} · ${esc(entry.title)}"
+                >${date.slice(8, 10)}</button>
+              `;
+            }
+            return `<span class="mood-cell empty" title="${fmtShortDate(date)} · sem nota neste caderno">${date.slice(8, 10)}</span>`;
+          }).join('')}
+        </div>
+      </details>
+    `;
+  }
+
+  // Visão geral (Hoje / Todos): constância de cada caderno com sua cor
+  const last14 = Array.from({ length: 14 }, (_, i) => isoDaysAgo(13 - i));
+  return `
+    <details class="panel" open>
+      <summary class="between" style="cursor:pointer;list-style:none">
+        <div>
+          <div class="sec-kicker">Constância por Caderno · Últimos 14 dias</div>
+          <div class="sec-title">Tracker dos Cadernos</div>
+        </div>
+        <span class="tiny mono dim">Toque p/ abrir nota</span>
+      </summary>
+
+      <div class="col mt-3" style="gap:8px">
+        ${state.diaryBooks.map((bk, idx) => {
+          const color = getBookColor(bk, idx);
+          const byDate = new Map();
+          state.diary
+            .filter(e => e.book === bk.id && e.date)
+            .forEach(e => { if (!byDate.has(e.date)) byDate.set(e.date, e); });
+          const daysCount = last14.filter(d => byDate.has(d)).length;
+
+          return `
+            <div class="card col" style="gap:6px;padding:10px 12px">
+              <div class="between">
+                <button type="button" class="btn btn-xs btn-ghost" style="padding:2px 6px;gap:6px" data-action="diary-sub" data-sub="${esc(bk.id)}">
+                  <span style="width:9px;height:9px;border-radius:2px;background:${esc(color)};display:inline-block"></span>
+                  <strong>${esc(bk.name)}</strong>
+                </button>
+                <span class="tiny mono dim">${daysCount}/14 dias</span>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(14,1fr);gap:4px">
+                ${last14.map(date => {
+                  const entry = byDate.get(date);
+                  if (entry) {
+                    return `
+                      <button
+                        type="button"
+                        class="mood-cell"
+                        style="min-height:22px;font-size:9px;background:color-mix(in srgb, ${esc(color)} 26%, transparent);border-color:${esc(color)};color:${esc(color)};font-weight:700"
+                        data-action="diary-open"
+                        data-id="${esc(entry.id)}"
+                        title="${fmtShortDate(date)} · ${esc(bk.name)} — ${esc(entry.title)}"
+                      >${date.slice(8, 10)}</button>
+                    `;
+                  }
+                  return `<span class="mood-cell empty" style="min-height:22px;font-size:9px" title="${fmtShortDate(date)} · sem escrita">${date.slice(8, 10)}</span>`;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </details>
+  `;
 }
 
 /* -------------------- MAPA DE HUMOR (ÚLTIMOS 30 DIAS) -------------------- */
@@ -113,14 +227,17 @@ function renderMoodMap() {
 
 function renderEntryCard(entry) {
   const words = String(entry.content || '').trim().split(/\s+/).filter(Boolean).length;
-  const bookName = state.diaryBooks.find(b => b.id === entry.book)?.name || '';
+  const bookObj = state.diaryBooks.find(b => b.id === entry.book);
+  const bookName = bookObj?.name || '';
+  const bookColor = getBookColor(bookObj);
   const meta = MOOD_META[entry.mood];
+  const showBookBadge = state.subTabs.diary === '__all__' || state.subTabs.diary === 'hoje';
   return `
     <article class="card diary-card col" style="gap:8px">
       <div class="between">
         <div class="row-wrap" style="gap:6px">
           <span class="mono tiny" style="color:${meta ? meta.color : 'var(--primary)'}">● ${esc(entry.mood)}</span>
-          ${state.subTabs.diary === '__all__' && bookName ? `<span class="badge">${esc(bookName)}</span>` : ''}
+          ${showBookBadge && bookName ? `<span class="badge" style="gap:5px"><span style="width:7px;height:7px;border-radius:2px;background:${esc(bookColor)};display:inline-block"></span>${esc(bookName)}</span>` : ''}
         </div>
         <div class="row" style="gap:4px">
           <button
@@ -204,40 +321,131 @@ function renderDiaryEntriesHtml() {
   return html;
 }
 
-/* -------------------- RENDER -------------------- */
-export function renderDiario() {
-  const book = state.subTabs.diary || state.diaryBooks[0]?.id || 'noite';
-  const moodFilter = state.ui.diaryMoodFilter || 'Todos';
-  const tagFilter = state.ui.diaryTagFilter || 'Todas';
-  const tags = getAllTagsForBook();
-  const totalInBook = state.diary.filter(e => book === '__all__' || e.book === book).length;
+/* -------------------- SUB-ABA: HOJE -------------------- */
+function renderDiaryTodayView() {
+  const today = todayISO();
+  const todayEntries = state.diary.filter(e => e.date === today);
+  const recentEntries = [...state.diary]
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
+    .slice(0, 4);
 
   return `
-    <div class="tab-subbar">
-      <div class="sub-tabs" role="tablist" aria-label="Cadernos">
-        ${state.diaryBooks.map(b => `
-          <button type="button" role="tab" aria-selected="${book === b.id}" class="sub-tab ${book === b.id ? 'active' : ''}" data-action="diary-sub" data-sub="${esc(b.id)}">${esc(b.name)}</button>
-        `).join('')}
-        <button type="button" role="tab" aria-selected="${book === '__all__'}" class="sub-tab ${book === '__all__' ? 'active' : ''}" data-action="diary-sub" data-sub="__all__">Todos</button>
-      </div>
-      ${tabGearButton('05')}
-    </div>
-
-    ${renderMoodMap()}
-
-    <section class="panel">
+    <section class="panel panel-hero">
       <div class="between mb-3">
         <div>
-          <div class="sec-kicker">Organizado por mês, tags e favoritos · ${totalInBook} páginas</div>
-          <div class="sec-title">Diário & Notas</div>
-          <div class="sec-sub">Clique em qualquer página para abrir em modo leitura completo.</div>
+          <div class="sec-kicker">Hoje · ${fmtShortDate(today)}</div>
+          <div class="sec-title">Escrever Agora</div>
+          <div class="sec-sub">Escolha um caderno para anotar rápido ou digitalizar uma página física.</div>
         </div>
         <div class="row-wrap">
           <label class="btn btn-sm btn-ghost" style="cursor:pointer">
             📷 Ler foto
             <input type="file" accept="image/*" id="diary-photo-input" class="hidden" data-action="diary-photo">
           </label>
-          <button type="button" class="btn btn-sm btn-primary" data-action="diary-add">+ Nova Página</button>
+          <button type="button" class="btn btn-sm btn-primary" data-action="diary-add">+ Nova Nota</button>
+        </div>
+      </div>
+
+      <div class="row-wrap mb-3" style="gap:6px">
+        ${state.diaryBooks.map((bk, idx) => {
+          const color = getBookColor(bk, idx);
+          const doneToday = todayEntries.some(e => e.book === bk.id);
+          return `
+            <button
+              type="button"
+              class="btn btn-xs ${doneToday ? 'btn-cyan' : 'btn-ghost'}"
+              style="gap:6px"
+              data-action="diary-add"
+              data-book="${esc(bk.id)}"
+            >
+              <span style="width:8px;height:8px;border-radius:2px;background:${esc(color)};display:inline-block"></span>
+              + ${esc(bk.name)} ${doneToday ? '✓' : ''}
+            </button>
+          `;
+        }).join('')}
+      </div>
+
+      ${pendingPhoto.dataUrl ? `
+        <div class="card mb-3">
+          <img class="photo-preview" src="${esc(pendingPhoto.dataUrl)}" alt="Prévia da página do caderno">
+          <div class="row mt-2">
+            <button type="button" class="btn btn-sm btn-cyan" data-action="diary-ai-read">Transcrever com IA</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="diary-photo-clear">Remover</button>
+          </div>
+        </div>
+      ` : ''}
+
+      ${todayEntries.length ? `
+        <div class="label primary">Notas de Hoje (${todayEntries.length})</div>
+        <div class="grid-2">${todayEntries.map(renderEntryCard).join('')}</div>
+      ` : `
+        <div class="card mb-3">
+          <div class="small muted">Nenhuma nota escrita hoje ainda. Um parágrafo rápido já marca o dia no tracker do seu caderno!</div>
+        </div>
+        ${recentEntries.length ? `
+          <div class="label">Últimas notas recentes</div>
+          <div class="grid-2">${recentEntries.map(renderEntryCard).join('')}</div>
+        ` : ''}
+      `}
+    </section>
+
+    ${renderBookTracker('hoje')}
+    ${renderMoodMap()}
+  `;
+}
+
+/* -------------------- RENDER -------------------- */
+export function renderDiario() {
+  const sub = state.subTabs.diary || 'hoje';
+  const validSub = sub === 'hoje' || sub === '__all__' || state.diaryBooks.some(b => b.id === sub)
+    ? sub
+    : 'hoje';
+
+  const nav = `
+    <div class="tab-subbar">
+      <div class="sub-tabs" role="tablist" aria-label="Cadernos">
+        <button type="button" role="tab" aria-selected="${validSub === 'hoje'}" class="sub-tab ${validSub === 'hoje' ? 'active' : ''}" data-action="diary-sub" data-sub="hoje">Hoje</button>
+        ${state.diaryBooks.map((b, idx) => {
+          const color = getBookColor(b, idx);
+          return `
+            <button type="button" role="tab" aria-selected="${validSub === b.id}" class="sub-tab ${validSub === b.id ? 'active' : ''}" data-action="diary-sub" data-sub="${esc(b.id)}" style="display:inline-flex;align-items:center;gap:6px">
+              <span style="width:7px;height:7px;border-radius:2px;background:${esc(color)};display:inline-block"></span>
+              ${esc(b.name)}
+            </button>
+          `;
+        }).join('')}
+        <button type="button" role="tab" aria-selected="${validSub === '__all__'}" class="sub-tab ${validSub === '__all__' ? 'active' : ''}" data-action="diary-sub" data-sub="__all__">Todos</button>
+      </div>
+      ${tabGearButton('05')}
+    </div>
+  `;
+
+  if (validSub === 'hoje') {
+    return nav + renderDiaryTodayView();
+  }
+
+  const moodFilter = state.ui.diaryMoodFilter || 'Todos';
+  const tagFilter = state.ui.diaryTagFilter || 'Todas';
+  const tags = getAllTagsForBook();
+  const totalInBook = state.diary.filter(e => validSub === '__all__' || e.book === validSub).length;
+  const activeBookObj = state.diaryBooks.find(b => b.id === validSub);
+
+  return `
+    ${nav}
+
+    <section class="panel">
+      <div class="between mb-3">
+        <div>
+          <div class="sec-kicker">Organizado por mês, tags e favoritos · ${totalInBook} ${totalInBook === 1 ? 'nota' : 'notas'}</div>
+          <div class="sec-title">${activeBookObj ? esc(activeBookObj.name) : 'Todos os Cadernos'}</div>
+          <div class="sec-sub">Clique em qualquer nota para abrir em modo leitura completo.</div>
+        </div>
+        <div class="row-wrap">
+          <label class="btn btn-sm btn-ghost" style="cursor:pointer">
+            📷 Ler foto
+            <input type="file" accept="image/*" id="diary-photo-input" class="hidden" data-action="diary-photo">
+          </label>
+          <button type="button" class="btn btn-sm btn-primary" data-action="diary-add">+ Nova Nota</button>
         </div>
       </div>
 
@@ -284,39 +492,68 @@ export function renderDiario() {
         ${renderDiaryEntriesHtml()}
       </div>
     </section>
+
+    ${renderBookTracker(validSub)}
+    ${renderMoodMap()}
   `;
 }
 
-/* -------------------- MODAL: GERENCIAR / EXCLUIR CADERNOS -------------------- */
+/* -------------------- MODAL: GERENCIAR / EXCLUIR CADERNOS & CORES -------------------- */
 function openManageBooksModal(render) {
   openModal(
-    'Gerenciar Cadernos',
+    'Gerenciar Cadernos & Cores',
     `
       <div class="col">
         <div class="row">
-          <input class="input flex-1" id="mb-new-name" placeholder="Nome do novo caderno (ex: Trabalho, Livros, Terapia)">
+          <input class="input flex-1" id="mb-new-name" placeholder="Novo caderno (ex: Trabalho, Livros, Terapia)">
           <button type="button" class="btn btn-sm btn-primary" id="mb-add-btn">+ Criar</button>
         </div>
 
         <div class="col mt-2">
-          ${state.diaryBooks.map(bk => {
+          ${state.diaryBooks.map((bk, idx) => {
             const count = state.diary.filter(e => e.book === bk.id).length;
+            const curColor = getBookColor(bk, idx);
             return `
-              <div class="card between">
-                <div>
-                  <strong class="small">${esc(bk.name)}</strong>
-                  <div class="tiny dim mono">${count} ${count === 1 ? 'página' : 'páginas'}</div>
+              <div class="card col" style="gap:8px">
+                <div class="between">
+                  <div class="row" style="gap:8px">
+                    <span style="width:10px;height:10px;border-radius:2px;background:${esc(curColor)};display:inline-block"></span>
+                    <div>
+                      <strong class="small">${esc(bk.name)}</strong>
+                      <div class="tiny dim mono">${count} ${count === 1 ? 'nota' : 'notas'}</div>
+                    </div>
+                  </div>
+                  <div class="row" style="gap:4px">
+                    <button type="button" class="btn btn-xs btn-ghost" data-mb-rename="${esc(bk.id)}">Renomear</button>
+                    ${state.diaryBooks.length > 1
+                      ? `<button type="button" class="btn btn-xs btn-rose" data-mb-del="${esc(bk.id)}">Excluir</button>`
+                      : `<span class="tiny dim">Principal</span>`
+                    }
+                  </div>
                 </div>
-                <div class="row" style="gap:4px">
-                  <button type="button" class="btn btn-xs btn-ghost" data-mb-rename="${esc(bk.id)}">Renomear</button>
-                  ${state.diaryBooks.length > 1
-                    ? `<button type="button" class="btn btn-xs btn-rose" data-mb-del="${esc(bk.id)}">Excluir</button>`
-                    : `<span class="tiny dim">Principal</span>`
-                  }
+                <div class="row" style="gap:6px;align-items:center">
+                  <span class="tiny dim">Cor do tracker:</span>
+                  ${BOOK_COLORS.map(c => `
+                    <button
+                      type="button"
+                      data-mb-color="${esc(bk.id)}"
+                      data-color="${esc(c)}"
+                      aria-label="Cor ${esc(c)}"
+                      style="width:18px;height:18px;border-radius:3px;background:${esc(c)};border:${curColor === c ? '2px solid #fff' : '1px solid var(--border-hi)'};cursor:pointer;padding:0"
+                    ></button>
+                  `).join('')}
                 </div>
               </div>
             `;
           }).join('')}
+        </div>
+
+        <div class="card between mt-2">
+          <div>
+            <div class="small bold">Exportar Notas em Markdown</div>
+            <div class="tiny muted">Copia todas as suas notas formatadas para backup ou texto.</div>
+          </div>
+          <button type="button" class="btn btn-xs btn-cyan" id="mb-export-md">Copiar MD</button>
         </div>
       </div>
     `,
@@ -327,13 +564,32 @@ function openManageBooksModal(render) {
     const name = document.getElementById('mb-new-name').value.trim();
     if (!name) return;
     const id = uid('bk');
-    state.diaryBooks.push({ id, name });
+    const color = BOOK_COLORS[state.diaryBooks.length % BOOK_COLORS.length];
+    state.diaryBooks.push({ id, name, color });
     state.subTabs.diary = id;
     saveState();
     render();
     openManageBooksModal(render);
     toast(`Caderno "${name}" criado!`, 'emerald');
   };
+
+  document.getElementById('mb-export-md').onclick = () => {
+    const md = (state.diary || [])
+      .map(e => `## ${e.date} — ${e.title} (${e.mood})\n\n${e.content || ''}\n`)
+      .join('\n---\n\n');
+    safeCopy(md || 'Cadernos vazios.', 'Notas copiadas em Markdown!');
+  };
+
+  document.querySelectorAll('[data-mb-color]').forEach(btn => {
+    btn.onclick = () => {
+      const bk = state.diaryBooks.find(b => b.id === btn.dataset.mbColor);
+      if (!bk) return;
+      bk.color = btn.dataset.color;
+      saveState();
+      render();
+      openManageBooksModal(render);
+    };
+  });
 
   document.querySelectorAll('[data-mb-rename]').forEach(btn => {
     btn.onclick = () => {
@@ -453,10 +709,14 @@ function openDiaryReaderModal(entryId, render) {
 
 /* -------------------- MODAL: CRIAR / EDITAR PÁGINA -------------------- */
 export function openDiaryFormModal(entry = null, preset = null, render = () => {}) {
-  const activeBook = state.subTabs.diary === '__all__' ? (state.diaryBooks[0]?.id || 'noite') : (state.subTabs.diary || 'noite');
+  const curSub = state.subTabs.diary;
+  const fallbackBook = state.diaryBooks[0]?.id || 'noite';
+  const activeBook = (curSub === '__all__' || curSub === 'hoje' || !state.diaryBooks.some(b => b.id === curSub))
+    ? fallbackBook
+    : curSub;
   const title = preset?.title ?? (entry ? entry.title : '');
   const mood = preset?.mood ?? (entry ? entry.mood : 'Inspirado');
-  const book = entry ? entry.book : activeBook;
+  const book = preset?.book ?? (entry ? entry.book : activeBook);
   const tagsArr = preset?.tags ?? (entry ? (entry.tags || []) : []);
   const content = preset?.content ?? (entry ? entry.content : '');
 
@@ -567,7 +827,7 @@ const CLICK_ACTIONS = {
     clearPendingPhoto();
     render();
   },
-  'diary-add': (_, render) => openDiaryFormModal(null, null, render),
+  'diary-add': (el, render) => openDiaryFormModal(null, el?.dataset?.book ? { book: el.dataset.book } : null, render),
   'diary-edit': (el, render) => {
     const entry = state.diary.find(item => item.id === el.dataset.id);
     openDiaryFormModal(entry, null, render);

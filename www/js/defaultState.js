@@ -10,7 +10,7 @@ export function createDefaultState() {
   const today = todayISO();
 
   return {
-    version: '5.0',
+    version: '5.5',
     updatedAt: new Date().toISOString(),
     lastDate: today,
     activeTab: '01',
@@ -36,13 +36,15 @@ export function createDefaultState() {
     subTabs: {
       routine: 'hoje',
       diet: 'today',
-      studies: 'cursos',
-      workout: 'treinar',
-      diary: 'noite',
-      projects: 'ativos',
-      vida: 'eventos'
+      studies: 'hoje',
+      workout: 'hoje',
+      diary: 'hoje',
+      projects: 'hoje',
+      vida: 'hoje'
     },
     ui: {
+      navOrder: ['01', '02', '03', '04', '05', '06', '07'],
+      shopRange: 'week',
       themeId: 'hollowns-aqua',
       wallpaper: {
         mode: 'topo', // 'topo' | 'gradient' | 'solid' | 'image'
@@ -302,6 +304,7 @@ export function createDefaultState() {
     /* -------------------- ABA 02: DIETA & PREPARO SEMANAL -------------------- */
     diet: {
       bioimpedance: [],
+      targets: { kcal: 2100, proteinG: 140, carbsG: 220, fatG: 65, fiberG: 28 },
       combos: [
         {
           id: 'cb_cafe1',
@@ -688,11 +691,11 @@ export function createDefaultState() {
       }
     },
 
-    /* -------------------- ABA 05: DIÁRIO -------------------- */
+    /* -------------------- ABA 05: CADERNOS & NOTAS -------------------- */
     diaryBooks: [
-      { id: 'noite', name: 'Diário' },
-      { id: 'ideias', name: 'Ideias' },
-      { id: 'reflexoes', name: 'Reflexões' }
+      { id: 'noite', name: 'Diário', color: '#40eac4' },
+      { id: 'ideias', name: 'Ideias', color: '#ff5cb8' },
+      { id: 'reflexoes', name: 'Reflexões', color: '#f8cd00' }
     ],
     diary: [
       {

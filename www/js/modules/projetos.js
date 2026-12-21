@@ -39,11 +39,66 @@ function renderSubNav(sub) {
   return `
     <div class="tab-subbar">
       <div class="sub-tabs" role="tablist" aria-label="Visões de projetos">
+        <button type="button" role="tab" aria-selected="${sub === 'hoje'}" class="sub-tab ${sub === 'hoje' ? 'active' : ''}" data-action="projects-sub" data-sub="hoje">Hoje</button>
         <button type="button" role="tab" aria-selected="${sub === 'ativos'}" class="sub-tab ${sub === 'ativos' ? 'active' : ''}" data-action="projects-sub" data-sub="ativos">Projetos (${state.projects.length})</button>
         <button type="button" role="tab" aria-selected="${sub === 'inbox'}" class="sub-tab ${sub === 'inbox' ? 'active' : ''}" data-action="projects-sub" data-sub="inbox">Inbox (${openInbox})</button>
-        <button type="button" role="tab" aria-selected="${sub === 'ideias'}" class="sub-tab ${sub === 'ideias' ? 'active' : ''}" data-action="projects-sub" data-sub="ideias">Banco de Ideias</button>
+        <button type="button" role="tab" aria-selected="${sub === 'ideias'}" class="sub-tab ${sub === 'ideias' ? 'active' : ''}" data-action="projects-sub" data-sub="ideias">Ideias</button>
       </div>
       ${tabGearButton('06')}
+    </div>
+  `;
+}
+
+function renderProjectsTodaySubTab() {
+  const nextActions = [];
+  (state.projects || []).filter(p => p.status === 'Ativo').forEach(p => {
+    const st = getProjectStats(p);
+    if (st.nextAction) nextActions.push({ project: p, ...st.nextAction });
+  });
+  const openInbox = (state.inbox || []).filter(i => !i.done).slice(0, 6);
+
+  return `
+    <div class="grid-2">
+      <section class="panel">
+        <div class="between mb-2">
+          <div>
+            <div class="sec-kicker">Uma micro-ação por projeto ativo</div>
+            <div class="sec-title">Próximos Passos de Hoje</div>
+          </div>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="projects-sub" data-sub="ativos">Ver todos →</button>
+        </div>
+        <div class="col" style="gap:6px">
+          ${nextActions.map(na => `
+            <div class="card between" style="padding:9px 10px">
+              <button type="button" class="row flex-1" style="background:none;border:none;text-align:left;cursor:pointer;padding:0;gap:9px" data-action="ptask-toggle" data-pid="${esc(na.project.id)}" data-mid="${esc(na.milestoneId)}" data-tid="${esc(na.task.id)}">
+                <span class="chk" style="width:16px;height:16px" aria-hidden="true"></span>
+                <div>
+                  <div class="tiny mono primary">${esc(na.project.name)}</div>
+                  <div class="small">${esc(na.task.text)}</div>
+                </div>
+              </button>
+            </div>
+          `).join('') || `<p class="tiny muted">Nenhuma etapa pendente nos projetos ativos.</p>`}
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="between mb-2">
+          <div>
+            <div class="sec-kicker">Tarefas soltas</div>
+            <div class="sec-title">Inbox Aberto (${openInbox.length})</div>
+          </div>
+          <button type="button" class="btn btn-xs btn-primary" data-action="inbox-add">+ Tarefa</button>
+        </div>
+        <div class="col" style="gap:6px">
+          ${openInbox.map(item => `
+            <button type="button" class="sub-row" data-action="inbox-toggle" data-id="${esc(item.id)}" style="justify-content:space-between;width:100%">
+              <span class="row"><span class="chk" style="width:15px;height:15px" aria-hidden="true"></span><span class="small">${esc(item.text)}</span></span>
+              <span class="tiny dim">${esc(item.tag)}</span>
+            </button>
+          `).join('') || `<p class="tiny muted">Inbox limpo hoje!</p>`}
+        </div>
+      </section>
     </div>
   `;
 }
@@ -344,8 +399,9 @@ function renderIdeasSubTab() {
 }
 
 export function renderProjetos() {
-  const sub = state.subTabs.projects || 'ativos';
+  const sub = state.subTabs.projects || 'hoje';
   const nav = renderSubNav(sub);
+  if (sub === 'hoje') return nav + renderProjectsTodaySubTab();
   if (sub === 'inbox') return nav + renderInboxSubTab();
   if (sub === 'ideias') return nav + renderIdeasSubTab();
 

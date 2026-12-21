@@ -163,6 +163,62 @@ export function playSfx(type = 'click', overrideTheme = null) {
   } catch (err) {}
 }
 
+/**
+ * Som ambiente relaxante para exercícios de respiração guiada (tigela tibetana / pad suave).
+ * phaseCls: 'inhale' | 'hold' | 'exhale' | 'pause'
+ */
+export function playBreathCue(phaseCls = 'inhale', durSec = 4) {
+  try {
+    const cfg = state.audio || { sfxEnabled: true, sfxVolume: 0.65 };
+    if (cfg.sfxEnabled === false) return;
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+
+    const vol = Math.max(0.04, Math.min(1, Number(cfg.sfxVolume ?? 0.65))) * 0.085;
+    const now = ctx.currentTime;
+    const len = Math.max(0.8, Math.min(2.6, (Number(durSec) || 4) * 0.62));
+
+    const playPad = (startHz, endHz, wave, gainMult, duration) => {
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = wave;
+      osc.frequency.setValueAtTime(startHz, now);
+      if (endHz && endHz !== startHz) {
+        osc.frequency.exponentialRampToValueAtTime(endHz, now + duration);
+      }
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(phaseCls === 'inhale' ? 520 : 1200, now);
+      filter.frequency.exponentialRampToValueAtTime(phaseCls === 'inhale' ? 1400 : 420, now + duration);
+
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(vol * gainMult, now + duration * 0.35);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.05);
+    };
+
+    if (phaseCls === 'inhale') {
+      playPad(220, 329.63, 'sine', 1.0, len);
+      playPad(329.63, 493.88, 'triangle', 0.38, len);
+    } else if (phaseCls === 'hold') {
+      playPad(329.63, 329.63, 'sine', 0.72, Math.min(1.4, len));
+      playPad(493.88, 493.88, 'sine', 0.32, Math.min(1.4, len));
+    } else if (phaseCls === 'exhale') {
+      playPad(329.63, 196.0, 'sine', 0.95, len);
+      playPad(493.88, 293.66, 'triangle', 0.3, len);
+    } else {
+      playPad(196.0, 174.61, 'sine', 0.65, Math.min(1.1, len));
+    }
+  } catch (err) {}
+}
+
 /* ==================== CRIADOR DE TEMA DE SOM ==================== */
 export function openCustomSoundThemeModal(onDone = () => {}) {
   openModal(

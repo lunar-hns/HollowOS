@@ -1,5 +1,5 @@
 import { state, saveState } from '../state.js';
-import { uid, esc, safeHref, todayISO, fmtShortDate, fmtFullDateBR, money, toast, dispatchAction } from '../utils.js';
+import { uid, esc, safeHref, todayISO, diffDaysFromToday, fmtShortDate, fmtFullDateBR, money, toast, dispatchAction } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import {
   hasGeminiKey,
@@ -80,6 +80,7 @@ async function populateWeatherBox(elId, cityQuery, isoDate) {
 /* -------------------- SUB-NAV -------------------- */
 function renderSubNav(sub) {
   const tabs = [
+    ['hoje', 'Hoje'],
     ['eventos', 'Eventos'],
     ['saude', 'Saúde'],
     ['tracker', 'Tracker'],
@@ -95,6 +96,65 @@ function renderSubNav(sub) {
         `).join('')}
       </div>
       ${tabGearButton('07')}
+    </div>
+  `;
+}
+
+function renderVidaTodaySubTab() {
+  const today = todayISO();
+  const pendingMeds = state.healthGroups.flatMap(g => g.items.filter(it => !it.taken).map(it => ({ gid: g.id, item: it })));
+  const dueTracker = (state.radar || []).filter(entry => {
+    const last = entry.history?.length ? entry.history[entry.history.length - 1] : null;
+    return last !== today && diffDaysFromToday(last) >= entry.intervalDays;
+  });
+  const upcomingEvents = (state.vida.events || []).filter(ev => ev.status !== 'Feito' && ev.date).slice(0, 4);
+  const consuming = (state.vida.shelf || []).filter(m => m.status === 'Consumindo').slice(0, 4);
+
+  return `
+    <div class="grid-2">
+      <section class="panel">
+        <div class="between mb-2">
+          <div class="sec-title">Saúde & Tracker Hoje</div>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="vida-sub" data-sub="saude">Abrir Saúde →</button>
+        </div>
+        <div class="col" style="gap:6px">
+          ${pendingMeds.map(({ gid, item }) => `
+            <button type="button" class="sub-row" data-action="med-toggle" data-gid="${esc(gid)}" data-id="${esc(item.id)}" style="justify-content:space-between;width:100%">
+              <span class="row"><span class="chk" style="width:15px;height:15px" aria-hidden="true"></span><span class="small">${esc(item.name)}</span></span>
+              <span class="tiny mono primary">${esc(item.timeHint || 'Saúde')}</span>
+            </button>
+          `).join('')}
+          ${dueTracker.map(entry => `
+            <button type="button" class="sub-row" data-action="radar-toggle" data-id="${esc(entry.id)}" style="justify-content:space-between;width:100%">
+              <span class="row"><span class="chk" style="width:15px;height:15px" aria-hidden="true"></span><span class="small">${esc(entry.name)}</span></span>
+              <span class="tiny mono amber">Tracker</span>
+            </button>
+          `).join('')}
+          ${!pendingMeds.length && !dueTracker.length ? `<p class="tiny muted">Saúde e Tracker todos em dia hoje ✓</p>` : ''}
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="between mb-2">
+          <div class="sec-title">Próximos Eventos & Estante</div>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="vida-sub" data-sub="noticias">Notícias →</button>
+        </div>
+        <div class="col" style="gap:6px">
+          ${upcomingEvents.map(ev => `
+            <button type="button" class="sub-row" data-action="ev-open" data-id="${esc(ev.id)}" style="justify-content:space-between;width:100%">
+              <span class="small bold">${esc(ev.title)}</span>
+              <span class="tiny mono primary">${fmtShortDate(ev.date)}</span>
+            </button>
+          `).join('')}
+          ${consuming.map(m => `
+            <div class="between" style="padding:5px 7px;border:1px solid var(--border-soft);border-radius:var(--radius)">
+              <span class="small">${esc(m.title)}</span>
+              <span class="tiny dim mono">${esc(m.type)} · ${m.progress || 0}${m.total ? `/${m.total}` : ''}</span>
+            </div>
+          `).join('')}
+          ${!upcomingEvents.length && !consuming.length ? `<p class="tiny muted">Nenhum evento marcado ou mídia em andamento.</p>` : ''}
+        </div>
+      </section>
     </div>
   `;
 }
@@ -355,8 +415,9 @@ function renderFinancasSubTab() {
 }
 
 export function renderVida(renderFn = () => {}) {
-  const sub = state.subTabs.vida || 'eventos';
+  const sub = state.subTabs.vida || 'hoje';
   const nav = renderSubNav(sub);
+  if (sub === 'hoje') return nav + renderVidaTodaySubTab();
   if (sub === 'saude') return nav + renderSaudeSection();
   if (sub === 'tracker') return nav + renderTrackerSection();
   if (sub === 'noticias') return nav + renderNoticiasSection(renderFn);

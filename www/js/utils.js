@@ -6,10 +6,16 @@ export const NAV_ITEMS = [
   { id: '02', label: 'Dieta', short: 'Dieta', ico: 'utensils' },
   { id: '03', label: 'Estudos', short: 'Estudos', ico: 'book' },
   { id: '04', label: 'Treino', short: 'Treino', ico: 'dumbbell' },
-  { id: '05', label: 'Diário', short: 'Diário', ico: 'notebook' },
+  { id: '05', label: 'Cadernos', short: 'Cadernos', ico: 'notebook' },
   { id: '06', label: 'Projetos', short: 'Projetos', ico: 'folder' },
   { id: '07', label: 'Vida', short: 'Vida', ico: 'compass' }
 ];
+
+export function getOrderedNavItems(order = []) {
+  const valid = Array.isArray(order) ? order.filter(id => NAV_ITEMS.some(n => n.id === id)) : [];
+  const missing = NAV_ITEMS.map(n => n.id).filter(id => !valid.includes(id));
+  return [...valid, ...missing].map(id => NAV_ITEMS.find(n => n.id === id));
+}
 
 /* -------------------- IDS & SEGURANÇA HTML -------------------- */
 export function uid(prefix = 'id') {

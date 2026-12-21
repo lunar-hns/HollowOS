@@ -1,20 +1,26 @@
 import { state, saveState } from '../state.js';
-import { esc, toast, safeCopy, dispatchAction } from '../utils.js';
+import { esc, toast, dispatchAction } from '../utils.js';
 import { icon } from '../icons.js';
 import { openModal, closeModal } from '../ui.js';
 import { playSfx } from './sound.js';
-import { openDriveModal } from './drive.js';
 
 export function tabGearButton(tabId) {
-  return `<button type="button" class="btn btn-ghost btn-icon tab-gear-btn" data-action="open-tab-config" data-tab="${esc(tabId)}" aria-label="Configurações desta aba" title="Configurações desta aba">${icon('settings', 15)}</button>`;
+  if (tabId === '04') {
+    return `<button type="button" class="btn btn-ghost btn-icon tab-gear-btn" data-action="workout-wizard" aria-label="Personalizar ordem Corpo & Mente" title="Personalizar ordem Corpo & Mente">${icon('settings', 15)}</button>`;
+  }
+  if (tabId === '05') {
+    return `<button type="button" class="btn btn-ghost btn-icon tab-gear-btn" data-action="diary-books-manage" aria-label="Gerenciar cadernos e cores" title="Gerenciar cadernos e cores">${icon('settings', 15)}</button>`;
+  }
+  return `<button type="button" class="btn btn-ghost btn-icon tab-gear-btn" data-action="open-tab-config" data-tab="${esc(tabId)}" aria-label="Preferências desta aba" title="Preferências desta aba">${icon('settings', 15)}</button>`;
 }
 
 export function openTabConfigModal(tabId, render = () => {}) {
   playSfx('click');
 
   if (tabId === '01') {
+    const hasCustomOrder = Array.isArray(state.ui.navOrder) && state.ui.navOrder.length > 0;
     openModal(
-      'Configurações — Início & Rotinas',
+      'Preferências — Início',
       `
         <div class="col">
           <div class="card between">
@@ -33,17 +39,10 @@ export function openTabConfigModal(tabId, render = () => {}) {
           </div>
           <div class="card between">
             <div>
-              <div class="small bold">Horários & Alertas das Rotinas</div>
-              <div class="tiny muted">Configure notificações de rotina, água e medicação.</div>
+              <div class="small bold">Ordem das Abas</div>
+              <div class="tiny muted">Segure e arraste qualquer aba na barra para mudar a ordem.</div>
             </div>
-            <button type="button" class="btn btn-xs btn-primary" data-action="tcfg-open-global" data-gtab="notificacoes">Alertas →</button>
-          </div>
-          <div class="card between">
-            <div>
-              <div class="small bold">Nova Rotina</div>
-              <div class="tiny muted">Crie blocos como Manhã, Trabalho, Pós-Treino ou Noite.</div>
-            </div>
-            <button type="button" class="btn btn-xs btn-cyan" data-action="routine-add">+ Rotina</button>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="tcfg-reset-nav" ${!hasCustomOrder ? 'disabled' : ''}>Restaurar padrão</button>
           </div>
         </div>
       `,
@@ -53,37 +52,39 @@ export function openTabConfigModal(tabId, render = () => {}) {
   }
 
   if (tabId === '02') {
+    const t = state.diet.targets || { kcal: 2100, proteinG: 145, carbsG: 220, fatG: 65, fiberG: 28 };
     openModal(
-      'Configurações — Dieta & Cozinha',
+      'Preferências — Dieta',
       `
         <div class="col">
           <div class="card col">
-            <div class="small bold">Preenchimento Rápido da Grade Semanal</div>
-            <div class="tiny muted">Distribui suas opções cadastradas automaticamente na semana.</div>
-            <div class="row-wrap">
+            <div class="small bold">Metas Diárias (Macros & Fibras)</div>
+            <div class="tiny muted">Usadas para calcular seu saldo diário no Cardápio e em Hoje.</div>
+            <div class="grid-3 mt-2">
+              <div class="field mb-0"><label class="label">Kcal</label><input class="input" type="number" min="800" id="tcfg-kcal" value="${esc(t.kcal)}"></div>
+              <div class="field mb-0"><label class="label">Proteína (g)</label><input class="input" type="number" min="20" id="tcfg-prot" value="${esc(t.proteinG)}"></div>
+              <div class="field mb-0"><label class="label">Carbo (g)</label><input class="input" type="number" min="20" id="tcfg-carb" value="${esc(t.carbsG)}"></div>
+            </div>
+            <div class="grid-2 mt-2">
+              <div class="field mb-0"><label class="label">Gordura (g)</label><input class="input" type="number" min="15" id="tcfg-fat" value="${esc(t.fatG)}"></div>
+              <div class="field mb-0"><label class="label">Fibras (g)</label><input class="input" type="number" min="10" id="tcfg-fib" value="${esc(t.fiberG)}"></div>
+            </div>
+            <button type="button" class="btn btn-xs btn-primary mt-2" data-action="tcfg-save-targets">Salvar Metas</button>
+          </div>
+
+          <div class="card col">
+            <div class="small bold">Preencher Grade Semanal Automaticamente</div>
+            <div class="row-wrap mt-1">
               <button type="button" class="btn btn-xs btn-cyan" data-action="diet-autofill" data-mode="weekdays">Seg–Sex</button>
               <button type="button" class="btn btn-xs btn-ghost" data-action="diet-autofill" data-mode="week">Semana Toda</button>
               <button type="button" class="btn btn-xs btn-ghost" data-action="diet-autofill" data-mode="random">↻ Variar</button>
             </div>
           </div>
+
           <div class="card between">
             <div>
-              <div class="small bold">Gerador de Dieta (IA / Offline)</div>
-              <div class="tiny muted">Monta cardápio baseado na sua bioimpedância e objetivo.</div>
-            </div>
-            <button type="button" class="btn btn-xs btn-primary" data-action="diet-open-generator">Abrir</button>
-          </div>
-          <div class="card between">
-            <div>
-              <div class="small bold">Nova Medição de Bioimpedância</div>
-              <div class="tiny muted">Atualize peso, % gordura, massa muscular e TMB.</div>
-            </div>
-            <button type="button" class="btn btn-xs btn-cyan" data-action="bio-add">+ Medição</button>
-          </div>
-          <div class="card between">
-            <div>
-              <div class="small bold">Resetar checks de compras e preparo</div>
-              <div class="tiny muted">Limpa os itens marcados para começar uma nova semana.</div>
+              <div class="small bold">Limpar checks de compras</div>
+              <div class="tiny muted">Desmarca todos os ingredientes da lista atual.</div>
             </div>
             <button type="button" class="btn btn-xs btn-ghost" data-action="shop-reset-checks">Limpar</button>
           </div>
@@ -95,101 +96,24 @@ export function openTabConfigModal(tabId, render = () => {}) {
   }
 
   if (tabId === '03') {
+    const mode = state.studyPlan?.defaultMode || 'pomodoro';
     openModal(
-      'Configurações — Estudos & Hobbies',
+      'Preferências — Estudos',
       `
         <div class="col">
-          <div class="card between">
-            <div>
-              <div class="small bold">Sessão de Foco & Estudos</div>
-              <div class="tiny muted">Configure Pomodoro, Sprint TDAH, Deep Work ou Livre.</div>
-            </div>
-            <button type="button" class="btn btn-xs btn-primary" data-action="study-open-session">Configurar</button>
-          </div>
-          <div class="card between">
-            <div>
-              <div class="small bold">Agenda Semanal de Estudos</div>
-              <div class="tiny muted">Defina qual curso estudar em cada dia da semana.</div>
-            </div>
-            <button type="button" class="btn btn-xs btn-cyan" data-action="tcfg-goto-sub" data-mod="studies" data-sub="agenda">Abrir Agenda</button>
-          </div>
-          <div class="card between">
-            <div>
-              <div class="small bold">Novo Curso / Trilha ou Hobby</div>
-              <div class="tiny muted">Adicione trilhas com matérias ou habilidades com dias fixos.</div>
-            </div>
-            <div class="row" style="gap:4px">
-              <button type="button" class="btn btn-xs btn-ghost" data-action="course-add">+ Curso</button>
-              <button type="button" class="btn btn-xs btn-ghost" data-action="hobby-add">+ Hobby</button>
-            </div>
-          </div>
-        </div>
-      `,
-      `<button type="button" class="btn btn-primary btn-sm" data-action="close-modal">Concluir</button>`
-    );
-    return;
-  }
-
-  if (tabId === '04') {
-    const loc = state.ui.activeWorkoutLoc || 'academia';
-    openModal(
-      'Configurações — Treino & Corpo e Mente',
-      `
-        <div class="col">
-          <div class="card between" style="border-color:var(--primary-line);background:var(--primary-soft)">
-            <div>
-              <div class="small bold primary">Ordem Pessoal da Sessão Corpo & Mente</div>
-              <div class="tiny muted">Reordene (↑ ↓) respiração, meditação, alongamento e treino.</div>
-            </div>
-            <button type="button" class="btn btn-xs btn-primary" data-action="workout-wizard">Personalizar →</button>
-          </div>
           <div class="card col">
-            <div class="small bold">Local padrão exibido na aba</div>
-            <div class="row-wrap">
-              ${[['academia', 'Academia'], ['casa', 'Casa'], ['praca', 'Praça']].map(([k, lbl]) => `
-                <button type="button" class="btn btn-xs ${loc === k ? 'btn-primary' : 'btn-ghost'}" data-action="tcfg-workout-loc" data-loc="${k}">${lbl}</button>
+            <div class="small bold">Ritmo Padrão de Foco</div>
+            <div class="tiny muted">Define o preset aberto por padrão ao iniciar Foco & Estudos.</div>
+            <div class="row-wrap mt-1">
+              ${[
+                ['sprint', 'Sprint TDAH (15/5)'],
+                ['pomodoro', 'Pomodoro (25/5)'],
+                ['deep', 'Deep Work (45/10)'],
+                ['free', 'Livre']
+              ].map(([k, lbl]) => `
+                <button type="button" class="btn btn-xs ${mode === k ? 'btn-primary' : 'btn-ghost'}" data-action="tcfg-study-mode" data-mode="${k}">${lbl}</button>
               `).join('')}
             </div>
-          </div>
-          <div class="card between">
-            <div>
-              <div class="small bold">Agenda Semanal de Treinos</div>
-              <div class="tiny muted">Escolha os dias de treino e os dias de descanso (Seg–Dom).</div>
-            </div>
-            <button type="button" class="btn btn-xs btn-cyan" data-action="tcfg-goto-sub" data-mod="workout" data-sub="agenda">Abrir Agenda</button>
-          </div>
-        </div>
-      `,
-      `<button type="button" class="btn btn-primary btn-sm" data-action="close-modal">Concluir</button>`
-    );
-    return;
-  }
-
-  if (tabId === '05') {
-    openModal(
-      'Configurações — Diário',
-      `
-        <div class="col">
-          <div class="card between">
-            <div>
-              <div class="small bold">Gerenciar Cadernos</div>
-              <div class="tiny muted">Crie, renomeie ou exclua cadernos do diário.</div>
-            </div>
-            <button type="button" class="btn btn-xs btn-primary" data-action="diary-books-manage">Gerenciar</button>
-          </div>
-          <div class="card between">
-            <div>
-              <div class="small bold">Exportar Páginas em Texto</div>
-              <div class="tiny muted">Copia todas as páginas do diário em Markdown limpo.</div>
-            </div>
-            <button type="button" class="btn btn-xs btn-cyan" data-action="tcfg-diary-export">Copiar</button>
-          </div>
-          <div class="card between">
-            <div>
-              <div class="small bold">OCR de Foto de Caderno (IA)</div>
-              <div class="tiny muted">Configure sua chave gratuita do Gemini para transcrever fotos.</div>
-            </div>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="tcfg-open-global" data-gtab="sync">Chave IA →</button>
           </div>
         </div>
       `,
@@ -201,7 +125,7 @@ export function openTabConfigModal(tabId, render = () => {}) {
   if (tabId === '06') {
     const doneInbox = (state.inbox || []).filter(i => i.done).length;
     openModal(
-      'Configurações — Projetos & Inbox',
+      'Preferências — Projetos',
       `
         <div class="col">
           <div class="card between">
@@ -210,20 +134,6 @@ export function openTabConfigModal(tabId, render = () => {}) {
               <div class="tiny muted">Remove apenas itens já marcados como feitos do Inbox.</div>
             </div>
             <button type="button" class="btn btn-xs btn-ghost" data-action="tcfg-inbox-clear" ${!doneInbox ? 'disabled' : ''}>Limpar</button>
-          </div>
-          <div class="card between">
-            <div>
-              <div class="small bold">Quebra de Etapas com IA</div>
-              <div class="tiny muted">Configure sua chave gratuita do Gemini para quebrar projetos grandes.</div>
-            </div>
-            <button type="button" class="btn btn-xs btn-cyan" data-action="tcfg-open-global" data-gtab="sync">Chave IA →</button>
-          </div>
-          <div class="card between">
-            <div>
-              <div class="small bold">Novo Projeto</div>
-              <div class="tiny muted">Crie metas com etapas, prazo e orçamento.</div>
-            </div>
-            <button type="button" class="btn btn-xs btn-primary" data-action="prj-add">+ Projeto</button>
           </div>
         </div>
       `,
@@ -234,39 +144,22 @@ export function openTabConfigModal(tabId, render = () => {}) {
 
   if (tabId === '07') {
     openModal(
-      'Configurações — Vida (Eventos, Saúde, Tracker & Estantes)',
+      'Preferências — Vida',
       `
         <div class="col">
           <div class="card col">
-            <div class="small bold">Sua Cidade (Clima dos Eventos & Lugares)</div>
-            <div class="row">
+            <div class="small bold">Sua Cidade (Clima de Eventos & Notícias)</div>
+            <div class="row mt-1">
               <input class="input flex-1" id="tcfg-vida-city" value="${esc(state.userCity || '')}" placeholder="Ex: São Paulo, SP">
               <button type="button" class="btn btn-xs btn-primary" data-action="tcfg-save-city">Salvar</button>
             </div>
           </div>
           <div class="card between">
             <div>
-              <div class="small bold">Importar / Conectar Estantes</div>
+              <div class="small bold">Conectar / Importar Estantes</div>
               <div class="tiny muted">AniList, MyAnimeList, Letterboxd/Goodreads CSV ou links externos.</div>
             </div>
             <button type="button" class="btn btn-xs btn-cyan" data-action="shelf-connect">Conectar</button>
-          </div>
-          <div class="card between">
-            <div>
-              <div class="small bold">Saúde & Tracker</div>
-              <div class="tiny muted">Adicione grupos de saúde ou novos itens recorrentes no Tracker.</div>
-            </div>
-            <div class="row" style="gap:4px">
-              <button type="button" class="btn btn-xs btn-ghost" data-action="hg-add">+ Saúde</button>
-              <button type="button" class="btn btn-xs btn-ghost" data-action="radar-add">+ Tracker</button>
-            </div>
-          </div>
-          <div class="card between">
-            <div>
-              <div class="small bold">Alertas de Medicação</div>
-              <div class="tiny muted">Ative lembretes de horário para seus itens de Saúde.</div>
-            </div>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="tcfg-open-global" data-gtab="notificacoes">Alertas →</button>
           </div>
         </div>
       `,
@@ -288,27 +181,32 @@ const CLICK_ACTIONS = {
     saveState();
     openTabConfigModal('01', render);
   },
-  'tcfg-open-global': (el, render) => {
-    state.ui.settingsTab = el.dataset.gtab || 'perfil';
-    openDriveModal(render);
-  },
-  'tcfg-workout-loc': (el, render) => {
-    state.ui.activeWorkoutLoc = el.dataset.loc;
+  'tcfg-reset-nav': (_, render) => {
+    state.ui.navOrder = [];
     saveState();
     render();
-    openTabConfigModal('04', render);
+    openTabConfigModal('01', render);
+    toast('Ordem padrão das abas restaurada!', 'emerald');
   },
-  'tcfg-goto-sub': (el, render) => {
-    state.subTabs[el.dataset.mod] = el.dataset.sub;
+  'tcfg-save-targets': (_, render) => {
+    state.diet.targets = {
+      kcal: Math.max(800, Number(document.getElementById('tcfg-kcal')?.value) || 2100),
+      proteinG: Math.max(20, Number(document.getElementById('tcfg-prot')?.value) || 145),
+      carbsG: Math.max(20, Number(document.getElementById('tcfg-carb')?.value) || 220),
+      fatG: Math.max(15, Number(document.getElementById('tcfg-fat')?.value) || 65),
+      fiberG: Math.max(10, Number(document.getElementById('tcfg-fib')?.value) || 28)
+    };
     saveState();
     closeModal();
     render();
+    toast('Metas nutricionais atualizadas!', 'emerald');
   },
-  'tcfg-diary-export': () => {
-    const md = (state.diary || [])
-      .map(e => `## ${e.date} — ${e.title} (${e.mood})\n\n${e.content || ''}\n`)
-      .join('\n---\n\n');
-    safeCopy(md || 'Diário vazio.', 'Páginas do diário copiadas em Markdown!');
+  'tcfg-study-mode': (el, render) => {
+    if (!state.studyPlan) state.studyPlan = { defaultMode: 'pomodoro', week: {} };
+    state.studyPlan.defaultMode = el.dataset.mode;
+    saveState();
+    openTabConfigModal('03', render);
+    toast('Ritmo padrão de estudos salvo!', 'emerald');
   },
   'tcfg-inbox-clear': (_, render) => {
     state.inbox = (state.inbox || []).filter(i => !i.done);

@@ -1,5 +1,5 @@
 import { state, saveState, checkRollover } from './state.js';
-import { NAV_ITEMS, uid, esc, toast } from './utils.js';
+import { getOrderedNavItems, uid, esc, toast } from './utils.js';
 import { icon } from './icons.js';
 import { openModal, closeModal, isModalOpen } from './ui.js';
 import { applyThemePreferences, handleDriveClick, handleDriveChange, handleDriveInput } from './services/drive.js';
@@ -13,7 +13,7 @@ import {
   handleMusicInput,
   isMusicPlaying
 } from './services/musicPlayer.js';
-import { kitchen, closeKitchenMode, handleKitchenClick } from './services/kitchen.js';
+import { kitchen, closeKitchenMode, handleKitchenClick, handleKitchenChange } from './services/kitchen.js';
 import { renderTrackerAndRoutines, handleRotinaClick } from './modules/rotina.js';
 import { handleNoticiasClick } from './modules/noticias.js';
 import { handleSaudeClick } from './modules/saude.js';
@@ -116,28 +116,175 @@ function renderWaterWidget() {
   }
 }
 
-function renderNav() {
-  document.getElementById('desktop-nav').innerHTML = NAV_ITEMS.map(item => `
-    <button
-      type="button"
-      class="nav-tab ${state.activeTab === item.id ? 'active' : ''}"
-      data-action="switch-tab"
-      data-tab="${item.id}"
-      aria-current="${state.activeTab === item.id ? 'page' : 'false'}"
-    >${icon(item.ico, 13)}<span>${item.label}</span></button>
-  `).join('');
+let suppressNavClickUntil = 0;
 
-  document.getElementById('mobile-nav').innerHTML = NAV_ITEMS.map(item => `
-    <button
-      type="button"
-      class="mob-tab ${state.activeTab === item.id ? 'active' : ''}"
-      data-action="switch-tab"
-      data-tab="${item.id}"
-      aria-current="${state.activeTab === item.id ? 'page' : 'false'}"
-    >
-      <span class="ico" aria-hidden="true">${icon(item.ico, 15)}</span><span>${item.short}</span>
-    </button>
-  `).join('');
+function reorderNavTabs(fromId, toId) {
+  if (!fromId || !toId || fromId === toId) return;
+  const order = getOrderedNavItems(state.ui.navOrder).map(i => i.id);
+  const fromIdx = order.indexOf(fromId);
+  const toIdx = order.indexOf(toId);
+  if (fromIdx < 0 || toIdx < 0) return;
+  const [moved] = order.splice(fromIdx, 1);
+  order.splice(toIdx, 0, moved);
+  state.ui.navOrder = order;
+  saveState();
+  playSfx('pop');
+  renderNav();
+  toast('Ordem das abas atualizada!', 'emerald');
+}
+
+function setupNavDragAndDrop() {
+  const desk = document.getElementById('desktop-nav');
+  if (desk && !desk.dataset.dndReady) {
+    desk.dataset.dndReady = '1';
+    let dragId = null;
+
+    desk.addEventListener('dragstart', (e) => {
+      const btn = e.target.closest('.nav-tab[data-tab]');
+      if (!btn) return;
+      dragId = btn.dataset.tab;
+      btn.classList.add('dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', dragId);
+      }
+    });
+
+    desk.addEventListener('dragover', (e) => {
+      const btn = e.target.closest('.nav-tab[data-tab]');
+      if (!btn || !dragId || btn.dataset.tab === dragId) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      desk.querySelectorAll('.nav-tab.drag-over').forEach(el => el.classList.remove('drag-over'));
+      btn.classList.add('drag-over');
+    });
+
+    desk.addEventListener('dragleave', (e) => {
+      const btn = e.target.closest('.nav-tab[data-tab]');
+      if (btn) btn.classList.remove('drag-over');
+    });
+
+    desk.addEventListener('drop', (e) => {
+      const btn = e.target.closest('.nav-tab[data-tab]');
+      if (!btn || !dragId) return;
+      e.preventDefault();
+      const targetId = btn.dataset.tab;
+      desk.querySelectorAll('.nav-tab.drag-over, .nav-tab.dragging').forEach(el => {
+        el.classList.remove('drag-over');
+        el.classList.remove('dragging');
+      });
+      if (dragId !== targetId) {
+        suppressNavClickUntil = Date.now() + 250;
+        reorderNavTabs(dragId, targetId);
+      }
+      dragId = null;
+    });
+
+    desk.addEventListener('dragend', () => {
+      dragId = null;
+      desk.querySelectorAll('.nav-tab.drag-over, .nav-tab.dragging').forEach(el => {
+        el.classList.remove('drag-over');
+        el.classList.remove('dragging');
+      });
+    });
+  }
+
+  // Mobile: segure por 320ms e arraste para reordenar
+  const mob = document.getElementById('mobile-nav');
+  if (mob && !mob.dataset.dndReady) {
+    mob.dataset.dndReady = '1';
+    let holdTimer = null;
+    let dragId = null;
+    let hoverId = null;
+
+    const clearMobDrag = () => {
+      if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+      dragId = null;
+      hoverId = null;
+      mob.querySelectorAll('.mob-tab.dragging, .mob-tab.drag-over').forEach(el => {
+        el.classList.remove('dragging');
+        el.classList.remove('drag-over');
+      });
+    };
+
+    mob.addEventListener('touchstart', (e) => {
+      const btn = e.target.closest('.mob-tab[data-tab]');
+      if (!btn) return;
+      const startId = btn.dataset.tab;
+      holdTimer = setTimeout(() => {
+        dragId = startId;
+        btn.classList.add('dragging');
+        playSfx('click');
+        if (navigator.vibrate) navigator.vibrate(25);
+      }, 320);
+    }, { passive: true });
+
+    mob.addEventListener('touchmove', (e) => {
+      if (!dragId) {
+        if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+        return;
+      }
+      e.preventDefault();
+      const touch = e.touches?.[0];
+      if (!touch) return;
+      const target = document.elementFromPoint(touch.clientX, touch.clientY)?.closest?.('.mob-tab[data-tab]');
+      mob.querySelectorAll('.mob-tab.drag-over').forEach(el => el.classList.remove('drag-over'));
+      if (target && target.dataset.tab !== dragId) {
+        hoverId = target.dataset.tab;
+        target.classList.add('drag-over');
+      } else {
+        hoverId = null;
+      }
+    }, { passive: false });
+
+    mob.addEventListener('touchend', () => {
+      if (dragId && hoverId && dragId !== hoverId) {
+        suppressNavClickUntil = Date.now() + 300;
+        reorderNavTabs(dragId, hoverId);
+      } else if (dragId) {
+        suppressNavClickUntil = Date.now() + 250;
+      }
+      clearMobDrag();
+    });
+
+    mob.addEventListener('touchcancel', clearMobDrag);
+  }
+}
+
+function renderNav() {
+  const ordered = getOrderedNavItems(state.ui.navOrder);
+  const desk = document.getElementById('desktop-nav');
+  const mob = document.getElementById('mobile-nav');
+
+  if (desk) {
+    desk.innerHTML = ordered.map(item => `
+      <button
+        type="button"
+        class="nav-tab ${state.activeTab === item.id ? 'active' : ''}"
+        draggable="true"
+        data-action="switch-tab"
+        data-tab="${item.id}"
+        title="${item.label} · Arraste para mudar a ordem"
+        aria-current="${state.activeTab === item.id ? 'page' : 'false'}"
+      >${icon(item.ico, 13)}<span>${item.label}</span></button>
+    `).join('');
+  }
+
+  if (mob) {
+    mob.innerHTML = ordered.map(item => `
+      <button
+        type="button"
+        class="mob-tab ${state.activeTab === item.id ? 'active' : ''}"
+        data-action="switch-tab"
+        data-tab="${item.id}"
+        aria-current="${state.activeTab === item.id ? 'page' : 'false'}"
+      >
+        <span class="ico" aria-hidden="true">${icon(item.ico, 15)}</span><span>${item.short}</span>
+      </button>
+    `).join('');
+  }
+
+  setupNavDragAndDrop();
 }
 
 let lastRenderedTabKey = '';
@@ -149,7 +296,8 @@ export function render() {
   const main = document.getElementById('app-main');
   const renderTab = TAB_RENDERERS[state.activeTab];
   if (renderTab && main) {
-    const tabKey = `${state.activeTab}:${state.subTabs[state.activeTab === '01' ? 'routine' : (state.activeTab === '02' ? 'diet' : '')] || ''}`;
+    const subKeyMap = { '01': 'routine', '02': 'diet', '03': 'studies', '04': 'workout', '05': 'diary', '06': 'projects', '07': 'vida' };
+    const tabKey = `${state.activeTab}:${state.subTabs[subKeyMap[state.activeTab]] || ''}`;
     main.innerHTML = renderTab();
     if (tabKey !== lastRenderedTabKey) {
       lastRenderedTabKey = tabKey;
@@ -270,6 +418,7 @@ function openQuickDumpModal() {
 const GLOBAL_CLICK_ACTIONS = {
   'close-modal': () => closeModal(),
   'switch-tab': (el) => {
+    if (Date.now() < suppressNavClickUntil) return;
     state.activeTab = el.dataset.tab;
     playSfx('click');
     saveState();
@@ -320,6 +469,7 @@ const CLICK_HANDLERS = [
 ];
 
 const CHANGE_HANDLERS = [
+  handleKitchenChange,
   handleDietaChange,
   handleTreinoChange,
   handleEstudosChange,

@@ -214,6 +214,21 @@
   opacity: 1;
 }
 
+.nav-tab[draggable="true"] {
+  cursor: grab;
+}
+
+.nav-tab.dragging {
+  opacity: 0.45;
+  cursor: grabbing;
+}
+
+.nav-tab.drag-over {
+  border-left: 2px solid var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
 /* ==================== NAVEGAÇÃO INFERIOR MOBILE ==================== */
 .mob-nav {
   display: none;
@@ -259,6 +274,17 @@
 .mob-tab.active {
   color: var(--primary);
   border-top-color: var(--primary);
+}
+
+.mob-tab.dragging {
+  opacity: 0.5;
+  transform: scale(1.06);
+  color: var(--primary);
+}
+
+.mob-tab.drag-over {
+  border-left: 2px solid var(--primary);
+  background: var(--primary-soft);
 }
 
 /* ==================== CONTAINER, PAINÉIS & CARDS ==================== */

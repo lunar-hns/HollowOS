@@ -15,7 +15,7 @@ export function openContactModal() {
       <div class="col">
         <div class="card col" style="border-color:var(--primary-line);background:var(--primary-soft)">
           <div class="row" style="gap:8px">
-            <span class="badge badge-cyan">HOLLOWOS v5.0</span>
+            <span class="badge badge-cyan">HOLLOWOS v5.5</span>
             <span class="tiny mono muted">Offline-first · Anti-TDAH</span>
           </div>
           <p class="small">

@@ -1,4 +1,4 @@
-import { state, saveState } from '../state.js';
+import { state } from '../state.js';
 import { uid, esc, fmtTimer, toast, dispatchAction } from '../utils.js';
 import { icon } from '../icons.js';
 import { closeModal } from '../ui.js';
@@ -6,23 +6,23 @@ import { RECIPE_POOL } from './recipePool.js';
 import { playSfx } from './sound.js';
 import { fireSystemNotification } from './notifications.js';
 
-/* ==================== ESTADO DO MODO COZINHA MULTI-TIMER ==================== */
+/* ==================== MODO COZINHA SIMPLES & LIMPO ==================== */
 export const kitchen = {
   active: false,
-  selectedRecipeIds: [], // receitas abertas na tela simultaneamente
-  checkedIngredients: {}, // key -> boolean
-  checkedSteps: {}, // key -> boolean
+  activeRecipeId: '',
+  checkedIngredients: {},
+  checkedSteps: {},
   timers: [], // [{ id, label, totalSec, secLeft, running, ringing }]
   tickId: null
 };
 
-function getAllAvailableRecipes() {
+function getAllRecipes() {
   const userCombos = (state.diet?.combos || []).map(c => ({
     ...c,
     source: 'combo',
     steps: Array.isArray(c.steps) && c.steps.length
       ? c.steps
-      : (c.prepNote ? [c.prepNote] : ['Prepare os ingredientes e ajuste temperos a gosto.']),
+      : (c.prepNote ? [c.prepNote] : ['Separe os ingredientes, tempere a gosto e prepare.']),
     timers: Array.isArray(c.timers) ? c.timers : []
   }));
   const poolItems = RECIPE_POOL.map(r => ({ ...r, source: 'pool' }));
@@ -33,53 +33,34 @@ function ensureKitchenTicker() {
   if (kitchen.tickId) return;
   kitchen.tickId = setInterval(() => {
     if (!kitchen.active) return;
-    let changed = false;
-    let rangNow = false;
+    let rang = false;
 
     kitchen.timers.forEach(t => {
-      if (!t.running) return;
-      if (t.secLeft > 0) {
-        t.secLeft -= 1;
-        changed = true;
-        if (t.secLeft === 0) {
-          t.running = false;
-          t.ringing = true;
-          rangNow = true;
-          toast(`⏰ Timer pronto: ${t.label}!`, 'emerald');
-          fireSystemNotification('HollowOS Cozinha', `Timer finalizado: ${t.label}`);
-        }
+      if (!t.running || t.secLeft <= 0) return;
+      t.secLeft -= 1;
+      const clk = document.getElementById(`kt-clk-${t.id}`);
+      if (clk) clk.textContent = fmtTimer(t.secLeft);
+      if (t.secLeft === 0) {
+        t.running = false;
+        t.ringing = true;
+        rang = true;
+        toast(`⏰ Pronto: ${t.label}!`, 'emerald');
+        fireSystemNotification('HollowOS Cozinha', `Timer finalizado: ${t.label}`);
       }
     });
 
-    if (rangNow) playSfx('alarm');
-
-    if (changed) {
-      // Atualiza os relógios no DOM sem destruir inputs digitados
-      kitchen.timers.forEach(t => {
-        const clk = document.getElementById(`kt-clk-${t.id}`);
-        if (clk) clk.textContent = fmtTimer(t.secLeft);
-        if (t.ringing) {
-          const card = document.getElementById(`kt-card-${t.id}`);
-          if (card && !card.classList.contains('ringing')) renderKitchenOverlay();
-        }
-      });
+    if (rang) {
+      playSfx('alarm');
+      renderKitchenOverlay();
     }
   }, 1000);
 }
 
-function stopKitchenTickerIfIdle() {
-  const anyRunning = kitchen.timers.some(t => t.running);
-  if (!anyRunning && !kitchen.active && kitchen.tickId) {
-    clearInterval(kitchen.tickId);
-    kitchen.tickId = null;
-  }
-}
-
 export function addKitchenTimer(label, minutes) {
-  const sec = Math.max(10, Math.round((Number(minutes) || 5) * 60));
+  const sec = Math.max(10, Math.round((Number(minutes) || 10) * 60));
   kitchen.timers.push({
     id: uid('kt'),
-    label: String(label || 'Panela / Forno').trim(),
+    label: String(label || 'Timer').trim(),
     totalSec: sec,
     secLeft: sec,
     running: true,
@@ -93,32 +74,13 @@ export function addKitchenTimer(label, minutes) {
 export function openKitchenMode(initialRecipeId = null) {
   closeModal();
   kitchen.active = true;
-  const all = getAllAvailableRecipes();
+  const all = getAllRecipes();
 
   if (initialRecipeId && all.some(r => r.id === initialRecipeId)) {
-    if (!kitchen.selectedRecipeIds.includes(initialRecipeId)) {
-      kitchen.selectedRecipeIds.unshift(initialRecipeId);
-    }
-  } else if (!kitchen.selectedRecipeIds.length && all.length) {
-    // Pré-seleciona o almoço/principal ou a primeira opção
-    const firstMain = all.find(r => r.category === 'principal') || all[0];
-    if (firstMain) kitchen.selectedRecipeIds = [firstMain.id];
-  }
-
-  // Se não há nenhum timer ainda, pré-carrega timers sugeridos parados da primeira receita
-  if (!kitchen.timers.length && kitchen.selectedRecipeIds.length) {
-    const rec = all.find(r => r.id === kitchen.selectedRecipeIds[0]);
-    (rec?.timers || []).forEach(tm => {
-      const sec = Math.max(30, Math.round((Number(tm.minutes) || 10) * 60));
-      kitchen.timers.push({
-        id: uid('kt'),
-        label: tm.label,
-        totalSec: sec,
-        secLeft: sec,
-        running: false,
-        ringing: false
-      });
-    });
+    kitchen.activeRecipeId = initialRecipeId;
+  } else if (!kitchen.activeRecipeId || !all.some(r => r.id === kitchen.activeRecipeId)) {
+    const first = all.find(r => r.category === 'principal') || all[0];
+    kitchen.activeRecipeId = first?.id || '';
   }
 
   ensureKitchenTicker();
@@ -128,7 +90,10 @@ export function openKitchenMode(initialRecipeId = null) {
 
 export function closeKitchenMode() {
   kitchen.active = false;
-  stopKitchenTickerIfIdle();
+  if (!kitchen.timers.some(t => t.running) && kitchen.tickId) {
+    clearInterval(kitchen.tickId);
+    kitchen.tickId = null;
+  }
   const el = document.getElementById('kitchen-overlay');
   if (el) {
     el.classList.add('hidden');
@@ -145,170 +110,109 @@ export function renderKitchenOverlay() {
   }
 
   el.classList.remove('hidden');
-  const allRecipes = getAllAvailableRecipes();
-  const selected = kitchen.selectedRecipeIds
-    .map(id => allRecipes.find(r => r.id === id))
-    .filter(Boolean);
-
-  // Agrega todos os ingredientes das receitas selecionadas na tela
-  const allIngredients = [];
-  selected.forEach(rec => {
-    (rec.ingredients || []).forEach((ing, idx) => {
-      allIngredients.push({
-        key: `${rec.id}__i${idx}`,
-        recipeName: rec.name,
-        name: ing.name,
-        qty: ing.qty,
-        unit: ing.unit || 'g',
-        batch: !!ing.batch
-      });
-    });
-  });
-
+  const all = getAllRecipes();
+  const recipe = all.find(r => r.id === kitchen.activeRecipeId) || all[0] || null;
   const runningCount = kitchen.timers.filter(t => t.running).length;
 
   el.innerHTML = `
-    <div class="kitchen-shell">
+    <div class="kitchen-shell" style="max-width:860px">
+      <!-- TOPO LIMPO -->
       <div class="between" style="border-bottom:1px solid var(--border);padding-bottom:10px;gap:8px;flex-wrap:wrap">
         <div class="row" style="gap:8px">
           <span class="badge badge-cyan">${icon('flame', 12)} Modo Cozinha</span>
-          <strong class="small">Receitas na Tela + Multi-Timer Simultâneo</strong>
-          ${runningCount ? `<span class="badge badge-amber">${runningCount} rodando</span>` : ''}
+          <select class="select tiny" id="kt-recipe-sel" style="max-width:260px;padding:5px 8px" data-action="kitchen-pick-recipe" aria-label="Escolher receita">
+            <optgroup label="Meu Cardápio">
+              ${all.filter(r => r.source === 'combo').map(r => `<option value="${esc(r.id)}" ${recipe?.id === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
+            </optgroup>
+            <optgroup label="Pool de Receitas">
+              ${all.filter(r => r.source === 'pool').map(r => `<option value="${esc(r.id)}" ${recipe?.id === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
+            </optgroup>
+          </select>
         </div>
         <div class="row" style="gap:6px">
-          <button type="button" class="btn btn-xs btn-ghost" data-action="open-music-modal">${icon('music', 13)} Música</button>
-          <button type="button" class="btn btn-xs btn-rose" data-action="kitchen-close">Sair da Cozinha ✕</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="open-music-modal">${icon('music', 13)}</button>
+          <button type="button" class="btn btn-xs btn-rose" data-action="kitchen-close">Sair ✕</button>
         </div>
       </div>
 
-      <!-- Barra de seleção de receitas simultâneas -->
-      <div class="card col" style="gap:8px">
-        <div class="between">
-          <div class="tiny bold">Receitas abertas agora (${selected.length}) — cozinhe uma ou várias ao mesmo tempo</div>
-          <div class="row" style="gap:6px">
-            <select class="select tiny" id="kt-add-recipe-sel" style="max-width:250px;padding:5px 8px">
-              <option value="">+ Abrir outra receita na tela...</option>
-              <optgroup label="Seu Cardápio">
-                ${allRecipes.filter(r => r.source === 'combo').map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('')}
-              </optgroup>
-              <optgroup label="Pool de Receitas">
-                ${allRecipes.filter(r => r.source === 'pool').map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('')}
-              </optgroup>
-            </select>
-            <button type="button" class="btn btn-xs btn-primary" data-action="kitchen-add-recipe">Abrir</button>
-          </div>
-        </div>
-        ${selected.length ? `
-          <div class="row-wrap">
-            ${selected.map(rec => `
-              <span class="badge badge-cyan" style="gap:6px">
-                ${esc(rec.name)}
-                <button type="button" style="background:none;border:none;color:inherit;cursor:pointer;padding:0 2px" data-action="kitchen-rem-recipe" data-id="${esc(rec.id)}" aria-label="Remover receita da tela">✕</button>
-              </span>
-            `).join('')}
-          </div>
-        ` : `<p class="tiny muted">Selecione uma receita acima para ver ingredientes e passos na tela.</p>`}
-      </div>
-
+      <!-- 2 BLOCOS CALMOS: RECEITA À ESQUERDA, TIMERS À DIREITA -->
       <div class="kitchen-grid">
-        <!-- COLUNA ESQUERDA: INGREDIENTES + PASSOS DAS RECEITAS -->
-        <div class="col">
-          <div class="card col">
-            <div class="between">
-              <div class="small bold">Ingredientes (${allIngredients.length})</div>
-              <button type="button" class="btn btn-xs btn-ghost" data-action="kitchen-reset-checks">Limpar checks</button>
+        <div class="card col" style="gap:12px">
+          ${recipe ? `
+            <div>
+              <div class="small bold primary" style="font-size:15px">${esc(recipe.name)}</div>
+              ${recipe.prepNote ? `<div class="tiny muted mt-1">${esc(recipe.prepNote)}</div>` : ''}
             </div>
-            ${allIngredients.length ? `
-              <div class="col" style="gap:5px">
-                ${allIngredients.map(ing => {
-                  const done = !!kitchen.checkedIngredients[ing.key];
+
+            ${(recipe.timers || []).length ? `
+              <div class="row-wrap" style="gap:5px">
+                ${recipe.timers.map(tm => `
+                  <button type="button" class="btn btn-xs btn-cyan" data-action="kitchen-spawn-timer" data-lbl="${esc(tm.label)}" data-min="${tm.minutes}">
+                    ▶ ${esc(tm.label)} (${tm.minutes}m)
+                  </button>
+                `).join('')}
+              </div>
+            ` : ''}
+
+            <div>
+              <div class="tiny mono muted mb-1">INGREDIENTES</div>
+              <div class="col" style="gap:4px">
+                ${(recipe.ingredients || []).map((ing, idx) => {
+                  const key = `${recipe.id}__i${idx}`;
+                  const done = !!kitchen.checkedIngredients[key];
                   return `
-                    <button type="button" class="kt-ing-row ${done ? 'done' : ''}" data-action="kitchen-toggle-ing" data-key="${esc(ing.key)}" style="text-align:left">
-                      <span class="chk ${done ? 'on' : ''}" style="width:16px;height:16px;font-size:10px" aria-hidden="true">${done ? '✓' : ''}</span>
+                    <button type="button" class="kt-ing-row ${done ? 'done' : ''}" data-action="kitchen-toggle-ing" data-key="${esc(key)}" style="text-align:left">
+                      <span class="chk ${done ? 'on' : ''}" style="width:15px;height:15px;font-size:10px" aria-hidden="true">${done ? '✓' : ''}</span>
                       <span class="small flex-1">${esc(ing.name)}</span>
-                      <span class="tiny mono primary">${esc(String(ing.qty))} ${esc(ing.unit)}</span>
+                      <span class="tiny mono primary">${esc(String(ing.qty))} ${esc(ing.unit || 'g')}</span>
                     </button>
                   `;
-                }).join('')}
+                }).join('') || `<p class="tiny dim">Sem ingredientes listados.</p>`}
               </div>
-            ` : `<p class="tiny dim">Nenhum ingrediente listado ainda.</p>`}
-          </div>
+            </div>
 
-          ${selected.map(rec => `
-            <div class="card col">
-              <div class="between">
-                <div>
-                  <div class="small bold primary">${esc(rec.name)}</div>
-                  ${rec.prepNote ? `<div class="tiny muted">${esc(rec.prepNote)}</div>` : ''}
-                </div>
-                <div class="row-wrap">
-                  ${(rec.timers || []).map(tm => `
-                    <button type="button" class="btn btn-xs btn-cyan" data-action="kitchen-spawn-timer" data-lbl="${esc(tm.label)}" data-min="${tm.minutes}">
-                      ${icon('clock', 11)} + ${esc(tm.label)} (${tm.minutes}m)
-                    </button>
-                  `).join('')}
-                </div>
-              </div>
-              <div class="col" style="gap:5px">
-                ${(rec.steps || []).map((st, sIdx) => {
-                  const sKey = `${rec.id}__s${sIdx}`;
-                  const done = !!kitchen.checkedSteps[sKey];
+            <div>
+              <div class="tiny mono muted mb-1">PASSO A PASSO</div>
+              <div class="col" style="gap:4px">
+                ${(recipe.steps || []).map((st, idx) => {
+                  const key = `${recipe.id}__s${idx}`;
+                  const done = !!kitchen.checkedSteps[key];
                   return `
-                    <button type="button" class="kt-ing-row ${done ? 'done' : ''}" data-action="kitchen-toggle-step" data-key="${esc(sKey)}" style="text-align:left">
-                      <span class="chk ${done ? 'on' : ''}" style="width:16px;height:16px;font-size:10px" aria-hidden="true">${done ? '✓' : sIdx + 1}</span>
+                    <button type="button" class="kt-ing-row ${done ? 'done' : ''}" data-action="kitchen-toggle-step" data-key="${esc(key)}" style="text-align:left">
+                      <span class="chk ${done ? 'on' : ''}" style="width:15px;height:15px;font-size:10px" aria-hidden="true">${done ? '✓' : idx + 1}</span>
                       <span class="small flex-1">${esc(st)}</span>
                     </button>
                   `;
                 }).join('')}
               </div>
             </div>
-          `).join('')}
-
-          ${state.diet.prepSteps?.length ? `
-            <details class="card">
-              <summary class="small bold" style="cursor:pointer">Seu Roteiro de Preparo em Lote (${state.diet.prepSteps.length} passos)</summary>
-              <div class="col mt-2" style="gap:5px">
-                ${state.diet.prepSteps.map(ps => `
-                  <div class="between" style="padding:5px 6px;border:1px solid var(--border-soft);border-radius:var(--radius)">
-                    <span class="small">${esc(ps.title)}</span>
-                    ${ps.durationSec ? `<button type="button" class="btn btn-xs btn-ghost" data-action="kitchen-spawn-timer" data-lbl="${esc(ps.title)}" data-min="${Math.max(1, Math.round(ps.durationSec / 60))}">▶ ${Math.round(ps.durationSec / 60)}m</button>` : ''}
-                  </div>
-                `).join('')}
-              </div>
-            </details>
-          ` : ''}
+          ` : `<p class="small muted">Selecione uma receita acima.</p>`}
         </div>
 
-        <!-- COLUNA DIREITA: MULTI-TIMER SIMULTÂNEO -->
-        <div class="col">
-          <div class="card col">
-            <div class="small bold">${icon('clock', 14)} Multi-Timer de Cozinha</div>
-            <div class="tiny muted">Rode vários timers ao mesmo tempo (arroz, airfryer, pressão, legumes...).</div>
-
+        <div class="col" style="gap:10px">
+          <div class="card col" style="gap:8px">
+            <div class="between">
+              <div class="small bold">${icon('clock', 14)} Timers (${kitchen.timers.length})</div>
+              ${runningCount ? `<span class="badge badge-cyan">${runningCount} ativo${runningCount > 1 ? 's' : ''}</span>` : ''}
+            </div>
             <div class="row" style="gap:6px">
               <input class="input flex-1" id="kt-new-lbl" placeholder="Ex: Arroz, Airfryer, Ovo">
-              <input class="input" id="kt-new-min" type="number" min="1" max="180" value="15" style="width:74px" aria-label="Minutos">
-              <button type="button" class="btn btn-sm btn-primary" data-action="kitchen-add-custom-timer">+ Timer</button>
-            </div>
-
-            <div class="row-wrap">
-              ${[['Arroz', 15], ['Airfryer', 18], ['Ovo cozido', 8], ['Macarrão', 9], ['Pressão', 25]].map(([lbl, min]) => `
-                <button type="button" class="btn btn-xs btn-ghost" data-action="kitchen-spawn-timer" data-lbl="${lbl}" data-min="${min}">+ ${lbl} (${min}m)</button>
-              `).join('')}
+              <input class="input" id="kt-new-min" type="number" min="1" max="180" value="15" style="width:68px" aria-label="Minutos">
+              <button type="button" class="btn btn-sm btn-primary" data-action="kitchen-add-custom-timer">▶</button>
             </div>
           </div>
 
           ${kitchen.timers.length ? kitchen.timers.map(t => `
             <div class="kt-timer-card ${t.ringing ? 'ringing' : (t.running ? 'running' : '')}" id="kt-card-${esc(t.id)}">
               <div class="between">
-                <div class="small bold ${t.ringing ? 'rose' : (t.running ? 'primary' : '')}">${esc(t.label)}</div>
-                <button type="button" class="btn btn-icon danger" data-action="kitchen-del-timer" data-id="${esc(t.id)}" aria-label="Remover timer">✕</button>
+                <span class="small bold ${t.ringing ? 'rose' : (t.running ? 'primary' : '')}">${esc(t.label)}</span>
+                <button type="button" class="btn btn-icon danger" data-action="kitchen-del-timer" data-id="${esc(t.id)}" aria-label="Remover">✕</button>
               </div>
               <div class="between">
                 <div class="kt-clock ${t.ringing ? 'rose' : (t.running ? 'primary' : '')}" id="kt-clk-${esc(t.id)}">${fmtTimer(t.secLeft)}</div>
                 <div class="row" style="gap:4px">
                   ${t.ringing
-                    ? `<button type="button" class="btn btn-xs btn-rose" data-action="kitchen-ack-timer" data-id="${esc(t.id)}">✓ Silenciar</button>`
+                    ? `<button type="button" class="btn btn-xs btn-rose" data-action="kitchen-ack-timer" data-id="${esc(t.id)}">✓ OK</button>`
                     : `<button type="button" class="btn btn-xs ${t.running ? 'btn-amber' : 'btn-primary'}" data-action="kitchen-toggle-timer" data-id="${esc(t.id)}">${t.running ? 'Pausar' : 'Iniciar'}</button>`
                   }
                   <button type="button" class="btn btn-xs btn-ghost" data-action="kitchen-plus-timer" data-id="${esc(t.id)}">+1m</button>
@@ -317,7 +221,7 @@ export function renderKitchenOverlay() {
               </div>
             </div>
           `).join('') : `
-            <div class="card"><p class="tiny dim">Nenhum timer ativo. Adicione um acima ou clique nos botões das receitas ao lado.</p></div>
+            <div class="card"><p class="tiny muted">Clique nos botões de timer da receita ao lado ou adicione um acima para rodar vários timers juntos.</p></div>
           `}
         </div>
       </div>
@@ -328,18 +232,6 @@ export function renderKitchenOverlay() {
 const CLICK_ACTIONS = {
   'open-kitchen-mode': (el) => openKitchenMode(el?.dataset?.id || null),
   'kitchen-close': () => closeKitchenMode(),
-  'kitchen-add-recipe': () => {
-    const sel = document.getElementById('kt-add-recipe-sel');
-    const id = sel?.value;
-    if (!id) return;
-    if (!kitchen.selectedRecipeIds.includes(id)) kitchen.selectedRecipeIds.push(id);
-    playSfx('pop');
-    renderKitchenOverlay();
-  },
-  'kitchen-rem-recipe': (el) => {
-    kitchen.selectedRecipeIds = kitchen.selectedRecipeIds.filter(id => id !== el.dataset.id);
-    renderKitchenOverlay();
-  },
   'kitchen-toggle-ing': (el) => {
     const k = el.dataset.key;
     kitchen.checkedIngredients[k] = !kitchen.checkedIngredients[k];
@@ -352,16 +244,9 @@ const CLICK_ACTIONS = {
     playSfx(kitchen.checkedSteps[k] ? 'check' : 'uncheck');
     renderKitchenOverlay();
   },
-  'kitchen-reset-checks': () => {
-    kitchen.checkedIngredients = {};
-    kitchen.checkedSteps = {};
-    renderKitchenOverlay();
-  },
-  'kitchen-spawn-timer': (el) => {
-    addKitchenTimer(el.dataset.lbl, Number(el.dataset.min) || 10);
-  },
+  'kitchen-spawn-timer': (el) => addKitchenTimer(el.dataset.lbl, Number(el.dataset.min) || 10),
   'kitchen-add-custom-timer': () => {
-    const lbl = document.getElementById('kt-new-lbl')?.value.trim() || 'Timer Cozinha';
+    const lbl = document.getElementById('kt-new-lbl')?.value.trim() || 'Timer';
     const min = Number(document.getElementById('kt-new-min')?.value) || 10;
     addKitchenTimer(lbl, min);
   },
@@ -408,4 +293,14 @@ const CLICK_ACTIONS = {
 
 export function handleKitchenClick(act, el, render) {
   return dispatchAction(CLICK_ACTIONS, act, el, render);
+}
+
+export function handleKitchenChange(act, el) {
+  if (act === 'kitchen-pick-recipe') {
+    kitchen.activeRecipeId = el.value;
+    playSfx('click');
+    renderKitchenOverlay();
+    return true;
+  }
+  return false;
 }

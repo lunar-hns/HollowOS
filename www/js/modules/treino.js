@@ -4,7 +4,7 @@ import { openModal, closeModal, confirmModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { restTimer, startRest, adjustRest, stopRest } from '../services/timer.js';
 import { startCustomSession, MIND_GUIDES_HTML } from '../services/session.js';
-import { DEMO_KEYS, renderExerciseDemoBlock, getDemoMeta } from '../services/exerciseDemos.js';
+import { DEMO_KEYS, renderExerciseDemoBlock, getDemoMeta, upgradeExerciseGifInDom } from '../services/exerciseDemos.js';
 import { EXERCISE_POOL, searchExerciseMediaOnline } from '../services/exercisePool.js';
 import { hasGeminiKey, callGeminiAPI } from '../services/ai.js';
 import { playSfx } from '../services/sound.js';
@@ -388,8 +388,9 @@ function launchDirectSplit(locKey, split) {
 /* -------------------- RENDER SUB-NAV -------------------- */
 function renderSubNav(sub) {
   const tabs = [
-    ['treinar', 'Treinos'],
+    ['hoje', 'Hoje'],
     ['agenda', 'Semana'],
+    ['treinar', 'Treinos'],
     ['mente', 'Calma & Foco'],
     ['alongamento', 'Alongamento']
   ];
@@ -402,6 +403,47 @@ function renderSubNav(sub) {
       </div>
       ${tabGearButton('04')}
     </div>
+  `;
+}
+
+function renderWorkoutTodaySubTab() {
+  const today = todayISO();
+  const workoutDone = state.tracker.workoutDoneDate === today;
+  const sched = getTodayScheduledWorkout();
+
+  return `
+    <section class="panel panel-hero">
+      <div class="between mb-3">
+        <div>
+          <div class="sec-kicker">Plano de Hoje (${sched.day}) · Corpo & Mente</div>
+          <div class="sec-title">
+            ${sched.isOff ? 'Dia de Descanso (Recuperação)' : `${LOC_META[sched.loc].short} · ${esc(sched.split.name)}`}
+          </div>
+          <div class="tiny muted">
+            ${sched.isOff
+              ? 'Hoje é folga de força — você ainda pode fazer respiração, meditação ou alongamento leve.'
+              : `${sched.split.exercises.length} exercícios programados para hoje.`
+            }
+          </div>
+        </div>
+        <div class="row-wrap">
+          <button type="button" class="btn btn-sm btn-primary" data-action="workout-run-flow">${icon('play', 12)} Iniciar Corpo & Mente</button>
+          <button type="button" class="btn btn-xs ${workoutDone ? 'btn-cyan' : 'btn-ghost'}" data-action="workout-toggle-today">${workoutDone ? '✓ Feito hoje' : 'Marcar feito'}</button>
+        </div>
+      </div>
+
+      ${!sched.isOff && sched.split ? `
+        <div class="ex-list">
+          ${sched.split.exercises.map(renderExerciseRow).join('')}
+        </div>
+      ` : `
+        <div class="row-wrap">
+          <button type="button" class="btn btn-xs btn-cyan" data-action="workout-sub" data-sub="mente">Calma & Foco →</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="workout-sub" data-sub="alongamento">Alongamento →</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="workout-sub" data-sub="agenda">Ajustar Semana →</button>
+        </div>
+      `}
+    </section>
   `;
 }
 
@@ -856,8 +898,9 @@ function renderAlongamentoSubTab() {
 }
 
 export function renderTreino() {
-  const sub = state.subTabs.workout === 'piscina' ? 'treinar' : (state.subTabs.workout || 'treinar');
+  const sub = state.subTabs.workout === 'piscina' ? 'hoje' : (state.subTabs.workout || 'hoje');
   const nav = renderSubNav(sub);
+  if (sub === 'hoje') return nav + renderWorkoutTodaySubTab();
   if (sub === 'agenda') return nav + renderAgendaSubTab();
   if (sub === 'mente') return nav + renderMenteSubTab();
   if (sub === 'alongamento') return nav + renderAlongamentoSubTab();
@@ -868,9 +911,10 @@ export function renderTreino() {
 function openDemoModalWithRefetch(item, onUpdateUrl) {
   openModal(
     `Execução — ${item.name}`,
-    renderExerciseDemoBlock(item, { showRefetch: true, refetchAttrs: `id="demo-refetch-btn"` }),
+    `<div id="demo-modal-slot">${renderExerciseDemoBlock(item, { showRefetch: true, refetchAttrs: `id="demo-refetch-btn"` })}</div>`,
     `<button type="button" class="btn btn-ghost" data-action="close-modal">Fechar</button>`
   );
+  upgradeExerciseGifInDom(item, 'demo-modal-slot');
   const btn = document.getElementById('demo-refetch-btn');
   if (btn) {
     btn.onclick = () => {
