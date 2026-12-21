@@ -11,6 +11,7 @@ import {
 } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import { reflectSyncToTasks } from '../services/sync.js';
+import { playSfx } from '../services/sound.js';
 
 const RADAR_CATEGORIES = ['Todos', 'Beleza', 'Casa', 'Pets', 'Geral'];
 const RADAR_ITEM_CATEGORIES = ['Beleza', 'Casa', 'Pets', 'Geral'];
@@ -72,8 +73,8 @@ export function renderSaudeSection() {
   `;
 }
 
-/* -------------------- RENDER: RADAR DE MANUTENÇÃO -------------------- */
-export function renderRadarSection() {
+/* -------------------- RENDER: TRACKER DE MANUTENÇÃO -------------------- */
+export function renderTrackerSection() {
   const today = todayISO();
   const filtered = state.radar.filter(
     item => state.ui.radarFilter === 'Todos' || item.category === state.ui.radarFilter
@@ -84,7 +85,7 @@ export function renderRadarSection() {
       <div class="between mb-3">
         <div>
           <div class="sec-kicker">Manutenção recorrente</div>
-          <div class="sec-title">Radar</div>
+          <div class="sec-title">Tracker</div>
         </div>
         <button type="button" class="btn btn-sm btn-ghost" data-action="radar-add">+ Item</button>
       </div>
@@ -118,8 +119,8 @@ export function renderRadarSection() {
               <div class="between">
                 <span class="mono tiny ${statusTone}">${statusLabel}</span>
                 <div class="row" style="gap:0">
-                  <button type="button" class="btn btn-icon" data-action="radar-edit" data-id="${esc(item.id)}" aria-label="Editar radar">✎</button>
-                  <button type="button" class="btn btn-icon danger" data-action="radar-del" data-id="${esc(item.id)}" aria-label="Excluir radar">✕</button>
+                  <button type="button" class="btn btn-icon" data-action="radar-edit" data-id="${esc(item.id)}" aria-label="Editar item do tracker">✎</button>
+                  <button type="button" class="btn btn-icon danger" data-action="radar-del" data-id="${esc(item.id)}" aria-label="Excluir item do tracker">✕</button>
                 </div>
               </div>
               <div class="small bold">${esc(item.name)}</div>
@@ -135,6 +136,8 @@ export function renderRadarSection() {
     </section>
   `;
 }
+
+export const renderRadarSection = renderTrackerSection;
 
 /* -------------------- MODAIS & VÍNCULO COM ROTINAS -------------------- */
 function linkItemToRoutine(routineId, { syncType, syncTargetId, title, durationSec, essential }) {
@@ -253,7 +256,7 @@ function openHealthItemModal(group, item, render) {
 
 function openRadarModal(entry, render) {
   openModal(
-    entry ? 'Editar Radar' : 'Novo Item no Radar',
+    entry ? 'Editar Tracker' : 'Novo Item no Tracker',
     `
       <div class="field">
         <label class="label">Nome</label>
@@ -333,6 +336,7 @@ const CLICK_ACTIONS = {
     item.taken = !item.taken;
     item.takenAt = item.taken ? nowHHMM() : null;
     reflectSyncToTasks('health', item.id, item.taken);
+    playSfx(item.taken ? 'check' : 'uncheck');
     saveState();
     render();
   },
@@ -361,6 +365,7 @@ const CLICK_ACTIONS = {
     if (doneToday) entry.history.pop();
     else entry.history.push(today);
     reflectSyncToTasks('radar', entry.id, !doneToday);
+    playSfx(!doneToday ? 'check' : 'uncheck');
     saveState();
     render();
   },

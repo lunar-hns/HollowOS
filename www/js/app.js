@@ -16,7 +16,7 @@ import {
 import { kitchen, closeKitchenMode, handleKitchenClick } from './services/kitchen.js';
 import { renderTrackerAndRoutines, handleRotinaClick } from './modules/rotina.js';
 import { renderNoticiasSection, handleNoticiasClick } from './modules/noticias.js';
-import { renderSaudeSection, renderRadarSection, handleSaudeClick } from './modules/saude.js';
+import { handleSaudeClick } from './modules/saude.js';
 import { renderDieta, handleDietaClick, handleDietaChange, handleDietaInput } from './modules/dieta.js';
 import { renderEstudos, handleEstudosClick, handleEstudosChange } from './modules/estudos.js';
 import { renderTreino, handleTreinoClick, handleTreinoChange, handleTreinoInput } from './modules/treino.js';
@@ -28,17 +28,16 @@ import { handleContatoClick } from './modules/contato.js';
 
 /* -------------------- MAPA DE ABAS -------------------- */
 function renderRotinaTab() {
-  const sub = state.subTabs.routine || 'hoje';
+  const rawSub = state.subTabs.routine || 'hoje';
+  const sub = rawSub === 'saude' ? 'hoje' : rawSub;
   const subNav = `
     <div class="sub-tabs" role="tablist" aria-label="Visões da aba Hoje">
       <button type="button" role="tab" aria-selected="${sub === 'hoje'}" class="sub-tab ${sub === 'hoje' ? 'active' : ''}" data-action="routine-sub" data-sub="hoje">Hoje</button>
-      <button type="button" role="tab" aria-selected="${sub === 'saude'}" class="sub-tab ${sub === 'saude' ? 'active' : ''}" data-action="routine-sub" data-sub="saude">Saúde & Radar</button>
       <button type="button" role="tab" aria-selected="${sub === 'noticias'}" class="sub-tab ${sub === 'noticias' ? 'active' : ''}" data-action="routine-sub" data-sub="noticias">Notícias</button>
       <button type="button" role="tab" aria-selected="${sub === 'semana'}" class="sub-tab ${sub === 'semana' ? 'active' : ''}" data-action="routine-sub" data-sub="semana">Semana</button>
     </div>
   `;
 
-  if (sub === 'saude') return subNav + renderSaudeSection() + renderRadarSection();
   if (sub === 'noticias') return subNav + renderNoticiasSection(render);
   if (sub === 'semana') return subNav + renderTrackerAndRoutines('semana');
   return subNav + renderTrackerAndRoutines('hoje');

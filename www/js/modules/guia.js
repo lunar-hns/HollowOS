@@ -6,7 +6,7 @@ import { requestNotificationPermission } from '../services/notifications.js';
 const GUIDE_SECTIONS = [
   {
     title: 'Como o HollowOS ajuda quem tem TDAH',
-    body: 'O cérebro com TDAH esquece o que não vê. Por isso, a aba Hoje reúne pendências de Saúde, Radar atrasado, próxima Refeição e próxima micro-ação dos seus Projetos no mesmo lugar — e o botão ▶ Sessão guia você etapa por etapa em tela cheia sem distrações.'
+    body: 'O cérebro com TDAH esquece o que não vê. Por isso, a aba Hoje reúne pendências de Saúde, Tracker atrasado, próxima Refeição e próxima micro-ação dos seus Projetos no mesmo lugar — e o botão ▶ Sessão guia você etapa por etapa em tela cheia sem distrações.'
   },
   {
     title: 'Hoje, Rotinas & Agenda Semanal Automática',
@@ -26,7 +26,7 @@ const GUIDE_SECTIONS = [
   },
   {
     title: 'Diário, Projetos & Vida',
-    body: 'No Diário, clique em qualquer página para ler em tela cheia e acompanhe o Mapa de Humor (30 dias). Em Projetos, organize metas reais com etapas, orçamento e quebra com IA. Em Vida, planeje encontros/presentes (com previsão do tempo para o dia!), gerencie suas Estantes com capas reais e controle Assinaturas + Freio de Impulso.'
+    body: 'No Diário, clique em qualquer página para ler em tela cheia e acompanhe o Mapa de Humor (30 dias). Em Projetos, organize metas reais com etapas, orçamento e quebra com IA. Em Vida, você encontra Eventos & Presentes (com previsão do tempo!), Saúde, Tracker de manutenção, Estantes com capas reais e Finanças + Freio de Impulso.'
   },
   {
     title: 'Som, Lo-fi Offline, Temas & Instalação',

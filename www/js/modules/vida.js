@@ -16,6 +16,7 @@ import {
   searchMediaCatalogOnline
 } from '../services/trackers.js';
 import { fetchWeatherForDate } from '../services/weather.js';
+import { renderSaudeSection, renderTrackerSection } from './saude.js';
 
 const EVENT_OCCASIONS = ['Encontro', 'Amigos', 'Família', 'Aniversário', 'Presente', 'Outro'];
 const EVENT_TYPES = ['Passeio', 'Jantar', 'Presente', 'Viagem', 'Surpresa', 'Evento'];
@@ -76,11 +77,18 @@ async function populateWeatherBox(elId, cityQuery, isoDate) {
 
 /* -------------------- SUB-NAV -------------------- */
 function renderSubNav(sub) {
+  const tabs = [
+    ['eventos', 'Eventos & Presentes'],
+    ['saude', 'Saúde'],
+    ['tracker', 'Tracker'],
+    ['estantes', 'Estantes'],
+    ['financas', 'Finanças']
+  ];
   return `
     <div class="sub-tabs" role="tablist" aria-label="Visões da aba Vida">
-      <button type="button" role="tab" aria-selected="${sub === 'eventos'}" class="sub-tab ${sub === 'eventos' ? 'active' : ''}" data-action="vida-sub" data-sub="eventos">Eventos & Presentes</button>
-      <button type="button" role="tab" aria-selected="${sub === 'estantes'}" class="sub-tab ${sub === 'estantes' ? 'active' : ''}" data-action="vida-sub" data-sub="estantes">Estantes</button>
-      <button type="button" role="tab" aria-selected="${sub === 'financas'}" class="sub-tab ${sub === 'financas' ? 'active' : ''}" data-action="vida-sub" data-sub="financas">Finanças</button>
+      ${tabs.map(([id, lbl]) => `
+        <button type="button" role="tab" aria-selected="${sub === id}" class="sub-tab ${sub === id ? 'active' : ''}" data-action="vida-sub" data-sub="${id}">${lbl}</button>
+      `).join('')}
     </div>
   `;
 }
@@ -343,6 +351,8 @@ function renderFinancasSubTab() {
 export function renderVida() {
   const sub = state.subTabs.vida || 'eventos';
   const nav = renderSubNav(sub);
+  if (sub === 'saude') return nav + renderSaudeSection();
+  if (sub === 'tracker') return nav + renderTrackerSection();
   if (sub === 'estantes') return nav + renderEstantesSubTab();
   if (sub === 'financas') return nav + renderFinancasSubTab();
   return nav + renderEventosSubTab();

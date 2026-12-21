@@ -63,7 +63,7 @@ function renderObjectPermanenceRadar(today) {
     return `
       <div class="card done-card between mb-3" style="padding:10px 14px">
         <span class="small primary bold">Tudo em dia agora</span>
-        <span class="tiny muted">Sem pendências de saúde, treino, estudos ou radar no momento.</span>
+        <span class="tiny muted">Sem pendências de saúde, treino, estudos ou tracker no momento.</span>
       </div>
     `;
   }
@@ -109,7 +109,7 @@ function renderObjectPermanenceRadar(today) {
         ${dueRadar.map(entry => `
           <button type="button" class="focus-chip warn" data-action="radar-toggle" data-id="${esc(entry.id)}">
             <span class="chk" style="width:15px;height:15px" aria-hidden="true"></span>
-            <span class="tiny mono amber">Radar</span>
+            <span class="tiny mono amber">Tracker</span>
             <span class="small flex-1">${esc(entry.name)}</span>
             <span class="tiny dim mono">${esc(entry.category)}</span>
           </button>
@@ -509,7 +509,7 @@ export function openTaskModal(routineId, taskId = null, render = () => {}) {
       )
     ),
     ...state.radar.map(entry =>
-      `<option value="radar|${esc(entry.id)}" ${currentSync === `radar|${entry.id}` ? 'selected' : ''}>Radar: ${esc(entry.name)}</option>`
+      `<option value="radar|${esc(entry.id)}" ${currentSync === `radar|${entry.id}` ? 'selected' : ''}>Tracker: ${esc(entry.name)}</option>`
     ),
     ...state.diet.meals.map(meal =>
       `<option value="meal|${esc(meal.id)}" ${currentSync === `meal|${meal.id}` ? 'selected' : ''}>Refeição: ${esc(meal.name)}</option>`

@@ -99,7 +99,7 @@ export function syncLabel(task) {
     }
     case 'radar': {
       const entry = state.radar.find(item => item.id === task.syncTargetId);
-      return entry ? entry.name : 'radar';
+      return entry ? entry.name : 'tracker';
     }
     case 'meal': {
       const meal = state.diet.meals.find(item => item.id === task.syncTargetId);
