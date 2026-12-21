@@ -192,12 +192,6 @@ export function openWorkoutWizardModal() {
       mindSubHtml = list.length
         ? `<select class="select mt-2" id="wiz-mind-item">${list.map(v => `<option value="${esc(v.id)}" ${wiz.mindItemId === v.id ? 'selected' : ''}>${esc(v.title)} (${v.durationMin || 10}m)</option>`).join('')}</select>`
         : `<p class="tiny amber mt-2">Adicione links na aba Mente.</p>`;
-    } else if (wiz.mindType === 'hipnose') {
-      const list = mind.hypnosisLinks || [];
-      if (list.length && !list.some(x => x.id === wiz.mindItemId)) wiz.mindItemId = list[0].id;
-      mindSubHtml = list.length
-        ? `<select class="select mt-2" id="wiz-mind-item">${list.map(v => `<option value="${esc(v.id)}" ${wiz.mindItemId === v.id ? 'selected' : ''}>${esc(v.title)} (${v.durationMin || 15}m)</option>`).join('')}</select>`
-        : `<p class="tiny amber mt-2">Adicione links na aba Mente.</p>`;
     } else if (wiz.mindType === 'respiracao') {
       const list = mind.breathingPatterns || [];
       if (list.length && !list.some(x => x.id === wiz.mindItemId)) wiz.mindItemId = list[0].id;
@@ -231,7 +225,7 @@ export function openWorkoutWizardModal() {
         <div class="card">
           <div class="label">Mente</div>
           <div class="row-wrap">
-            ${[['respiracao', 'Respiração'], ['meditacao', 'Meditação'], ['hipnose', 'Hipnose'], ['livre', 'Livre + Guia'], ['none', 'Pular']].map(([val, lbl]) => `
+            ${[['respiracao', 'Respiração'], ['meditacao', 'Meditação'], ['livre', 'Livre + Guia'], ['none', 'Pular']].map(([val, lbl]) => `
               <button type="button" class="btn btn-xs ${wiz.mindType === val ? 'btn-primary' : 'btn-ghost'}" data-wiz-mind="${val}">${lbl}</button>
             `).join('')}
           </div>
@@ -297,9 +291,6 @@ export function openWorkoutWizardModal() {
     } else if (wiz.mindType === 'meditacao') {
       const vid = mind.meditationLinks.find(v => v.id === wiz.mindItemId);
       if (vid) steps.push({ id: vid.id, kind: 'video', badge: 'Meditação', title: vid.title, url: vid.url, durationSec: (Number(vid.durationMin) || 10) * 60 });
-    } else if (wiz.mindType === 'hipnose') {
-      const vid = mind.hypnosisLinks.find(v => v.id === wiz.mindItemId);
-      if (vid) steps.push({ id: vid.id, kind: 'video', badge: 'Hipnose', title: vid.title, url: vid.url, durationSec: (Number(vid.durationMin) || 15) * 60 });
     } else if (wiz.mindType === 'livre') {
       steps.push({ id: 'mind_free', kind: 'mind-free', badge: 'Mente Livre', title: 'Meditação / Respiração Livre', stopwatch: true });
     }
@@ -621,51 +612,27 @@ function renderMenteSubTab() {
       </div>
     </section>
 
-    <div class="grid-2">
-      <section class="panel">
-        <div class="between mb-2">
-          <div class="sec-title">Meditação (YouTube)</div>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="mind-link-add" data-kind="meditationLinks">+ Vídeo</button>
-        </div>
-        <div class="col">
-          ${mind.meditationLinks.map(item => `
-            <div class="card between" style="padding:10px">
-              <div class="flex-1">
-                <div class="small bold">${esc(item.title)}</div>
-                <div class="tiny dim mono">${item.durationMin || 10} min</div>
-              </div>
-              <div class="row" style="gap:2px">
-                <a class="btn btn-xs btn-cyan" href="${esc(safeHref(item.url) || '#')}" target="_blank" rel="noopener noreferrer">Abrir ↗</a>
-                <button type="button" class="btn btn-icon" data-action="mind-link-edit" data-kind="meditationLinks" data-id="${esc(item.id)}">${icon('edit', 13)}</button>
-                <button type="button" class="btn btn-icon danger" data-action="mind-link-del" data-kind="meditationLinks" data-id="${esc(item.id)}">${icon('trash', 13)}</button>
-              </div>
+    <section class="panel">
+      <div class="between mb-2">
+        <div class="sec-title">Meditação Guiada (YouTube)</div>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="mind-link-add" data-kind="meditationLinks">+ Vídeo</button>
+      </div>
+      <div class="grid-2">
+        ${mind.meditationLinks.map(item => `
+          <div class="card between" style="padding:10px">
+            <div class="flex-1">
+              <div class="small bold">${esc(item.title)}</div>
+              <div class="tiny dim mono">${item.durationMin || 10} min</div>
             </div>
-          `).join('') || `<p class="tiny muted">Sem links.</p>`}
-        </div>
-      </section>
-
-      <section class="panel">
-        <div class="between mb-2">
-          <div class="sec-title">Hipnose (YouTube)</div>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="mind-link-add" data-kind="hypnosisLinks">+ Vídeo</button>
-        </div>
-        <div class="col">
-          ${mind.hypnosisLinks.map(item => `
-            <div class="card between" style="padding:10px">
-              <div class="flex-1">
-                <div class="small bold">${esc(item.title)}</div>
-                <div class="tiny dim mono">${item.durationMin || 15} min</div>
-              </div>
-              <div class="row" style="gap:2px">
-                <a class="btn btn-xs btn-cyan" href="${esc(safeHref(item.url) || '#')}" target="_blank" rel="noopener noreferrer">Abrir ↗</a>
-                <button type="button" class="btn btn-icon" data-action="mind-link-edit" data-kind="hypnosisLinks" data-id="${esc(item.id)}">${icon('edit', 13)}</button>
-                <button type="button" class="btn btn-icon danger" data-action="mind-link-del" data-kind="hypnosisLinks" data-id="${esc(item.id)}">${icon('trash', 13)}</button>
-              </div>
+            <div class="row" style="gap:2px">
+              <a class="btn btn-xs btn-cyan" href="${esc(safeHref(item.url) || '#')}" target="_blank" rel="noopener noreferrer">Abrir ↗</a>
+              <button type="button" class="btn btn-icon" data-action="mind-link-edit" data-kind="meditationLinks" data-id="${esc(item.id)}">${icon('edit', 13)}</button>
+              <button type="button" class="btn btn-icon danger" data-action="mind-link-del" data-kind="meditationLinks" data-id="${esc(item.id)}">${icon('trash', 13)}</button>
             </div>
-          `).join('') || `<p class="tiny muted">Sem links.</p>`}
-        </div>
-      </section>
-    </div>
+          </div>
+        `).join('') || `<p class="tiny muted">Sem links de meditação ainda.</p>`}
+      </div>
+    </section>
 
     <section class="panel">
       <div class="between mb-2">
@@ -1095,9 +1062,9 @@ const CLICK_ACTIONS = {
     if (pat) startCustomSession({ mode: 'mind', refId: pat.id, title: pat.name, steps: [{ id: pat.id, kind: 'breathing', badge: 'Respiração', title: pat.name, note: pat.desc, pattern: pat }] });
   },
   'mind-run-free': () => startCustomSession({ mode: 'mind', refId: 'free', title: 'Mente Livre', steps: [{ id: 'mind_free', kind: 'mind-free', badge: 'Mente Livre', title: 'Meditação & Respiração Livre', stopwatch: true }] }),
-  'mind-link-add': (el, render) => openVideoLinkModal(state.workout.mind[el.dataset.kind], null, el.dataset.kind === 'hypnosisLinks' ? 'Hipnose' : 'Meditação', render),
-  'mind-link-edit': (el, render) => openVideoLinkModal(state.workout.mind[el.dataset.kind], state.workout.mind[el.dataset.kind]?.find(x => x.id === el.dataset.id), el.dataset.kind === 'hypnosisLinks' ? 'Hipnose' : 'Meditação', render),
-  'mind-link-del': (el, render) => { state.workout.mind[el.dataset.kind] = (state.workout.mind[el.dataset.kind] || []).filter(x => x.id !== el.dataset.id); saveState(); render(); },
+  'mind-link-add': (el, render) => openVideoLinkModal(state.workout.mind.meditationLinks, null, 'Meditação', render),
+  'mind-link-edit': (el, render) => openVideoLinkModal(state.workout.mind.meditationLinks, state.workout.mind.meditationLinks?.find(x => x.id === el.dataset.id), 'Meditação', render),
+  'mind-link-del': (el, render) => { state.workout.mind.meditationLinks = (state.workout.mind.meditationLinks || []).filter(x => x.id !== el.dataset.id); saveState(); render(); },
   /* --- Alongamento --- */
   'str-toggle-picker': (el, render) => {
     state.ui.stretchPickerRoutineId = state.ui.stretchPickerRoutineId === el.dataset.rid ? '' : el.dataset.rid;

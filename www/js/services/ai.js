@@ -3,8 +3,13 @@ import { todayISO, fmtFullDateBR, safeCopy } from '../utils.js';
 
 const GEMINI_MODELS = [
   'gemini-2.5-flash',
-  'gemini-2.0-flash'
+  'gemini-2.5-flash-lite',
+  'gemini-2.0-flash',
+  'gemini-2.0-flash-lite',
+  'gemini-1.5-flash-latest'
 ];
+
+let discoveredGeminiModel = '';
 
 export function hasGeminiKey() {
   return !!String(state.geminiApiKey || '').trim();
@@ -15,55 +20,115 @@ export function openGeminiWebWithPrompt(prompt, toastMsg = 'Prompt copiado! Cole
   window.open('https://gemini.google.com/app', '_blank', 'noopener,noreferrer');
 }
 
+async function discoverAvailableGeminiModel(apiKey) {
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+    if (!res.ok) return '';
+    const data = await res.json();
+    const models = (data.models || []).filter(m =>
+      Array.isArray(m.supportedGenerationMethods) &&
+      m.supportedGenerationMethods.includes('generateContent') &&
+      /gemini/i.test(m.name || '')
+    );
+    const preferred =
+      models.find(m => /gemini-2\.5-flash(?!-image)/i.test(m.name)) ||
+      models.find(m => /gemini-2\..*flash/i.test(m.name)) ||
+      models.find(m => /flash/i.test(m.name)) ||
+      models[0];
+    return preferred ? String(preferred.name).replace(/^models\//, '') : '';
+  } catch (err) {
+    return '';
+  }
+}
+
+async function requestGeminiModel(model, apiKey, prompt, { expectJson, useSearch }) {
+  const body = {
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    generationConfig: expectJson ? { responseMimeType: 'application/json' } : {}
+  };
+  if (useSearch && !expectJson) {
+    body.tools = [{ google_search: {} }];
+  }
+
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }
+  );
+
+  if (!res.ok) {
+    let detail = '';
+    try {
+      const errJson = await res.json();
+      detail = errJson?.error?.message || '';
+    } catch (e) {}
+    const err = new Error(detail ? `Gemini (${res.status}): ${detail}` : `Gemini API (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
+
+  const data = await res.json();
+  const raw = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n').trim() || '';
+  if (!raw) throw new Error('Resposta vazia da IA.');
+
+  if (expectJson) {
+    const cleaned = raw.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+    return JSON.parse(cleaned);
+  }
+  return raw;
+}
+
 export async function callGeminiAPI(prompt, { expectJson = false, useSearch = false } = {}) {
   const apiKey = String(state.geminiApiKey || '').trim();
   if (!apiKey) {
     throw new Error('Adicione sua chave gratuita do Google AI Studio em Config → Sync & IA.');
   }
 
+  const candidates = discoveredGeminiModel
+    ? [discoveredGeminiModel, ...GEMINI_MODELS.filter(m => m !== discoveredGeminiModel)]
+    : [...GEMINI_MODELS];
+
   let lastErr = null;
-  for (const model of GEMINI_MODELS) {
+  let saw404 = false;
+
+  for (const model of candidates) {
     try {
-      const body = {
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: expectJson ? { responseMimeType: 'application/json' } : {}
-      };
-      if (useSearch && !expectJson) {
-        body.tools = [{ google_search: {} }];
-      }
-
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body)
-        }
-      );
-
-      if (!res.ok) {
-        lastErr = new Error(`Gemini API (${res.status})`);
-        continue;
-      }
-
-      const data = await res.json();
-      const raw = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n').trim() || '';
-      if (!raw) {
-        lastErr = new Error('Resposta vazia da IA.');
-        continue;
-      }
-
-      if (expectJson) {
-        const cleaned = raw.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
-        return JSON.parse(cleaned);
-      }
-      return raw;
+      const res = await requestGeminiModel(model, apiKey, prompt, { expectJson, useSearch });
+      discoveredGeminiModel = model;
+      return res;
     } catch (err) {
       lastErr = err;
+      if (err.status === 404) saw404 = true;
+      if (useSearch && (err.status === 400 || err.status === 404)) {
+        try {
+          const res2 = await requestGeminiModel(model, apiKey, prompt, { expectJson, useSearch: false });
+          discoveredGeminiModel = model;
+          return res2;
+        } catch (err2) {
+          lastErr = err2;
+        }
+      }
+      if (err.status === 401 || err.status === 403) break;
     }
   }
 
-  throw lastErr || new Error('Não foi possível consultar a IA agora.');
+  if (saw404) {
+    const autoModel = await discoverAvailableGeminiModel(apiKey);
+    if (autoModel && !candidates.includes(autoModel)) {
+      try {
+        const res = await requestGeminiModel(autoModel, apiKey, prompt, { expectJson, useSearch: false });
+        discoveredGeminiModel = autoModel;
+        return res;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+  }
+
+  throw lastErr || new Error('Não foi possível consultar a IA agora. Verifique sua chave em Config → Sync & IA.');
 }
 
 /* -------------------- NOTÍCIAS REAIS AO VIVO (SEM PRECISAR DE API KEY) -------------------- */
@@ -291,6 +356,20 @@ export function buildDietSuggestionPrompt(categoryLabel, preferences) {
   return (
     `Sugira 3 opções práticas de "${categoryLabel}" para o dia a dia brasileiro. Preferências: ${preferences || 'simples e equilibrado'}.\n` +
     'Responda APENAS JSON válido:\n' +
-    '{"combos":[{"name":"Nome","kcal":400,"proteinG":28,"prepNote":"dica","ingredients":[{"name":"Ingrediente","qty":150,"unit":"g","batch":true}]}]}'
+    '{"combos":[{"name":"Nome","kcal":400,"proteinG":28,"prepNote":"dica","steps":["Passo 1","Passo 2"],"timers":[{"label":"Fogo","minutes":10}],"ingredients":[{"name":"Ingrediente","qty":150,"unit":"g","batch":true}]}]}'
   );
+}
+
+export function buildFullDietPlanPrompt({ goal, kcalTarget, proteinTarget, restrictions, budget, bioSummary }) {
+  return [
+    'Atue como nutricionista prático brasileiro montando um cardápio simples, gostoso e fácil de preparar em lote.',
+    `Objetivo: ${goal}`,
+    kcalTarget ? `Meta diária aproximada: ${kcalTarget} kcal e ${proteinTarget || 120}g de proteína.` : '',
+    bioSummary ? `Dados de bioimpedância do usuário: ${bioSummary}` : '',
+    restrictions ? `Restrições / não gosta: ${restrictions}` : '',
+    budget ? `Orçamento: ${budget}` : '',
+    'Crie 6 opções prontas (2 de café da manhã [category:"cafe"], 2 de almoço/jantar [category:"principal"], 2 de lanche [category:"lanche"]).',
+    'Responda APENAS JSON válido:',
+    '{"summary":"Resumo curto da estratégia","combos":[{"name":"Nome da refeição","category":"cafe|principal|lanche","kcal":450,"proteinG":32,"prepNote":"Modo de preparo prático","steps":["Passo 1","Passo 2"],"timers":[{"label":"Nome do timer","minutes":15}],"ingredients":[{"name":"Ingrediente","qty":150,"unit":"g","batch":true}]}]}'
+  ].filter(Boolean).join('\n');
 }

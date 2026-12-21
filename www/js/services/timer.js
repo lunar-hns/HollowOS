@@ -1,38 +1,8 @@
 import { fmtTimer, toast } from '../utils.js';
-
-/* -------------------- SOM (WEB AUDIO API — CONTEXTO REUTILIZÁVEL) -------------------- */
-let sharedAudioCtx = null;
-
-function getAudioContext() {
-  const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  if (!AudioCtx) return null;
-  if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
-    sharedAudioCtx = new AudioCtx();
-  }
-  if (sharedAudioCtx.state === 'suspended') {
-    sharedAudioCtx.resume().catch(() => {});
-  }
-  return sharedAudioCtx;
-}
+import { playSfx } from './sound.js';
 
 export function safeBeep(frequency = 660, duration = 0.12) {
-  try {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    osc.type = 'sine';
-    osc.frequency.value = frequency;
-    gain.gain.setValueAtTime(0.06, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
-
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + duration);
-  } catch (err) {}
+  playSfx(frequency >= 800 || duration >= 0.2 ? 'complete' : 'alarm');
 }
 
 /* -------------------- TIMER DE DESCANSO (TREINO) -------------------- */

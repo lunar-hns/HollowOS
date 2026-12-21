@@ -12,7 +12,7 @@ import {
   dispatchAction
 } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
-import { safeBeep } from '../services/timer.js';
+import { playSfx } from '../services/sound.js';
 import { applyTaskSync, syncLabel } from '../services/sync.js';
 import { icon } from '../icons.js';
 
@@ -579,12 +579,13 @@ const CLICK_ACTIONS = {
   'set-water': (el, render) => {
     const idx = Number(el.dataset.idx);
     state.tracker.waterBlocks = state.tracker.waterBlocks === idx ? idx - 1 : idx;
-    safeBeep(520 + idx * 45, 0.08);
+    playSfx('water');
     saveState();
     render();
   },
   'water-step': (el, render) => {
     state.tracker.waterBlocks = Math.max(0, Math.min(6, state.tracker.waterBlocks + Number(el.dataset.delta)));
+    playSfx('water');
     saveState();
     render();
   },
@@ -636,6 +637,7 @@ const CLICK_ACTIONS = {
       applyTaskSync(task, markDone);
     });
 
+    playSfx(markDone ? 'complete' : 'uncheck');
     saveState();
     render();
     toast(markDone ? 'Rotina concluída!' : 'Rotina desmarcada.', markDone ? 'emerald' : 'amber');
@@ -657,6 +659,7 @@ const CLICK_ACTIONS = {
     if (!task) return;
     task.done = !task.done;
     applyTaskSync(task, task.done);
+    playSfx(task.done ? 'check' : 'uncheck');
     saveState();
     render();
   },

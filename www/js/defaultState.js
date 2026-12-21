@@ -10,7 +10,7 @@ export function createDefaultState() {
   const today = todayISO();
 
   return {
-    version: '4.0',
+    version: '4.5',
     updatedAt: new Date().toISOString(),
     lastDate: today,
     activeTab: '01',
@@ -18,6 +18,15 @@ export function createDefaultState() {
       name: '',
       avatarUrl: '',
       focus: ''
+    },
+    audio: {
+      sfxEnabled: true,
+      sfxVolume: 0.65,
+      musicVolume: 0.35,
+      soundThemeId: 'hollow-synth',
+      customSoundThemes: [],
+      customPlaylists: [],
+      activeEmbedUrl: ''
     },
     notifications: {
       enabled: false,
@@ -62,6 +71,8 @@ export function createDefaultState() {
       poolEnvFilter: 'Todos',
       poolGroupFilter: 'Todos',
       poolSearch: '',
+      recipeCatFilter: 'all',
+      recipeSearch: '',
       activeCourseId: '',
       activeProjectId: '',
       projectFilter: 'Ativo',
@@ -290,6 +301,7 @@ export function createDefaultState() {
 
     /* -------------------- ABA 02: DIETA & PREPARO SEMANAL -------------------- */
     diet: {
+      bioimpedance: [],
       combos: [
         {
           id: 'cb_cafe1',
@@ -486,10 +498,6 @@ export function createDefaultState() {
         meditationLinks: [
           { id: 'med_1', title: 'Meditação Guiada — Foco e Presença (10 min)', url: 'https://www.youtube.com/results?search_query=meditacao+guiada+foco+10+minutos', durationMin: 10 },
           { id: 'med_2', title: 'Mindfulness para Ansiedade e Clareza Mental', url: 'https://www.youtube.com/results?search_query=mindfulness+guiado+ansiedade+portugues', durationMin: 10 }
-        ],
-        hypnosisLinks: [
-          { id: 'hyp_1', title: 'Auto-hipnose para Foco, Disciplina e Energia', url: 'https://www.youtube.com/results?search_query=auto+hipnose+foco+disciplina+portugues', durationMin: 15 },
-          { id: 'hyp_2', title: 'Relaxamento Profundo / Hipnose Guiada', url: 'https://www.youtube.com/results?search_query=hipnose+guiada+relaxamento+profundo', durationMin: 15 }
         ],
         breathingPatterns: [
           { id: 'br_box', name: 'Box Breathing (4-4-4-4)', desc: 'Equilíbrio mental e foco imediato.', inhale: 4, hold1: 4, exhale: 4, hold2: 4, cycles: 6 },

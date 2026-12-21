@@ -174,6 +174,30 @@ export function applyThemePreferences() {
   applyWallpaper();
 }
 
+const PRESET_ACCENTS = [
+  { name: 'Hollow Aqua', hex: '#40eac4' },
+  { name: 'Hollow Pink', hex: '#ff5cb8' },
+  { name: 'Hollow Yellow', hex: '#f8cd00' },
+  { name: 'Hollow Blue', hex: '#2b95e8' },
+  { name: 'Esmeralda', hex: '#34d399' },
+  { name: 'Violeta', hex: '#a78bfa' },
+  { name: 'Laranja Solar', hex: '#fb923c' },
+  { name: 'Coral', hex: '#f87171' },
+  { name: 'Ciano Neon', hex: '#22d3ee' },
+  { name: 'Lima', hex: '#a3e635' },
+  { name: 'Índigo', hex: '#6366f1' },
+  { name: 'Branco Puro', hex: '#f4f4f5' }
+];
+
+const PRESET_SURFACES = [
+  { name: 'Preto Hollow', mode: 'dark', bg: '#050505', card: '#0f0f0f', border: '#272727', text: '#ebebeb' },
+  { name: 'Carvão Suave', mode: 'dark', bg: '#0e1013', card: '#161a1f', border: '#2a3038', text: '#eef1f5' },
+  { name: 'Azul Noturno', mode: 'dark', bg: '#070b14', card: '#0f1626', border: '#22304a', text: '#e9effa' },
+  { name: 'Roxo Noite', mode: 'dark', bg: '#0c0814', card: '#161024', border: '#2e2244', text: '#f0ebf8' },
+  { name: 'Floresta Escura', mode: 'dark', bg: '#07100c', card: '#0f1c16', border: '#21382d', text: '#e8f4ee' },
+  { name: 'Papel Claro', mode: 'light', bg: '#f2efe9', card: '#ffffff', border: '#d3ccbe', text: '#141413' }
+];
+
 export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => {}) {
   const base = editingTheme || getActiveTheme();
   openModal(
@@ -181,23 +205,7 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
     `
       <div class="col">
         <div class="grid-2">
-          <div class="field mb-0"><label class="label">Nome</label><input class="input" id="ct-name" value="${esc(editingTheme ? editingTheme.name : 'Meu Tema')}"></div>
-          <div class="field mb-0">
-            <label class="label">Base</label>
-            <select class="select" id="ct-mode">
-              <option value="dark" ${base.mode !== 'light' ? 'selected' : ''}>Escuro</option>
-              <option value="light" ${base.mode === 'light' ? 'selected' : ''}>Claro</option>
-            </select>
-          </div>
-        </div>
-        <div class="grid-3">
-          <div class="field mb-0"><label class="label">Fundo</label><input class="input" type="color" id="ct-bg" value="${esc(base.bg || '#050505')}" style="height:34px;padding:2px"></div>
-          <div class="field mb-0"><label class="label">Superfície</label><input class="input" type="color" id="ct-card" value="${esc(base.card || '#0f0f0f')}" style="height:34px;padding:2px"></div>
-          <div class="field mb-0"><label class="label">Destaque</label><input class="input" type="color" id="ct-pri" value="${esc(base.primary || '#40eac4')}" style="height:34px;padding:2px"></div>
-        </div>
-        <div class="grid-3">
-          <div class="field mb-0"><label class="label">Texto</label><input class="input" type="color" id="ct-txt" value="${esc(base.text || '#ebebeb')}" style="height:34px;padding:2px"></div>
-          <div class="field mb-0"><label class="label">Borda</label><input class="input" type="color" id="ct-brd" value="${esc(base.border || '#272727')}" style="height:34px;padding:2px"></div>
+          <div class="field mb-0"><label class="label">Nome do Tema</label><input class="input" id="ct-name" value="${esc(editingTheme ? editingTheme.name : 'Meu Tema')}"></div>
           <div class="field mb-0">
             <label class="label">Cantos</label>
             <select class="select" id="ct-rad">
@@ -207,7 +215,51 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
             </select>
           </div>
         </div>
-        <p class="tiny muted">Preview aplicado ao vivo enquanto você ajusta.</p>
+
+        <div class="card col">
+          <div class="tiny bold">1. Escolha uma cor de destaque pronta</div>
+          <div class="swatch-grid">
+            ${PRESET_ACCENTS.map(sw => `
+              <button type="button" class="swatch-btn ${String(base.primary).toLowerCase() === sw.hex.toLowerCase() ? 'active' : ''}" style="background:${sw.hex}" title="${sw.name}" aria-label="Cor ${sw.name}" data-ct-accent="${sw.hex}"></button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="card col">
+          <div class="tiny bold">2. Escolha o estilo de fundo</div>
+          <div class="row-wrap">
+            ${PRESET_SURFACES.map((sf, idx) => `
+              <button type="button" class="btn btn-xs btn-ghost" data-ct-surface="${idx}" style="gap:6px">
+                <span style="width:11px;height:11px;border:1px solid ${sf.border};background:${sf.bg};display:inline-block"></span>
+                ${sf.name}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <details class="card">
+          <summary class="tiny bold muted" style="cursor:pointer">Ajuste fino (conta-gotas avançado)</summary>
+          <div class="col mt-2">
+            <div class="field mb-0">
+              <label class="label">Base</label>
+              <select class="select" id="ct-mode">
+                <option value="dark" ${base.mode !== 'light' ? 'selected' : ''}>Escuro</option>
+                <option value="light" ${base.mode === 'light' ? 'selected' : ''}>Claro</option>
+              </select>
+            </div>
+            <div class="grid-3">
+              <div class="field mb-0"><label class="label">Fundo</label><input class="input" type="color" id="ct-bg" value="${esc(base.bg || '#050505')}" style="height:34px;padding:2px"></div>
+              <div class="field mb-0"><label class="label">Superfície</label><input class="input" type="color" id="ct-card" value="${esc(base.card || '#0f0f0f')}" style="height:34px;padding:2px"></div>
+              <div class="field mb-0"><label class="label">Destaque</label><input class="input" type="color" id="ct-pri" value="${esc(base.primary || '#40eac4')}" style="height:34px;padding:2px"></div>
+            </div>
+            <div class="grid-2">
+              <div class="field mb-0"><label class="label">Texto</label><input class="input" type="color" id="ct-txt" value="${esc(base.text || '#ebebeb')}" style="height:34px;padding:2px"></div>
+              <div class="field mb-0"><label class="label">Borda</label><input class="input" type="color" id="ct-brd" value="${esc(base.border || '#272727')}" style="height:34px;padding:2px"></div>
+            </div>
+          </div>
+        </details>
+
+        <p class="tiny muted">As cores mudam ao vivo conforme você clica.</p>
       </div>
     `,
     `
@@ -235,27 +287,50 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
     };
   };
 
+  const previewLive = () => {
+    const draft = readDraft();
+    const root = document.documentElement;
+    const rgb = hexToRgb(draft.primary);
+    root.setAttribute('data-mode', draft.mode);
+    root.style.setProperty('--bg', draft.bg);
+    root.style.setProperty('--panel', draft.panel);
+    root.style.setProperty('--card', draft.card);
+    root.style.setProperty('--border', draft.border);
+    root.style.setProperty('--text', draft.text);
+    root.style.setProperty('--primary', draft.primary);
+    root.style.setProperty('--primary-fg', draft.primaryFg);
+    root.style.setProperty('--primary-soft', `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.11)`);
+    root.style.setProperty('--primary-line', `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.36)`);
+    root.style.setProperty('--radius', draft.radius);
+    root.style.setProperty('--radius-sm', draft.radius);
+    applyWallpaper();
+  };
+
+  document.querySelectorAll('[data-ct-accent]').forEach(btn => {
+    btn.onclick = () => {
+      document.getElementById('ct-pri').value = btn.dataset.ctAccent;
+      document.querySelectorAll('[data-ct-accent]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      previewLive();
+    };
+  });
+
+  document.querySelectorAll('[data-ct-surface]').forEach(btn => {
+    btn.onclick = () => {
+      const sf = PRESET_SURFACES[Number(btn.dataset.ctSurface)];
+      if (!sf) return;
+      document.getElementById('ct-mode').value = sf.mode;
+      document.getElementById('ct-bg').value = sf.bg;
+      document.getElementById('ct-card').value = sf.card;
+      document.getElementById('ct-brd').value = sf.border;
+      document.getElementById('ct-txt').value = sf.text;
+      previewLive();
+    };
+  });
+
   ['ct-bg', 'ct-card', 'ct-pri', 'ct-txt', 'ct-brd', 'ct-mode', 'ct-rad'].forEach(id => {
     const el = document.getElementById(id);
-    if (!el) return;
-    el.addEventListener('input', () => {
-      const draft = readDraft();
-      const root = document.documentElement;
-      const rgb = hexToRgb(draft.primary);
-      root.setAttribute('data-mode', draft.mode);
-      root.style.setProperty('--bg', draft.bg);
-      root.style.setProperty('--panel', draft.panel);
-      root.style.setProperty('--card', draft.card);
-      root.style.setProperty('--border', draft.border);
-      root.style.setProperty('--text', draft.text);
-      root.style.setProperty('--primary', draft.primary);
-      root.style.setProperty('--primary-fg', draft.primaryFg);
-      root.style.setProperty('--primary-soft', `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.11)`);
-      root.style.setProperty('--primary-line', `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.36)`);
-      root.style.setProperty('--radius', draft.radius);
-      root.style.setProperty('--radius-sm', draft.radius);
-      applyWallpaper();
-    });
+    if (el) el.addEventListener('input', previewLive);
   });
 
   document.getElementById('ct-save').onclick = () => {

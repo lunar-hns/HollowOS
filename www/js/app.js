@@ -2,19 +2,29 @@ import { state, saveState, checkRollover } from './state.js';
 import { NAV_ITEMS, uid, esc, toast } from './utils.js';
 import { icon } from './icons.js';
 import { openModal, closeModal, isModalOpen } from './ui.js';
-import { applyThemePreferences, handleDriveClick, handleDriveChange } from './services/drive.js';
+import { applyThemePreferences, handleDriveClick, handleDriveChange, handleDriveInput } from './services/drive.js';
 import { handleSessionClick, session } from './services/session.js';
 import { startNotificationScheduler } from './services/notifications.js';
+import { playSfx } from './services/sound.js';
+import {
+  renderMusicMiniBar,
+  handleMusicClick,
+  handleMusicChange,
+  handleMusicInput,
+  isMusicPlaying
+} from './services/musicPlayer.js';
+import { kitchen, closeKitchenMode, handleKitchenClick } from './services/kitchen.js';
 import { renderTrackerAndRoutines, handleRotinaClick } from './modules/rotina.js';
 import { renderNoticiasSection, handleNoticiasClick } from './modules/noticias.js';
 import { renderSaudeSection, renderRadarSection, handleSaudeClick } from './modules/saude.js';
-import { renderDieta, handleDietaClick, handleDietaChange } from './modules/dieta.js';
+import { renderDieta, handleDietaClick, handleDietaChange, handleDietaInput } from './modules/dieta.js';
 import { renderEstudos, handleEstudosClick } from './modules/estudos.js';
 import { renderTreino, handleTreinoClick, handleTreinoInput } from './modules/treino.js';
 import { renderDiario, handleDiarioClick, handleDiarioChange, handleDiarioInput } from './modules/diario.js';
 import { renderProjetos, handleProjetosClick } from './modules/projetos.js';
 import { renderVida, handleVidaClick, handleVidaChange } from './modules/vida.js';
 import { openGuideModal, handleGuiaClick } from './modules/guia.js';
+import { handleContatoClick } from './modules/contato.js';
 
 /* -------------------- MAPA DE ABAS -------------------- */
 function renderRotinaTab() {
@@ -48,11 +58,16 @@ const TAB_RENDERERS = {
 function renderTopActions() {
   const bar = document.getElementById('top-actions-bar');
   if (!bar) return;
+  const playing = isMusicPlaying();
   bar.innerHTML = `
-    <button type="button" class="btn btn-primary btn-sm" data-action="open-session-picker" aria-label="Iniciar sessão guiada">${icon('play', 12)} <span class="hide-mob">Sessão</span></button>
-    <button type="button" class="btn btn-ghost btn-sm" data-action="open-quick-dump" aria-label="Quick Dump para Inbox" title="Quick Dump">${icon('plus', 13)} <span class="hide-mob">Dump</span></button>
-    <button type="button" class="btn btn-ghost btn-sm" data-action="open-impulse-modal" aria-label="Freio de impulso" title="Freio de Impulso">${icon('shield', 13)} <span class="hide-mob">Freio</span></button>
-    <button type="button" class="btn btn-ghost btn-sm" data-action="open-guide" aria-label="Guia prático" title="Guia Prático">${icon('help', 13)}</button>
+    <button type="button" class="btn btn-primary btn-sm" data-action="open-session-picker" aria-label="Iniciar sessão">${icon('play', 12)} <span class="hide-md">Sessão</span></button>
+    <button type="button" class="btn btn-ghost btn-sm music-pill-btn" data-action="open-music-modal" aria-label="Música Lo-fi e Som" title="Música Lo-fi & Som">
+      <span id="top-music-eq" class="eq-bars ${playing ? 'playing primary' : ''}" aria-hidden="true"><span></span><span></span><span></span></span>
+      <span class="hide-md">Som</span>
+    </button>
+    <button type="button" class="btn btn-ghost btn-sm" data-action="open-quick-dump" aria-label="Quick Dump para Inbox" title="Quick Dump">${icon('plus', 13)} <span class="hide-md">Dump</span></button>
+    <button type="button" class="btn btn-ghost btn-sm hide-mob" data-action="open-impulse-modal" aria-label="Freio de impulso" title="Freio de Impulso">${icon('shield', 13)}</button>
+    <button type="button" class="btn btn-ghost btn-sm hide-mob" data-action="open-contact-modal" aria-label="Sobre e Contato" title="Sobre & Contato">${icon('mail', 13)}</button>
     <button type="button" class="btn btn-ghost btn-sm" data-action="open-drive-modal" aria-label="Configurações" title="Configurações">${icon('settings', 13)}</button>
   `;
 }
@@ -73,12 +88,17 @@ function updateClock() {
 
 function renderWaterWidget() {
   const blocks = Math.max(0, Math.min(6, Number(state.tracker.waterBlocks) || 0));
+  const litersText = `${(blocks * 0.5).toFixed(1)}L`;
   const label = document.getElementById('top-water-label');
   const wrap = document.getElementById('top-water-blocks');
+  const quickLbl = document.getElementById('top-water-quick-lbl');
 
   if (label) {
-    label.textContent = `${(blocks * 0.5).toFixed(1)}L`;
+    label.textContent = litersText;
     label.classList.toggle('full', blocks >= 6);
+  }
+  if (quickLbl) {
+    quickLbl.textContent = `💧 ${litersText}`;
   }
   if (wrap) {
     wrap.innerHTML = Array.from({ length: 6 }, (_, i) => `
@@ -119,51 +139,71 @@ function renderNav() {
   `).join('');
 }
 
+let lastRenderedTabKey = '';
+
 export function render() {
   renderNav();
   renderWaterWidget();
 
   const main = document.getElementById('app-main');
   const renderTab = TAB_RENDERERS[state.activeTab];
-  if (renderTab) {
+  if (renderTab && main) {
+    const tabKey = `${state.activeTab}:${state.subTabs[state.activeTab === '01' ? 'routine' : (state.activeTab === '02' ? 'diet' : '')] || ''}`;
     main.innerHTML = renderTab();
+    if (tabKey !== lastRenderedTabKey) {
+      lastRenderedTabKey = tabKey;
+      main.classList.remove('view-enter');
+      void main.offsetWidth;
+      main.classList.add('view-enter');
+    }
   }
 }
 
 /* -------------------- MODAIS GLOBAIS DA TOPBAR -------------------- */
 function openSessionPickerModal() {
+  playSfx('click');
   const routineButtons = state.routines.map(routine => `
     <button
       type="button"
-      class="btn btn-cyan"
-      style="justify-content:space-between;padding:10px 12px"
+      class="btn btn-ghost"
+      style="justify-content:space-between;padding:9px 12px"
       data-action="session-start-routine"
       data-id="${esc(routine.id)}"
     >
-      <span>${esc(routine.name)}</span>
-      <span class="tiny muted">Iniciar →</span>
+      <span class="row" style="gap:8px">${icon('play', 12)} <strong>${esc(routine.name)}</strong> <span class="tiny dim">(${routine.tasks.length} passos)</span></span>
+      <span class="tiny primary">Iniciar →</span>
     </button>
   `).join('');
 
   openModal(
-    'Iniciar Sessão Guiada',
+    'Qual modo iniciar agora?',
     `
       <div class="col">
-        ${routineButtons}
-        <button type="button" class="btn btn-ghost" style="justify-content:space-between;padding:10px 12px" data-action="session-start-prep">
-          <span>Preparo da Dieta</span>
-          <span class="tiny muted">Iniciar →</span>
-        </button>
-        <button type="button" class="btn btn-primary" style="justify-content:space-between;padding:10px 12px" data-action="session-start-workout">
-          <span>Treino (Mente + Alongamento + Local)</span>
-          <span class="tiny">Configurar →</span>
-        </button>
+        <div class="session-mode-grid">
+          <button type="button" class="session-mode-card" data-action="session-start-workout">
+            <span class="sm-ico">${icon('dumbbell', 16)}</span>
+            <div class="small bold">Sessão de Treino</div>
+            <div class="tiny muted">Respiração / Meditação → Alongamento → Academia, Casa ou Praça.</div>
+          </button>
+
+          <button type="button" class="session-mode-card" data-action="open-kitchen-mode">
+            <span class="sm-ico">${icon('flame', 16)}</span>
+            <div class="small bold">Modo Cozinha (Dieta)</div>
+            <div class="tiny muted">Receitas e ingredientes na tela + vários timers rodando ao mesmo tempo.</div>
+          </button>
+        </div>
+
+        <div class="label mb-0">Rotinas Guiadas (passo a passo)</div>
+        <div class="col" style="gap:6px">
+          ${routineButtons}
+        </div>
       </div>
     `
   );
 }
 
 function openQuickDumpModal() {
+  playSfx('click');
   openModal(
     'Quick Dump',
     `
@@ -201,6 +241,7 @@ function openQuickDumpModal() {
       done: false
     });
     saveState();
+    playSfx('pop');
     closeModal();
     render();
     toast('Capturado no Inbox!', 'emerald');
@@ -217,13 +258,23 @@ const GLOBAL_CLICK_ACTIONS = {
   'close-modal': () => closeModal(),
   'switch-tab': (el) => {
     state.activeTab = el.dataset.tab;
+    playSfx('click');
     saveState();
     render();
   },
   'routine-sub': (el) => {
     state.subTabs.routine = el.dataset.sub;
+    playSfx('click');
     saveState();
     render();
+  },
+  'water-quick-inc': () => {
+    const cur = Number(state.tracker.waterBlocks) || 0;
+    state.tracker.waterBlocks = cur >= 6 ? 0 : cur + 1;
+    playSfx('water');
+    saveState();
+    renderWaterWidget();
+    toast(`Hidratação: ${(state.tracker.waterBlocks * 0.5).toFixed(1)}L`, state.tracker.waterBlocks >= 6 ? 'emerald' : '');
   },
   'open-session-picker': () => openSessionPickerModal(),
   'open-quick-dump': () => openQuickDumpModal()
@@ -231,6 +282,9 @@ const GLOBAL_CLICK_ACTIONS = {
 
 const CLICK_HANDLERS = [
   handleSessionClick,
+  handleKitchenClick,
+  handleMusicClick,
+  handleContatoClick,
   handleGuiaClick,
   handleRotinaClick,
   handleNoticiasClick,
@@ -248,7 +302,16 @@ const CHANGE_HANDLERS = [
   handleDietaChange,
   handleDiarioChange,
   handleVidaChange,
+  handleMusicChange,
   handleDriveChange
+];
+
+const INPUT_HANDLERS = [
+  handleDiarioInput,
+  handleTreinoInput,
+  handleDietaInput,
+  handleMusicInput,
+  handleDriveInput
 ];
 
 document.addEventListener('click', (event) => {
@@ -285,32 +348,34 @@ document.addEventListener('input', (event) => {
   const el = event.target;
   if (!el?.dataset?.action) return;
 
-  if (handleDiarioInput(el.dataset.action, el, render)) return;
-  handleTreinoInput(el.dataset.action, el, render);
+  const act = el.dataset.action;
+  for (const handler of INPUT_HANDLERS) {
+    if (handler(act, el, render)) return;
+  }
 });
 
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   if (isModalOpen()) {
     closeModal();
+  } else if (kitchen.active) {
+    closeKitchenMode();
   } else if (session.active) {
     handleSessionClick('session-close', null, render);
   }
 });
 
-/* -------------------- SERVICE WORKER (PWA / OFFLINE) -------------------- */
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+/* -------------------- BOOTSTRAP -------------------- */
+if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch((err) => {
-      console.warn('HollowOS SW:', err);
-    });
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
   });
 }
 
-/* -------------------- INICIALIZAÇÃO -------------------- */
 checkRollover();
-renderTopActions();
 applyThemePreferences();
+renderTopActions();
+renderMusicMiniBar();
 updateClock();
 setInterval(updateClock, 15000);
 startNotificationScheduler();

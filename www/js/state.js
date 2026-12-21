@@ -229,12 +229,18 @@ export function normalizeState(parsed) {
     });
   }
 
+  const cleanMind = {
+    meditationLinks: Array.isArray(migrated.workout?.mind?.meditationLinks)
+      ? migrated.workout.mind.meditationLinks
+      : defaults.workout.mind.meditationLinks,
+    breathingPatterns: Array.isArray(migrated.workout?.mind?.breathingPatterns)
+      ? migrated.workout.mind.breathingPatterns
+      : defaults.workout.mind.breathingPatterns
+  };
+
   const workout = {
     poolMediaOverrides: migrated.workout?.poolMediaOverrides || {},
-    mind: {
-      ...defaults.workout.mind,
-      ...(migrated.workout?.mind || {})
-    },
+    mind: cleanMind,
     stretching: {
       ...defaults.workout.stretching,
       ...(migrated.workout?.stretching || {})
@@ -258,10 +264,16 @@ export function normalizeState(parsed) {
   return {
     ...defaults,
     ...migrated,
-    version: '4.0',
+    version: '4.5',
     profile: {
       ...defaults.profile,
       ...(migrated.profile || {})
+    },
+    audio: {
+      ...defaults.audio,
+      ...(migrated.audio || {}),
+      customSoundThemes: Array.isArray(migrated.audio?.customSoundThemes) ? migrated.audio.customSoundThemes : [],
+      customPlaylists: Array.isArray(migrated.audio?.customPlaylists) ? migrated.audio.customPlaylists : []
     },
     notifications: {
       ...defaults.notifications,
@@ -298,6 +310,7 @@ export function normalizeState(parsed) {
     diet: {
       ...defaults.diet,
       ...(migrated.diet || {}),
+      bioimpedance: Array.isArray(migrated.diet?.bioimpedance) ? migrated.diet.bioimpedance : [],
       weekPlan,
       meals: Array.isArray(migrated.diet?.meals) && migrated.diet.meals.length
         ? migrated.diet.meals.map((m, i) => ({

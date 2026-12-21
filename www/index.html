@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="./css/modules.css">
 </head>
 <body>
+<a href="#app-main" class="skip-link">Pular para o conteúdo</a>
 
 <!-- ==================== WALLPAPER PROCEDURAL / PERSONALIZADO ==================== -->
 <canvas id="bg-wallpaper" class="bg-wallpaper" aria-hidden="true"></canvas>
@@ -47,6 +48,9 @@
   <div class="water-widget" title="Hidratação diária (cada bloco = 500ml)">
     <span class="water-label" id="top-water-label">0.0L</span>
     <div class="water-blocks" id="top-water-blocks"></div>
+    <button type="button" class="water-quick-btn" id="top-water-quick" data-action="water-quick-inc" aria-label="Adicionar 500ml de água">
+      <span id="top-water-quick-lbl">0.0L</span><span class="wq-plus">+</span>
+    </button>
   </div>
 
   <div class="top-actions" id="top-actions-bar"></div>
@@ -59,15 +63,26 @@
 <main class="container" id="app-main"></main>
 
 <footer class="app-footer">
-  <span>HOLLOWOS v4.0</span>
-  <span>OFFLINE-FIRST · GOOGLE DRIVE · ANTI-TDAH</span>
+  <span>HOLLOWOS v4.5</span>
+  <div class="row-wrap" style="gap:10px">
+    <button type="button" class="footer-link" data-action="open-guide">Guia</button>
+    <button type="button" class="footer-link" data-action="open-contact-modal">Sobre & Contato</button>
+    <a class="footer-link" href="https://hollowns.com" target="_blank" rel="noopener noreferrer">hollowns.com ↗</a>
+    <a class="footer-link" href="https://github.com/lunar-hns/HollowOS" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+  </div>
 </footer>
+
+<!-- ==================== PLAYER FLUTUANTE DE MÚSICA ==================== -->
+<div class="music-mini-bar hidden" id="music-mini-bar" role="region" aria-label="Player de música"></div>
 
 <!-- ==================== NAV INFERIOR MOBILE ==================== -->
 <nav class="mob-nav" id="mobile-nav" aria-label="Navegação mobile"></nav>
 
 <!-- ==================== SESSÃO GUIADA FULLSCREEN ==================== -->
 <div class="session-overlay hidden" id="session-overlay" role="dialog" aria-modal="true" aria-label="Sessão guiada"></div>
+
+<!-- ==================== MODO COZINHA MULTI-TIMER ==================== -->
+<div class="kitchen-overlay hidden" id="kitchen-overlay" role="dialog" aria-modal="true" aria-label="Modo Cozinha"></div>
 
 <!-- ==================== MODAL REUTILIZÁVEL ==================== -->
 <div class="modal-backdrop hidden" id="modal-backdrop" role="dialog" aria-modal="true">

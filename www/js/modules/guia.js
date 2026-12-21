@@ -13,8 +13,8 @@ const GUIDE_SECTIONS = [
     body: 'Monte rotinas curtas (Manhã, Foco, Noite), ative o Modo Lite nos dias cansados e use "Inserir Sub-rotina" para encadear uma rotina dentro de outra automaticamente.'
   },
   {
-    title: 'Dieta sem contagem chata de potes',
-    body: 'Preencha Café, Almoço, Lanche e Jantar na Grade Semanal. O app soma automaticamente o peso exato do que você precisa comprar e cozinhar em lote para a semana.'
+    title: 'Dieta, Modo Cozinha, Pool de Receitas & Bioimpedância',
+    body: 'Escolha pratos no Pool de Receitas ou use o Gerador de Dieta (offline ou IA) alimentado pela sua Bioimpedância. Na hora de cozinhar, abra o Modo Cozinha para manter receitas e ingredientes na tela enquanto roda vários timers ao mesmo tempo.'
   },
   {
     title: 'Estudos, Cursos & Hobbies',
@@ -22,15 +22,15 @@ const GUIDE_SECTIONS = [
   },
   {
     title: 'Treino (Mente → Alongamento → Local)',
-    body: 'Clique em Iniciar Sessão para escolher Preparação Mental (respiração animada, meditação, hipnose ou livre), Alongamento e o local (Academia com ABC do Laércio, Casa sem equipamento ou Praça Calistenia). Use "+ Adicionar Exercício" direto na aba e "Trocar GIF" se alguma imagem falhar.'
+    body: 'Clique em Iniciar Sessão para escolher Preparação Mental (respiração animada, meditação guiada ou livre), Alongamento e o local (Academia com ABC do Laércio, Casa sem equipamento ou Praça Calistenia). Use "+ Adicionar Exercício" direto na aba e "Trocar GIF" se alguma imagem falhar.'
   },
   {
     title: 'Diário, Projetos & Vida',
     body: 'No Diário, clique em qualquer página para ler em tela cheia e acompanhe o Mapa de Humor (30 dias). Em Projetos, organize metas reais com etapas, orçamento e quebra com IA. Em Vida, planeje encontros/presentes (com previsão do tempo para o dia!), gerencie suas Estantes com capas reais e controle Assinaturas + Freio de Impulso.'
   },
   {
-    title: 'Notícias ao vivo, Backup no Drive & Instalação',
-    body: 'Em Hoje → Notícias, informe sua cidade para ver clima ao vivo e gerar resumo de notícias reais dentro do app. Em Config, crie seu perfil, personalize o wallpaper topográfico, ative notificações de rotina e conecte o Google Drive. Para instalar no celular: menu do Chrome → "Instalar app" ou baixe o APK em GitHub Releases.'
+    title: 'Som, Lo-fi Offline, Temas & Instalação',
+    body: 'Clique no botão de Música na barra superior para ouvir Lo-fi Rhodes, Chuva ou Ruído Marrom 100% offline, abrir playlists ou enviar seus próprios arquivos MP3. Em Config, personalize cores prontas, temas de som, notificações e backup. Para instalar no celular: menu do Chrome → "Instalar app" ou baixe o APK em GitHub Releases.'
   }
 ];
 

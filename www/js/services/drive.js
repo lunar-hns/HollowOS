@@ -13,7 +13,16 @@ import {
   requestNotificationPermission,
   fireSystemNotification
 } from './notifications.js';
+import {
+  BUILTIN_SOUND_THEMES,
+  getAllSoundThemes,
+  playSfx,
+  openCustomSoundThemeModal
+} from './sound.js';
+import { openMusicModal } from './musicPlayer.js';
+import { callGeminiAPI, hasGeminiKey } from './ai.js';
 import { openGuideModal } from '../modules/guia.js';
+import { openContactModal } from '../modules/contato.js';
 
 export { applyThemePreferences };
 
@@ -302,7 +311,8 @@ function renderSettingsPerfilTab() {
         </div>
         <div class="row-wrap">
           <button type="button" class="btn btn-sm btn-primary" data-action="cfg-save-profile">Salvar Perfil</button>
-          <button type="button" class="btn btn-sm btn-ghost" data-action="cfg-open-guide">Abrir Guia Prático</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-action="cfg-open-guide">Guia Prático</button>
+          <button type="button" class="btn btn-sm btn-cyan" data-action="open-contact-modal">Sobre & Contato</button>
         </div>
       </div>
     </div>
@@ -393,6 +403,64 @@ function renderSettingsAparenciaTab() {
   `;
 }
 
+function renderSettingsSomTab() {
+  const audio = state.audio || { sfxEnabled: true, sfxVolume: 0.65, soundThemeId: 'hollow-synth', customSoundThemes: [] };
+  const allThemes = getAllSoundThemes();
+  const sfxVolPct = Math.round((audio.sfxVolume ?? 0.65) * 100);
+
+  return `
+    <div class="col">
+      <div class="card col">
+        <div class="between">
+          <div>
+            <div class="small bold">Sons de Interface (Feedback Tátil)</div>
+            <div class="tiny muted">Sons prazerosos ao marcar tarefas, beber água e concluir sessões.</div>
+          </div>
+          <button type="button" class="btn btn-xs ${audio.sfxEnabled !== false ? 'btn-cyan' : 'btn-ghost'}" data-action="sfx-toggle">${audio.sfxEnabled !== false ? 'Ativo' : 'Mudo'}</button>
+        </div>
+        <div class="between">
+          <span class="tiny muted">Volume dos efeitos: <strong id="cfg-sfx-vol-lbl">${sfxVolPct}%</strong></span>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="sfx-test">Testar som</button>
+        </div>
+        <input type="range" min="10" max="100" value="${sfxVolPct}" data-action="sfx-volume" aria-label="Volume dos efeitos sonoros" style="width:100%;accent-color:var(--primary)">
+      </div>
+
+      <div class="card col">
+        <div class="between">
+          <div>
+            <div class="small bold">Temas de Som</div>
+            <div class="tiny muted">Escolha um pacote de timbres ou crie o seu personalizado.</div>
+          </div>
+          <button type="button" class="btn btn-xs btn-primary" data-action="sfx-create">+ Criar Tema de Som</button>
+        </div>
+        <div class="grid-2">
+          ${allThemes.map(thm => {
+            const active = (audio.soundThemeId || 'hollow-synth') === thm.id;
+            const isCustom = !BUILTIN_SOUND_THEMES.some(b => b.id === thm.id);
+            return `
+              <div class="card between" style="padding:8px 10px;border-color:${active ? 'var(--primary)' : 'var(--border)'}">
+                <button type="button" class="col flex-1" style="background:none;border:none;text-align:left;cursor:pointer;padding:0;gap:2px" data-action="sfx-select" data-sid="${esc(thm.id)}">
+                  <div class="tiny bold ${active ? 'primary' : ''}">${esc(thm.name)}</div>
+                  <div class="tiny dim">${esc(thm.desc || '')}</div>
+                </button>
+                ${isCustom ? `<button type="button" class="btn btn-icon danger" style="width:20px;height:20px" data-action="sfx-del" data-sid="${esc(thm.id)}">✕</button>` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="card between">
+        <div>
+          <div class="small bold">Música de Fundo, Lo-fi & Upload MP3</div>
+          <div class="tiny muted">Ouça rádio Lo-fi/chuva offline, playlists ou suas próprias faixas.</div>
+        </div>
+        <button type="button" class="btn btn-xs btn-primary" data-action="open-music-modal">Abrir Player ▶</button>
+      </div>
+    </div>
+  `;
+}
+
 function renderSettingsNotificacoesTab() {
   const perm = getNotificationPermission();
   const cfg = state.notifications || { enabled: false, medsEnabled: true, waterEveryHours: 2 };
@@ -451,7 +519,33 @@ function renderSettingsSyncTab() {
       <div class="card col">
         <div class="between">
           <div>
-            <div class="small bold">Google Drive (Sync Real)</div>
+            <div class="small bold">Chave Gemini IA (Gratuita)</div>
+            <div class="tiny muted">Ativa resumo de notícias com IA, gerador de dieta, roteiros e quebra de tarefas.</div>
+          </div>
+          <a class="btn btn-xs btn-cyan" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Pegar chave grátis ↗</a>
+        </div>
+        <div class="row">
+          <input class="input flex-1" type="password" id="f-gemini" value="${esc(state.geminiApiKey || '')}" placeholder="Cole sua chave AIza...">
+          <button type="button" class="btn btn-xs btn-primary" data-action="drive-save-gemini">Salvar</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-test-gemini">Testar IA</button>
+        </div>
+      </div>
+
+      <div class="card col">
+        <div class="small bold">Backup Rápido (1 Clique — Sem Configurar Nada)</div>
+        <div class="tiny muted">Salve ou leve seus dados para outro celular/PC instantaneamente.</div>
+        <div class="row-wrap">
+          <button type="button" class="btn btn-xs btn-primary" data-action="drive-export">↓ Baixar .json</button>
+          <label class="btn btn-xs btn-cyan" style="cursor:pointer">↑ Restaurar .json<input type="file" accept=".json" class="hidden" data-action="drive-import"></label>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-share-backup">↗ Enviar / Salvar no Drive</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-md">Copiar Resumo</button>
+        </div>
+      </div>
+
+      <div class="card col">
+        <div class="between">
+          <div>
+            <div class="small bold">Google Drive Automático (Opcional)</div>
             <div class="tiny muted">
               <span class="${connected ? 'primary' : 'muted'} mono">${esc(connected ? driveSession.statusText : 'Desconectado')}</span>
               ${state.driveLastSync ? ` · ${esc(state.driveLastSync)}` : ''}
@@ -459,9 +553,10 @@ function renderSettingsSyncTab() {
           </div>
           ${connected
             ? `<button type="button" class="btn btn-xs btn-ghost" data-action="drive-disconnect">Sair</button>`
-            : `<button type="button" class="btn btn-xs btn-primary" data-action="drive-connect">Conectar Google</button>`
+            : `<button type="button" class="btn btn-xs btn-primary" data-action="drive-connect">Entrar com Google</button>`
           }
         </div>
+        <div class="tiny muted">Por segurança do Google, apps abertos/self-hosted exigem um OAuth Client ID próprio uma única vez (ou use o Backup Rápido acima!).</div>
         <div class="row">
           <input class="input flex-1" id="f-cid" value="${esc(state.driveClientId || '')}" placeholder="OAuth Client ID (.apps.googleusercontent.com)">
           <button type="button" class="btn btn-xs btn-ghost" data-action="drive-save-cid">Salvar</button>
@@ -473,40 +568,27 @@ function renderSettingsSyncTab() {
           <button type="button" class="btn btn-xs ${state.driveAutoSync ? 'btn-cyan' : 'btn-ghost'}" data-action="drive-toggle-autosync">Auto: ${state.driveAutoSync ? 'ON' : 'OFF'}</button>
         </div>
         <details class="tiny muted">
-          <summary style="cursor:pointer">Como obter o Client ID</summary>
-          <div class="mt-1">Google Cloud Console → Ative <strong>Google Drive API</strong> → Crie ID OAuth Web → Origem autorizada: <code>${esc(originHint)}</code>.</div>
+          <summary style="cursor:pointer">Links diretos para criar Client ID (2 min)</summary>
+          <div class="col mt-1" style="gap:4px">
+            <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer" class="primary">1. Ativar Google Drive API ↗</a>
+            <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer" class="primary">2. Criar Credencial OAuth (Aplicativo Web) ↗</a>
+            <div>3. Em Origem JavaScript autorizada, cole: <code>${esc(originHint)}</code></div>
+          </div>
         </details>
       </div>
 
-      <div class="card col">
-        <div class="between">
-          <div>
-            <div class="small bold">Chave Gemini IA (Gratuita)</div>
-            <div class="tiny muted">Ativa síntese de notícias com IA, roteiros, OCR do diário e quebra de tarefas.</div>
-          </div>
-          <a class="btn btn-xs btn-cyan" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Pegar chave grátis ↗</a>
+      <details class="card">
+        <summary class="small bold" style="cursor:pointer">Links Fáceis — APIs & Bibliotecas do App</summary>
+        <div class="col mt-2 tiny muted" style="gap:5px">
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="primary">• Google AI Studio — Chave Gratuita Gemini ↗</a>
+          <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer" class="primary">• Google Cloud Console — Credenciais Google Drive ↗</a>
+          <a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener noreferrer">• Open-Meteo — API de Clima (gratuita, sem chave) ↗</a>
+          <a href="https://nominatim.org/release-docs/latest/api/Search/" target="_blank" rel="noopener noreferrer">• OpenStreetMap / Nominatim — Busca de Lugares (sem chave) ↗</a>
+          <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener noreferrer">• Free Exercise DB — Base aberta de exercícios ↗</a>
+          <a href="https://docs.anilist.co/" target="_blank" rel="noopener noreferrer">• AniList API · OpenLibrary · TVMaze · iTunes (Estantes) ↗</a>
+          <a href="https://capacitorjs.com/docs" target="_blank" rel="noopener noreferrer">• Capacitor 8 — Build Android APK / PWA ↗</a>
         </div>
-        <div class="row">
-          <input class="input flex-1" type="password" id="f-gemini" value="${esc(state.geminiApiKey || '')}" placeholder="AIza...">
-          <button type="button" class="btn btn-xs btn-primary" data-action="drive-save-gemini">Salvar</button>
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <div class="card between">
-          <div><div class="small bold">Backup .json</div><div class="tiny muted">Exportar dados</div></div>
-          <button type="button" class="btn btn-xs btn-cyan" data-action="drive-export">Baixar</button>
-        </div>
-        <div class="card between">
-          <div><div class="small bold">Restaurar .json</div><div class="tiny muted">Importar arquivo</div></div>
-          <label class="btn btn-xs btn-ghost" style="cursor:pointer">Importar<input type="file" accept=".json" class="hidden" data-action="drive-import"></label>
-        </div>
-      </div>
-
-      <div class="card between">
-        <div class="small">Copiar resumo do dia (Markdown)</div>
-        <button type="button" class="btn btn-xs btn-ghost" data-action="drive-md">Copiar</button>
-      </div>
+      </details>
 
       <div class="card late-card between">
         <div class="small bold rose">Restaurar dados iniciais</div>
@@ -522,6 +604,7 @@ export function openDriveModal(render = lastRenderFn) {
 
   let bodyHtml = '';
   if (tab === 'aparencia') bodyHtml = renderSettingsAparenciaTab();
+  else if (tab === 'som') bodyHtml = renderSettingsSomTab();
   else if (tab === 'notificacoes') bodyHtml = renderSettingsNotificacoesTab();
   else if (tab === 'sync') bodyHtml = renderSettingsSyncTab();
   else bodyHtml = renderSettingsPerfilTab();
@@ -531,7 +614,8 @@ export function openDriveModal(render = lastRenderFn) {
       ${[
         ['perfil', 'Perfil'],
         ['aparencia', 'Aparência'],
-        ['notificacoes', 'Notificações'],
+        ['som', 'Som'],
+        ['notificacoes', 'Alertas'],
         ['sync', 'Sync & IA']
       ].map(([id, lbl]) => `
         <button type="button" class="sub-tab flex-1 ${tab === id ? 'active' : ''}" data-action="cfg-tab" data-tab="${id}">${lbl}</button>
@@ -584,10 +668,65 @@ function exportBackupJson() {
 
 /* -------------------- EVENTOS -------------------- */
 const CLICK_ACTIONS = {
-  'open-drive-modal': (_, render) => openDriveModal(render),
+  'open-drive-modal': (_, render) => { playSfx('click'); openDriveModal(render); },
+  'open-sound-settings': (_, render) => { state.ui.settingsTab = 'som'; openDriveModal(render); },
   'cfg-tab': (el, render) => {
     state.ui.settingsTab = el.dataset.tab;
+    playSfx('click');
     openDriveModal(render);
+  },
+  'sfx-toggle': (_, render) => {
+    state.audio = state.audio || {};
+    state.audio.sfxEnabled = state.audio.sfxEnabled === false;
+    saveState();
+    if (state.audio.sfxEnabled) playSfx('check');
+    openDriveModal(render);
+  },
+  'sfx-test': () => playSfx('complete'),
+  'sfx-select': (el, render) => {
+    state.audio = state.audio || {};
+    state.audio.soundThemeId = el.dataset.sid;
+    state.audio.sfxEnabled = el.dataset.sid !== 'mute';
+    saveState();
+    playSfx('check');
+    openDriveModal(render);
+  },
+  'sfx-create': (_, render) => openCustomSoundThemeModal(() => openDriveModal(render)),
+  'sfx-del': (el, render) => {
+    state.audio.customSoundThemes = (state.audio.customSoundThemes || []).filter(t => t.id !== el.dataset.sid);
+    if (state.audio.soundThemeId === el.dataset.sid) state.audio.soundThemeId = 'hollow-synth';
+    saveState();
+    openDriveModal(render);
+  },
+  'drive-test-gemini': async () => {
+    const inp = document.getElementById('f-gemini');
+    if (inp?.value.trim()) {
+      state.geminiApiKey = inp.value.trim();
+      saveState({ notify: false });
+    }
+    if (!hasGeminiKey()) return toast('Cole sua chave do Google AI Studio primeiro.', 'amber');
+    toast('Testando conexão com Gemini...', '');
+    try {
+      const reply = await callGeminiAPI('Responda apenas: OK HollowOS conectado!');
+      playSfx('complete');
+      toast(reply.slice(0, 60) || 'Gemini funcionando!', 'emerald');
+    } catch (err) {
+      toast(err.message || 'Falha no teste do Gemini.', 'rose');
+    }
+  },
+  'drive-share-backup': async () => {
+    try {
+      const jsonStr = JSON.stringify(state, null, 2);
+      const file = new File([jsonStr], `hollowos_backup_${todayISO()}.json`, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ title: 'Backup HollowOS', files: [file] });
+        toast('Backup compartilhado!', 'emerald');
+      } else {
+        exportBackupJson();
+      }
+    } catch (err) {
+      if (err?.name !== 'AbortError') exportBackupJson();
+    }
   },
   'cfg-open-guide': (_, render) => openGuideModal(render, false),
   'cfg-save-profile': (_, render) => {
@@ -725,6 +864,19 @@ const CLICK_ACTIONS = {
 
 export function handleDriveClick(act, el, render) {
   return dispatchAction(CLICK_ACTIONS, act, el, render);
+}
+
+export function handleDriveInput(act, el) {
+  if (act === 'sfx-volume') {
+    const pct = Number(el.value) || 65;
+    state.audio = state.audio || {};
+    state.audio.sfxVolume = Math.max(0.05, Math.min(1, pct / 100));
+    saveState({ notify: false });
+    const lbl = document.getElementById('cfg-sfx-vol-lbl');
+    if (lbl) lbl.textContent = `${pct}%`;
+    return true;
+  }
+  return false;
 }
 
 export function handleDriveChange(act, el, render) {
