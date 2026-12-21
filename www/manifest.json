@@ -1,0 +1,37 @@
+{
+  "name": "HollowOS — Sistema Pessoal",
+  "short_name": "HollowOS",
+  "description": "Organizacao pessoal para TDAH: sessoes guiadas com auto-timer, agua, treino PPL/UL, marmitas de fim de semana, diario OCR e Drive Sync.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#07080d",
+  "theme_color": "#07080d",
+  "lang": "pt-BR",
+  "categories": [
+    "productivity",
+    "lifestyle",
+    "health"
+  ],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
