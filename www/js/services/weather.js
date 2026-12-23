@@ -119,17 +119,37 @@ export async function geocodeCity(cityQuery) {
 }
 
 export async function detectCurrentCity() {
-  if (!navigator.geolocation) {
-    throw new Error('Geolocalização não suportada neste navegador.');
+  let coords = null;
+
+  // 1. No Android APK (Capacitor), usa o plugin nativo Geolocation para disparar o prompt oficial
+  const nativeGeo = typeof window !== 'undefined' ? window.Capacitor?.Plugins?.Geolocation : null;
+  if (nativeGeo?.requestPermissions && nativeGeo?.getCurrentPosition) {
+    try {
+      const perm = await nativeGeo.requestPermissions({ permissions: ['location', 'coarseLocation'] });
+      const granted = perm?.location === 'granted' || perm?.coarseLocation === 'granted';
+      if (!granted) {
+        throw new Error('Permissão de localização negada.');
+      }
+      const pos = await nativeGeo.getCurrentPosition({ timeout: 10000, enableHighAccuracy: false });
+      coords = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+    } catch (err) {
+      if (/negada/i.test(String(err?.message || ''))) throw err;
+    }
   }
 
-  const coords = await new Promise((resolve, reject) => {
-    navigator.geolocation.getCurrentPosition(
-      pos => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
-      err => reject(new Error(err.code === 1 ? 'Permissão de localização negada.' : 'Não foi possível obter sua localização.')),
-      { timeout: 10000 }
-    );
-  });
+  // 2. Fallback Web / PWA
+  if (!coords) {
+    if (!navigator.geolocation) {
+      throw new Error('Geolocalização não suportada neste dispositivo.');
+    }
+    coords = await new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(
+        pos => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+        err => reject(new Error(err.code === 1 ? 'Permissão de localização negada.' : 'Não foi possível obter sua localização.')),
+        { timeout: 10000 }
+      );
+    });
+  }
 
   try {
     const res = await fetch(

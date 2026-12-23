@@ -123,10 +123,12 @@ export function createDefaultState() {
     /* -------------------- TRACKER DIÁRIO & HISTÓRICO -------------------- */
     tracker: {
       waterBlocks: 2,
+      sleepHours: 0,
+      sleepGoal: 8,
       workoutDoneDate: null,
       history: {
-        [isoDaysAgo(2)]: { water: 5, routines: 2, meds: 2, meals: 4, workout: true, study: true },
-        [isoDaysAgo(1)]: { water: 6, routines: 3, meds: 3, meals: 3, workout: false, study: true }
+        [isoDaysAgo(2)]: { water: 5, sleep: 7.5, routines: 2, meds: 2, meals: 4, workout: true, study: true },
+        [isoDaysAgo(1)]: { water: 6, sleep: 8, routines: 3, meds: 3, meals: 3, workout: false, study: true }
       }
     },
 
@@ -575,20 +577,20 @@ export function createDefaultState() {
             id: 'str_din',
             name: 'Mobilidade Dinâmica (Pré-Treino)',
             items: [
-              { id: 'si1', name: 'Rotação de ombros e braços', durationSec: 45, note: 'Círculos amplos para frente e para trás.', demoKey: 'stretch', fdbId: 'Arm_Circles', mediaUrl: '' },
-              { id: 'si2', name: 'Gato-Camelo (Mobilidade torácica)', durationSec: 60, note: 'Alterne arredondando e arqueando a coluna.', demoKey: 'stretch', fdbId: 'Cat_Stretch', mediaUrl: '' },
-              { id: 'si3', name: 'Mobilidade de flexores do quadril (Avanço)', durationSec: 60, note: 'Empurre o quadril à frente mantendo abdômen firme.', demoKey: 'stretch', fdbId: 'Kneeling_Hip_Flexor', mediaUrl: '' },
-              { id: 'si4', name: 'World\'s Greatest Stretch (Mobilidade Global)', durationSec: 60, note: 'Avanço fundo + rotação torácica abrindo o braço.', demoKey: 'stretch', fdbId: 'World_s_Greatest_Stretch', mediaUrl: '' }
+              { id: 'si1', name: 'Rotação de ombros', nameEn: 'Arm Circles', durationSec: 45, note: 'Círculos amplos para frente e para trás.', demoKey: 'stretch', fdbId: 'Arm_Circles', mediaUrl: '' },
+              { id: 'si2', name: 'Gato-Camelo', nameEn: 'Cat Stretch', durationSec: 60, note: 'Alterne arredondando e arqueando a coluna.', demoKey: 'stretch', fdbId: 'Cat_Stretch', mediaUrl: '' },
+              { id: 'si3', name: 'Flexores do quadril', nameEn: 'Kneeling Hip Flexor Stretch', durationSec: 60, note: 'Empurre o quadril à frente mantendo abdômen firme.', demoKey: 'stretch', fdbId: 'Kneeling_Hip_Flexor', mediaUrl: '' },
+              { id: 'si4', name: 'Mobilidade Global', nameEn: 'World\'s Greatest Stretch', durationSec: 60, note: 'Avanço fundo + rotação torácica abrindo o braço.', demoKey: 'stretch', fdbId: 'Worlds_Greatest_Stretch', mediaUrl: '' }
             ]
           },
           {
             id: 'str_pos',
             name: 'Alongamento Completo (Relaxamento)',
             items: [
-              { id: 'si5', name: 'Alongamento de peitoral na parede', durationSec: 45, note: 'Braço a 90° apoiado, abra o peito suavemente.', demoKey: 'stretch', fdbId: 'Dynamic_Chest_Stretch', mediaUrl: '' },
-              { id: 'si6', name: 'Alongamento de posterior de coxa', durationSec: 60, note: 'Coluna alinhada inclinando a partir do quadril.', demoKey: 'hinge', fdbId: 'Hamstring_Stretch', mediaUrl: '' },
-              { id: 'si7', name: 'Alongamento de glúteo / piriforme (Figura 4)', durationSec: 60, note: 'Solte bem a tensão do quadril.', demoKey: 'stretch', fdbId: 'Seated_Glute', mediaUrl: '' },
-              { id: 'si8', name: 'Postura da criança (Dorsal & Lombar)', durationSec: 60, note: 'Respire fundo expandindo as costelas.', demoKey: 'core', fdbId: 'Childs_Pose', mediaUrl: '' }
+              { id: 'si5', name: 'Peitoral na parede', nameEn: 'Chest & Shoulder Stretch', durationSec: 45, note: 'Braço a 90° apoiado, abra o peito suavemente.', demoKey: 'stretch', fdbId: 'Chest_And_Front_Of_Shoulder_Stretch', mediaUrl: '' },
+              { id: 'si6', name: 'Posterior de coxa', nameEn: 'Hamstring Stretch', durationSec: 60, note: 'Coluna alinhada inclinando a partir do quadril.', demoKey: 'hinge', fdbId: 'Hamstring_Stretch', mediaUrl: '' },
+              { id: 'si7', name: 'Glúteo / Piriforme', nameEn: 'Seated Glute Stretch', durationSec: 60, note: 'Solte bem a tensão do quadril.', demoKey: 'stretch', fdbId: 'Seated_Glute', mediaUrl: '' },
+              { id: 'si8', name: 'Postura da criança', nameEn: 'Child\'s Pose', durationSec: 60, note: 'Respire fundo expandindo as costelas.', demoKey: 'core', fdbId: 'Childs_Pose', mediaUrl: '' }
             ]
           }
         ],
@@ -600,126 +602,135 @@ export function createDefaultState() {
       locations: {
         academia: {
           label: 'Academia',
-          subtitle: 'Divisão ABC 3×1 Cíclico (Laércio Refundini) — 3 dias on, 1 off · Séries válidas + No Reps',
-          rules: 'Séries válidas: não conte aquecimentos; leve próximo à falha (No Reps). Descanso: use a percepção corporal até a frequência cardíaca baixar. Menos dias/sem? Adapte para AB (4x) ou Full Body (3–5x).',
+          subtitle: 'Divisão ABC 3×1 Cíclico — Séries válidas + No Reps',
+          rules: 'Séries válidas: não conte aquecimentos; leve próximo à falha (No Reps).',
           splits: [
             {
               id: 'sp_ac_a',
               name: 'Treino A — Peito, Ombro e Tríceps',
+              coverTone: 'emerald',
               exercises: [
-                { id: 'ex_la1', name: 'Supino máquina', group: 'Peitoral', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Total de 9 séries válidas para peito (somando os 3 exercícios).', load: '', demoKey: 'push', fdbId: 'Machine_Bench_Press', mediaUrl: '', history: [] },
-                { id: 'ex_la2', name: 'Dumbbell press 30°', group: 'Peitoral', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Supino inclinado com halteres no banco a 30°.', load: '', demoKey: 'push', fdbId: 'Incline_Dumbbell_Press', mediaUrl: '', history: [] },
-                { id: 'ex_la3', name: 'Crucifixo na máquina', group: 'Peitoral', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Finalização do peitoral.', load: '', demoKey: 'push', fdbId: 'Butterfly', mediaUrl: '', history: [] },
-                { id: 'ex_la4', name: 'Elevação frontal', group: 'Ombro (Anterior)', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Apenas 1 exercício, pois anterior já trabalha no peito.', load: '', demoKey: 'shoulder', fdbId: 'Front_Dumbbell_Raise', mediaUrl: '', history: [] },
-                { id: 'ex_la5', name: 'Elevação lateral', group: 'Ombro (Lateral)', sets: 9, reps: 'No Reps (até falha)', restSec: 0, note: '9 séries válidas: faça todas em 1 aparelho ou divida (3 máquina, 3 halteres, 3 cabo).', load: '', demoKey: 'shoulder', fdbId: 'Side_Lateral_Raise', mediaUrl: '', history: [] },
-                { id: 'ex_la6', name: 'Tríceps testa na polia', group: 'Tríceps', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Menor sobrecarga para os cotovelos.', load: '', demoKey: 'curl', fdbId: 'Cable_Lying_Triceps_Extension', mediaUrl: '', history: [] },
-                { id: 'ex_la7', name: 'Tríceps pulley (corda)', group: 'Tríceps', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Total de 6 séries isoladas, pois já atuou no peito.', load: '', demoKey: 'curl', fdbId: 'Triceps_Pushdown_-_Rope_Attachment', mediaUrl: '', history: [] }
+                { id: 'ex_la1', name: 'Supino máquina', nameEn: 'Machine Bench Press', group: 'Peitoral', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Escápulas encaixadas e controle na volta.', load: '', demoKey: 'push', fdbId: 'Machine_Bench_Press', mediaUrl: '', history: [] },
+                { id: 'ex_la2', name: 'Supino inclinado 30°', nameEn: 'Incline Dumbbell Press', group: 'Peitoral', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Supino inclinado com halteres no banco a 30°.', load: '', demoKey: 'push', fdbId: 'Incline_Dumbbell_Press', mediaUrl: '', history: [] },
+                { id: 'ex_la3', name: 'Crucifixo na máquina', nameEn: 'Peck Deck / Butterfly', group: 'Peitoral', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Finalização do peitoral.', load: '', demoKey: 'push', fdbId: 'Butterfly', mediaUrl: '', history: [] },
+                { id: 'ex_la4', name: 'Elevação frontal', nameEn: 'Front Dumbbell Raise', group: 'Ombro', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Suba até a linha dos ombros sem jogar o tronco.', load: '', demoKey: 'shoulder', fdbId: 'Front_Dumbbell_Raise', mediaUrl: '', history: [] },
+                { id: 'ex_la5', name: 'Elevação lateral', nameEn: 'Side Lateral Raise', group: 'Ombro', sets: 9, reps: 'No Reps (até falha)', restSec: 0, note: '9 séries válidas: máquina, halteres ou polia.', load: '', demoKey: 'shoulder', fdbId: 'Side_Lateral_Raise', mediaUrl: '', history: [] },
+                { id: 'ex_la6', name: 'Tríceps testa na polia', nameEn: 'Cable Lying Triceps Extension', group: 'Tríceps', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Menor sobrecarga para os cotovelos.', load: '', demoKey: 'curl', fdbId: 'Cable_Lying_Triceps_Extension', mediaUrl: '', history: [] },
+                { id: 'ex_la7', name: 'Tríceps pulley corda', nameEn: 'Triceps Rope Pushdown', group: 'Tríceps', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Cotovelos fixos, abra a corda no final.', load: '', demoKey: 'curl', fdbId: 'Triceps_Pushdown_-_Rope_Attachment', mediaUrl: '', history: [] }
               ]
             },
             {
               id: 'sp_ac_b',
               name: 'Treino B — Perna Completa',
+              coverTone: 'amber',
               exercises: [
-                { id: 'ex_lb1', name: 'Agachamento livre', group: 'Quadríceps', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Posicionado entre A e C p/ poupar ombros/cotovelos. Descontar aquecimento.', load: '', demoKey: 'squat', fdbId: 'Barbell_Squat', mediaUrl: '', history: [] },
-                { id: 'ex_lb2', name: 'Leg press', group: 'Quadríceps', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Mantém carga alta poupando a lombar.', load: '', demoKey: 'squat', fdbId: 'Leg_Press', mediaUrl: '', history: [] },
-                { id: 'ex_lb3', name: 'Cadeira extensora', group: 'Quadríceps', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Foco no reto femoral.', load: '', demoKey: 'squat', fdbId: 'Leg_Extensions', mediaUrl: '', history: [] },
-                { id: 'ex_lb4', name: 'Mesa flexora', group: 'Posterior de Coxa', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Se só tiver esse aparelho, faça as 9 séries válidas nele.', load: '', demoKey: 'hinge', fdbId: 'Lying_Leg_Curls', mediaUrl: '', history: [] },
-                { id: 'ex_lb5', name: 'Cadeira flexora', group: 'Posterior de Coxa', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Segunda variação para equalizar o volume.', load: '', demoKey: 'hinge', fdbId: 'Seated_Leg_Curl', mediaUrl: '', history: [] },
-                { id: 'ex_lb6', name: 'Stiff', group: 'Posterior de Coxa', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Também trabalha glúteo (se tiver boa técnica).', load: '', demoKey: 'hinge', fdbId: 'Stiff-Legged_Barbell_Deadlift', mediaUrl: '', history: [] },
-                { id: 'ex_lb7', name: 'Panturrilha em pé (máquina)', group: 'Panturrilha', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Total de 9 séries válidas para panturrilha.', load: '', demoKey: 'squat', fdbId: 'Standing_Calf_Raises', mediaUrl: '', history: [] },
-                { id: 'ex_lb8', name: 'Panturrilha sentada', group: 'Panturrilha', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Variação sentada com pausa embaixo e em cima.', load: '', demoKey: 'squat', fdbId: 'Seated_Calf_Raise', mediaUrl: '', history: [] },
-                { id: 'ex_lb9', name: 'Panturrilha no leg press', group: 'Panturrilha', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Opcionalmente, fazer em pé unilateral.', load: '', demoKey: 'squat', fdbId: 'Calf_Press_On_The_Leg_Press_Machine', mediaUrl: '', history: [] }
+                { id: 'ex_lb1', name: 'Agachamento livre', nameEn: 'Barbell Squat', group: 'Quadríceps', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Descontar aquecimento; coluna neutra.', load: '', demoKey: 'squat', fdbId: 'Barbell_Squat', mediaUrl: '', history: [] },
+                { id: 'ex_lb2', name: 'Leg press 45°', nameEn: 'Leg Press', group: 'Quadríceps', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Mantém carga alta poupando a lombar.', load: '', demoKey: 'squat', fdbId: 'Leg_Press', mediaUrl: '', history: [] },
+                { id: 'ex_lb3', name: 'Cadeira extensora', nameEn: 'Leg Extensions', group: 'Quadríceps', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Foco no reto femoral.', load: '', demoKey: 'squat', fdbId: 'Leg_Extensions', mediaUrl: '', history: [] },
+                { id: 'ex_lb4', name: 'Mesa flexora', nameEn: 'Lying Leg Curls', group: 'Posterior', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Quadril firme na mesa durante a contração.', load: '', demoKey: 'hinge', fdbId: 'Lying_Leg_Curls', mediaUrl: '', history: [] },
+                { id: 'ex_lb5', name: 'Cadeira flexora', nameEn: 'Seated Leg Curl', group: 'Posterior', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Segunda variação para equalizar o volume.', load: '', demoKey: 'hinge', fdbId: 'Seated_Leg_Curl', mediaUrl: '', history: [] },
+                { id: 'ex_lb6', name: 'Stiff com barra', nameEn: 'Stiff-Legged Barbell Deadlift', group: 'Posterior', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Posterior de coxa e glúteo.', load: '', demoKey: 'hinge', fdbId: 'Stiff-Legged_Barbell_Deadlift', mediaUrl: '', history: [] },
+                { id: 'ex_lb7', name: 'Panturrilha em pé', nameEn: 'Standing Calf Raises', group: 'Panturrilha', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Pausa de 1s embaixo e em cima.', load: '', demoKey: 'squat', fdbId: 'Standing_Calf_Raises', mediaUrl: '', history: [] },
+                { id: 'ex_lb8', name: 'Panturrilha sentada', nameEn: 'Seated Calf Raise', group: 'Panturrilha', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Variação sentada com pausa.', load: '', demoKey: 'squat', fdbId: 'Seated_Calf_Raise', mediaUrl: '', history: [] },
+                { id: 'ex_lb9', name: 'Panturrilha no leg press', nameEn: 'Calf Press on Leg Press', group: 'Panturrilha', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Opcionalmente, fazer unilateral.', load: '', demoKey: 'squat', fdbId: 'Calf_Press_On_The_Leg_Press_Machine', mediaUrl: '', history: [] }
               ]
             },
             {
               id: 'sp_ac_c',
               name: 'Treino C — Costas e Bíceps',
+              coverTone: 'cyan',
               exercises: [
-                { id: 'ex_lc1', name: 'Pulley frente', group: 'Costas (Lateral)', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Também ativa posterior de ombro.', load: '', demoKey: 'pull', fdbId: 'Wide-Grip_Lat_Pulldown', mediaUrl: '', history: [] },
-                { id: 'ex_lc2', name: 'Remada baixa', group: 'Costas (Lateral)', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Ênfase na lateral das costas.', load: '', demoKey: 'row', fdbId: 'Seated_Cable_Rows', mediaUrl: '', history: [] },
-                { id: 'ex_lc3', name: 'Puxada alta', group: 'Costas (Lateral)', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Foco em alongar bem a dorsal.', load: '', demoKey: 'pull', fdbId: 'Close-Grip_Front_Lat_Pulldown', mediaUrl: '', history: [] },
-                { id: 'ex_lc4', name: 'Remada aberta', group: 'Costas (Meio)', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Preferencialmente na máquina, esmagando o centro das costas. (Posterior de ombro já é bem estimulado.)', load: '', demoKey: 'row', fdbId: 'Leverage_Iso_Row', mediaUrl: '', history: [] },
-                { id: 'ex_lc5', name: 'Rosca direta', group: 'Bíceps', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Total de 6 séries isoladas, pois já atuou nas costas.', load: '', demoKey: 'curl', fdbId: 'Barbell_Curl', mediaUrl: '', history: [] },
-                { id: 'ex_lc6', name: 'Rosca 45°', group: 'Bíceps', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'No banco inclinado para máximo alongamento.', load: '', demoKey: 'curl', fdbId: 'Incline_Dumbbell_Curl', mediaUrl: '', history: [] }
+                { id: 'ex_lc1', name: 'Pulley frente aberto', nameEn: 'Wide-Grip Lat Pulldown', group: 'Costas', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Puxe em direção ao alto do peito.', load: '', demoKey: 'pull', fdbId: 'Wide-Grip_Lat_Pulldown', mediaUrl: '', history: [] },
+                { id: 'ex_lc2', name: 'Remada baixa', nameEn: 'Seated Cable Row', group: 'Costas', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Ênfase na lateral das costas.', load: '', demoKey: 'row', fdbId: 'Seated_Cable_Rows', mediaUrl: '', history: [] },
+                { id: 'ex_lc3', name: 'Puxada alta neutra', nameEn: 'Close-Grip Lat Pulldown', group: 'Costas', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Alongue bem a dorsal no topo.', load: '', demoKey: 'pull', fdbId: 'Close-Grip_Front_Lat_Pulldown', mediaUrl: '', history: [] },
+                { id: 'ex_lc4', name: 'Remada aberta máquina', nameEn: 'Leverage Iso Row', group: 'Costas', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Esmagando o centro das costas.', load: '', demoKey: 'row', fdbId: 'Leverage_Iso_Row', mediaUrl: '', history: [] },
+                { id: 'ex_lc5', name: 'Rosca direta', nameEn: 'Barbell Curl', group: 'Bíceps', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Sem balançar a lombar.', load: '', demoKey: 'curl', fdbId: 'Barbell_Curl', mediaUrl: '', history: [] },
+                { id: 'ex_lc6', name: 'Rosca 45° inclinado', nameEn: 'Incline Dumbbell Curl', group: 'Bíceps', sets: 3, reps: 'No Reps (até falha)', restSec: 0, note: 'Máximo alongamento no banco inclinado.', load: '', demoKey: 'curl', fdbId: 'Incline_Dumbbell_Curl', mediaUrl: '', history: [] }
               ]
             }
           ]
         },
         casa: {
           label: 'Casa (Sem Equipamentos)',
-          subtitle: 'Full Body 3×/semana — Peso corporal com cadência controlada (tempo sob tensão)',
-          rules: 'Sem carga externa, controle a fase excêntrica (3s descendo) e progrida para variações mais difíceis antes de adicionar volume excessivo.',
+          subtitle: 'Full Body 3×/semana — Peso corporal',
+          rules: 'Controle a fase excêntrica (3s descendo).',
           splits: [
             {
               id: 'sp_ca_a',
-              name: 'Dia A — Empurrar & Força de Pernas',
+              name: 'Dia A — Empurrar & Pernas',
+              coverTone: 'violet',
               exercises: [
-                { id: 'ex_ca1', name: 'Flexão declinada (pés elevados)', group: 'Peitoral', sets: 3, reps: '10-15', restSec: 75, note: 'Pés no sofá ou cadeira; descida lenta em 3s.', load: 'Peso corporal', demoKey: 'pushup', fdbId: 'Decline_Push-Up', mediaUrl: '', history: [] },
-                { id: 'ex_ca2', name: 'Agachamento livre cadenciado (3-1-1)', group: 'Quadríceps', sets: 3, reps: '15-20', restSec: 75, note: '3s descendo, 1s embaixo, sobe firme.', load: 'Peso corporal', demoKey: 'squat', fdbId: 'Bodyweight_Squat', mediaUrl: '', history: [] },
-                { id: 'ex_ca3', name: 'Superman / Prone Cobra', group: 'Costas', sets: 3, reps: '15', restSec: 60, note: 'Essencial p/ cadeia posterior sem barra em casa.', load: 'Peso corporal', demoKey: 'core', fdbId: 'Superman', mediaUrl: '', history: [] },
-                { id: 'ex_ca4', name: 'Avanço / Afundo alternado', group: 'Pernas', sets: 3, reps: '12 cada', restSec: 60, note: 'Passada firme mantendo o tronco ereto.', load: 'Peso corporal', demoKey: 'squat', fdbId: 'Bodyweight_Walking_Lunge', mediaUrl: '', history: [] },
-                { id: 'ex_ca5', name: 'Prancha isométrica', group: 'Core', sets: 3, reps: '45-60s', restSec: 45, note: 'Abdômen e glúteos contraídos.', load: 'Peso corporal', demoKey: 'core', fdbId: 'Plank', mediaUrl: '', history: [] }
+                { id: 'ex_ca1', name: 'Flexão declinada', nameEn: 'Decline Push-Up', group: 'Peitoral', sets: 3, reps: '10-15', restSec: 75, note: 'Pés no sofá ou cadeira; descida lenta em 3s.', load: 'Peso corporal', demoKey: 'pushup', fdbId: 'Decline_Push-Up', mediaUrl: '', history: [] },
+                { id: 'ex_ca2', name: 'Agachamento cadenciado', nameEn: 'Bodyweight Squat', group: 'Quadríceps', sets: 3, reps: '15-20', restSec: 75, note: '3s descendo, 1s embaixo, sobe firme.', load: 'Peso corporal', demoKey: 'squat', fdbId: 'Bodyweight_Squat', mediaUrl: '', history: [] },
+                { id: 'ex_ca3', name: 'Superman / Prone Cobra', nameEn: 'Superman Back Extension', group: 'Costas', sets: 3, reps: '15', restSec: 60, note: 'Essencial p/ cadeia posterior sem barra em casa.', load: 'Peso corporal', demoKey: 'core', fdbId: 'Superman', mediaUrl: '', history: [] },
+                { id: 'ex_ca4', name: 'Avanço alternado', nameEn: 'Bodyweight Walking Lunge', group: 'Pernas', sets: 3, reps: '12 cada', restSec: 60, note: 'Passada firme mantendo o tronco ereto.', load: 'Peso corporal', demoKey: 'squat', fdbId: 'Bodyweight_Walking_Lunge', mediaUrl: '', history: [] },
+                { id: 'ex_ca5', name: 'Prancha isométrica', nameEn: 'Plank', group: 'Core', sets: 3, reps: '45-60s', restSec: 45, note: 'Abdômen e glúteos contraídos.', load: 'Peso corporal', demoKey: 'core', fdbId: 'Plank', mediaUrl: '', history: [] }
               ]
             },
             {
               id: 'sp_ca_b',
-              name: 'Dia B — Core, Glúteos & Resistência',
+              name: 'Dia B — Core & Glúteos',
+              coverTone: 'rose',
               exercises: [
-                { id: 'ex_ca6', name: 'Flexão diamante', group: 'Tríceps / Peito', sets: 3, reps: '8-12', restSec: 75, note: 'Mãos em triângulo para sobrecarregar tríceps.', load: 'Peso corporal', demoKey: 'pushup', fdbId: 'Push-Ups_-_Close_Triceps_Position', mediaUrl: '', history: [] },
-                { id: 'ex_ca7', name: 'Ponte de glúteo unilateral', group: 'Glúteos / Posterior', sets: 3, reps: '12-15 cada', restSec: 60, note: 'Segure 1s no topo contraindo forte.', load: 'Peso corporal', demoKey: 'hinge', fdbId: 'Single_Leg_Glute_Bridge', mediaUrl: '', history: [] },
-                { id: 'ex_ca8', name: 'Flexão Pike (Ombros)', group: 'Ombro', sets: 3, reps: '8-12', restSec: 75, note: 'Quadril em V invertido simulando desenvolvimento.', load: 'Peso corporal', demoKey: 'shoulder', fdbId: 'Handstand_Push-Ups', mediaUrl: '', history: [] },
-                { id: 'ex_ca9', name: 'Walkout (Minhoca / Inchworm)', group: 'Core / Ombro', sets: 3, reps: '8-10', restSec: 60, note: 'Estenda ao máximo na prancha e volte devagar.', load: 'Peso corporal', demoKey: 'core', fdbId: 'Inchworm', mediaUrl: '', history: [] },
-                { id: 'ex_ca10', name: 'Prancha lateral', group: 'Core', sets: 3, reps: '30-45s cada', restSec: 45, note: 'Quadril alto sem rotacionar o tronco.', load: 'Peso corporal', demoKey: 'core', fdbId: 'Side_Bridge', mediaUrl: '', history: [] }
+                { id: 'ex_ca6', name: 'Flexão diamante', nameEn: 'Close-Grip Diamond Push-Up', group: 'Tríceps', sets: 3, reps: '8-12', restSec: 75, note: 'Mãos em triângulo para sobrecarregar tríceps.', load: 'Peso corporal', demoKey: 'pushup', fdbId: 'Push-Ups_-_Close_Triceps_Position', mediaUrl: '', history: [] },
+                { id: 'ex_ca7', name: 'Ponte de glúteo unilateral', nameEn: 'Single-Leg Glute Bridge', group: 'Posterior', sets: 3, reps: '12-15 cada', restSec: 60, note: 'Segure 1s no topo contraindo forte.', load: 'Peso corporal', demoKey: 'hinge', fdbId: 'Single_Leg_Glute_Bridge', mediaUrl: '', history: [] },
+                { id: 'ex_ca8', name: 'Flexão Pike (Ombros)', nameEn: 'Pike / Handstand Push-Up', group: 'Ombro', sets: 3, reps: '8-12', restSec: 75, note: 'Quadril em V invertido simulando desenvolvimento.', load: 'Peso corporal', demoKey: 'shoulder', fdbId: 'Handstand_Push-Ups', mediaUrl: '', history: [] },
+                { id: 'ex_ca9', name: 'Walkout (Minhoca)', nameEn: 'Inchworm Walkout', group: 'Core', sets: 3, reps: '8-10', restSec: 60, note: 'Estenda ao máximo na prancha e volte devagar.', load: 'Peso corporal', demoKey: 'core', fdbId: 'Inchworm', mediaUrl: '', history: [] },
+                { id: 'ex_ca10', name: 'Prancha lateral', nameEn: 'Side Plank / Side Bridge', group: 'Core', sets: 3, reps: '30-45s cada', restSec: 45, note: 'Quadril alto sem rotacionar o tronco.', load: 'Peso corporal', demoKey: 'core', fdbId: 'Side_Bridge', mediaUrl: '', history: [] }
               ]
             },
             {
               id: 'sp_ca_c',
               name: 'Dia C — Circuito Corpo Todo',
+              coverTone: 'emerald',
               exercises: [
-                { id: 'ex_ca11', name: 'Flexão de braço tradicional', group: 'Peitoral', sets: 3, reps: '12-15', restSec: 45, note: 'Faça em circuito (3–4 voltas, 90s ao fim da volta).', load: 'Peso corporal', demoKey: 'pushup', fdbId: 'Pushups', mediaUrl: '', history: [] },
-                { id: 'ex_ca12', name: 'Agachamento com salto', group: 'Pernas', sets: 3, reps: '12-15', restSec: 45, note: 'Aterrissagem macia absorvendo o impacto.', load: 'Peso corporal', demoKey: 'squat', fdbId: 'Freehand_Jump_Squat', mediaUrl: '', history: [] },
-                { id: 'ex_ca13', name: 'Avanço / Afundo alternado', group: 'Pernas', sets: 3, reps: '10 cada', restSec: 45, note: 'Ritmo fluido e postura firme.', load: 'Peso corporal', demoKey: 'squat', fdbId: 'Bodyweight_Walking_Lunge', mediaUrl: '', history: [] },
-                { id: 'ex_ca14', name: 'Mountain Climbers (Escalador)', group: 'Core / Cardio', sets: 3, reps: '45s', restSec: 90, note: 'Mantenha o quadril estável durante toda a série.', load: 'Peso corporal', demoKey: 'core', fdbId: 'Mountain_Climbers', mediaUrl: '', history: [] }
+                { id: 'ex_ca11', name: 'Flexão tradicional', nameEn: 'Push-Ups', group: 'Peitoral', sets: 3, reps: '12-15', restSec: 45, note: 'Faça em circuito (3–4 voltas).', load: 'Peso corporal', demoKey: 'pushup', fdbId: 'Pushups', mediaUrl: '', history: [] },
+                { id: 'ex_ca12', name: 'Agachamento com salto', nameEn: 'Freehand Jump Squat', group: 'Pernas', sets: 3, reps: '12-15', restSec: 45, note: 'Aterrissagem macia absorvendo o impacto.', load: 'Peso corporal', demoKey: 'squat', fdbId: 'Freehand_Jump_Squat', mediaUrl: '', history: [] },
+                { id: 'ex_ca13', name: 'Avanço alternado', nameEn: 'Bodyweight Walking Lunge', group: 'Pernas', sets: 3, reps: '10 cada', restSec: 45, note: 'Ritmo fluido e postura firme.', load: 'Peso corporal', demoKey: 'squat', fdbId: 'Bodyweight_Walking_Lunge', mediaUrl: '', history: [] },
+                { id: 'ex_ca14', name: 'Escalador', nameEn: 'Mountain Climbers', group: 'Core', sets: 3, reps: '45s', restSec: 90, note: 'Mantenha o quadril estável durante toda a série.', load: 'Peso corporal', demoKey: 'core', fdbId: 'Mountain_Climbers', mediaUrl: '', history: [] }
               ]
             }
           ]
         },
         praca: {
           label: 'Praça (Calistenia)',
-          subtitle: 'Calistenia em Barras & Paralelas — 3×/semana com progressão de força',
-          rules: 'Deixe 1–2 reps na reserva nas séries pesadas de barra/paralela e descanse ~2 min nos exercícios compostos para manter técnica limpa.',
+          subtitle: 'Barras & Paralelas — Progressão de força',
+          rules: 'Descanse ~2 min nos exercícios compostos para técnica limpa.',
           splits: [
             {
               id: 'sp_pr_a',
-              name: 'Calistenia A — Barras & Empurrar Vertical',
+              name: 'Calistenia A — Barras & Paralelas',
+              coverTone: 'cyan',
               exercises: [
-                { id: 'ex_pr1', name: 'Barra fixa pronada (Pull-up)', group: 'Costas', sets: 3, reps: '6-10', restSec: 120, note: 'Peito em direção à barra sem balanço.', load: 'Peso corporal', demoKey: 'pull', fdbId: 'Pullups', mediaUrl: '', history: [] },
-                { id: 'ex_pr2', name: 'Paralelas (Dips)', group: 'Peitoral / Tríceps', sets: 3, reps: '8-12', restSec: 120, note: 'Incline o tronco levemente à frente para mais peito.', load: 'Peso corporal', demoKey: 'pushup', fdbId: 'Dips_-_Chest_Version', mediaUrl: '', history: [] },
-                { id: 'ex_pr3', name: 'Remada australiana na barra baixa', group: 'Costas (Meio)', sets: 3, reps: '10-12', restSec: 90, note: 'Corpo reto como prancha puxando o peito até a barra.', load: 'Peso corporal', demoKey: 'row', fdbId: 'Inverted_Row', mediaUrl: '', history: [] },
-                { id: 'ex_pr4', name: 'Flexão Pike (Ombros)', group: 'Ombro', sets: 3, reps: '8-12', restSec: 90, note: 'Pode elevar os pés no banco da praça para dificultar.', load: 'Peso corporal', demoKey: 'shoulder', fdbId: 'Handstand_Push-Ups', mediaUrl: '', history: [] },
-                { id: 'ex_pr5', name: 'Elevação de pernas na barra (Hanging Leg Raise)', group: 'Core', sets: 3, reps: '10-15', restSec: 75, note: 'Enrole a pelve para cima sem embalar.', load: 'Peso corporal', demoKey: 'core', fdbId: 'Hanging_Leg_Raise', mediaUrl: '', history: [] }
+                { id: 'ex_pr1', name: 'Barra fixa pronada', nameEn: 'Pull-Up', group: 'Costas', sets: 3, reps: '6-10', restSec: 120, note: 'Peito em direção à barra sem balanço.', load: 'Peso corporal', demoKey: 'pull', fdbId: 'Pullups', mediaUrl: '', history: [] },
+                { id: 'ex_pr2', name: 'Paralelas', nameEn: 'Chest Dips', group: 'Peitoral', sets: 3, reps: '8-12', restSec: 120, note: 'Incline o tronco levemente à frente para mais peito.', load: 'Peso corporal', demoKey: 'pushup', fdbId: 'Dips_-_Chest_Version', mediaUrl: '', history: [] },
+                { id: 'ex_pr3', name: 'Remada australiana', nameEn: 'Inverted Row', group: 'Costas', sets: 3, reps: '10-12', restSec: 90, note: 'Corpo reto como prancha puxando o peito até a barra.', load: 'Peso corporal', demoKey: 'row', fdbId: 'Inverted_Row', mediaUrl: '', history: [] },
+                { id: 'ex_pr4', name: 'Flexão Pike (Ombros)', nameEn: 'Pike / Handstand Push-Up', group: 'Ombro', sets: 3, reps: '8-12', restSec: 90, note: 'Pode elevar os pés no banco da praça.', load: 'Peso corporal', demoKey: 'shoulder', fdbId: 'Handstand_Push-Ups', mediaUrl: '', history: [] },
+                { id: 'ex_pr5', name: 'Elevação de pernas na barra', nameEn: 'Hanging Leg Raise', group: 'Core', sets: 3, reps: '10-15', restSec: 75, note: 'Enrole a pelve para cima sem embalar.', load: 'Peso corporal', demoKey: 'core', fdbId: 'Hanging_Leg_Raise', mediaUrl: '', history: [] }
               ]
             },
             {
               id: 'sp_pr_b',
               name: 'Calistenia B — Pernas & Explosão',
+              coverTone: 'amber',
               exercises: [
-                { id: 'ex_pr6', name: 'Agachamento Pistol assistido', group: 'Quadríceps', sets: 3, reps: '6-8 cada', restSec: 120, note: 'Segure no poste apenas para equilíbrio.', load: 'Peso corporal', demoKey: 'squat', fdbId: 'One_Leg_Barbell_Squat', mediaUrl: '', history: [] },
-                { id: 'ex_pr7', name: 'Agachamento búlgaro no banco', group: 'Pernas / Glúteo', sets: 3, reps: '10 cada', restSec: 90, note: 'Descida profunda e controlada.', load: 'Peso corporal', demoKey: 'squat', fdbId: 'Split_Squats', mediaUrl: '', history: [] },
-                { id: 'ex_pr8', name: 'Remada australiana na barra baixa', group: 'Costas', sets: 3, reps: '10-12', restSec: 90, note: 'Pegada aberta para foco em parte alta das costas.', load: 'Peso corporal', demoKey: 'row', fdbId: 'Inverted_Row', mediaUrl: '', history: [] },
-                { id: 'ex_pr9', name: 'Salto no banco (Box Jump)', group: 'Potência', sets: 3, reps: '10-12', restSec: 90, note: 'Aterrisse suave no topo do banco e desça andando.', load: 'Peso corporal', demoKey: 'squat', fdbId: 'Front_Box_Jump', mediaUrl: '', history: [] },
-                { id: 'ex_pr10', name: 'Prancha isométrica', group: 'Core', sets: 3, reps: '45s', restSec: 60, note: 'Estabilidade máxima de tronco.', load: 'Peso corporal', demoKey: 'core', fdbId: 'Plank', mediaUrl: '', history: [] }
+                { id: 'ex_pr6', name: 'Agachamento Pistol', nameEn: 'Pistol Squat', group: 'Quadríceps', sets: 3, reps: '6-8 cada', restSec: 120, note: 'Segure no poste apenas para equilíbrio.', load: 'Peso corporal', demoKey: 'squat', fdbId: 'Kettlebell_Pistol_Squat', mediaUrl: '', history: [] },
+                { id: 'ex_pr7', name: 'Agachamento búlgaro', nameEn: 'Bulgarian Split Squat', group: 'Quadríceps', sets: 3, reps: '10 cada', restSec: 90, note: 'Descida profunda e controlada.', load: 'Peso corporal', demoKey: 'squat', fdbId: 'One_Leg_Barbell_Squat', mediaUrl: '', history: [] },
+                { id: 'ex_pr8', name: 'Remada australiana', nameEn: 'Inverted Row', group: 'Costas', sets: 3, reps: '10-12', restSec: 90, note: 'Pegada aberta para foco em parte alta das costas.', load: 'Peso corporal', demoKey: 'row', fdbId: 'Inverted_Row', mediaUrl: '', history: [] },
+                { id: 'ex_pr9', name: 'Salto no banco', nameEn: 'Front Box Jump', group: 'Potência', sets: 3, reps: '10-12', restSec: 90, note: 'Aterrisse suave no topo do banco.', load: 'Peso corporal', demoKey: 'squat', fdbId: 'Front_Box_Jump', mediaUrl: '', history: [] },
+                { id: 'ex_pr10', name: 'Prancha isométrica', nameEn: 'Plank', group: 'Core', sets: 3, reps: '45s', restSec: 60, note: 'Estabilidade máxima de tronco.', load: 'Peso corporal', demoKey: 'core', fdbId: 'Plank', mediaUrl: '', history: [] }
               ]
             },
             {
               id: 'sp_pr_c',
               name: 'Calistenia C — Força & Híbrido',
+              coverTone: 'violet',
               exercises: [
-                { id: 'ex_pr11', name: 'Barra fixa supinada (Chin-up)', group: 'Costas / Bíceps', sets: 3, reps: '6-10', restSec: 120, note: 'Palmas voltadas para você; forte estímulo de bíceps.', load: 'Peso corporal', demoKey: 'pull', fdbId: 'Chin-Up', mediaUrl: '', history: [] },
-                { id: 'ex_pr12', name: 'Flexão diamante', group: 'Tríceps / Peito', sets: 3, reps: '10-12', restSec: 90, note: 'Ou dips na barra reta se tiver domínio.', load: 'Peso corporal', demoKey: 'pushup', fdbId: 'Push-Ups_-_Close_Triceps_Position', mediaUrl: '', history: [] },
-                { id: 'ex_pr13', name: 'Avanço / Afundo alternado', group: 'Pernas', sets: 3, reps: '20 passos', restSec: 90, note: 'Caminhando pela praça.', load: 'Peso corporal', demoKey: 'squat', fdbId: 'Bodyweight_Walking_Lunge', mediaUrl: '', history: [] },
-                { id: 'ex_pr14', name: 'Flexão declinada (pés elevados)', group: 'Peitoral', sets: 3, reps: '8-12', restSec: 90, note: 'Pés no banco da praça.', load: 'Peso corporal', demoKey: 'pushup', fdbId: 'Decline_Push-Up', mediaUrl: '', history: [] },
-                { id: 'ex_pr15', name: 'Elevação de pernas na barra (Hanging Leg Raise)', group: 'Core', sets: 3, reps: '8-12', restSec: 75, note: 'Progrida até tocar os pés na barra (Toes-to-Bar).', load: 'Peso corporal', demoKey: 'core', fdbId: 'Hanging_Leg_Raise', mediaUrl: '', history: [] }
+                { id: 'ex_pr11', name: 'Barra fixa supinada', nameEn: 'Chin-Up', group: 'Costas', sets: 3, reps: '6-10', restSec: 120, note: 'Palmas voltadas para você; forte estímulo de bíceps.', load: 'Peso corporal', demoKey: 'pull', fdbId: 'Chin-Up', mediaUrl: '', history: [] },
+                { id: 'ex_pr12', name: 'Flexão diamante', nameEn: 'Close-Grip Diamond Push-Up', group: 'Tríceps', sets: 3, reps: '10-12', restSec: 90, note: 'Ou dips na barra reta.', load: 'Peso corporal', demoKey: 'pushup', fdbId: 'Push-Ups_-_Close_Triceps_Position', mediaUrl: '', history: [] },
+                { id: 'ex_pr13', name: 'Avanço alternado', nameEn: 'Bodyweight Walking Lunge', group: 'Pernas', sets: 3, reps: '20 passos', restSec: 90, note: 'Caminhando pela praça.', load: 'Peso corporal', demoKey: 'squat', fdbId: 'Bodyweight_Walking_Lunge', mediaUrl: '', history: [] },
+                { id: 'ex_pr14', name: 'Flexão declinada', nameEn: 'Decline Push-Up', group: 'Peitoral', sets: 3, reps: '8-12', restSec: 90, note: 'Pés no banco da praça.', load: 'Peso corporal', demoKey: 'pushup', fdbId: 'Decline_Push-Up', mediaUrl: '', history: [] },
+                { id: 'ex_pr15', name: 'Elevação de pernas na barra', nameEn: 'Hanging Leg Raise', group: 'Core', sets: 3, reps: '8-12', restSec: 75, note: 'Progrida até tocar os pés na barra.', load: 'Peso corporal', demoKey: 'core', fdbId: 'Hanging_Leg_Raise', mediaUrl: '', history: [] }
               ]
             }
           ]

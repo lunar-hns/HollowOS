@@ -204,7 +204,7 @@ export function getDemoMeta(key, name = '') {
 }
 
 export function resolveExerciseImages(item) {
-  const poolEntry = getDefaultPoolEntryForName(item?.name);
+  const poolEntry = getDefaultPoolEntryForName(item?.name, item?.fdbId);
   const cachedOverride = poolEntry?.id ? state.workout?.poolMediaOverrides?.[poolEntry.id] : '';
   const href = safeHref(item?.mediaUrl || cachedOverride || '');
   const ytId = extractYouTubeId(href);
@@ -225,37 +225,71 @@ export function resolveExerciseImages(item) {
 }
 
 /**
- * Busca automaticamente um GIF animado real (multi-frame > 2 frames) no ExerciseDB
- * e substitui suavemente a foto de 2 frames no DOM, salvando em cache para as próximas vezes!
+ * Thumbnail moderno sempre visível nos cards de exercício e na biblioteca.
+ * Exibe as 2 fotos animadas do free-exercise-db (ou GIF salvo pelo usuário) com fallback SVG instantâneo.
+ */
+export function renderExerciseThumb(item) {
+  const meta = getDemoMeta(item?.demoKey, item?.name);
+  const resolved = resolveExerciseImages(item);
+
+  if (resolved.kind === 'image') {
+    return `
+      <div class="ex-thumb-box">
+        <img src="${esc(resolved.url)}" alt="" class="ex-thumb-img" loading="lazy" decoding="async" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+        <div class="ex-thumb-fallback" style="display:none">${meta.svg}</div>
+      </div>
+    `;
+  }
+  if (resolved.kind === 'frames' && resolved.frames.length >= 2) {
+    return `
+      <div class="ex-thumb-box demo-flipbook">
+        <img src="${esc(resolved.frames[0])}" alt="" class="ex-thumb-img flip-a" loading="lazy" decoding="async" onerror="this.parentElement.classList.add('img-failed')">
+        <img src="${esc(resolved.frames[1])}" alt="" class="ex-thumb-img flip-b" loading="lazy" decoding="async" onerror="this.style.display='none'">
+        <div class="flip-fallback ex-thumb-fallback">${meta.svg}</div>
+      </div>
+    `;
+  }
+  return `
+    <div class="ex-thumb-box ex-thumb-svg-only">
+      ${meta.svg}
+    </div>
+  `;
+}
+
+/**
+ * Só busca GIF online automaticamente quando o exercício NÃO possui fdbId auditado
+ * e exige alta correspondência de palavras-chave para nunca mostrar exercício errado.
  */
 export async function upgradeExerciseGifInDom(item, containerId) {
   try {
     if (!item?.name) return;
-    const current = resolveExerciseImages(item);
-    if (current.kind === 'image' && /\.gif(\?|$)/i.test(current.url)) return;
-    if (current.kind === 'youtube') return;
+    const poolEntry = getDefaultPoolEntryForName(item.name, item.fdbId);
+    // Se já tem fdbId auditado (free-exercise-db), mantém os frames reais sem sobrescrever por busca solta!
+    if (item.fdbId || poolEntry?.fdbId) return;
 
-    const poolEntry = getDefaultPoolEntryForName(item.name);
-    const query = poolEntry?.enQuery || item.enQuery || item.name;
+    const current = resolveExerciseImages(item);
+    if (current.kind === 'image' || current.kind === 'youtube') return;
+
+    const query = item.nameEn || item.enQuery || item.name;
     const key = String(query).toLowerCase().trim();
     if (!key) return;
 
-    let gifUrl = gifLookupCache.get(key);
-    if (gifUrl === undefined) {
+    let matchedUrl = gifLookupCache.get(key);
+    if (matchedUrl === undefined) {
       const results = await searchExerciseMediaOnline(query);
-      const realGif = results.find(r => /\.gif(\?|$)/i.test(r.url) || /exercisedb/i.test(r.source || ''));
-      gifUrl = realGif ? realGif.url : '';
-      gifLookupCache.set(key, gifUrl);
+      const qWords = key.split(/\s+/).filter(w => w.length > 2);
+      const best = results.find(r => {
+        const title = String(r.title || '').toLowerCase();
+        const hits = qWords.filter(w => title.includes(w)).length;
+        return qWords.length ? hits >= Math.min(2, qWords.length) : false;
+      });
+      matchedUrl = best ? best.url : '';
+      gifLookupCache.set(key, matchedUrl);
     }
 
-    if (!gifUrl) return;
-
-    if (poolEntry?.id) {
-      state.workout.poolMediaOverrides = state.workout.poolMediaOverrides || {};
-      state.workout.poolMediaOverrides[poolEntry.id] = gifUrl;
-    }
+    if (!matchedUrl) return;
     if (item && typeof item === 'object' && !item.mediaUrl) {
-      item.mediaUrl = gifUrl;
+      item.mediaUrl = matchedUrl;
     }
     saveState({ notify: false });
 
@@ -263,8 +297,16 @@ export async function upgradeExerciseGifInDom(item, containerId) {
     if (!wrap) return;
     const frame = wrap.querySelector('.demo-frame');
     if (frame) {
-      frame.classList.remove('demo-flipbook');
-      frame.innerHTML = `<img src="${esc(gifUrl)}" alt="GIF animado — ${esc(item.name)}" class="demo-img" decoding="async">`;
+      if (/\/0\.jpg(\?|$)/i.test(matchedUrl)) {
+        frame.classList.add('demo-flipbook');
+        frame.innerHTML = `
+          <img src="${esc(matchedUrl)}" alt="" class="demo-img flip-a" decoding="async">
+          <img src="${esc(matchedUrl.replace(/\/0\.jpg/i, '/1.jpg'))}" alt="" class="demo-img flip-b" decoding="async">
+        `;
+      } else {
+        frame.classList.remove('demo-flipbook');
+        frame.innerHTML = `<img src="${esc(matchedUrl)}" alt="Execução — ${esc(item.name)}" class="demo-img" decoding="async">`;
+      }
     }
   } catch (err) {}
 }

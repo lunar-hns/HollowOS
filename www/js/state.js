@@ -1,5 +1,6 @@
 import { todayISO, toast, uid } from './utils.js';
 import { createDefaultState } from './defaultState.js';
+import { getDefaultPoolEntryForName } from './services/exercisePool.js';
 
 export { createDefaultState };
 
@@ -240,6 +241,7 @@ export function normalizeState(parsed) {
 
   const workout = {
     poolMediaOverrides: migrated.workout?.poolMediaOverrides || {},
+    mediaMigratedV2: !!migrated.workout?.mediaMigratedV2,
     weekSchedule: {
       ...defaults.workout.weekSchedule,
       ...(migrated.workout?.weekSchedule || {})
@@ -267,6 +269,52 @@ export function normalizeState(parsed) {
       }
     }
   };
+
+  // Migração única: limpa GIFs errados salvos automaticamente pelo antigo auto-upgrade do ExerciseDB
+  // e garante fdbId auditado + nome em inglês (nameEn) em todos os exercícios e alongamentos.
+  const FDB_FIX_MAP = {
+    World_s_Greatest_Stretch: 'Worlds_Greatest_Stretch',
+    Split_Squats: 'One_Leg_Barbell_Squat',
+    All_Fours_Quad_Stretch: 'Quad_Stretch',
+    Dynamic_Chest_Stretch: 'Chest_And_Front_Of_Shoulder_Stretch'
+  };
+  if (!workout.mediaMigratedV2) {
+    Object.keys(workout.poolMediaOverrides).forEach(k => {
+      const url = String(workout.poolMediaOverrides[k] || '');
+      if (/exercisedb|v2\.exercisedb|cdn\.exercisedb/i.test(url)) {
+        delete workout.poolMediaOverrides[k];
+      }
+    });
+  }
+  Object.values(workout.locations).forEach(loc => {
+    (loc?.splits || []).forEach(sp => {
+      (sp?.exercises || []).forEach(ex => {
+        if (ex.fdbId && FDB_FIX_MAP[ex.fdbId]) ex.fdbId = FDB_FIX_MAP[ex.fdbId];
+        if (!workout.mediaMigratedV2 && /exercisedb|v2\.exercisedb|cdn\.exercisedb/i.test(String(ex.mediaUrl || ''))) {
+          ex.mediaUrl = '';
+        }
+        const pool = getDefaultPoolEntryForName(ex.name, ex.fdbId);
+        if (pool) {
+          if (!ex.nameEn) ex.nameEn = pool.nameEn;
+          if (!ex.fdbId) ex.fdbId = pool.fdbId;
+        }
+      });
+    });
+  });
+  (workout.stretching?.routines || []).forEach(rt => {
+    (rt?.items || []).forEach(item => {
+      if (item.fdbId && FDB_FIX_MAP[item.fdbId]) item.fdbId = FDB_FIX_MAP[item.fdbId];
+      if (!workout.mediaMigratedV2 && /exercisedb|v2\.exercisedb|cdn\.exercisedb/i.test(String(item.mediaUrl || ''))) {
+        item.mediaUrl = '';
+      }
+      const pool = getDefaultPoolEntryForName(item.name, item.fdbId);
+      if (pool) {
+        if (!item.nameEn) item.nameEn = pool.nameEn;
+        if (!item.fdbId) item.fdbId = pool.fdbId;
+      }
+    });
+  });
+  workout.mediaMigratedV2 = true;
 
   return {
     ...defaults,
@@ -300,6 +348,7 @@ export function normalizeState(parsed) {
     subTabs: {
       ...defaults.subTabs,
       ...(migrated.subTabs || {}),
+      routine: migrated.subTabs?.routine === 'stats' ? 'hoje' : (migrated.subTabs?.routine || 'hoje'),
       vida: migrated.subTabs?.vida === 'noticias' ? 'hoje' : (migrated.subTabs?.vida || 'hoje')
     },
     ui: {
@@ -349,6 +398,8 @@ export function normalizeState(parsed) {
     tracker: {
       ...defaults.tracker,
       ...(migrated.tracker || {}),
+      sleepHours: Math.max(0, Math.min(24, Number(migrated.tracker?.sleepHours) || 0)),
+      sleepGoal: Math.max(4, Math.min(12, Number(migrated.tracker?.sleepGoal) || 8)),
       history: migrated.tracker?.history || {}
     },
     news: {
@@ -451,6 +502,7 @@ export function snapshotToday() {
 
   state.tracker.history[today] = {
     water: state.tracker.waterBlocks,
+    sleep: Math.max(0, Number(state.tracker.sleepHours) || 0),
     routines: doneRoutines,
     meds: doneMeds,
     medsTotal: totalMeds,
@@ -521,6 +573,7 @@ export function checkRollover() {
 
   state.lastDate = today;
   state.tracker.waterBlocks = 0;
+  state.tracker.sleepHours = 0;
 
   state.routines.forEach(routine => {
     routine.completedDate = null;
@@ -542,6 +595,8 @@ export function checkRollover() {
   state.diet.meals.forEach(meal => {
     meal.done = false;
     meal.doneAt = null;
+    meal.todayFoods = [];
+    meal.todayFoodsDate = '';
   });
 
   state.extraStudies.forEach(extra => { extra.done = false; });

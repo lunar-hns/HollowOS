@@ -351,11 +351,151 @@ function renderOutOfRoutineRadar(today) {
   `;
 }
 
+/* -------------------- HELPER: CONTADOR DE TAREFAS PENDENTES (BADGE DA ABA TAREFAS) -------------------- */
+export function getPendingTasksCount() {
+  const today = todayISO();
+  const dayKey = todayDayPT();
+  const activeStandalone = (state.standaloneTasks || []).filter(t => isStandaloneTaskActiveToday(t, dayKey, today));
+  const pendingStandalone = activeStandalone.filter(t => !isStandaloneTaskDoneToday(t, today)).length;
+  const allDynamic = getTodayDynamicItems(dayKey, today);
+  let mealSeen = false;
+  const unroutedPending = allDynamic.filter(it => {
+    if (it.assignment.routineId || it.done) return false;
+    if (it.kind === 'meal') {
+      if (mealSeen) return false;
+      mealSeen = true;
+    }
+    return true;
+  }).length;
+  let projCount = 0;
+  (state.projects || []).filter(p => p.status === 'Ativo' && !!p.tracked).forEach(p => {
+    for (const ms of (p.milestones || [])) {
+      if ((ms.tasks || []).some(t => !t.done)) {
+        projCount++;
+        return;
+      }
+    }
+  });
+  const trackedMedia = (state.vida?.mediaItems || []).filter(m => !!m.tracked && m.status !== 'Concluído').length;
+  return pendingStandalone + unroutedPending + projCount + trackedMedia;
+}
+
+/* -------------------- MODAL: REGISTRAR SONO DO DIA -------------------- */
+export function openSleepModal(render = () => {}) {
+  const goal = Math.max(4, Math.min(12, Number(state.tracker.sleepGoal) || 8));
+  let cur = Math.max(0, Math.min(24, Number(state.tracker.sleepHours) || 0));
+  if (cur === 0) cur = 7.5;
+
+  const fmtSleep = (h) => `${String(Number(h).toFixed(1)).replace(/\.0$/, '')}h`;
+  const presets = [5, 6, 7, 7.5, 8, 9];
+
+  openModal(
+    'Sono de Hoje',
+    `
+      <div class="col" style="gap:12px">
+        <div class="sleep-hero-box">
+          <div class="tiny mono dim">HORAS DORMIDAS</div>
+          <div class="row" style="justify-content:center;gap:14px;margin:8px 0">
+            <button type="button" class="btn btn-sm btn-ghost" id="slp-dec" aria-label="Diminuir 30 min">−0,5h</button>
+            <strong class="mono primary" id="slp-val" style="font-size:32px;min-width:86px;text-align:center">${fmtSleep(cur)}</strong>
+            <button type="button" class="btn btn-sm btn-ghost" id="slp-inc" aria-label="Aumentar 30 min">+0,5h</button>
+          </div>
+          <div class="tiny muted" id="slp-status">Meta: ${fmtSleep(goal)}</div>
+        </div>
+
+        <div>
+          <div class="label mb-1">Atalhos rápidos</div>
+          <div class="row-wrap" style="gap:6px">
+            ${presets.map(h => `
+              <button type="button" class="btn btn-xs ${cur === h ? 'btn-cyan' : 'btn-ghost'}" data-slp-preset="${h}">${fmtSleep(h)}</button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="field mb-0">
+          <label class="label">Meta diária de sono (horas)</label>
+          <input class="input" type="number" step="0.5" min="4" max="12" id="slp-goal" value="${goal}">
+        </div>
+      </div>
+    `,
+    `
+      ${Number(state.tracker.sleepHours) > 0 ? `<button type="button" class="btn btn-xs btn-ghost" id="slp-clear">Zerar</button>` : ''}
+      <button type="button" class="btn btn-primary" id="slp-save">Salvar Sono</button>
+    `,
+    { noAutoFocus: true }
+  );
+
+  const syncUi = () => {
+    const valEl = document.getElementById('slp-val');
+    const stEl = document.getElementById('slp-status');
+    const gNow = Math.max(4, Math.min(12, Number(document.getElementById('slp-goal')?.value) || goal));
+    if (valEl) valEl.textContent = fmtSleep(cur);
+    if (stEl) {
+      const pct = Math.min(100, Math.round((cur / gNow) * 100));
+      stEl.textContent = cur >= gNow
+        ? `Meta atingida ✓ (${pct}%)`
+        : `${pct}% da meta de ${fmtSleep(gNow)}`;
+    }
+    document.querySelectorAll('[data-slp-preset]').forEach(b => {
+      const on = Number(b.dataset.slpPreset) === cur;
+      b.classList.toggle('btn-cyan', on);
+      b.classList.toggle('btn-ghost', !on);
+    });
+  };
+
+  syncUi();
+
+  document.getElementById('slp-dec').onclick = () => {
+    cur = Math.max(0.5, Math.round((cur - 0.5) * 2) / 2);
+    haptic('light');
+    syncUi();
+  };
+  document.getElementById('slp-inc').onclick = () => {
+    cur = Math.min(16, Math.round((cur + 0.5) * 2) / 2);
+    haptic('light');
+    syncUi();
+  };
+  document.querySelectorAll('[data-slp-preset]').forEach(btn => {
+    btn.onclick = () => {
+      cur = Number(btn.dataset.slpPreset) || 7.5;
+      haptic('light');
+      syncUi();
+    };
+  });
+  document.getElementById('slp-goal')?.addEventListener('input', syncUi);
+
+  const clrBtn = document.getElementById('slp-clear');
+  if (clrBtn) {
+    clrBtn.onclick = () => {
+      state.tracker.sleepHours = 0;
+      saveState();
+      closeModal();
+      render();
+      toast('Registro de sono limpo.', '');
+    };
+  }
+
+  document.getElementById('slp-save').onclick = () => {
+    const gNow = Math.max(4, Math.min(12, Number(document.getElementById('slp-goal')?.value) || 8));
+    state.tracker.sleepHours = cur;
+    state.tracker.sleepGoal = gNow;
+    haptic('success');
+    playSfx('check');
+    saveState();
+    closeModal();
+    render();
+    toast(`Sono registrado: ${fmtSleep(cur)}`, 'emerald');
+  };
+}
+
 /* -------------------- RENDER: RESUMO COMPACTO (HOJE) -------------------- */
 function renderTodayStrip(today) {
   const waterBlocks = Math.max(0, Math.min(6, Number(state.tracker.waterBlocks) || 0));
-  const doneRoutines = state.routines.filter(r => r.completedDate === today).length;
-  const totalRoutines = state.routines.length;
+  const sleepHours = Math.max(0, Number(state.tracker.sleepHours) || 0);
+  const sleepGoal = Math.max(4, Math.min(12, Number(state.tracker.sleepGoal) || 8));
+  const meals = state.diet?.meals || [];
+  const doneMeals = meals.filter(m => m.done).length;
+  const totalMeals = meals.length;
   const workoutDone = state.tracker.workoutDoneDate === today;
   const scoreToday = calcDayScore(today);
   const streak = calcCurrentStreak();
@@ -364,29 +504,33 @@ function renderTodayStrip(today) {
 
   const greetingBar = (userName || focus || state.profile?.avatarUrl) ? `
     <div class="between mb-3">
-      <div class="row" style="gap:10px">
+      <div class="row" style="gap:10px;min-width:0">
         ${state.profile?.avatarUrl
           ? `<img src="${esc(state.profile.avatarUrl)}" alt="" class="user-avatar-sm">`
           : (userName ? `<span class="user-avatar-initials">${esc(userName.slice(0, 2).toUpperCase())}</span>` : '')
         }
-        <div>
-          ${userName ? `<div class="small bold">Olá, ${esc(userName)}</div>` : ''}
-          ${focus ? `<div class="tiny muted">${esc(focus)}</div>` : ''}
+        <div style="min-width:0">
+          ${userName ? `<div class="small bold trunc-1">Olá, ${esc(userName)}</div>` : ''}
+          ${focus ? `<div class="tiny muted trunc-1">${esc(focus)}</div>` : ''}
         </div>
       </div>
-      <div class="row" style="gap:6px">
+      <div class="row" style="gap:6px;flex-shrink:0">
         ${streak > 0 ? `<span class="badge badge-cyan">${streak}d</span>` : ''}
-        <button type="button" class="btn btn-xs btn-ghost" data-action="routine-sub" data-sub="stats">${scoreToday}% hoje ↗</button>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="dados">${scoreToday}% ↗</button>
       </div>
     </div>
   ` : '';
 
   const waterFull = waterBlocks >= 6;
-  const routinesDoneAll = totalRoutines > 0 && doneRoutines >= totalRoutines;
+  const sleepOk = sleepHours >= sleepGoal;
+  const sleepPct = Math.min(100, Math.round((sleepHours / sleepGoal) * 100));
+  const sleepText = sleepHours > 0 ? `${String(sleepHours.toFixed(1)).replace(/\.0$/, '')}h` : '—';
+  const mealsAll = totalMeals > 0 && doneMeals >= totalMeals;
+  const mealsPct = totalMeals ? Math.round((doneMeals / totalMeals) * 100) : 0;
 
   return `
     ${greetingBar}
-    <div class="kpi-strip">
+    <div class="kpi-strip kpi-strip-4">
       <button
         type="button"
         class="kpi-card kpi-action ${waterFull ? 'kpi-done' : ''}"
@@ -402,21 +546,41 @@ function renderTodayStrip(today) {
         <div class="prog"><i style="width:${Math.round((waterBlocks / 6) * 100)}%"></i></div>
       </button>
 
-      <div class="kpi-card ${routinesDoneAll ? 'kpi-done' : ''}">
+      <button
+        type="button"
+        class="kpi-card kpi-action ${sleepOk ? 'kpi-done' : ''}"
+        data-action="sleep-log-open"
+        aria-label="Sono de hoje: ${sleepText}. Toque para registrar horas dormidas"
+      >
         <div class="kpi-head">
-          <span class="kpi-label">Rotinas</span>
-          <span class="tiny mono dim">${totalRoutines ? Math.round((doneRoutines / totalRoutines) * 100) : 0}%</span>
+          <span class="kpi-label">${icon('moon', 12)} Sono</span>
+          <span class="kpi-pill">${sleepHours > 0 ? (sleepOk ? 'Meta ✓' : 'Editar') : '+ Horas'}</span>
         </div>
-        <span class="kpi-val ${routinesDoneAll ? 'primary' : ''}">${doneRoutines} <span class="kpi-sub">/ ${totalRoutines}</span></span>
-        <div class="prog"><i style="width:${totalRoutines ? Math.round((doneRoutines / totalRoutines) * 100) : 0}%"></i></div>
-      </div>
+        <span class="kpi-val ${sleepOk ? 'primary' : (sleepHours > 0 ? '' : 'muted')}">${sleepText} <span class="kpi-sub">/ ${sleepGoal}h</span></span>
+        <div class="prog"><i style="width:${sleepPct}%"></i></div>
+      </button>
+
+      <button
+        type="button"
+        class="kpi-card kpi-action ${mealsAll ? 'kpi-done' : ''}"
+        data-action="switch-tab"
+        data-tab="02"
+        aria-label="Refeições: ${doneMeals} de ${totalMeals}. Toque para abrir Dieta"
+      >
+        <div class="kpi-head">
+          <span class="kpi-label">${icon('utensils', 12)} Dieta</span>
+          <span class="tiny mono dim">↗</span>
+        </div>
+        <span class="kpi-val ${mealsAll ? 'primary' : ''}">${doneMeals} <span class="kpi-sub">/ ${totalMeals}</span></span>
+        <div class="prog"><i style="width:${mealsPct}%"></i></div>
+      </button>
 
       <button
         type="button"
         class="kpi-card kpi-action ${workoutDone ? 'kpi-done' : ''}"
         data-action="switch-tab"
         data-tab="04"
-        aria-label="Treino: ${workoutDone ? 'Feito' : 'Pendente'}. Toque para abrir Corpo"
+        aria-label="Treino: ${workoutDone ? 'Feito' : 'Pendente'}. Toque para abrir Treino"
       >
         <div class="kpi-head">
           <span class="kpi-label">${icon('dumbbell', 12)} Treino</span>
@@ -474,7 +638,6 @@ function renderWeeklyTracker() {
         <div class="row" style="gap:6px">
           <span class="badge badge-cyan">${avgScore}%</span>
           <span class="badge">${streak}d</span>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="routine-sub" data-sub="stats">Dados →</button>
         </div>
       </div>
 
@@ -494,6 +657,13 @@ function renderWeeklyTracker() {
               const ok = (h.water || 0) >= 6;
               const part = (h.water || 0) > 0 && !ok;
               return { field: 'water', cls: ok ? 'on' : (part ? 'part' : ''), symbol: ok ? '✓' : (part ? '•' : ''), aria: ok ? 'meta batida' : (part ? 'parcial' : 'vazio') };
+            })}
+            ${renderTrackerRow('Sono', last7, h => {
+              const goal = Math.max(4, Number(state.tracker.sleepGoal) || 8);
+              const hrs = Number(h.sleep) || 0;
+              const ok = hrs >= Math.min(goal, 7);
+              const part = hrs > 0 && !ok;
+              return { field: 'sleep', cls: ok ? 'on' : (part ? 'part' : ''), symbol: hrs > 0 ? `${Math.round(hrs)}h` : '', aria: hrs > 0 ? `${hrs}h` : 'vazio' };
             })}
             ${renderTrackerRow('Rotinas', last7, h => {
               const ok = (h.routines || 0) >= 2;
@@ -549,6 +719,8 @@ function renderStatisticsView() {
   const workouts30 = last30.filter(d => state.tracker.history?.[d]?.workout).length;
   const studyDays30 = last30.filter(d => state.tracker.history?.[d]?.study).length;
   const waterAvgL = (last7Sum(last30.slice(-7), h => (h.water || 0) * 0.5) / 7).toFixed(1);
+  const sleepDays = last30.slice(-7).map(d => Number(state.tracker.history?.[d]?.sleep) || 0).filter(v => v > 0);
+  const sleepAvgH = sleepDays.length ? (sleepDays.reduce((a, b) => a + b, 0) / sleepDays.length).toFixed(1) : '—';
 
   // Cursos & Hobbies
   let totalLessons = 0, doneLessons = 0, masteredSubs = 0;
@@ -609,9 +781,9 @@ function renderStatisticsView() {
           <span class="tiny dim">dias de foco</span>
         </div>
         <div class="card col" style="gap:4px">
-          <span class="tiny mono muted">ÁGUA (7D)</span>
-          <strong class="mono primary" style="font-size:22px">${waterAvgL}L</strong>
-          <span class="tiny dim">média por dia</span>
+          <span class="tiny mono muted">SONO (7D)</span>
+          <strong class="mono primary" style="font-size:22px">${sleepAvgH === '—' ? '—' : `${sleepAvgH}h`}</strong>
+          <span class="tiny dim">água: ${waterAvgL}L/dia</span>
         </div>
       </div>
 
@@ -1242,17 +1414,24 @@ function renderRoutineDetailScreen(routine) {
   `;
 }
 
+export function renderDadosSection() {
+  return renderStatisticsView() + renderWeeklyTracker();
+}
+
 export function renderTrackerAndRoutines(view = 'hoje') {
   const today = todayISO();
   if (view === 'stats') {
-    return renderStatisticsView() + renderWeeklyTracker();
+    return renderDadosSection();
+  }
+  if (view === 'tarefas') {
+    return renderOutOfRoutineRadar(today);
   }
   if (state.ui.openRoutineDetailId) {
     const rt = state.routines.find(r => r.id === state.ui.openRoutineDetailId);
     if (rt) return renderRoutineDetailScreen(rt);
     state.ui.openRoutineDetailId = '';
   }
-  return renderTodayStrip(today) + renderOutOfRoutineRadar(today) + renderRoutinesSection(today);
+  return renderTodayStrip(today) + renderRoutinesSection(today);
 }
 
 /* -------------------- MODAL: ENCAIXAR ITEM EM ROTINA (SEMPRE / DIAS / SÓ HOJE) -------------------- */
@@ -1751,6 +1930,7 @@ function openRoutineModal(routine, render) {
 const findRoutine = (id) => state.routines.find(item => item.id === id);
 
 const CLICK_ACTIONS = {
+  'sleep-log-open': (_, render) => openSleepModal(render),
   'tasks-toggle-completed': (_, render) => {
     state.ui.showCompletedTasksToday = !state.ui.showCompletedTasksToday;
     haptic('light');
@@ -1821,6 +2001,10 @@ const CLICK_ACTIONS = {
       entry.water = (entry.water || 0) >= 6 ? 0 : (entry.water || 0) + 3;
       if (entry.water > 6) entry.water = 6;
       if (date === todayISO()) state.tracker.waterBlocks = entry.water;
+    } else if (field === 'sleep') {
+      const prev = Number(entry.sleep) || 0;
+      entry.sleep = prev >= 8 ? 0 : (prev >= 6 ? 8 : 6);
+      if (date === todayISO()) state.tracker.sleepHours = entry.sleep;
     } else if (field === 'meals') {
       entry.meals = (entry.meals || 0) >= 4 ? 0 : (entry.meals || 0) + 2;
     } else {

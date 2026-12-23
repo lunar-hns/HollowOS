@@ -1,89 +1,201 @@
 import { state, saveState } from '../state.js';
-import { DAYS_PT, uid, esc, safeHref, todayISO, todayDayPT, fmtShortDate, fmtTimer, fmtDurationShort, plural, toast, toastUndo, dispatchAction } from '../utils.js';
-import { openModal, closeModal, confirmModal } from '../ui.js';
+import { uid, esc, safeHref, todayISO, todayDayPT, fmtTimer, fmtDurationShort, plural, toast, toastUndo, dispatchAction } from '../utils.js';
+import { openModal, closeModal, confirmModal, openActionSheet } from '../ui.js';
 import { icon } from '../icons.js';
 import { restTimer, startRest, adjustRest, stopRest } from '../services/timer.js';
-import { startCustomSession, MIND_GUIDES_HTML } from '../services/session.js';
-import { DEMO_KEYS, renderExerciseDemoBlock, getDemoMeta, upgradeExerciseGifInDom } from '../services/exerciseDemos.js';
-import { EXERCISE_POOL, searchExerciseMediaOnline } from '../services/exercisePool.js';
+import { startCustomSession } from '../services/session.js';
+import { DEMO_KEYS, renderExerciseDemoBlock, renderExerciseThumb, getDemoMeta, upgradeExerciseGifInDom } from '../services/exerciseDemos.js';
+import { EXERCISE_POOL, getDefaultPoolEntryForName, searchExerciseMediaOnline } from '../services/exercisePool.js';
 import { hasGeminiKey, callGeminiAPI } from '../services/ai.js';
 import { playSfx } from '../services/sound.js';
-import {
-  GUIDED_MEDITATIONS,
-  BLOCK_TYPE_LABELS,
-  getTodayScheduledWorkout,
-  buildBodyMindSteps
-} from '../services/sessionBuilders.js';
-import { tabGearButton } from '../services/tabConfig.js';
+import { getTodayScheduledWorkout } from '../services/sessionBuilders.js';
 import { haptic } from '../services/permissions.js';
-import { renderSwipeRow } from '../services/swipe.js';
-
-const LOC_KEYS = ['academia', 'casa', 'praca'];
-const LOC_META = {
-  academia: { label: 'Academia', short: 'Academia', tag: 'Força & Hipertrofia' },
-  casa: { label: 'Casa', short: 'Casa', tag: 'Sem Equipamentos' },
-  praca: { label: 'Praça', short: 'Praça', tag: 'Calistenia' }
-};
-
-function ensureWorkoutModalities() {
-  state.workout = state.workout || {};
-  state.workout.locations = state.workout.locations || {};
-  if (!Array.isArray(state.workout.modalities) || !state.workout.modalities.length) {
-    state.workout.modalities = [
-      { id: 'academia', name: 'Academia', kind: 'strength', desc: 'Musculação e força', locKey: 'academia' },
-      { id: 'alongamento', name: 'Alongamentos', kind: 'stretch', desc: 'Mobilidade e flexibilidade' }
-    ];
-  }
-  return state.workout.modalities;
-}
-
-function getLocationMeta(key) {
-  const mod = ensureWorkoutModalities().find(m => m.id === key || m.locKey === key);
-  if (mod) return { label: mod.name, short: mod.name, tag: mod.desc || 'Treino' };
-  return LOC_META[key] || { label: key, short: key, tag: 'Treino' };
-}
 
 const POOL_GROUPS = [
   'Todos', 'Peitoral', 'Costas', 'Ombro', 'Bíceps', 'Tríceps',
   'Quadríceps', 'Posterior', 'Panturrilha', 'Core'
 ];
 
-function getCurrentLocation() {
-  const mods = ensureWorkoutModalities();
-  const key = state.ui.activeWorkoutLoc || 'academia';
-  if (!state.workout.locations[key]) {
-    const firstStrength = mods.find(m => m.kind === 'strength');
-    const fallback = firstStrength?.locKey || 'academia';
-    state.workout.locations[fallback] = state.workout.locations[fallback] || { rules: '', splits: [] };
-    return { key: fallback, data: state.workout.locations[fallback] };
+const COVER_THEMES = [
+  {
+    id: 'emerald',
+    bg: 'linear-gradient(135deg, #0b2b26 0%, #10493e 52%, #091d1a 100%)',
+    glow: 'radial-gradient(circle at 82% 18%, rgba(64, 234, 196, 0.38), transparent 58%)',
+    accent: '#40eac4',
+    tag: 'Força'
+  },
+  {
+    id: 'amber',
+    bg: 'linear-gradient(135deg, #2b1c0b 0%, #523210 52%, #1d1208 100%)',
+    glow: 'radial-gradient(circle at 82% 18%, rgba(245, 158, 11, 0.40), transparent 58%)',
+    accent: '#fbbf24',
+    tag: 'Pernas'
+  },
+  {
+    id: 'cyan',
+    bg: 'linear-gradient(135deg, #0a1e33 0%, #123c66 52%, #081322 100%)',
+    glow: 'radial-gradient(circle at 82% 18%, rgba(56, 189, 248, 0.40), transparent 58%)',
+    accent: '#38bdf8',
+    tag: 'Puxar'
+  },
+  {
+    id: 'violet',
+    bg: 'linear-gradient(135deg, #1f1135 0%, #3a1d63 52%, #140b24 100%)',
+    glow: 'radial-gradient(circle at 82% 18%, rgba(192, 132, 252, 0.40), transparent 58%)',
+    accent: '#c084fc',
+    tag: 'Mobilidade'
+  },
+  {
+    id: 'rose',
+    bg: 'linear-gradient(135deg, #2d0f1d 0%, #581c36 52%, #1c0912 100%)',
+    glow: 'radial-gradient(circle at 82% 18%, rgba(251, 113, 133, 0.40), transparent 58%)',
+    accent: '#fb7185',
+    tag: 'Treino'
   }
-  return { key, data: state.workout.locations[key] };
+];
+
+function getCoverTheme(split, idx = 0) {
+  if (split?.coverTone) {
+    const exact = COVER_THEMES.find(t => t.id === split.coverTone);
+    if (exact) return exact;
+  }
+  const n = String(split?.name || '').toLowerCase();
+  if (/perna|quadr|glút|infer/.test(n)) return COVER_THEMES[1];
+  if (/costa|bícep|puxar|pull/.test(n)) return COVER_THEMES[2];
+  if (/along|mobil/.test(n)) return COVER_THEMES[3];
+  if (/core|cardio|circuito/.test(n)) return COVER_THEMES[4];
+  return COVER_THEMES[idx % COVER_THEMES.length];
 }
 
-function getActiveSplit(locKey = null) {
-  const key = locKey || getCurrentLocation().key;
-  const splits = state.workout.locations[key]?.splits || [];
-  const activeId = state.ui.activeSplitIds?.[key];
-  return splits.find(s => s.id === activeId) || splits[0] || null;
+function getAllWorkoutCards() {
+  const cards = [];
+  const locs = state.workout?.locations || {};
+  const primaryLocs = ['academia'];
+  // Inclui outras modalidades só se o usuário adicionou ou se tiver no agendamento de hoje
+  const todaySched = getTodayScheduledWorkout();
+  if (todaySched?.loc && todaySched.loc !== 'off' && !primaryLocs.includes(todaySched.loc) && locs[todaySched.loc]) {
+    primaryLocs.push(todaySched.loc);
+  }
+  Object.keys(locs).forEach(k => {
+    if (!['academia', 'casa', 'praca'].includes(k) && !primaryLocs.includes(k)) {
+      primaryLocs.push(k);
+    }
+  });
+
+  primaryLocs.forEach(locKey => {
+    (locs[locKey]?.splits || []).forEach(split => {
+      cards.push({ locKey, split });
+    });
+  });
+  return cards;
+}
+
+function getSplitByLocAndId(locKey, splitId) {
+  const splits = state.workout?.locations?.[locKey]?.splits || [];
+  return splits.find(s => s.id === splitId) || null;
+}
+
+function getOpenWorkoutContext() {
+  const openLoc = state.ui.openWorkoutLoc || '';
+  const openSplitId = state.ui.openWorkoutSplitId || '';
+  if (!openLoc || !openSplitId) return null;
+  if (openLoc === 'alongamento') return { locKey: 'alongamento', split: null };
+  const split = getSplitByLocAndId(openLoc, openSplitId);
+  return split ? { locKey: openLoc, split } : null;
 }
 
 function resolvePoolItem(poolItem) {
-  const override = state.workout.poolMediaOverrides?.[poolItem.id];
+  const override = state.workout?.poolMediaOverrides?.[poolItem.id];
   return override ? { ...poolItem, mediaUrl: override } : poolItem;
+}
+
+function resolveNameEn(item) {
+  if (item?.nameEn) return item.nameEn;
+  const pool = getDefaultPoolEntryForName(item?.name, item?.fdbId);
+  return pool?.nameEn || '';
+}
+
+function resolveAltNames(item) {
+  const pool = getDefaultPoolEntryForName(item?.name, item?.fdbId);
+  const en = item?.nameEn || pool?.nameEn || '';
+  const aliases = (pool?.aliases || []).filter(a => a.toLowerCase() !== String(item?.name || '').toLowerCase() && a.toLowerCase() !== en.toLowerCase());
+  return [en, ...aliases.slice(0, 1)].filter(Boolean).join(' · ');
 }
 
 function inferMuscleGroup(name) {
   const n = String(name || '').toLowerCase();
-  if (/supino|peito|crucifixo|cross|flexão|paralela|dip/.test(n)) return 'Peitoral';
-  if (/puxada|pulley frente|remada|barra fixa|pull-up|chin-up|serrote/.test(n)) return 'Costas';
-  if (/ombro|desenvolv|elevação|face pull|pike/.test(n)) return 'Ombro';
-  if (/rosca|bíceps/.test(n)) return 'Bíceps';
-  if (/tríceps|testa|francês|corda/.test(n)) return 'Tríceps';
-  if (/agach|leg press|extensora|afundo|avanço|búlgaro|pistol/.test(n)) return 'Quadríceps';
-  if (/flexora|stiff|glúteo|pélvica|ponte|posterior/.test(n)) return 'Posterior';
-  if (/panturrilha/.test(n)) return 'Panturrilha';
-  if (/prancha|abdom|core|hanging|escalador/.test(n)) return 'Core';
+  if (/supino|peito|crucifixo|cross|flexão|paralela|dip|chest|bench/.test(n)) return 'Peitoral';
+  if (/puxada|pulley frente|remada|barra fixa|pull-up|chin-up|serrote|row|lat/.test(n)) return 'Costas';
+  if (/ombro|desenvolv|elevação|face pull|pike|shoulder|raise/.test(n)) return 'Ombro';
+  if (/rosca|bíceps|curl|bicep/.test(n)) return 'Bíceps';
+  if (/tríceps|testa|francês|corda|tricep|pushdown/.test(n)) return 'Tríceps';
+  if (/agach|leg press|extensora|afundo|avanço|búlgaro|pistol|squat|lunge/.test(n)) return 'Quadríceps';
+  if (/flexora|stiff|glúteo|pélvica|ponte|posterior|hamstring|deadlift/.test(n)) return 'Posterior';
+  if (/panturrilha|calf/.test(n)) return 'Panturrilha';
+  if (/prancha|abdom|core|hanging|escalador|plank/.test(n)) return 'Core';
   return 'Geral';
+}
+
+function isExerciseDoneToday(exId) {
+  const today = todayISO();
+  return !!state.tracker?.workoutExDone?.[today]?.[exId];
+}
+
+function shortRepsLabel(reps) {
+  const raw = String(reps || 'livre').trim();
+  if (/falha|no reps/i.test(raw)) return 'falha';
+  return raw;
+}
+
+function shortGroupLabel(group) {
+  return String(group || '').replace(/\s*\([^)]*\)/g, '').trim();
+}
+
+function findSplitAndExercise(exId) {
+  const ctx = getOpenWorkoutContext();
+  if (ctx?.split) {
+    const found = ctx.split.exercises.find(x => x.id === exId);
+    if (found) return { locKey: ctx.locKey, split: ctx.split, ex: found };
+  }
+  const sched = getTodayScheduledWorkout();
+  if (sched?.split) {
+    const found = sched.split.exercises.find(x => x.id === exId);
+    if (found) return { locKey: sched.loc, split: sched.split, ex: found };
+  }
+  for (const k of Object.keys(state.workout.locations || {})) {
+    const splits = state.workout.locations?.[k]?.splits || [];
+    for (const sp of splits) {
+      const found = sp.exercises.find(x => x.id === exId);
+      if (found) return { locKey: k, split: sp, ex: found };
+    }
+  }
+  return { locKey: 'academia', split: null, ex: null };
+}
+
+function launchDirectSplit(locKey, split) {
+  if (!split || !split.exercises.length) return toast('Este treino não tem exercícios ainda.', 'amber');
+  startCustomSession({
+    mode: 'workout',
+    refId: split.id,
+    title: split.name,
+    steps: split.exercises.map(ex => {
+      const en = resolveNameEn(ex);
+      return {
+        id: ex.id,
+        kind: 'exercise',
+        badge: split.name,
+        title: ex.name,
+        rawName: ex.name,
+        subtitle: [en, `${ex.sets}× ${shortRepsLabel(ex.reps)}`, ex.restSec ? `${ex.restSec}s` : ''].filter(Boolean).join(' · '),
+        note: ex.note,
+        load: ex.load,
+        demoKey: ex.demoKey,
+        mediaUrl: ex.mediaUrl,
+        demoItem: ex,
+        durationSec: 0
+      };
+    })
+  });
 }
 
 /* -------------------- MODAL: REBUSCAR OUTRA IMAGEM / GIF ONLINE -------------------- */
@@ -92,9 +204,9 @@ export function openRefetchMediaModal(itemLabel, currentQuery, onSelectUrl) {
     `Trocar imagem/GIF — ${itemLabel}`,
     `
       <div class="col">
-        <p class="tiny muted">Busca GIFs animados gratuitos (ExerciseDB) e fotos passo-a-passo (Free Exercise DB).</p>
+        <p class="tiny muted">Busca fotos passo-a-passo (Free Exercise DB) e GIFs animados (ExerciseDB).</p>
         <div class="row">
-          <input class="input flex-1" id="rfm-q" value="${esc(currentQuery || itemLabel)}" placeholder="Ex: bench press, squat, pullup, stretch">
+          <input class="input flex-1" id="rfm-q" value="${esc(currentQuery || itemLabel)}" placeholder="Ex: bench press, squat, lat pulldown">
           <button type="button" class="btn btn-sm btn-primary" id="rfm-go">Buscar</button>
         </div>
         <div id="rfm-list" class="grid-2 mt-2">
@@ -115,7 +227,7 @@ export function openRefetchMediaModal(itemLabel, currentQuery, onSelectUrl) {
     if (!document.getElementById('rfm-list')) return;
 
     if (!candidates.length) {
-      listEl.innerHTML = `<p class="tiny amber">Nenhuma imagem encontrada para "${esc(q)}". Tente um termo em inglês (ex: "bench press", "squat", "lat pulldown", "stretch").</p>`;
+      listEl.innerHTML = `<p class="tiny amber">Nenhuma imagem encontrada para "${esc(q)}". Tente um termo em inglês (ex: "bench press", "squat", "lat pulldown").</p>`;
       return;
     }
 
@@ -124,7 +236,7 @@ export function openRefetchMediaModal(itemLabel, currentQuery, onSelectUrl) {
         <div class="demo-frame compact" style="min-height:84px">
           <img src="${esc(cand.url)}" alt="${esc(cand.title)}" class="demo-img" style="max-height:100px" loading="lazy" onerror="this.style.opacity='0.2'">
         </div>
-        <div class="tiny bold" style="text-transform:capitalize">${esc(cand.title)}</div>
+        <div class="tiny bold trunc-1" style="text-transform:capitalize">${esc(cand.title)}</div>
         <div class="between">
           <span class="tiny dim mono">${esc(cand.source)}</span>
           <button type="button" class="btn btn-xs btn-primary" data-pick-media="${idx}">Usar</button>
@@ -157,24 +269,29 @@ async function autoCreateExerciseInSplit(name, split, locKey, render) {
 
   toast(`Montando "${cleanName}"...`, '');
   let mediaUrl = '';
+  let nameEn = '';
   let group = inferMuscleGroup(cleanName);
   let note = 'Execute com controle na fase excêntrica e postura firme.';
 
   try {
     const mediaResults = await searchExerciseMediaOnline(cleanName);
-    if (mediaResults.length) mediaUrl = mediaResults[0].url;
+    if (mediaResults.length) {
+      mediaUrl = mediaResults[0].url;
+      nameEn = mediaResults[0].title || '';
+    }
   } catch (err) {}
 
   if (hasGeminiKey()) {
     try {
       const aiData = await callGeminiAPI(
-        `Para o exercício "${cleanName}", responda APENAS JSON válido em português: {"group":"Grupo muscular curto","note":"1 frase técnica curta de execução correta","enQuery":"nome em ingles"}`,
+        `Para o exercício "${cleanName}", responda APENAS JSON válido: {"group":"Grupo muscular curto em português","note":"1 frase técnica curta em português","nameEn":"Nome padrão em inglês"}`,
         { expectJson: true }
       );
       if (aiData?.group) group = aiData.group;
       if (aiData?.note) note = aiData.note;
-      if (!mediaUrl && aiData?.enQuery) {
-        const res2 = await searchExerciseMediaOnline(aiData.enQuery);
+      if (aiData?.nameEn) nameEn = aiData.nameEn;
+      if (!mediaUrl && aiData?.nameEn) {
+        const res2 = await searchExerciseMediaOnline(aiData.nameEn);
         if (res2.length) mediaUrl = res2[0].url;
       }
     } catch (err) {}
@@ -183,6 +300,7 @@ async function autoCreateExerciseInSplit(name, split, locKey, render) {
   split.exercises.push({
     id: uid('ex'),
     name: cleanName,
+    nameEn,
     group,
     sets: 3,
     reps: locKey === 'academia' ? 'No Reps (até falha)' : '10-15',
@@ -198,796 +316,328 @@ async function autoCreateExerciseInSplit(name, split, locKey, render) {
   state.ui.poolSearch = '';
   saveState();
   render();
-  toast(mediaUrl ? `"${cleanName}" criado com GIF/imagem!` : `"${cleanName}" criado!`, 'emerald');
+  toast(mediaUrl ? `"${cleanName}" criado com demonstração!` : `"${cleanName}" criado!`, 'emerald');
 }
 
-/* -------------------- CONFIGURADOR PESSOAL DA SESSÃO CORPO & MENTE -------------------- */
-function buildAllSplitOptionsFlat() {
-  const opts = [];
-  LOC_KEYS.forEach(loc => {
-    (state.workout.locations[loc]?.splits || []).forEach(sp => {
-      opts.push({ value: `${loc}::${sp.id}`, label: `${LOC_META[loc].short} — ${sp.name}`, loc, splitId: sp.id });
-    });
-  });
-  return opts;
-}
+/* -------------------- RENDER: CARD MODERNO DE EXERCÍCIO (GIF SEMPRE À MOSTRA + PT/EN) -------------------- */
+function renderVisualExerciseCard(ex, idx, total, locKey, splitId) {
+  const done = isExerciseDoneToday(ex.id);
+  const altLabel = resolveAltNames(ex);
+  const shortGrp = shortGroupLabel(ex.group);
+  const metaParts = [
+    `<span class="primary bold">${ex.sets}× ${esc(shortRepsLabel(ex.reps))}</span>`,
+    shortGrp ? `<span>${esc(shortGrp)}</span>` : '',
+    ex.restSec ? `<span>${ex.restSec}s</span>` : ''
+  ].filter(Boolean).join('<span class="meta-sep">·</span>');
 
-export function openWorkoutWizardModal() {
-  const mind = state.workout.mind;
-  const stretch = state.workout.stretching;
-  const todaySched = getTodayScheduledWorkout();
+  return `
+    <article class="ex-visual-card ${done ? 'is-done' : ''}" data-ex-id="${esc(ex.id)}">
+      <button
+        type="button"
+        class="ex-thumb-btn"
+        data-action="ex-demo"
+        data-id="${esc(ex.id)}"
+        aria-label="Ver demonstração ampliada de ${esc(ex.name)}"
+      >
+        ${renderExerciseThumb(ex)}
+      </button>
 
-  if (!Array.isArray(state.workout.sessionTemplate) || !state.workout.sessionTemplate.length) {
-    state.workout.sessionTemplate = [
-      { id: 'blk_breath', type: 'breathing', enabled: true, refId: mind.breathingPatterns[0]?.id || '' },
-      { id: 'blk_med', type: 'meditation_guided', enabled: false, refId: GUIDED_MEDITATIONS[0].id },
-      { id: 'blk_str', type: 'stretch_routine', enabled: true, refId: stretch.routines[0]?.id || '' },
-      { id: 'blk_wrk', type: 'workout_auto', enabled: true, loc: 'auto', splitId: '' }
-    ];
-  }
-
-  const renderTemplateModalBody = () => {
-    const body = document.getElementById('modal-body');
-    if (!body) return;
-    const blocks = state.workout.sessionTemplate;
-    const allSplits = buildAllSplitOptionsFlat();
-
-    const renderBlockSelector = (blk, idx) => {
-      if (blk.type === 'breathing') {
-        const list = mind.breathingPatterns || [];
-        return `<select class="select tiny" style="padding:4px 7px" data-tpl-ref="${idx}">${list.map(p => `<option value="${esc(p.id)}" ${blk.refId === p.id ? 'selected' : ''}>${esc(p.name)} (${p.cycles}×)</option>`).join('')}</select>`;
-      }
-      if (blk.type === 'meditation_guided') {
-        return `<select class="select tiny" style="padding:4px 7px" data-tpl-ref="${idx}">${GUIDED_MEDITATIONS.map(m => `<option value="${esc(m.id)}" ${blk.refId === m.id ? 'selected' : ''}>${esc(m.name)} (${m.durationMin}m)</option>`).join('')}</select>`;
-      }
-      if (blk.type === 'meditation_video') {
-        const list = mind.meditationLinks || [];
-        return list.length
-          ? `<select class="select tiny" style="padding:4px 7px" data-tpl-ref="${idx}">${list.map(v => `<option value="${esc(v.id)}" ${blk.refId === v.id ? 'selected' : ''}>${esc(v.title)}</option>`).join('')}</select>`
-          : `<span class="tiny dim">Sem vídeos cadastrados</span>`;
-      }
-      if (blk.type === 'stretch_routine') {
-        const list = stretch.routines || [];
-        return `<select class="select tiny" style="padding:4px 7px" data-tpl-ref="${idx}">${list.map(r => `<option value="${esc(r.id)}" ${blk.refId === r.id ? 'selected' : ''}>${esc(r.name)} (${r.items.length})</option>`).join('')}</select>`;
-      }
-      if (blk.type === 'stretch_video') {
-        const list = stretch.playlists || [];
-        return list.length
-          ? `<select class="select tiny" style="padding:4px 7px" data-tpl-ref="${idx}">${list.map(p => `<option value="${esc(p.id)}" ${blk.refId === p.id ? 'selected' : ''}>${esc(p.title)}</option>`).join('')}</select>`
-          : `<span class="tiny dim">Sem playlists cadastradas</span>`;
-      }
-      if (blk.type === 'workout_auto') {
-        const curVal = blk.loc === 'auto' ? 'auto' : `${blk.loc}::${blk.splitId}`;
-        const autoLbl = todaySched.isOff
-          ? `Automático do dia (${todaySched.day}: Descanso)`
-          : `Automático do dia (${todaySched.day}: ${LOC_META[todaySched.loc].short} · ${todaySched.split.name.split('—')[0].trim()})`;
-        return `
-          <select class="select tiny" style="padding:4px 7px" data-tpl-wrk="${idx}">
-            <option value="auto" ${curVal === 'auto' ? 'selected' : ''}>${esc(autoLbl)}</option>
-            ${allSplits.map(o => `<option value="${esc(o.value)}" ${curVal === o.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
-          </select>
-        `;
-      }
-      return `<span class="tiny dim">Cronômetro livre + guia de calma</span>`;
-    };
-
-    body.innerHTML = `
-      <div class="col">
-        <div class="card" style="border-color:var(--primary-line);background:var(--primary-soft)">
-          <div class="tiny bold primary">Monte sua ordem pessoal — igual a uma rotina</div>
-          <div class="tiny muted">Ative, desative ou reordene (↑ ↓) os blocos na ordem que funciona melhor pra você. Sua ordem fica salva!</div>
+      <div class="ex-visual-body">
+        <div class="ex-visual-head">
+          <button
+            type="button"
+            class="chk ${done ? 'on' : ''}"
+            data-action="ex-check-today"
+            data-id="${esc(ex.id)}"
+            aria-label="Marcar ${esc(ex.name)}"
+            aria-pressed="${done}"
+          >${done ? '✓' : ''}</button>
+          <button type="button" class="ex-title-btn" data-action="ex-demo" data-id="${esc(ex.id)}">
+            <span class="ex-name-pt">${esc(ex.name)}</span>
+            ${altLabel ? `<span class="ex-name-en">${esc(altLabel)}</span>` : ''}
+          </button>
         </div>
 
-        <div class="col" style="gap:6px">
-          ${blocks.map((blk, idx) => `
-            <div class="tpl-row ${blk.enabled === false ? 'off' : ''}">
-              <button type="button" class="chk ${blk.enabled !== false ? 'on' : ''}" data-tpl-toggle="${idx}" aria-label="Ativar ou desativar bloco">${blk.enabled !== false ? '✓' : ''}</button>
-              <div class="flex-1 col" style="gap:4px;min-width:0">
-                <div class="tiny bold">${idx + 1}. ${esc(BLOCK_TYPE_LABELS[blk.type] || blk.type)}</div>
-                ${renderBlockSelector(blk, idx)}
-              </div>
-              <div class="row" style="gap:2px;flex-shrink:0">
-                <button type="button" class="btn btn-icon" data-tpl-move="${idx}" data-dir="-1" aria-label="Subir">↑</button>
-                <button type="button" class="btn btn-icon" data-tpl-move="${idx}" data-dir="1" aria-label="Descer">↓</button>
-                <button type="button" class="btn btn-icon danger" data-tpl-del="${idx}" aria-label="Remover">✕</button>
-              </div>
-            </div>
-          `).join('') || `<p class="tiny muted">Adicione pelo menos um bloco abaixo.</p>`}
-        </div>
-
-        <div class="row" style="gap:6px">
-          <select class="select flex-1 tiny" id="tpl-add-type" style="padding:6px 8px">
-            ${Object.entries(BLOCK_TYPE_LABELS).map(([k, lbl]) => `<option value="${k}">+ Adicionar: ${lbl}</option>`).join('')}
-          </select>
-          <button type="button" class="btn btn-xs btn-cyan" id="tpl-add-btn">+ Bloco</button>
+        <div class="ex-visual-foot">
+          <div class="ex-meta-line">${metaParts}</div>
+          <div class="row" style="gap:4px;flex-shrink:0">
+            <button
+              type="button"
+              class="btn btn-xs btn-ghost ex-load-pill"
+              data-action="ex-log"
+              data-id="${esc(ex.id)}"
+              title="Registrar carga"
+            >${ex.load ? esc(ex.load) : '+kg'}</button>
+            <button
+              type="button"
+              class="btn btn-icon ex-more-btn"
+              data-action="ex-menu"
+              data-id="${esc(ex.id)}"
+              data-idx="${idx}"
+              data-total="${total}"
+              aria-label="Mais opções"
+            >${icon('moreVert', 15)}</button>
+          </div>
         </div>
       </div>
-    `;
-
-    body.querySelectorAll('[data-tpl-toggle]').forEach(btn => {
-      btn.onclick = () => {
-        const b = blocks[Number(btn.dataset.tplToggle)];
-        if (!b) return;
-        b.enabled = b.enabled === false;
-        saveState();
-        playSfx('click');
-        renderTemplateModalBody();
-      };
-    });
-
-    body.querySelectorAll('[data-tpl-move]').forEach(btn => {
-      btn.onclick = () => {
-        const i = Number(btn.dataset.tplMove);
-        const j = i + Number(btn.dataset.dir);
-        if (j < 0 || j >= blocks.length) return;
-        const [moved] = blocks.splice(i, 1);
-        blocks.splice(j, 0, moved);
-        saveState();
-        playSfx('click');
-        renderTemplateModalBody();
-      };
-    });
-
-    body.querySelectorAll('[data-tpl-del]').forEach(btn => {
-      btn.onclick = () => {
-        blocks.splice(Number(btn.dataset.tplDel), 1);
-        saveState();
-        renderTemplateModalBody();
-      };
-    });
-
-    body.querySelectorAll('[data-tpl-ref]').forEach(sel => {
-      sel.onchange = () => {
-        const b = blocks[Number(sel.dataset.tplRef)];
-        if (b) { b.refId = sel.value; saveState(); }
-      };
-    });
-
-    body.querySelectorAll('[data-tpl-wrk]').forEach(sel => {
-      sel.onchange = () => {
-        const b = blocks[Number(sel.dataset.tplWrk)];
-        if (!b) return;
-        if (sel.value === 'auto') {
-          b.loc = 'auto';
-          b.splitId = '';
-        } else {
-          const [loc, spId] = sel.value.split('::');
-          b.loc = loc;
-          b.splitId = spId;
-        }
-        saveState();
-      };
-    });
-
-    const addBtn = document.getElementById('tpl-add-btn');
-    if (addBtn) {
-      addBtn.onclick = () => {
-        const type = document.getElementById('tpl-add-type')?.value || 'breathing';
-        const newBlk = { id: uid('blk'), type, enabled: true, refId: '', loc: 'auto', splitId: '' };
-        if (type === 'breathing') newBlk.refId = mind.breathingPatterns[0]?.id || '';
-        if (type === 'meditation_guided') newBlk.refId = GUIDED_MEDITATIONS[0].id;
-        if (type === 'stretch_routine') newBlk.refId = stretch.routines[0]?.id || '';
-        blocks.push(newBlk);
-        saveState();
-        playSfx('pop');
-        renderTemplateModalBody();
-      };
-    }
-  };
-
-  openModal(
-    'Sessão Corpo & Mente — Sua Ordem',
-    `<div id="wiz-placeholder"></div>`,
-    `
-      <button type="button" class="btn btn-ghost" data-action="close-modal">Salvar & Fechar</button>
-      <button type="button" class="btn btn-primary" id="wiz-launch">${icon('play', 12)} Iniciar Agora</button>
-    `
-  );
-  renderTemplateModalBody();
-
-  document.getElementById('wiz-launch').onclick = () => {
-    saveState();
-    const steps = buildBodyMindSteps();
-    if (!steps.length) {
-      return toast('Ative pelo menos um bloco (ou hoje está marcado como Descanso na Agenda).', 'amber');
-    }
-    closeModal();
-    startCustomSession({ mode: 'workout', refId: 'body_mind', title: 'Corpo & Mente', steps });
-  };
-}
-
-function launchDirectSplit(locKey, split) {
-  if (!split || !split.exercises.length) return toast('Este treino não tem exercícios ainda.', 'amber');
-  startCustomSession({
-    mode: 'workout',
-    refId: split.id,
-    title: `${LOC_META[locKey].short} · ${split.name}`,
-    steps: split.exercises.map(ex => ({
-      id: ex.id, kind: 'exercise', badge: `${LOC_META[locKey].short} · ${split.name}`,
-      title: ex.name, rawName: ex.name,
-      subtitle: `${ex.sets}× ${ex.reps}${ex.restSec ? ` · descanso ${ex.restSec}s` : ' · descanso por percepção'}`,
-      note: ex.note, load: ex.load,
-      demoKey: ex.demoKey, mediaUrl: ex.mediaUrl, demoItem: ex, durationSec: 0
-    }))
-  });
-}
-
-/* -------------------- BARRA SUPERIOR COMPACTA DE MODALIDADES (SEM SCROLL P/ TROCAR) -------------------- */
-function renderModalityTopBar(activeModId = '') {
-  const modalities = ensureWorkoutModalities();
-  return `
-    <div class="modality-pill-bar" role="tablist" aria-label="Modalidades de treino">
-      <button type="button" role="tab" aria-selected="${!activeModId}" class="notes-tag-pill ${!activeModId ? 'active' : ''}" data-action="modality-back">Hoje</button>
-      ${modalities.map(mod => `
-        <button
-          type="button"
-          role="tab"
-          aria-selected="${activeModId === mod.id}"
-          class="notes-tag-pill ${activeModId === mod.id ? 'active' : ''}"
-          data-action="modality-open"
-          data-mid="${esc(mod.id)}"
-        >${esc(mod.name)}</button>
-      `).join('')}
-      <button type="button" class="notes-tag-pill" data-action="modality-add" aria-label="Nova modalidade">+ Nova</button>
-      <button type="button" class="notes-tag-pill" data-action="workout-wizard" aria-label="Ordem da sessão" title="Ordem Corpo & Mente">${icon('sliders', 12)}</button>
-    </div>
+    </article>
   `;
 }
 
-/* -------------------- RENDER: HUB PRINCIPAL DE TREINO (MODALIDADES NO TOPO + DESCANSO UNIFICADO) -------------------- */
+/* -------------------- RENDER: HUB PRINCIPAL (TREINO DE HOJE LIMPO + CARDS COM CAPAS) -------------------- */
 function renderWorkoutHub() {
   const today = todayISO();
   const workoutDone = state.tracker.workoutDoneDate === today;
   const sched = getTodayScheduledWorkout();
-  const restActive = restTimer.sec > 0 || !!restTimer.id;
-  const exercises = !sched.isOff && sched.split ? sched.split.exercises : [];
-  const exDoneCount = exercises.filter(ex => isExerciseDoneToday(ex.id)).length;
-  const totalSets = exercises.reduce((sum, ex) => sum + (Number(ex.sets) || 0), 0);
-  const schedLocName = sched.loc ? getLocationMeta(sched.loc).short : '';
+  const allCards = getAllWorkoutCards();
+  const todayExercises = !sched.isOff && sched.split ? sched.split.exercises : [];
+  const todayTotalSets = todayExercises.reduce((sum, ex) => sum + (Number(ex.sets) || 0), 0);
+  const todayTheme = !sched.isOff && sched.split ? getCoverTheme(sched.split, 0) : COVER_THEMES[3];
+  const stretchCount = (state.workout?.stretching?.routines || []).reduce((s, r) => s + (r.items?.length || 0), 0);
 
   return `
-    ${renderModalityTopBar('')}
-
-    <!-- TREINO DE HOJE -->
-    <section class="panel panel-hero page-workout-panel">
-      <div class="between mb-2" style="gap:8px">
-        <div class="flex-1" style="min-width:0">
-          <div class="sec-kicker">${sched.day} · Treino</div>
-          <div class="sec-title trunc-1">
-            ${sched.isOff ? 'Dia de Descanso' : `${esc(schedLocName)} · ${esc(sched.split.name)}`}
-          </div>
-        </div>
-        <div class="row" style="gap:5px;flex-shrink:0">
-          <button type="button" class="btn btn-xs ${workoutDone ? 'btn-cyan' : 'btn-ghost'}" data-action="workout-toggle-today">${workoutDone ? '✓ Feito' : 'Concluir'}</button>
-          <button type="button" class="btn btn-sm btn-primary" data-action="workout-run-flow">${icon('play', 12)} Iniciar</button>
-        </div>
+    <!-- HERO: TREINO DE HOJE (LIMPO, SEM OPÇÕES POLUINDO) -->
+    <section
+      class="workout-today-hero mb-3"
+      style="background:${todayTheme.glow}, ${todayTheme.bg};border-color:color-mix(in srgb, ${todayTheme.accent} 34%, var(--border-subtle))"
+    >
+      <div class="workout-hero-top">
+        <span class="workout-hero-pill" style="color:${todayTheme.accent};border-color:color-mix(in srgb, ${todayTheme.accent} 40%, transparent)">
+          ${esc(sched.day)} · ${sched.isOff ? 'DESCANSO' : 'TREINO DE HOJE'}
+        </span>
+        ${workoutDone ? `<span class="badge badge-cyan">Concluído ✓</span>` : ''}
       </div>
 
       ${!sched.isOff && sched.split ? `
-        <div class="workout-stat-strip mb-2">
-          <div class="workout-stat-box">
-            <span class="tiny mono dim">FEITOS</span>
-            <strong class="mono primary" id="workout-done-count">${exDoneCount}/${exercises.length}</strong>
-          </div>
-          <div class="workout-stat-box">
-            <span class="tiny mono dim">SÉRIES</span>
-            <strong class="mono">${totalSets}</strong>
-          </div>
+        <h2 class="workout-hero-title">${esc(sched.split.name)}</h2>
+        <div class="workout-hero-sub">
+          ${plural(todayExercises.length, 'exercício', 'exercícios')} · ${todayTotalSets} séries
         </div>
-
-        <!-- BARRA ÚNICA DE TIMER DE DESCANSO -->
-        <div class="workout-rest-unified mb-2 ${restActive ? 'active' : ''}">
-          <div class="row" style="gap:8px">
-            <span class="tiny mono dim">DESCANSO</span>
-            <strong class="workout-rest-clock ${restActive ? 'primary' : ''}" id="rest-val">${fmtTimer(restTimer.sec)}</strong>
-          </div>
-          <div class="row" style="gap:4px">
-            ${restActive ? `
-              <button type="button" class="btn btn-xs btn-ghost" data-action="rest-adj" data-delta="-15">−15s</button>
-              <button type="button" class="btn btn-xs btn-ghost" data-action="rest-adj" data-delta="15">+15s</button>
-              <button type="button" class="btn btn-xs btn-rose" data-action="rest-stop">Parar</button>
-            ` : `
-              <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="60">60s</button>
-              <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="90">90s</button>
-              <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="120">2m</button>
-            `}
-          </div>
-        </div>
-
-        <div class="list-stack">
-          ${exercises.map((ex, idx) => renderExerciseRow(ex, idx, true)).join('')}
+        <div class="workout-hero-actions">
+          <button type="button" class="btn btn-primary workout-start-cta" data-action="workout-start-today">
+            ${icon('play', 14)} Começar Treino
+          </button>
+          <button type="button" class="btn btn-ghost workout-open-list-btn" data-action="workout-open-card" data-loc="${esc(sched.loc)}" data-sid="${esc(sched.split.id)}">
+            Ver exercícios
+          </button>
         </div>
       ` : `
-        <p class="small muted">Descanso agendado — selecione uma modalidade no topo se quiser treinar ou alongar.</p>
+        <h2 class="workout-hero-title">Dia de Descanso</h2>
+        <div class="workout-hero-sub">Recuperação ativa — ou escolha qualquer treino abaixo.</div>
+        <div class="workout-hero-actions">
+          <button type="button" class="btn btn-primary workout-start-cta" data-action="workout-open-stretch">
+            ${icon('play', 14)} Fazer Alongamento
+          </button>
+        </div>
       `}
+    </section>
+
+    <!-- TREINOS EM CARDS COM CAPAS -->
+    <section class="panel page-workout-panel">
+      <div class="between mb-3">
+        <div>
+          <div class="sec-kicker">Biblioteca de Treinos</div>
+          <div class="sec-title">Seus Treinos</div>
+        </div>
+        <button type="button" class="btn btn-xs btn-cyan" data-action="split-add">+ Novo</button>
+      </div>
+
+      <div class="workout-cover-grid">
+        ${allCards.map(({ locKey, split }, idx) => {
+          const theme = getCoverTheme(split, idx);
+          const isToday = !sched.isOff && sched.loc === locKey && sched.split?.id === split.id;
+          const parts = String(split.name || '').split('—');
+          const shortTitle = parts[0].trim();
+          const focusTitle = parts[1] ? parts[1].trim() : Array.from(new Set((split.exercises || []).map(e => shortGroupLabel(e.group)).filter(Boolean))).slice(0, 3).join(', ');
+          const doneToday = (split.exercises || []).filter(ex => isExerciseDoneToday(ex.id)).length;
+          const totalEx = (split.exercises || []).length;
+
+          return `
+            <button
+              type="button"
+              class="workout-cover-card ${isToday ? 'is-today' : ''}"
+              data-action="workout-open-card"
+              data-loc="${esc(locKey)}"
+              data-sid="${esc(split.id)}"
+            >
+              <div class="workout-cover-art" style="background:${theme.glow}, ${theme.bg}">
+                <span class="workout-cover-ico" style="color:${theme.accent}">${icon('dumbbell', 22)}</span>
+                <span class="workout-cover-badge" style="color:${theme.accent}">${isToday ? 'HOJE' : esc(theme.tag)}</span>
+              </div>
+              <div class="workout-cover-body">
+                <div class="workout-cover-title">${esc(shortTitle)}</div>
+                <div class="workout-cover-focus">${esc(focusTitle || 'Treino livre')}</div>
+                <div class="workout-cover-meta">
+                  <span>${plural(totalEx, 'exercício', 'exercícios')}</span>
+                  ${doneToday > 0 ? `<span class="primary">${doneToday}/${totalEx}</span>` : ''}
+                </div>
+              </div>
+            </button>
+          `;
+        }).join('')}
+
+        <!-- CARD COM CAPA: ALONGAMENTOS & MOBILIDADE -->
+        <button
+          type="button"
+          class="workout-cover-card"
+          data-action="workout-open-stretch"
+        >
+          <div class="workout-cover-art" style="background:${COVER_THEMES[3].glow}, ${COVER_THEMES[3].bg}">
+            <span class="workout-cover-ico" style="color:${COVER_THEMES[3].accent}">${icon('activity', 22)}</span>
+            <span class="workout-cover-badge" style="color:${COVER_THEMES[3].accent}">MOBILIDADE</span>
+          </div>
+          <div class="workout-cover-body">
+            <div class="workout-cover-title">Alongamentos</div>
+            <div class="workout-cover-focus">Pré-treino & Relaxamento</div>
+            <div class="workout-cover-meta">
+              <span>${plural(stretchCount, 'movimento', 'movimentos')}</span>
+            </div>
+          </div>
+        </button>
+      </div>
     </section>
   `;
 }
 
-/* -------------------- SELETOR INLINE DE EXERCÍCIOS PRÉ-CONFIGURADOS -------------------- */
-function renderInlineCatalogItemsHtml(locKey) {
-  const groupFilter = state.ui.poolGroupFilter || 'Todos';
-  const query = (state.ui.poolSearch || '').trim().toLowerCase();
-  const envFilter = state.ui.poolEnvFilter === 'Todos' ? 'Todos' : locKey;
-
-  const list = EXERCISE_POOL.filter(item =>
-    item.env !== 'alongamento' &&
-    (envFilter === 'Todos' || item.env === envFilter) &&
-    (groupFilter === 'Todos' || item.group === groupFilter) &&
-    (!query || `${item.name} ${item.group} ${item.enQuery}`.toLowerCase().includes(query))
-  );
-
-  const autoCreateBtn = query
-    ? `
-      <div class="card between" style="padding:9px 12px;border-color:var(--primary-line)">
-        <div>
-          <div class="small bold primary">Criar "${esc(state.ui.poolSearch.trim())}" automaticamente</div>
-          <div class="tiny muted">Busca GIF gratuito online e preenche grupo muscular automaticamente.</div>
-        </div>
-        <button type="button" class="btn btn-xs btn-primary" data-action="ex-auto-create">${icon('sparkles', 12)} Criar</button>
-      </div>
-    `
-    : '';
-
-  if (!list.length) {
-    return autoCreateBtn + `<p class="tiny muted">Nenhum pré-configurado com esse filtro — crie automaticamente acima ou no botão Manual.</p>`;
-  }
-
-  return (
-    autoCreateBtn +
-    list.slice(0, 18).map(raw => {
-      const item = resolvePoolItem(raw);
-      return `
-        <div class="ex-catalog-row">
-          <div class="flex-1" style="min-width:0">
-            <div class="small bold" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(item.name)}</div>
-            <div class="tiny dim mono">${esc(item.group)} · ${esc(item.env)}</div>
-          </div>
-          <div class="row" style="gap:4px">
-            <button type="button" class="btn btn-xs btn-ghost" data-action="pool-demo" data-pid="${esc(item.id)}" title="Ver GIF">GIF</button>
-            <button type="button" class="btn btn-xs btn-primary" data-action="ex-pick-from-pool" data-pid="${esc(item.id)}">+ Add</button>
-          </div>
-        </div>
-      `;
-    }).join('')
-  );
-}
-
-function renderInlineExercisePicker(locKey) {
-  const groupFilter = state.ui.poolGroupFilter || 'Todos';
-  const showAllLocs = state.ui.poolEnvFilter === 'Todos';
-
-  return `
-    <div class="card col mt-2" style="border-color:var(--primary-line);padding:12px">
-      <div class="between">
-        <strong class="small primary">Adicionar exercício pré-configurado</strong>
-        <div class="row" style="gap:4px">
-          <button type="button" class="btn btn-xs btn-ghost" data-action="ex-add">+ Manual</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="toggle-ex-picker">Fechar ✕</button>
-        </div>
-      </div>
-
-      <div class="row">
-        <input
-          class="input flex-1"
-          id="pool-search-inp"
-          placeholder="Buscar exercício ou digitar um novo para criar automático..."
-          value="${esc(state.ui.poolSearch || '')}"
-          data-action="pool-search"
-        >
-        <button type="button" class="btn btn-xs ${showAllLocs ? 'btn-cyan' : 'btn-ghost'}" data-action="pool-toggle-all-locs" title="Filtrar só deste local ou mostrar todos">
-          ${showAllLocs ? 'Todos locais' : `Só ${LOC_META[locKey].short}`}
-        </button>
-      </div>
-
-      <div class="row-wrap" style="gap:4px">
-        ${POOL_GROUPS.map(g => `
-          <button type="button" class="btn btn-xs ${groupFilter === g ? 'btn-cyan' : 'btn-ghost'}" data-action="pool-group" data-group="${g}">${g}</button>
-        `).join('')}
-      </div>
-
-      <div class="col" id="pool-inline-list" style="gap:6px;max-height:280px;overflow-y:auto">
-        ${renderInlineCatalogItemsHtml(locKey)}
-      </div>
-    </div>
-  `;
-}
-
-/* -------------------- RENDER: EXERCÍCIO ESTILO HEVY / STRONG (2 LINHAS + MICROCOPY DIRETA) -------------------- */
-function shortRepsLabel(reps) {
-  const raw = String(reps || 'livre').trim();
-  if (/falha|no reps/i.test(raw)) return 'falha';
-  return raw;
-}
-
-function shortGroupLabel(group) {
-  return String(group || '').replace(/\s*\([^)]*\)/g, '').trim();
-}
-
-function renderExerciseRow(ex, idx, checkable = false) {
-  const done = checkable && isExerciseDoneToday(ex.id);
-  const shortGrp = shortGroupLabel(ex.group);
-  const metaParts = [
-    `<span class="primary">${ex.sets}× ${esc(shortRepsLabel(ex.reps))}</span>`,
-    shortGrp ? `<span class="dim">${esc(shortGrp)}</span>` : '',
-    ex.restSec ? `<span class="dim">${ex.restSec}s</span>` : ''
-  ].filter(Boolean).join('<span class="meta-sep">·</span>');
-
-  const leadingHtml = checkable
-    ? `<button type="button" class="chk ${done ? 'on' : ''}" data-action="ex-check-today" data-id="${esc(ex.id)}" aria-label="Marcar ${esc(ex.name)}" aria-pressed="${done}">${done ? '✓' : ''}</button>`
-    : `<span class="mono tiny dim" style="width:22px;text-align:center">${String(idx + 1).padStart(2, '0')}</span>`;
-
-  return renderSwipeRow({
-    id: ex.id,
-    cls: done ? 'is-done' : '',
-    surfaceAttrs: `data-action="ex-demo" data-id="${esc(ex.id)}" role="button" tabindex="0"`,
-    leadingHtml,
-    titleHtml: esc(ex.name),
-    metaHtml: metaParts,
-    trailingHtml: `
-      <button type="button" class="btn btn-xs btn-ghost ex-load-pill" data-action="ex-log" data-id="${esc(ex.id)}" title="Registrar carga">${ex.load ? esc(ex.load) : '+kg'}</button>
-    `,
-    rightSwipe: checkable
-      ? {
-          label: done ? 'Desfazer' : 'Feito',
-          ico: 'check',
-          tone: 'accent',
-          action: 'ex-check-today',
-          attrs: { id: ex.id }
-        }
-      : {
-          label: 'Carga',
-          ico: 'dumbbell',
-          tone: 'accent',
-          action: 'ex-log',
-          attrs: { id: ex.id }
-        },
-    leftActions: [
-      {
-        label: 'GIF',
-        ico: 'play',
-        tone: 'neutral',
-        action: 'ex-demo',
-        attrs: { id: ex.id }
-      },
-      {
-        label: 'Editar',
-        ico: 'edit',
-        tone: 'neutral',
-        action: 'ex-edit',
-        attrs: { id: ex.id }
-      },
-      {
-        label: 'Apagar',
-        ico: 'trash',
-        tone: 'danger',
-        action: 'ex-del',
-        attrs: { id: ex.id }
-      }
-    ]
-  });
-}
-
-function findSplitAndExercise(exId) {
-  const active = getActiveSplit();
-  if (active) {
-    const found = active.exercises.find(x => x.id === exId);
-    if (found) return { split: active, ex: found };
-  }
-  const sched = getTodayScheduledWorkout();
-  if (sched?.split) {
-    const found = sched.split.exercises.find(x => x.id === exId);
-    if (found) return { split: sched.split, ex: found };
-  }
-  for (const k of Object.keys(state.workout.locations || {})) {
-    const splits = state.workout.locations?.[k]?.splits || [];
-    for (const sp of splits) {
-      const found = sp.exercises.find(x => x.id === exId);
-      if (found) return { split: sp, ex: found };
-    }
-  }
-  return { split: active, ex: null };
-}
-
-function isExerciseDoneToday(exId) {
+/* -------------------- RENDER: TELA INTERNA DE UM TREINO (MENU DE EXERCÍCIOS COM GIFS VISÍVEIS) -------------------- */
+function renderSplitDetailView(locKey, split) {
   const today = todayISO();
-  return !!state.tracker?.workoutExDone?.[today]?.[exId];
-}
-
-function renderTreinarSubTab() {
-  const { key: locKey, data: locData } = getCurrentLocation();
-  const activeSplit = getActiveSplit(locKey);
-  const mod = ensureWorkoutModalities().find(m => m.id === locKey || m.locKey === locKey);
-  const isCustomMod = mod && mod.id !== 'academia' && mod.id !== 'alongamento';
+  const workoutDone = state.tracker.workoutDoneDate === today;
+  const restActive = restTimer.sec > 0 || !!restTimer.id;
+  const exercises = split.exercises || [];
+  const exDoneCount = exercises.filter(ex => isExerciseDoneToday(ex.id)).length;
+  const theme = getCoverTheme(split, 0);
 
   return `
-    ${renderModalityTopBar(mod?.id || locKey)}
     <section class="panel page-workout-panel">
-      <div class="between mb-2" style="gap:8px">
-        <div class="row" style="gap:8px;min-width:0">
+      <div class="between mb-3" style="gap:8px">
+        <div class="row flex-1" style="gap:8px;min-width:0">
+          <button type="button" class="btn btn-icon" data-action="workout-close-card" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
           <div style="min-width:0">
-            <div class="sec-kicker">Modalidade</div>
-            <div class="sec-title trunc-1">${esc(mod?.name || getLocationMeta(locKey).short)}</div>
+            <div class="sec-kicker" id="workout-done-count">${exDoneCount}/${exercises.length} feitos</div>
+            <div class="sec-title trunc-1">${esc(split.name)}</div>
           </div>
         </div>
         <div class="row" style="gap:4px;flex-shrink:0">
-          ${isCustomMod ? `<button type="button" class="btn btn-icon danger" data-action="modality-del" data-mid="${esc(mod.id)}" aria-label="Remover modalidade">${icon('trash', 14)}</button>` : ''}
-          <button type="button" class="btn btn-xs btn-cyan" data-action="open-ex-library">${icon('search', 12)} Biblioteca</button>
-          ${activeSplit ? `<button type="button" class="btn btn-xs btn-primary" data-action="workout-start-direct">${icon('play', 11)} Treinar</button>` : ''}
+          <button type="button" class="btn btn-xs btn-cyan" data-action="open-ex-library">+ Exercício</button>
+          <button type="button" class="btn btn-xs btn-primary" data-action="workout-start-open">${icon('play', 11)} Começar</button>
+          <button type="button" class="btn btn-icon" data-action="split-menu" data-loc="${esc(locKey)}" data-id="${esc(split.id)}" aria-label="Opções do treino">${icon('moreVert', 16)}</button>
         </div>
       </div>
 
-      <div class="between mb-3" style="gap:8px">
-        <div class="routine-switcher flex-1">
-          ${(locData.splits || []).map(split => `
-            <button type="button" class="routine-pill ${activeSplit && split.id === activeSplit.id ? 'active' : ''}" data-action="split-select" data-id="${esc(split.id)}">${esc(split.name)}</button>
-          `).join('')}
+      <!-- BARRA COMPACTA DE DESCANSO + CONCLUIR -->
+      <div class="workout-rest-unified mb-3 ${restActive ? 'active' : ''}" style="border-color:color-mix(in srgb, ${theme.accent} 24%, var(--border-subtle))">
+        <div class="row" style="gap:8px">
+          <span class="tiny mono dim">DESCANSO</span>
+          <strong class="workout-rest-clock ${restActive ? 'primary' : ''}" id="rest-val">${fmtTimer(restTimer.sec)}</strong>
         </div>
-        <div class="row" style="gap:2px;flex-shrink:0">
-          <button type="button" class="btn btn-icon" data-action="split-add" aria-label="Novo treino" title="Novo treino">${icon('plus', 15)}</button>
-          ${activeSplit ? `
-            <button type="button" class="btn btn-icon" data-action="split-edit" data-id="${esc(activeSplit.id)}" aria-label="Renomear">${icon('edit', 14)}</button>
-            <button type="button" class="btn btn-icon danger" data-action="split-del" data-id="${esc(activeSplit.id)}" aria-label="Excluir">${icon('trash', 14)}</button>
-          ` : ''}
-        </div>
-      </div>
-
-      ${activeSplit ? `
-        <div class="list-stack">
-          ${activeSplit.exercises.map((ex, idx) => renderExerciseRow(ex, idx, false)).join('') || `
-            <div class="empty-state-box">
-              <div class="empty-state-title">Treino vazio</div>
-              <div class="empty-state-desc">Abra a Biblioteca de Exercícios ou toque no + para adicionar.</div>
-              <button type="button" class="btn btn-sm btn-primary mt-2" data-action="open-ex-library">Abrir Biblioteca</button>
-            </div>
+        <div class="row" style="gap:4px">
+          ${restActive ? `
+            <button type="button" class="btn btn-xs btn-ghost" data-action="rest-adj" data-delta="-15">−15s</button>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="rest-adj" data-delta="15">+15s</button>
+            <button type="button" class="btn btn-xs btn-rose" data-action="rest-stop">Parar</button>
+          ` : `
+            <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="60">60s</button>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="90">90s</button>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="120">2m</button>
+            <button type="button" class="btn btn-xs ${workoutDone ? 'btn-cyan' : 'btn-ghost'}" data-action="workout-toggle-today">${workoutDone ? '✓' : 'Concluir'}</button>
           `}
         </div>
-      ` : `
-        <div class="empty-state-box">
-          <div class="empty-state-title">Sem treinos</div>
-          <div class="empty-state-desc">Crie seu primeiro treino nesta modalidade.</div>
-          <button type="button" class="btn btn-sm btn-primary mt-2" data-action="split-add">+ Novo Treino</button>
-        </div>
-      `}
-    </section>
-  `;
-}
-
-/* -------------------- RENDER: AGENDA SEMANAL MOBILE-FRIENDLY -------------------- */
-function renderAgendaSubTab() {
-  const todayDay = todayDayPT();
-  const allSplits = buildAllSplitOptionsFlat();
-  const sched = state.workout.weekSchedule || {};
-
-  return `
-    <section class="panel page-workout-panel">
-      <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Seg–Dom</div>
-          <div class="sec-title">Semana de Treinos</div>
-        </div>
-        <button type="button" class="btn btn-xs btn-cyan" data-action="workout-wizard">${icon('sliders', 12)} Ordem</button>
       </div>
 
-      <div class="col" style="gap:8px">
-        ${DAYS_PT.map(day => {
-          const entry = sched[day] || { loc: 'off', splitId: '' };
-          const curVal = !entry.loc || entry.loc === 'off' ? 'off' : `${entry.loc}::${entry.splitId}`;
-          const isToday = day === todayDay;
-          return `
-            <div class="week-day-row ${isToday ? 'is-today' : ''}">
-              <div class="week-day-badge ${isToday ? 'primary' : 'muted'}">
-                <strong>${day}</strong>
-                ${isToday ? `<span class="tiny">Hoje</span>` : ''}
-              </div>
-              <select class="select flex-1" aria-label="Treino de ${day}" data-action="workout-sched-day" data-day="${day}">
-                <option value="off" ${curVal === 'off' ? 'selected' : ''}>Descanso (Off)</option>
-                ${allSplits.map(o => `<option value="${esc(o.value)}" ${curVal === o.value ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
-              </select>
-            </div>
-          `;
-        }).join('')}
-      </div>
-    </section>
-  `;
-}
-
-/* -------------------- SHEET DEDICADO: BIBLIOTECA DE EXERCÍCIOS -------------------- */
-function openExerciseLibraryModal(render) {
-  const { key: locKey } = getCurrentLocation();
-  const activeSplit = getActiveSplit(locKey);
-  if (!activeSplit) {
-    toast('Crie uma divisão de treino primeiro.', 'amber');
-    return;
-  }
-  const groupFilter = state.ui.poolGroupFilter || 'Todos';
-  const showAllLocs = state.ui.poolEnvFilter === 'Todos';
-
-  openModal(
-    `Biblioteca · ${activeSplit.name}`,
-    `
-      <div class="col" style="gap:10px">
-        <div class="row" style="gap:6px">
-          <div class="notes-search-wrap flex-1">
-            <span class="notes-search-ico" aria-hidden="true">${icon('search', 14)}</span>
-            <input
-              class="input notes-search-inp"
-              id="pool-search-inp"
-              placeholder="Buscar exercício ou criar novo..."
-              value="${esc(state.ui.poolSearch || '')}"
-              data-action="pool-search"
-            >
+      <!-- LISTA DE EXERCÍCIOS COM GIF/DEMO SEMPRE VISÍVEL + PT/EN -->
+      <div class="ex-visual-list">
+        ${exercises.map((ex, idx) => renderVisualExerciseCard(ex, idx, exercises.length, locKey, split.id)).join('') || `
+          <div class="empty-state-box">
+            <div class="empty-state-title">Treino vazio</div>
+            <div class="empty-state-desc">Adicione exercícios da biblioteca com demonstrações em PT e EN.</div>
+            <button type="button" class="btn btn-sm btn-primary mt-2" data-action="open-ex-library">+ Abrir Biblioteca</button>
           </div>
-          <button type="button" class="btn btn-xs ${showAllLocs ? 'btn-cyan' : 'btn-ghost'}" data-action="pool-toggle-all-locs">
-            ${showAllLocs ? 'Todos' : LOC_META[locKey].short}
-          </button>
-        </div>
-
-        <div class="notes-tags-strip">
-          ${POOL_GROUPS.map(g => `
-            <button type="button" class="notes-tag-pill ${groupFilter === g ? 'active' : ''}" data-action="pool-group" data-group="${g}">${g}</button>
-          `).join('')}
-        </div>
-
-        <div class="col" id="pool-inline-list" style="gap:6px;max-height:52vh;overflow-y:auto">
-          ${renderInlineCatalogItemsHtml(locKey)}
-        </div>
-      </div>
-    `,
-    `
-      <button type="button" class="btn btn-ghost" data-action="ex-add">+ Manual</button>
-      <button type="button" class="btn btn-primary" data-action="close-modal">Concluir</button>
-    `,
-    { noAutoFocus: true }
-  );
-}
-
-/* -------------------- RENDER: CALMA & FOCO (MEDITAÇÃO CLARA + RESPIRAÇÃO) -------------------- */
-function renderMenteSubTab() {
-  const mind = state.workout.mind;
-  return `
-    <section class="panel">
-      <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Guiada · Offline</div>
-          <div class="sec-title">Meditação</div>
-        </div>
-        <button type="button" class="btn btn-xs btn-ghost" data-action="mind-run-free">${icon('clock', 12)} Livre</button>
-      </div>
-
-      <div class="grid-2">
-        ${GUIDED_MEDITATIONS.map(med => `
-          <div class="card col" style="gap:6px">
-            <div class="between">
-              <strong class="small">${esc(med.name)}</strong>
-              <span class="badge badge-cyan">${med.durationMin} min · ${med.cues.length} passos</span>
-            </div>
-            <div class="tiny muted">${esc(med.desc)}</div>
-            <button type="button" class="btn btn-xs btn-primary mt-1" data-action="guided-med-run" data-id="${esc(med.id)}">${icon('play', 11)} Iniciar</button>
-          </div>
-        `).join('')}
+        `}
       </div>
     </section>
-
-    <section class="panel">
-      <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Ritmo</div>
-          <div class="sec-title">Respiração</div>
-        </div>
-        <button type="button" class="btn btn-xs btn-ghost" data-action="breath-add">+ Nova</button>
-      </div>
-
-      <div class="list-stack">
-        ${mind.breathingPatterns.map(pat => renderSwipeRow({
-          id: pat.id,
-          surfaceAttrs: `data-action="breath-run" data-id="${esc(pat.id)}" role="button" tabindex="0"`,
-          titleHtml: esc(pat.name),
-          metaHtml: `<span class="primary">${pat.inhale}s · ${pat.hold1}s · ${pat.exhale}s${pat.hold2 ? ` · ${pat.hold2}s` : ''}</span><span class="meta-sep">·</span><span>${pat.cycles}×</span>${pat.desc ? `<span class="meta-sep">·</span><span class="dim">${esc(pat.desc)}</span>` : ''}`,
-          trailingHtml: `<span class="primary">${icon('play', 14)}</span>`,
-          rightSwipe: { label: 'Iniciar', ico: 'play', tone: 'accent', action: 'breath-run', attrs: { id: pat.id } },
-          leftActions: [
-            { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'breath-edit', attrs: { id: pat.id } },
-            { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'breath-del', attrs: { id: pat.id } }
-          ]
-        })).join('')}
-      </div>
-    </section>
-
-    <details class="panel">
-      <summary class="between" style="cursor:pointer;list-style:none">
-        <div>
-          <div class="sec-kicker">Opcional</div>
-          <div class="sec-title">Vídeos & Guia</div>
-        </div>
-        <span class="tiny muted">Abrir ▼</span>
-      </summary>
-      <div class="col mt-3">
-        <div class="between">
-          <div class="small bold">Vídeos salvos</div>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="mind-link-add" data-kind="meditationLinks">+ Vídeo</button>
-        </div>
-        <div class="list-stack">
-          ${mind.meditationLinks.map(item => renderSwipeRow({
-            id: item.id,
-            titleHtml: esc(item.title),
-            metaHtml: `${item.durationMin || 10} min`,
-            trailingHtml: `<a class="btn btn-xs btn-cyan" href="${esc(safeHref(item.url) || '#')}" target="_blank" rel="noopener noreferrer">Abrir ↗</a>`,
-            leftActions: [
-              { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'mind-link-edit', attrs: { kind: 'meditationLinks', id: item.id } },
-              { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'mind-link-del', attrs: { kind: 'meditationLinks', id: item.id } }
-            ]
-          })).join('') || `<p class="tiny muted">Sem links ainda.</p>`}
-        </div>
-        <div class="mt-2">${MIND_GUIDES_HTML}</div>
-      </div>
-    </details>
   `;
 }
 
-/* -------------------- RENDER: ALONGAMENTO (LIMPO + SWIPE) -------------------- */
+/* -------------------- RENDER: ALONGAMENTOS COM DEMOS SEMPRE VISÍVEIS + PT/EN -------------------- */
 function renderAlongamentoSubTab() {
   const stretch = state.workout.stretching;
   const stretchPool = EXERCISE_POOL.filter(p => p.env === 'alongamento');
 
   return `
-    ${renderModalityTopBar('alongamento')}
     <section class="panel page-workout-panel">
-      <div class="between mb-2">
-        <div>
-          <div class="sec-kicker">Mobilidade</div>
-          <div class="sec-title">Alongamentos</div>
+      <div class="between mb-3" style="gap:8px">
+        <div class="row" style="gap:8px;min-width:0">
+          <button type="button" class="btn btn-icon" data-action="workout-close-card" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+          <div style="min-width:0">
+            <div class="sec-kicker">Mobilidade</div>
+            <div class="sec-title">Alongamentos</div>
+          </div>
         </div>
         <button type="button" class="btn btn-xs btn-cyan" data-action="str-routine-add">+ Rotina</button>
       </div>
 
-      <div class="col" style="gap:14px">
+      <div class="col" style="gap:16px">
         ${stretch.routines.map(rt => {
           const pickerOpen = state.ui.stretchPickerRoutineId === rt.id;
           return `
             <div class="col" style="gap:8px">
               <div class="between">
-                <div>
-                  <strong class="small">${esc(rt.name)}</strong>
+                <div style="min-width:0">
+                  <strong class="small trunc-1">${esc(rt.name)}</strong>
                   <span class="tiny dim mono" style="margin-left:6px">${rt.items.length} mov.</span>
                 </div>
-                <div class="row" style="gap:4px">
+                <div class="row" style="gap:4px;flex-shrink:0">
                   <button type="button" class="btn btn-xs btn-ghost" data-action="str-toggle-picker" data-rid="${esc(rt.id)}">${pickerOpen ? 'Fechar' : '+ Mov.'}</button>
                   <button type="button" class="btn btn-xs btn-primary" data-action="str-routine-run" data-id="${esc(rt.id)}">${icon('play', 11)} Seguir</button>
                 </div>
               </div>
 
-              <div class="list-stack">
-                ${rt.items.map(item => renderSwipeRow({
-                  id: item.id,
-                  surfaceAttrs: `data-action="str-item-demo" data-rid="${esc(rt.id)}" data-id="${esc(item.id)}" role="button" tabindex="0"`,
-                  titleHtml: esc(item.name),
-                  metaHtml: `<span class="primary">${fmtDurationShort(item.durationSec)}</span>${item.note ? `<span class="meta-sep">·</span><span class="dim">${esc(item.note)}</span>` : ''}`,
-                  trailingHtml: `<span class="tiny mono dim">GIF</span>`,
-                  leftActions: [
-                    { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'str-item-edit', attrs: { rid: rt.id, id: item.id } },
-                    { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'str-item-del', attrs: { rid: rt.id, id: item.id } }
-                  ]
-                })).join('') || `<p class="tiny dim">Sem movimentos ainda.</p>`}
+              <div class="ex-visual-list">
+                ${rt.items.map(item => {
+                  const nameEn = resolveNameEn(item);
+                  return `
+                    <article class="ex-visual-card">
+                      <button type="button" class="ex-thumb-btn" data-action="str-item-demo" data-rid="${esc(rt.id)}" data-id="${esc(item.id)}" aria-label="Ver ${esc(item.name)}">
+                        ${renderExerciseThumb(item)}
+                      </button>
+                      <div class="ex-visual-body">
+                        <div class="ex-visual-head">
+                          <button type="button" class="ex-title-btn" data-action="str-item-demo" data-rid="${esc(rt.id)}" data-id="${esc(item.id)}">
+                            <span class="ex-name-pt">${esc(item.name)}</span>
+                            ${nameEn ? `<span class="ex-name-en">${esc(nameEn)}</span>` : ''}
+                          </button>
+                        </div>
+                        <div class="ex-visual-foot">
+                          <div class="ex-meta-line"><span class="primary bold">${fmtDurationShort(item.durationSec)}</span></div>
+                          <div class="row" style="gap:2px">
+                            <button type="button" class="btn btn-icon ex-more-btn" data-action="str-item-edit" data-rid="${esc(rt.id)}" data-id="${esc(item.id)}" aria-label="Editar">${icon('edit', 13)}</button>
+                            <button type="button" class="btn btn-icon ex-more-btn danger" data-action="str-item-del" data-rid="${esc(rt.id)}" data-id="${esc(item.id)}" aria-label="Apagar">${icon('trash', 13)}</button>
+                          </div>
+                        </div>
+                      </div>
+                    </article>
+                  `;
+                }).join('') || `<p class="tiny dim">Sem movimentos ainda.</p>`}
               </div>
 
               ${pickerOpen ? `
-                <div class="col mt-1" style="padding:10px;background:var(--surface-0);border:1px solid var(--border-subtle);border-radius:var(--radius-md)">
-                  <div class="between mb-2">
+                <div class="col mt-1" style="padding:10px;background:var(--surface-0);border:1px solid var(--border-subtle);border-radius:var(--radius-md);gap:6px">
+                  <div class="between mb-1">
                     <span class="tiny mono primary">CATÁLOGO DE ALONGAMENTOS</span>
                     <div class="row" style="gap:4px">
                       <button type="button" class="btn btn-xs btn-ghost" data-action="str-item-add" data-rid="${esc(rt.id)}">+ Manual</button>
-                      <button type="button" class="btn btn-xs btn-ghost" data-action="str-routine-edit" data-id="${esc(rt.id)}">Renomear</button>
-                      <button type="button" class="btn btn-xs btn-rose" data-action="str-routine-del" data-id="${esc(rt.id)}">Excluir rotina</button>
+                      <button type="button" class="btn btn-xs btn-rose" data-action="str-routine-del" data-id="${esc(rt.id)}">Excluir</button>
                     </div>
                   </div>
                   ${stretchPool.map(p => `
-                    <div class="ex-catalog-row">
-                      <span class="small flex-1">${esc(p.name)}</span>
-                      <div class="row" style="gap:4px">
-                        <button type="button" class="btn btn-xs btn-ghost" data-action="pool-demo" data-pid="${esc(p.id)}">GIF</button>
-                        <button type="button" class="btn btn-xs btn-primary" data-action="str-pick-from-pool" data-rid="${esc(rt.id)}" data-pid="${esc(p.id)}">+ Add</button>
+                    <div class="ex-lib-row">
+                      <button type="button" class="ex-lib-thumb-btn" data-action="pool-demo" data-pid="${esc(p.id)}">${renderExerciseThumb(resolvePoolItem(p))}</button>
+                      <div class="flex-1" style="min-width:0">
+                        <div class="small bold trunc-1">${esc(p.name)}</div>
+                        <div class="tiny dim trunc-1">${esc(p.nameEn)}</div>
                       </div>
+                      <button type="button" class="btn btn-xs btn-primary" data-action="str-pick-from-pool" data-rid="${esc(rt.id)}" data-pid="${esc(p.id)}">+ Add</button>
                     </div>
                   `).join('')}
                 </div>
@@ -997,88 +647,120 @@ function renderAlongamentoSubTab() {
         }).join('')}
       </div>
     </section>
-
-    <details class="panel">
-      <summary class="between" style="cursor:pointer;list-style:none">
-        <div class="sec-title">Playlists Guiadas (${stretch.playlists.length})</div>
-        <span class="tiny muted">Abrir ▼</span>
-      </summary>
-      <div class="col mt-3">
-        <div class="between">
-          <span class="tiny dim">YouTube</span>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="str-pl-add">+ Playlist</button>
-        </div>
-        <div class="list-stack">
-          ${stretch.playlists.map(pl => renderSwipeRow({
-            id: pl.id,
-            titleHtml: esc(pl.title),
-            metaHtml: `${pl.durationMin || 10} min`,
-            trailingHtml: `<a class="btn btn-xs btn-cyan" href="${esc(safeHref(pl.url) || '#')}" target="_blank" rel="noopener noreferrer">Abrir ↗</a>`,
-            leftActions: [
-              { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'str-pl-edit', attrs: { id: pl.id } },
-              { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'str-pl-del', attrs: { id: pl.id } }
-            ]
-          })).join('')}
-        </div>
-      </div>
-    </details>
   `;
 }
 
 export function renderTreino() {
-  const activeModId = state.ui.activeWorkoutModalityId || '';
-  if (activeModId === 'alongamento') {
-    return renderAlongamentoSubTab();
-  }
-  if (activeModId) {
-    return renderTreinarSubTab();
-  }
+  const ctx = getOpenWorkoutContext();
+  if (ctx?.locKey === 'alongamento') return renderAlongamentoSubTab();
+  if (ctx?.split) return renderSplitDetailView(ctx.locKey, ctx.split);
   return renderWorkoutHub();
 }
 
-function openNewModalityModal(render) {
-  openModal(
-    'Nova Modalidade',
-    `
-      <div class="field"><label class="label">Nome da modalidade</label><input class="input" id="fmod-n" placeholder="Ex: Corrida, Calistenia, Boxe, Casa"></div>
-      <div class="field mb-0"><label class="label">Descrição curta</label><input class="input" id="fmod-d" placeholder="Ex: Treinos ao ar livre ou cardio"></div>
-    `,
-    `<button type="button" class="btn btn-primary" id="fmod-save">Criar Card</button>`
+/* -------------------- BIBLIOTECA DE EXERCÍCIOS (COM GIFS SEMPRE VISÍVEIS + PT/EN) -------------------- */
+function renderInlineCatalogItemsHtml() {
+  const groupFilter = state.ui.poolGroupFilter || 'Todos';
+  const query = (state.ui.poolSearch || '').trim().toLowerCase();
+
+  const list = EXERCISE_POOL.filter(item =>
+    item.env !== 'alongamento' &&
+    (groupFilter === 'Todos' || item.group === groupFilter) &&
+    (!query || `${item.name} ${item.nameEn} ${(item.aliases || []).join(' ')} ${item.group} ${item.enQuery}`.toLowerCase().includes(query))
   );
-  document.getElementById('fmod-save').onclick = () => {
-    const name = document.getElementById('fmod-n').value.trim();
-    if (!name) return;
-    const desc = document.getElementById('fmod-d').value.trim();
-    const id = uid('mod');
-    const firstSplitId = uid('sp');
-    ensureWorkoutModalities();
-    state.workout.locations[id] = {
-      rules: '',
-      splits: [{ id: firstSplitId, name: 'Treino A', exercises: [] }]
-    };
-    state.workout.modalities.push({ id, name, kind: 'strength', desc: desc || 'Treino', locKey: id });
-    state.ui.activeWorkoutLoc = id;
-    state.ui.activeSplitIds[id] = firstSplitId;
-    state.ui.activeWorkoutModalityId = id;
-    saveState();
-    closeModal();
-    render();
-    toast(`Modalidade "${name}" criada!`, 'emerald');
-  };
+
+  const autoCreateBtn = query
+    ? `
+      <div class="card between" style="padding:9px 12px;border-color:var(--primary-line)">
+        <div style="min-width:0">
+          <div class="small bold primary trunc-1">Criar "${esc(state.ui.poolSearch.trim())}"</div>
+          <div class="tiny muted">Busca demonstração online automaticamente.</div>
+        </div>
+        <button type="button" class="btn btn-xs btn-primary" data-action="ex-auto-create">${icon('sparkles', 12)} Criar</button>
+      </div>
+    `
+    : '';
+
+  if (!list.length) {
+    return autoCreateBtn + `<p class="tiny muted">Nenhum exercício com esse filtro — crie acima ou no botão Manual.</p>`;
+  }
+
+  return (
+    autoCreateBtn +
+    list.slice(0, 24).map(raw => {
+      const item = resolvePoolItem(raw);
+      return `
+        <div class="ex-lib-row">
+          <button type="button" class="ex-lib-thumb-btn" data-action="pool-demo" data-pid="${esc(item.id)}" aria-label="Ver ${esc(item.name)}">
+            ${renderExerciseThumb(item)}
+          </button>
+          <div class="flex-1" style="min-width:0">
+            <div class="small bold trunc-1">${esc(item.name)}</div>
+            <div class="tiny dim trunc-1">${esc(item.nameEn)}${item.aliases?.[0] ? ` · ${esc(item.aliases[0])}` : ''} · ${esc(item.group)}</div>
+          </div>
+          <button type="button" class="btn btn-xs btn-primary" data-action="ex-pick-from-pool" data-pid="${esc(item.id)}">+ Add</button>
+        </div>
+      `;
+    }).join('')
+  );
+}
+
+function openExerciseLibraryModal(render) {
+  const ctx = getOpenWorkoutContext();
+  const activeSplit = ctx?.split || getTodayScheduledWorkout()?.split || state.workout?.locations?.academia?.splits?.[0];
+  if (!activeSplit) {
+    toast('Crie um treino primeiro.', 'amber');
+    return;
+  }
+  const groupFilter = state.ui.poolGroupFilter || 'Todos';
+
+  openModal(
+    `Exercícios · ${activeSplit.name.split('—')[0].trim()}`,
+    `
+      <div class="col" style="gap:10px">
+        <div class="notes-search-wrap">
+          <span class="notes-search-ico" aria-hidden="true">${icon('search', 14)}</span>
+          <input
+            class="input notes-search-inp"
+            id="pool-search-inp"
+            placeholder="Buscar em PT ou Inglês (ex: Supino, Squat)..."
+            value="${esc(state.ui.poolSearch || '')}"
+            data-action="pool-search"
+          >
+        </div>
+
+        <div class="notes-tags-strip">
+          ${POOL_GROUPS.map(g => `
+            <button type="button" class="notes-tag-pill ${groupFilter === g ? 'active' : ''}" data-action="pool-group" data-group="${g}">${g}</button>
+          `).join('')}
+        </div>
+
+        <div class="col" id="pool-inline-list" style="gap:7px;max-height:54vh;overflow-y:auto">
+          ${renderInlineCatalogItemsHtml()}
+        </div>
+      </div>
+    `,
+    `
+      <button type="button" class="btn btn-ghost" data-action="ex-add">+ Manual</button>
+      <button type="button" class="btn btn-primary" data-action="close-modal">Concluir</button>
+    `,
+    { noAutoFocus: true, preserveScroll: true }
+  );
 }
 
 /* -------------------- MODAIS -------------------- */
 function openDemoModalWithRefetch(item, onUpdateUrl) {
+  const nameEn = resolveNameEn(item);
   openModal(
-    `Execução — ${item.name}`,
+    nameEn ? `${item.name} · ${nameEn}` : item.name,
     `<div id="demo-modal-slot">${renderExerciseDemoBlock(item, { showRefetch: true, refetchAttrs: `id="demo-refetch-btn"` })}</div>`,
-    `<button type="button" class="btn btn-ghost" data-action="close-modal">Fechar</button>`
+    `<button type="button" class="btn btn-ghost" data-action="close-modal">Fechar</button>`,
+    { noAutoFocus: true }
   );
   upgradeExerciseGifInDom(item, 'demo-modal-slot');
   const btn = document.getElementById('demo-refetch-btn');
   if (btn) {
     btn.onclick = () => {
-      openRefetchMediaModal(item.name, item.enQuery || item.name, (newUrl) => {
+      openRefetchMediaModal(item.name, nameEn || item.enQuery || item.name, (newUrl) => {
         onUpdateUrl(newUrl);
         openDemoModalWithRefetch({ ...item, mediaUrl: newUrl }, onUpdateUrl);
       });
@@ -1086,55 +768,92 @@ function openDemoModalWithRefetch(item, onUpdateUrl) {
   }
 }
 
-function openSplitModal(split, render) {
-  const { key: locKey, data: locData } = getCurrentLocation();
+function openSplitModal(locKey, split, render) {
+  const curTone = split?.coverTone || 'emerald';
   openModal(
-    split ? 'Renomear Divisão' : `Nova Divisão (${LOC_META[locKey].short})`,
-    `<input class="input" id="fsp-n" value="${esc(split ? split.name : '')}" placeholder="Ex: Treino A — Peito, Ombro e Tríceps">`,
+    split ? 'Editar Treino' : 'Novo Treino',
+    `
+      <div class="field">
+        <label class="label">Nome do Treino</label>
+        <input class="input" id="fsp-n" value="${esc(split ? split.name : '')}" placeholder="Ex: Treino D — Braços e Ombros">
+      </div>
+      <div class="field mb-0">
+        <label class="label">Cor da Capa</label>
+        <div class="row-wrap" style="gap:8px">
+          ${COVER_THEMES.map(t => `
+            <button type="button" class="btn btn-xs ${curTone === t.id ? 'btn-primary' : 'btn-ghost'}" data-fsp-tone="${t.id}" style="gap:6px">
+              <span style="width:10px;height:10px;border-radius:50%;background:${t.accent};display:inline-block"></span>
+              ${t.tag}
+            </button>
+          `).join('')}
+        </div>
+        <input type="hidden" id="fsp-tone" value="${esc(curTone)}">
+      </div>
+    `,
     `<button type="button" class="btn btn-primary" id="fsp-save">Salvar</button>`
   );
+
+  document.querySelectorAll('[data-fsp-tone]').forEach(btn => {
+    btn.onclick = () => {
+      document.getElementById('fsp-tone').value = btn.dataset.fspTone;
+      document.querySelectorAll('[data-fsp-tone]').forEach(b => {
+        b.classList.toggle('btn-primary', b === btn);
+        b.classList.toggle('btn-ghost', b !== btn);
+      });
+    };
+  });
+
   document.getElementById('fsp-save').onclick = () => {
     const name = document.getElementById('fsp-n').value.trim();
     if (!name) return;
-    if (split) split.name = name;
-    else {
+    const coverTone = document.getElementById('fsp-tone').value || 'emerald';
+    if (split) {
+      split.name = name;
+      split.coverTone = coverTone;
+    } else {
+      const targetLoc = locKey || 'academia';
+      state.workout.locations[targetLoc] = state.workout.locations[targetLoc] || { rules: '', splits: [] };
       const id = uid('sp');
-      locData.splits.push({ id, name, exercises: [] });
-      state.ui.activeSplitIds[locKey] = id;
+      state.workout.locations[targetLoc].splits.push({ id, name, coverTone, exercises: [] });
+      state.ui.openWorkoutLoc = targetLoc;
+      state.ui.openWorkoutSplitId = id;
     }
-    saveState(); closeModal(); render();
+    saveState();
+    closeModal();
+    render();
   };
 }
 
 function openExerciseModal(split, exercise, render) {
   const currentDemo = exercise?.demoKey || '';
+  const curEn = exercise ? resolveNameEn(exercise) : '';
   openModal(
     exercise ? 'Editar Exercício' : 'Novo Exercício Manual',
     `
       <div class="grid-2">
-        <div class="field"><label class="label">Nome</label><input class="input" id="fex-n" value="${esc(exercise ? exercise.name : '')}"></div>
-        <div class="field"><label class="label">Grupo muscular</label><input class="input" id="fex-g" value="${esc(exercise ? exercise.group : '')}"></div>
+        <div class="field"><label class="label">Nome (Português)</label><input class="input" id="fex-n" value="${esc(exercise ? exercise.name : '')}" placeholder="Ex: Supino reto"></div>
+        <div class="field"><label class="label">Nome (Inglês)</label><input class="input" id="fex-en" value="${esc(curEn)}" placeholder="Ex: Barbell Bench Press"></div>
       </div>
       <div class="grid-3">
-        <div class="field"><label class="label">Séries válidas</label><input class="input" type="number" min="1" id="fex-s" value="${esc(exercise ? exercise.sets : 3)}"></div>
+        <div class="field"><label class="label">Grupo</label><input class="input" id="fex-g" value="${esc(exercise ? exercise.group : '')}"></div>
+        <div class="field"><label class="label">Séries</label><input class="input" type="number" min="1" id="fex-s" value="${esc(exercise ? exercise.sets : 3)}"></div>
         <div class="field"><label class="label">Reps</label><input class="input" id="fex-r" value="${esc(exercise ? exercise.reps : 'No Reps (até falha)')}"></div>
-        <div class="field"><label class="label">Descanso s (0 = livre)</label><input class="input" type="number" min="0" id="fex-d" value="${esc(exercise ? exercise.restSec : 0)}"></div>
       </div>
-      <div class="field"><label class="label">Nota técnica</label><input class="input" id="fex-no" value="${esc(exercise ? exercise.note : '')}"></div>
       <div class="grid-2">
-        <div class="field mb-0">
-          <label class="label">Animação offline</label>
+        <div class="field"><label class="label">Descanso s (0 = livre)</label><input class="input" type="number" min="0" id="fex-d" value="${esc(exercise ? exercise.restSec : 0)}"></div>
+        <div class="field"><label class="label">Animação offline</label>
           <select class="select" id="fex-dk">
             <option value="">Automático</option>
             ${DEMO_KEYS.map(k => `<option value="${k}" ${currentDemo === k ? 'selected' : ''}>${esc(getDemoMeta(k).label)}</option>`).join('')}
           </select>
         </div>
-        <div class="field mb-0">
-          <label class="label">URL de GIF / Imagem</label>
-          <div class="row">
-            <input class="input flex-1" id="fex-mu" value="${esc(exercise ? exercise.mediaUrl : '')}" placeholder="https://...gif">
-            <button type="button" class="btn btn-xs btn-cyan" id="fex-refetch">Buscar</button>
-          </div>
+      </div>
+      <div class="field"><label class="label">Nota técnica</label><input class="input" id="fex-no" value="${esc(exercise ? exercise.note : '')}"></div>
+      <div class="field mb-0">
+        <label class="label">URL de GIF / Imagem</label>
+        <div class="row">
+          <input class="input flex-1" id="fex-mu" value="${esc(exercise ? exercise.mediaUrl : '')}" placeholder="https://...gif">
+          <button type="button" class="btn btn-xs btn-cyan" id="fex-refetch">Buscar</button>
         </div>
       </div>
     `,
@@ -1142,13 +861,15 @@ function openExerciseModal(split, exercise, render) {
   );
 
   document.getElementById('fex-refetch').onclick = () => {
-    const nm = document.getElementById('fex-n').value.trim() || exercise?.name || 'exercise';
-    openRefetchMediaModal(nm, nm, (newUrl) => {
+    const nm = document.getElementById('fex-en').value.trim() || document.getElementById('fex-n').value.trim() || exercise?.name || 'exercise';
+    openRefetchMediaModal(document.getElementById('fex-n').value.trim() || nm, nm, (newUrl) => {
       if (exercise) {
         exercise.mediaUrl = newUrl;
-        saveState(); render(); openExerciseModal(split, exercise, render);
+        saveState();
+        render();
+        openExerciseModal(split, exercise, render);
       } else {
-        openExerciseModal(split, { name: nm, mediaUrl: newUrl, sets: 3, reps: 'No Reps (até falha)', restSec: 0 }, render);
+        openExerciseModal(split, { name: document.getElementById('fex-n').value.trim() || nm, nameEn: nm, mediaUrl: newUrl, sets: 3, reps: 'No Reps (até falha)', restSec: 0 }, render);
       }
     });
   };
@@ -1158,6 +879,7 @@ function openExerciseModal(split, exercise, render) {
     if (!name) return;
     const payload = {
       name,
+      nameEn: document.getElementById('fex-en').value.trim(),
       group: document.getElementById('fex-g').value.trim() || inferMuscleGroup(name),
       sets: Math.max(1, Number(document.getElementById('fex-s').value) || 3),
       reps: document.getElementById('fex-r').value.trim(),
@@ -1168,7 +890,9 @@ function openExerciseModal(split, exercise, render) {
     };
     if (exercise && exercise.id) Object.assign(exercise, payload);
     else split.exercises.push({ id: uid('ex'), load: '', fdbId: '', history: [], ...payload });
-    saveState(); closeModal(); render();
+    saveState();
+    closeModal();
+    render();
   };
 }
 
@@ -1187,60 +911,10 @@ function openLoadLogModal(exercise, render) {
     exercise.load = document.getElementById('fl-c').value.trim();
     exercise.history = exercise.history || [];
     exercise.history.push({ id: uid('h'), date: todayISO(), load: exercise.load, reps: document.getElementById('fl-r').value.trim() });
-    saveState(); closeModal(); render(); toast('Carga salva!', 'emerald');
-  };
-}
-
-function openBreathingModal(pat, render) {
-  openModal(
-    pat ? 'Editar Respiração' : 'Nova Respiração',
-    `
-      <div class="field"><label class="label">Nome</label><input class="input" id="fbr-n" value="${esc(pat ? pat.name : '')}"></div>
-      <div class="field"><label class="label">Descrição</label><input class="input" id="fbr-d" value="${esc(pat ? pat.desc : '')}"></div>
-      <div class="grid-4">
-        <div class="field"><label class="label">Insp (s)</label><input class="input" type="number" min="1" id="fbr-i" value="${esc(pat ? pat.inhale : 4)}"></div>
-        <div class="field"><label class="label">Seg (s)</label><input class="input" type="number" min="0" id="fbr-h1" value="${esc(pat ? pat.hold1 : 4)}"></div>
-        <div class="field"><label class="label">Exp (s)</label><input class="input" type="number" min="1" id="fbr-e" value="${esc(pat ? pat.exhale : 4)}"></div>
-        <div class="field"><label class="label">Pausa</label><input class="input" type="number" min="0" id="fbr-h2" value="${esc(pat ? pat.hold2 : 4)}"></div>
-      </div>
-      <div class="field mb-0"><label class="label">Ciclos</label><input class="input" type="number" min="1" id="fbr-c" value="${esc(pat ? pat.cycles : 6)}"></div>
-    `,
-    `<button type="button" class="btn btn-primary" id="fbr-save">Salvar</button>`
-  );
-  document.getElementById('fbr-save').onclick = () => {
-    const name = document.getElementById('fbr-n').value.trim();
-    if (!name) return;
-    const payload = {
-      name, desc: document.getElementById('fbr-d').value.trim(),
-      inhale: Math.max(1, Number(document.getElementById('fbr-i').value) || 4),
-      hold1: Math.max(0, Number(document.getElementById('fbr-h1').value) || 0),
-      exhale: Math.max(1, Number(document.getElementById('fbr-e').value) || 4),
-      hold2: Math.max(0, Number(document.getElementById('fbr-h2').value) || 0),
-      cycles: Math.max(1, Number(document.getElementById('fbr-c').value) || 5)
-    };
-    if (pat) Object.assign(pat, payload);
-    else state.workout.mind.breathingPatterns.push({ id: uid('br'), ...payload });
-    saveState(); closeModal(); render();
-  };
-}
-
-function openVideoLinkModal(list, item, titleLabel, render) {
-  openModal(
-    item ? `Editar ${titleLabel}` : `Adicionar ${titleLabel}`,
-    `
-      <div class="field"><label class="label">Título</label><input class="input" id="fvl-t" value="${esc(item ? item.title : '')}"></div>
-      <div class="field"><label class="label">URL do YouTube</label><input class="input" id="fvl-u" value="${esc(item ? item.url : '')}"></div>
-      <div class="field mb-0"><label class="label">Duração (min)</label><input class="input" type="number" min="1" id="fvl-m" value="${esc(item ? item.durationMin : 10)}"></div>
-    `,
-    `<button type="button" class="btn btn-primary" id="fvl-save">Salvar</button>`
-  );
-  document.getElementById('fvl-save').onclick = () => {
-    const title = document.getElementById('fvl-t').value.trim();
-    if (!title) return;
-    const payload = { title, url: document.getElementById('fvl-u').value.trim(), durationMin: Math.max(1, Number(document.getElementById('fvl-m').value) || 10) };
-    if (item) Object.assign(item, payload);
-    else list.push({ id: uid('vl'), ...payload });
-    saveState(); closeModal(); render();
+    saveState();
+    closeModal();
+    render();
+    toast('Carga salva!', 'emerald');
   };
 }
 
@@ -1255,7 +929,9 @@ function openStretchRoutineModal(rt, render) {
     if (!name) return;
     if (rt) rt.name = name;
     else state.workout.stretching.routines.push({ id: uid('str'), name, items: [] });
-    saveState(); closeModal(); render();
+    saveState();
+    closeModal();
+    render();
   };
 }
 
@@ -1263,7 +939,10 @@ function openStretchItemModal(rt, item, render) {
   openModal(
     item ? 'Editar Movimento' : 'Novo Movimento',
     `
-      <div class="field"><label class="label">Nome</label><input class="input" id="fsi-n" value="${esc(item ? item.name : '')}"></div>
+      <div class="grid-2">
+        <div class="field"><label class="label">Nome (PT)</label><input class="input" id="fsi-n" value="${esc(item ? item.name : '')}"></div>
+        <div class="field"><label class="label">Nome (EN)</label><input class="input" id="fsi-en" value="${esc(item ? resolveNameEn(item) : '')}"></div>
+      </div>
       <div class="grid-2">
         <div class="field"><label class="label">Duração (s)</label><input class="input" type="number" min="5" id="fsi-s" value="${esc(item ? item.durationSec : 45)}"></div>
         <div class="field"><label class="label">URL GIF / Imagem</label><input class="input" id="fsi-m" value="${esc(item ? item.mediaUrl : '')}"></div>
@@ -1276,62 +955,111 @@ function openStretchItemModal(rt, item, render) {
     const name = document.getElementById('fsi-n').value.trim();
     if (!name) return;
     const payload = {
-      name, durationSec: Math.max(5, Number(document.getElementById('fsi-s').value) || 45),
-      mediaUrl: document.getElementById('fsi-m').value.trim(), note: document.getElementById('fsi-no').value.trim(), demoKey: item?.demoKey || 'stretch'
+      name,
+      nameEn: document.getElementById('fsi-en').value.trim(),
+      durationSec: Math.max(5, Number(document.getElementById('fsi-s').value) || 45),
+      mediaUrl: document.getElementById('fsi-m').value.trim(),
+      note: document.getElementById('fsi-no').value.trim(),
+      demoKey: item?.demoKey || 'stretch'
     };
     if (item) Object.assign(item, payload);
     else rt.items.push({ id: uid('si'), fdbId: '', ...payload });
-    saveState(); closeModal(); render();
+    saveState();
+    closeModal();
+    render();
   };
 }
 
 /* -------------------- EVENTOS -------------------- */
 const CLICK_ACTIONS = {
-  'workout-sub': (el, render) => { state.subTabs.workout = el.dataset.sub; saveState(); render(); },
-  'workout-wizard': () => openWorkoutWizardModal(),
-  'workout-start-direct': () => { const { key } = getCurrentLocation(); launchDirectSplit(key, getActiveSplit(key)); },
-  'session-start-workout': () => { closeModal(); openWorkoutWizardModal(); },
-  'workout-loc': (el, render) => {
-    if (LOC_KEYS.includes(el.dataset.loc)) { state.ui.activeWorkoutLoc = el.dataset.loc; saveState(); render(); }
+  'workout-open-card': (el, render) => {
+    state.ui.openWorkoutLoc = el.dataset.loc || 'academia';
+    state.ui.openWorkoutSplitId = el.dataset.sid || '';
+    playSfx('click');
+    render();
+  },
+  'workout-open-stretch': (_, render) => {
+    state.ui.openWorkoutLoc = 'alongamento';
+    state.ui.openWorkoutSplitId = 'alongamento';
+    playSfx('click');
+    render();
+  },
+  'workout-close-card': (_, render) => {
+    state.ui.openWorkoutLoc = '';
+    state.ui.openWorkoutSplitId = '';
+    playSfx('click');
+    render();
+  },
+  'workout-start-today': () => {
+    const sched = getTodayScheduledWorkout();
+    if (!sched.isOff && sched.split) {
+      closeModal();
+      launchDirectSplit(sched.loc, sched.split);
+      return;
+    }
+    const fallback = state.workout?.locations?.academia?.splits?.[0];
+    if (fallback) {
+      closeModal();
+      launchDirectSplit('academia', fallback);
+    } else {
+      toast('Nenhum treino cadastrado ainda.', 'amber');
+    }
+  },
+  'workout-run-flow': () => CLICK_ACTIONS['workout-start-today'](),
+  'workout-start-open': () => {
+    const ctx = getOpenWorkoutContext();
+    if (ctx?.split) launchDirectSplit(ctx.locKey, ctx.split);
   },
   'workout-toggle-today': (_, render) => {
     const today = todayISO();
     state.tracker.workoutDoneDate = state.tracker.workoutDoneDate === today ? null : today;
-    saveState(); render();
-  },
-  'modality-open': (el, render) => {
-    const mid = el.dataset.mid;
-    const mod = ensureWorkoutModalities().find(m => m.id === mid);
-    if (!mod) return;
-    state.ui.activeWorkoutModalityId = mid;
-    if (mod.kind !== 'stretch') {
-      state.ui.activeWorkoutLoc = mod.locKey || mod.id;
-    }
-    playSfx('click');
+    haptic(state.tracker.workoutDoneDate ? 'success' : 'light');
+    playSfx(state.tracker.workoutDoneDate ? 'complete' : 'uncheck');
+    saveState();
     render();
   },
-  'modality-back': (_, render) => {
-    state.ui.activeWorkoutModalityId = '';
-    playSfx('click');
-    render();
-  },
-  'modality-add': (_, render) => openNewModalityModal(render),
-  'modality-del': (el, render) => {
-    const mid = el.dataset.mid;
-    confirmModal('Remover Modalidade', 'Excluir este card de modalidade e seus treinos?', () => {
-      state.workout.modalities = ensureWorkoutModalities().filter(m => m.id !== mid);
-      state.ui.activeWorkoutModalityId = '';
-      saveState();
-      render();
+  'split-menu': (el, render) => {
+    const locKey = el.dataset.loc || 'academia';
+    const split = getSplitByLocAndId(locKey, el.dataset.id);
+    if (!split) return;
+    openActionSheet({
+      title: split.name,
+      actions: [
+        {
+          label: 'Definir como Treino de Hoje',
+          iconHtml: icon('calendar', 15),
+          tone: 'accent',
+          onClick: () => {
+            const todayDay = todayDayPT();
+            state.workout.weekSchedule = state.workout.weekSchedule || {};
+            state.workout.weekSchedule[todayDay] = { loc: locKey, splitId: split.id };
+            saveState();
+            render();
+            toast(`Definido para ${todayDay}!`, 'emerald');
+          }
+        },
+        { label: 'Editar nome e capa', iconHtml: icon('edit', 15), onClick: () => openSplitModal(locKey, split, render) },
+        { label: 'Novo exercício manual', iconHtml: icon('plus', 15), onClick: () => openExerciseModal(split, null, render) },
+        {
+          label: 'Excluir treino',
+          iconHtml: icon('trash', 15),
+          tone: 'danger',
+          onClick: () => {
+            confirmModal('Excluir Treino', 'Remover este treino e seus exercícios?', () => {
+              const loc = state.workout.locations[locKey];
+              if (loc) loc.splits = loc.splits.filter(s => s.id !== split.id);
+              state.ui.openWorkoutLoc = '';
+              state.ui.openWorkoutSplitId = '';
+              saveState();
+              render();
+            });
+          }
+        }
+      ]
     });
   },
+  'split-add': (_, render) => openSplitModal('academia', null, render),
   'open-ex-library': (_, render) => openExerciseLibraryModal(render),
-  'toggle-ex-picker': (_, render) => openExerciseLibraryModal(render),
-  'pool-toggle-all-locs': (_, render) => {
-    state.ui.poolEnvFilter = state.ui.poolEnvFilter === 'Todos' ? 'loc' : 'Todos';
-    if (document.getElementById('pool-inline-list')) openExerciseLibraryModal(render);
-    else render();
-  },
   'pool-group': (el, render) => {
     state.ui.poolGroupFilter = el.dataset.group;
     if (document.getElementById('pool-inline-list')) openExerciseLibraryModal(render);
@@ -1343,44 +1071,42 @@ const CLICK_ACTIONS = {
     openDemoModalWithRefetch(resolvePoolItem(raw), (newUrl) => {
       state.workout.poolMediaOverrides = state.workout.poolMediaOverrides || {};
       state.workout.poolMediaOverrides[raw.id] = newUrl;
-      saveState(); render();
+      saveState();
+      render();
     });
   },
   'ex-pick-from-pool': (el, render) => {
     const raw = EXERCISE_POOL.find(p => p.id === el.dataset.pid);
-    const split = getActiveSplit();
-    const { key: locKey } = getCurrentLocation();
+    const ctx = getOpenWorkoutContext();
+    const split = ctx?.split || getTodayScheduledWorkout()?.split || state.workout?.locations?.academia?.splits?.[0];
+    const locKey = ctx?.locKey || 'academia';
     if (!raw || !split) return;
     const item = resolvePoolItem(raw);
     split.exercises.push({
-      id: uid('ex'), name: item.name, group: item.group || '', sets: 3,
+      id: uid('ex'),
+      name: item.name,
+      nameEn: item.nameEn || '',
+      group: item.group || '',
+      sets: 3,
       reps: locKey === 'academia' ? 'No Reps (até falha)' : '10-15',
-      restSec: locKey === 'academia' ? 0 : 75, note: item.note || '', load: '',
-      demoKey: item.demoKey || '', fdbId: item.fdbId || '', mediaUrl: item.mediaUrl || '', history: []
+      restSec: locKey === 'academia' ? 0 : 75,
+      note: item.note || '',
+      load: '',
+      demoKey: item.demoKey || '',
+      fdbId: item.fdbId || '',
+      mediaUrl: item.mediaUrl || '',
+      history: []
     });
-    saveState(); render();
+    haptic('light');
+    playSfx('pop');
+    saveState();
+    render();
     toast(`"${item.name}" adicionado!`, 'emerald');
   },
   'ex-auto-create': (_, render) => {
-    const split = getActiveSplit();
-    const { key: locKey } = getCurrentLocation();
-    autoCreateExerciseInSplit(state.ui.poolSearch, split, locKey, render);
-  },
-  'split-select': (el, render) => { state.ui.activeSplitIds[getCurrentLocation().key] = el.dataset.id; saveState(); render(); },
-  'split-add': (_, render) => openSplitModal(null, render),
-  'split-edit': (el, render) => openSplitModal(getCurrentLocation().data.splits.find(s => s.id === el.dataset.id), render),
-  'split-del': (el, render) => {
-    const { key, data } = getCurrentLocation();
-    confirmModal('Excluir Divisão', 'Remover esta divisão e seus exercícios?', () => {
-      data.splits = data.splits.filter(s => s.id !== el.dataset.id);
-      state.ui.activeSplitIds[key] = data.splits[0]?.id || '';
-      saveState(); render();
-    });
-  },
-  'workout-toggle-edit': (_, render) => {
-    state.ui.workoutEditMode = !state.ui.workoutEditMode;
-    playSfx('click');
-    render();
+    const ctx = getOpenWorkoutContext();
+    const split = ctx?.split || getTodayScheduledWorkout()?.split || state.workout?.locations?.academia?.splits?.[0];
+    autoCreateExerciseInSplit(state.ui.poolSearch, split, ctx?.locKey || 'academia', render);
   },
   'rest-start': (el, render) => { startRest(Number(el.dataset.sec) || 60); render(); },
   'rest-adj': (el) => adjustRest(el.dataset.delta),
@@ -1403,27 +1129,45 @@ const CLICK_ACTIONS = {
       return;
     }
 
-    const row = el.closest('.swipe-row');
-    const chk = el.classList.contains('chk') ? el : row?.querySelector('.chk');
+    const card = el.closest('.ex-visual-card');
+    const chk = el.classList.contains('chk') ? el : card?.querySelector('.chk');
     if (chk) {
       chk.classList.toggle('on', next);
       chk.setAttribute('aria-pressed', String(next));
       chk.textContent = next ? '✓' : '';
     }
-    if (row) row.classList.toggle('is-done', next);
+    if (card) card.classList.toggle('is-done', next);
 
     const cntEl = document.getElementById('workout-done-count');
     if (cntEl && split) {
       const doneCnt = split.exercises.filter(x => isExerciseDoneToday(x.id)).length;
-      cntEl.textContent = `${doneCnt}/${split.exercises.length}`;
+      cntEl.textContent = `${doneCnt}/${split.exercises.length} feitos`;
     }
+  },
+  'ex-menu': (el, render) => {
+    const { split, ex } = findSplitAndExercise(el.dataset.id);
+    if (!split || !ex) return;
+    const idx = split.exercises.findIndex(x => x.id === ex.id);
+    const total = split.exercises.length;
+    openActionSheet({
+      title: ex.name,
+      actions: [
+        { label: 'Trocar GIF / Imagem', iconHtml: icon('refresh', 15), tone: 'accent', onClick: () => openRefetchMediaModal(ex.name, resolveNameEn(ex) || ex.name, (url) => { ex.mediaUrl = url; saveState(); render(); }) },
+        { label: 'Editar exercício', iconHtml: icon('edit', 15), onClick: () => openExerciseModal(split, ex, render) },
+        { label: 'Registrar carga', iconHtml: icon('dumbbell', 15), onClick: () => openLoadLogModal(ex, render) },
+        ...(idx > 0 ? [{ label: 'Subir na lista', iconHtml: icon('chevronLeft', 15), onClick: () => CLICK_ACTIONS['ex-move']({ dataset: { id: ex.id, dir: '-1' } }, render) }] : []),
+        ...(idx < total - 1 ? [{ label: 'Descer na lista', iconHtml: icon('chevronRight', 15), onClick: () => CLICK_ACTIONS['ex-move']({ dataset: { id: ex.id, dir: '1' } }, render) }] : []),
+        { label: 'Remover exercício', iconHtml: icon('trash', 15), tone: 'danger', onClick: () => CLICK_ACTIONS['ex-del']({ dataset: { id: ex.id } }, render) }
+      ]
+    });
   },
   'ex-demo': (el, render) => {
     const { ex } = findSplitAndExercise(el.dataset.id);
     if (ex) openDemoModalWithRefetch(ex, (newUrl) => { ex.mediaUrl = newUrl; saveState(); render(); });
   },
   'ex-add': (_, render) => {
-    const sp = (state.subTabs.workout === 'hoje' && getTodayScheduledWorkout()?.split) || getActiveSplit();
+    const ctx = getOpenWorkoutContext();
+    const sp = ctx?.split || getTodayScheduledWorkout()?.split || state.workout?.locations?.academia?.splits?.[0];
     if (sp) openExerciseModal(sp, null, render);
   },
   'ex-edit': (el, render) => {
@@ -1453,49 +1197,14 @@ const CLICK_ACTIONS = {
     const j = i + Number(el.dataset.dir);
     if (i >= 0 && j >= 0 && j < split.exercises.length) {
       [split.exercises[i], split.exercises[j]] = [split.exercises[j], split.exercises[i]];
-      saveState(); render();
+      saveState();
+      render();
     }
   },
   'ex-log': (el, render) => {
     const { ex } = findSplitAndExercise(el.dataset.id);
     if (ex) openLoadLogModal(ex, render);
   },
-  'ex-hist-del': (el, render) => {
-    const { ex } = findSplitAndExercise(el.dataset.eid);
-    if (!ex?.history) return;
-    ex.history = ex.history.filter(entry => entry.id !== el.dataset.hid);
-    saveState(); render();
-  },
-  /* --- Mente --- */
-  'breath-add': (_, render) => openBreathingModal(null, render),
-  'breath-edit': (el, render) => openBreathingModal(state.workout.mind.breathingPatterns.find(p => p.id === el.dataset.id), render),
-  'breath-del': (el, render) => { state.workout.mind.breathingPatterns = state.workout.mind.breathingPatterns.filter(p => p.id !== el.dataset.id); saveState(); render(); },
-  'breath-run': (el) => {
-    const pat = state.workout.mind.breathingPatterns.find(p => p.id === el.dataset.id);
-    if (pat) startCustomSession({ mode: 'mind', refId: pat.id, title: pat.name, steps: [{ id: pat.id, kind: 'breathing', badge: 'Respiração Guiada', title: pat.name, note: pat.desc, pattern: pat }] });
-  },
-  'guided-med-run': (el) => {
-    const med = GUIDED_MEDITATIONS.find(m => m.id === el.dataset.id);
-    if (!med) return;
-    startCustomSession({
-      mode: 'mind',
-      refId: med.id,
-      title: `Meditação · ${med.name}`,
-      steps: med.cues.map((cue, i) => ({
-        id: `${med.id}_${i}`, kind: 'guided-cue', badge: `Meditação · ${med.name}`, title: cue.title, cueText: cue.text, durationSec: cue.sec
-      }))
-    });
-  },
-  'workout-run-flow': () => {
-    const steps = buildBodyMindSteps();
-    if (!steps.length) return openWorkoutWizardModal();
-    closeModal();
-    startCustomSession({ mode: 'workout', refId: 'body_mind', title: 'Corpo & Mente', steps });
-  },
-  'mind-run-free': () => startCustomSession({ mode: 'mind', refId: 'free', title: 'Mente Livre', steps: [{ id: 'mind_free', kind: 'mind-free', badge: 'Mente Livre', title: 'Meditação & Respiração Livre', stopwatch: true }] }),
-  'mind-link-add': (el, render) => openVideoLinkModal(state.workout.mind.meditationLinks, null, 'Meditação', render),
-  'mind-link-edit': (el, render) => openVideoLinkModal(state.workout.mind.meditationLinks, state.workout.mind.meditationLinks?.find(x => x.id === el.dataset.id), 'Meditação', render),
-  'mind-link-del': (el, render) => { state.workout.mind.meditationLinks = (state.workout.mind.meditationLinks || []).filter(x => x.id !== el.dataset.id); saveState(); render(); },
   /* --- Alongamento --- */
   'str-toggle-picker': (el, render) => {
     state.ui.stretchPickerRoutineId = state.ui.stretchPickerRoutineId === el.dataset.rid ? '' : el.dataset.rid;
@@ -1506,8 +1215,10 @@ const CLICK_ACTIONS = {
     const raw = EXERCISE_POOL.find(p => p.id === el.dataset.pid);
     if (!rt || !raw) return;
     const item = resolvePoolItem(raw);
-    rt.items.push({ id: uid('si'), name: item.name, durationSec: 45, note: item.note || '', demoKey: item.demoKey || 'stretch', fdbId: item.fdbId || '', mediaUrl: item.mediaUrl || '' });
-    saveState(); render(); toast(`"${item.name}" adicionado!`, 'emerald');
+    rt.items.push({ id: uid('si'), name: item.name, nameEn: item.nameEn || '', durationSec: 45, note: item.note || '', demoKey: item.demoKey || 'stretch', fdbId: item.fdbId || '', mediaUrl: item.mediaUrl || '' });
+    saveState();
+    render();
+    toast(`"${item.name}" adicionado!`, 'emerald');
   },
   'str-routine-add': (_, render) => openStretchRoutineModal(null, render),
   'str-routine-edit': (el, render) => openStretchRoutineModal(state.workout.stretching.routines.find(r => r.id === el.dataset.id), render),
@@ -1515,8 +1226,11 @@ const CLICK_ACTIONS = {
   'str-routine-run': (el) => {
     const rt = state.workout.stretching.routines.find(r => r.id === el.dataset.id);
     if (!rt?.items.length) return toast('Adicione movimentos primeiro.', 'amber');
+    closeModal();
     startCustomSession({
-      mode: 'stretch', refId: rt.id, title: rt.name,
+      mode: 'stretch',
+      refId: rt.id,
+      title: rt.name,
       steps: rt.items.map(item => ({ id: item.id, kind: 'stretch-item', badge: 'Alongamento', title: item.name, rawName: item.name, note: item.note, demoKey: item.demoKey || 'stretch', mediaUrl: item.mediaUrl || '', demoItem: item, durationSec: Number(item.durationSec) || 45 }))
     });
   },
@@ -1527,10 +1241,7 @@ const CLICK_ACTIONS = {
     const rt = state.workout.stretching.routines.find(r => r.id === el.dataset.rid);
     const item = rt?.items.find(i => i.id === el.dataset.id);
     if (item) openDemoModalWithRefetch(item, (newUrl) => { item.mediaUrl = newUrl; saveState(); render(); });
-  },
-  'str-pl-add': (_, render) => openVideoLinkModal(state.workout.stretching.playlists, null, 'Playlist', render),
-  'str-pl-edit': (el, render) => openVideoLinkModal(state.workout.stretching.playlists, state.workout.stretching.playlists.find(p => p.id === el.dataset.id), 'Playlist', render),
-  'str-pl-del': (el, render) => { state.workout.stretching.playlists = state.workout.stretching.playlists.filter(p => p.id !== el.dataset.id); saveState(); render(); }
+  }
 };
 
 export function handleTreinoClick(act, el, render) {
@@ -1559,6 +1270,6 @@ export function handleTreinoInput(act, el) {
   if (act !== 'pool-search') return false;
   state.ui.poolSearch = el.value;
   const list = document.getElementById('pool-inline-list');
-  if (list) list.innerHTML = renderInlineCatalogItemsHtml(getCurrentLocation().key);
+  if (list) list.innerHTML = renderInlineCatalogItemsHtml();
   return true;
 }

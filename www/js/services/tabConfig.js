@@ -6,7 +6,7 @@ import { playSfx } from './sound.js';
 
 export function tabGearButton(tabId) {
   if (tabId === '04') {
-    return `<button type="button" class="btn btn-ghost btn-icon tab-gear-btn" data-action="workout-wizard" aria-label="Opções de Corpo & Mente" title="Personalizar ordem Corpo & Mente">${icon('sliders', 15)}</button>`;
+    return '';
   }
   if (tabId === '05') {
     return `<button type="button" class="btn btn-ghost btn-icon tab-gear-btn" data-action="diary-books-manage" aria-label="Gerenciar cadernos e cores" title="Gerenciar cadernos e cores">${icon('sliders', 15)}</button>`;

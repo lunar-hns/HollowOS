@@ -5,7 +5,7 @@ import { openModal, closeModal, isModalOpen, initThemedSelects } from './ui.js';
 import { applyThemePreferences, handleDriveClick, handleDriveChange, handleDriveInput } from './services/drive.js';
 import { handleSessionClick, session, restoreActiveSessionIfAny } from './services/session.js';
 import { startNotificationScheduler } from './services/notifications.js';
-import { handlePermissionsClick, haptic } from './services/permissions.js';
+import { handlePermissionsClick, haptic, isNativeAndroid, requestInitialMobilePermissions, requestPhotosPermission } from './services/permissions.js';
 import { initSwipeEngine, closeAllSwipes } from './services/swipe.js';
 import { playSfx } from './services/sound.js';
 import {
@@ -16,7 +16,7 @@ import {
   isMusicPlaying
 } from './services/musicPlayer.js';
 import { kitchen, closeKitchenMode, handleKitchenClick, handleKitchenChange } from './services/kitchen.js';
-import { renderTrackerAndRoutines, handleRotinaClick } from './modules/rotina.js';
+import { renderTrackerAndRoutines, handleRotinaClick, getPendingTasksCount } from './modules/rotina.js';
 import { renderNoticiasSection, handleNoticiasClick, startDailyNewsScheduler } from './modules/noticias.js';
 import { handleSaudeClick } from './modules/saude.js';
 import { renderDieta, handleDietaClick, handleDietaChange, handleDietaInput } from './modules/dieta.js';
@@ -26,27 +26,27 @@ import { renderMente, handleMenteClick } from './modules/mente.js';
 import { renderDiario, handleDiarioClick, handleDiarioChange, handleDiarioInput } from './modules/diario.js';
 import { renderProjetos, handleProjetosClick } from './modules/projetos.js';
 import { renderVida, handleVidaClick, handleVidaChange } from './modules/vida.js';
-import { openGuideModal, handleGuiaClick, handleGuiaChange, isGuideOpen, closeGuideOverlay } from './modules/guia.js';
 import { handleContatoClick } from './modules/contato.js';
 import { tabGearButton, handleTabConfigClick } from './services/tabConfig.js';
 
 /* -------------------- MAPA DE ABAS -------------------- */
 function renderRotinaTab() {
   const rawSub = state.subTabs.routine || 'hoje';
-  const sub = ['hoje', 'noticias', 'stats'].includes(rawSub) ? rawSub : 'hoje';
+  const sub = ['hoje', 'tarefas', 'noticias'].includes(rawSub) ? rawSub : 'hoje';
+  const pendingTasks = getPendingTasksCount();
   const subNav = `
     <div class="tab-subbar">
       <div class="sub-tabs" role="tablist" aria-label="Visões da aba Início">
         <button type="button" role="tab" aria-selected="${sub === 'hoje'}" class="sub-tab ${sub === 'hoje' ? 'active' : ''}" data-action="routine-sub" data-sub="hoje">Hoje</button>
+        <button type="button" role="tab" aria-selected="${sub === 'tarefas'}" class="sub-tab ${sub === 'tarefas' ? 'active' : ''}" data-action="routine-sub" data-sub="tarefas">Tarefas${pendingTasks > 0 ? ` <span class="sub-tab-badge">${pendingTasks}</span>` : ''}</button>
         <button type="button" role="tab" aria-selected="${sub === 'noticias'}" class="sub-tab ${sub === 'noticias' ? 'active' : ''}" data-action="routine-sub" data-sub="noticias">Notícias</button>
-        <button type="button" role="tab" aria-selected="${sub === 'stats'}" class="sub-tab ${sub === 'stats' ? 'active' : ''}" data-action="routine-sub" data-sub="stats">Dados</button>
       </div>
       ${tabGearButton('01')}
     </div>
   `;
 
+  if (sub === 'tarefas') return subNav + renderTrackerAndRoutines('tarefas');
   if (sub === 'noticias') return subNav + renderNoticiasSection(render);
-  if (sub === 'stats') return subNav + renderTrackerAndRoutines('stats');
   return subNav + renderTrackerAndRoutines('hoje');
 }
 
@@ -316,95 +316,197 @@ function renderGroupSwitcher() {
   `;
 }
 
-/* -------------------- BOTÃO FLUTUANTE CONTEXTUAL (FAB +) -------------------- */
-function getFabConfig() {
+/* -------------------- BOTÃO FLUTUANTE EXPANSÍVEL ESTILO WHATSAPP (FAB +) -------------------- */
+let fabMenuOpen = false;
+
+function getFabActions() {
   const tab = state.activeTab;
+
   if (tab === '01') {
     const sub = state.subTabs.routine || 'hoje';
-    if (sub === 'stats') return null;
-    if (sub === 'noticias') return { action: 'brief-add', label: 'Novo tópico' };
-    if (state.ui.openRoutineDetailId) {
-      return { action: 'task-add', label: 'Nova tarefa', dataset: { rid: state.ui.openRoutineDetailId } };
+    const items = [];
+    if (sub === 'noticias') {
+      items.push({ action: 'brief-add', label: 'Novo tópico', ico: 'globe', tone: 'accent' });
+    } else if (state.ui.openRoutineDetailId) {
+      items.push({ action: 'task-add', label: 'Passo na rotina', ico: 'layers', tone: 'accent', dataset: { rid: state.ui.openRoutineDetailId } });
     }
-    return { action: 'open-quick-dump', label: 'Capturar rápido' };
+    items.push(
+      { action: 'standalone-task-add', label: 'Nova tarefa', ico: 'check', tone: 'accent' },
+      { action: 'sleep-log-open', label: 'Registrar sono', ico: 'moon', tone: 'violet' },
+      { action: 'diet-quick-food-open', label: 'Anotar alimento', ico: 'utensils', tone: 'amber' },
+      { action: 'water-quick-inc', label: '+500ml de água', ico: 'droplet', tone: 'cyan' },
+      { action: 'diary-add', label: 'Nova nota', ico: 'notebook', tone: 'rose' }
+    );
+    return items.slice(0, 5);
   }
+
   if (tab === '02') {
-    const sub = state.subTabs.diet || 'today';
-    if (sub === 'prep') return { action: 'shop-add', label: 'Adicionar item' };
-    if (sub === 'cardapio') return { action: 'combo-add', label: 'Nova opção' };
-    if (sub === 'recipes') return { action: 'combo-from-recipe', label: 'Montar opção' };
-    return { action: 'meal-add', label: 'Nova refeição' };
+    return [
+      { action: 'diet-quick-food-open', label: 'Anotar alimento', ico: 'utensils', tone: 'accent' },
+      { action: 'meal-add', label: 'Nova refeição', ico: 'plus', tone: 'cyan' },
+      { action: 'combo-add', label: 'Criar prato', ico: 'flame', tone: 'amber' },
+      { action: 'shop-add', label: 'Item de compra', ico: 'check', tone: 'violet' },
+      { action: 'open-kitchen-mode', label: 'Modo Cozinha', ico: 'flame', tone: 'rose' }
+    ];
   }
+
   if (tab === '03') {
-    const sub = state.subTabs.studies || 'hoje';
-    if (sub === 'hobbies') return { action: 'hobby-add', label: 'Novo hobby' };
-    if (sub === 'extras') return { action: 'extra-add', label: 'Novo estudo extra' };
-    if ((sub === 'cursos' || sub === 'acervo') && state.ui.activeCourseId) {
-      return { action: 'subject-add', label: 'Nova matéria', dataset: { cid: state.ui.activeCourseId } };
+    const items = [
+      { action: 'study-open-session', label: 'Iniciar foco', ico: 'play', tone: 'accent' },
+      { action: 'course-add', label: 'Novo curso', ico: 'book', tone: 'cyan' },
+      { action: 'extra-add', label: 'Estudo extra', ico: 'sparkles', tone: 'amber' },
+      { action: 'hobby-add', label: 'Novo hobby', ico: 'star', tone: 'violet' }
+    ];
+    if (state.ui.activeCourseId) {
+      items.unshift({ action: 'subject-add', label: 'Nova matéria', ico: 'layers', tone: 'accent', dataset: { cid: state.ui.activeCourseId } });
     }
-    return { action: 'course-add', label: 'Novo curso' };
+    return items.slice(0, 5);
   }
+
   if (tab === '04') {
-    const mid = state.ui.activeWorkoutModalityId || '';
-    if (!mid) return { action: 'modality-add', label: 'Nova modalidade' };
-    const mod = (state.workout?.modalities || []).find(m => m.id === mid);
-    if (mod?.kind === 'stretch') return { action: 'str-routine-add', label: 'Novo alongamento' };
-    const splits = state.workout?.locations?.[mid]?.splits || [];
-    return splits.length
-      ? { action: 'ex-add', label: 'Novo exercício' }
-      : { action: 'split-add', label: 'Nova divisão' };
+    const openLoc = state.ui.openWorkoutLoc || '';
+    const openSid = state.ui.openWorkoutSplitId || '';
+    if (openLoc === 'alongamento') {
+      return [
+        { action: 'str-routine-add', label: 'Nova rotina', ico: 'activity', tone: 'accent' },
+        { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'violet' },
+        { action: 'sleep-log-open', label: 'Registrar sono', ico: 'moon', tone: 'cyan' }
+      ];
+    }
+    if (openLoc && openSid) {
+      return [
+        { action: 'open-ex-library', label: 'Biblioteca de exercícios', ico: 'dumbbell', tone: 'accent' },
+        { action: 'ex-add', label: 'Exercício manual', ico: 'plus', tone: 'cyan' },
+        { action: 'workout-start-open', label: 'Começar treino', ico: 'play', tone: 'amber' },
+        { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'violet' }
+      ];
+    }
+    return [
+      { action: 'workout-start-today', label: 'Começar treino', ico: 'play', tone: 'accent' },
+      { action: 'split-add', label: 'Novo treino', ico: 'dumbbell', tone: 'cyan' },
+      { action: 'workout-open-stretch', label: 'Alongamentos', ico: 'activity', tone: 'violet' },
+      { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'amber' }
+    ];
   }
+
   if (tab === '05') {
     const sub = state.subTabs.diary || 'hoje';
     const book = (sub && sub !== 'hoje' && sub !== '__all__') ? sub : '';
-    return { action: 'diary-add', label: 'Nova nota', dataset: book ? { book } : {} };
+    return [
+      { action: 'diary-add', label: 'Nova nota', ico: 'notebook', tone: 'accent', dataset: book ? { book } : {} },
+      { action: 'standalone-task-add', label: 'Nova tarefa', ico: 'check', tone: 'cyan' },
+      { action: 'diary-books-manage', label: 'Cadernos & cores', ico: 'sliders', tone: 'violet' },
+      { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'amber' }
+    ];
   }
+
   if (tab === '06') {
-    const sub = state.subTabs.projects || 'hoje';
-    if (sub === 'ativos') {
-      if (state.ui.activeProjectId) {
-        return { action: 'ms-add', label: 'Nova etapa', dataset: { pid: state.ui.activeProjectId } };
-      }
-      return { action: 'prj-add', label: 'Novo projeto' };
+    const items = [
+      { action: 'inbox-add', label: 'Tarefa no Inbox', ico: 'check', tone: 'accent' },
+      { action: 'prj-add', label: 'Novo projeto', ico: 'folder', tone: 'cyan' },
+      { action: 'idea-add', label: 'Nova ideia', ico: 'sparkles', tone: 'amber' },
+      { action: 'standalone-task-add', label: 'Tarefa de hoje', ico: 'target', tone: 'violet' }
+    ];
+    if (state.ui.activeProjectId) {
+      items.unshift({ action: 'ms-add', label: 'Nova etapa', ico: 'layers', tone: 'accent', dataset: { pid: state.ui.activeProjectId } });
     }
-    if (sub === 'ideias') return { action: 'idea-add', label: 'Nova ideia' };
-    return { action: 'inbox-add', label: 'Nova tarefa' };
+    return items.slice(0, 5);
   }
+
   if (tab === '07') {
-    const sub = state.subTabs.vida || 'hoje';
-    if (sub === 'cuidados') return { action: 'hg-add', label: 'Novo cuidado' };
-    if (sub === 'estantes') return { action: 'media-search-add', label: 'Adicionar à estante' };
-    if (sub === 'financas') return { action: 'sub-add', label: 'Nova assinatura' };
-    if (sub === 'autoconhecimento') return { action: 'sk-add', label: 'Novo bloco' };
-    return { action: 'ev-add', label: 'Novo plano' };
+    return [
+      { action: 'ev-add', label: 'Novo plano', ico: 'calendar', tone: 'accent' },
+      { action: 'media-search-add', label: 'Estante (filmes/livros)', ico: 'book', tone: 'cyan' },
+      { action: 'hg-add', label: 'Novo cuidado', ico: 'heart', tone: 'rose' },
+      { action: 'sub-add', label: 'Nova assinatura', ico: 'shield', tone: 'amber' },
+      { action: 'sleep-log-open', label: 'Registrar sono', ico: 'moon', tone: 'violet' }
+    ];
   }
+
   if (tab === '08') {
-    if (state.ui.mindView === 'videos') return { action: 'mind-video-add', label: 'Novo vídeo' };
-    return { action: 'mind-breath-add', label: 'Nova respiração' };
+    return [
+      { action: 'mind-breath-add', label: 'Nova respiração', ico: 'activity', tone: 'accent' },
+      { action: 'mind-video-add', label: 'Novo vídeo', ico: 'play', tone: 'cyan' },
+      { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'violet' },
+      { action: 'sleep-log-open', label: 'Registrar sono', ico: 'moon', tone: 'amber' }
+    ];
   }
-  return null;
+
+  return [];
+}
+
+function closeFabMenu() {
+  if (!fabMenuOpen) return;
+  fabMenuOpen = false;
+  const fab = document.getElementById('app-fab');
+  const menu = document.getElementById('fab-menu');
+  const backdrop = document.getElementById('fab-backdrop');
+  if (fab) {
+    fab.classList.remove('is-open');
+    fab.setAttribute('aria-expanded', 'false');
+  }
+  if (menu) menu.classList.add('hidden');
+  if (backdrop) backdrop.classList.add('hidden');
+}
+
+function openFabMenu() {
+  const actions = getFabActions();
+  if (!actions.length) return;
+  const fab = document.getElementById('app-fab');
+  const menu = document.getElementById('fab-menu');
+  const backdrop = document.getElementById('fab-backdrop');
+  if (!fab || !menu || !backdrop) return;
+
+  fabMenuOpen = true;
+  menu.innerHTML = actions.map((item, idx) => {
+    const attrs = item.dataset
+      ? Object.entries(item.dataset).filter(([, v]) => v).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')
+      : '';
+    return `
+      <button
+        type="button"
+        role="menuitem"
+        class="fab-item fab-tone-${esc(item.tone || 'accent')}"
+        style="--fab-i:${actions.length - 1 - idx}"
+        data-action="${esc(item.action)}"
+        data-fab-item="1"
+        ${attrs}
+      >
+        <span class="fab-item-lbl">${esc(item.label)}</span>
+        <span class="fab-item-ico" aria-hidden="true">${icon(item.ico || 'plus', 17)}</span>
+      </button>
+    `;
+  }).join('');
+
+  fab.classList.add('is-open');
+  fab.setAttribute('aria-expanded', 'true');
+  backdrop.classList.remove('hidden');
+  menu.classList.remove('hidden');
+}
+
+function toggleFabMenu() {
+  haptic('medium');
+  playSfx('click');
+  if (fabMenuOpen) closeFabMenu();
+  else openFabMenu();
 }
 
 function renderFab() {
   const fab = document.getElementById('app-fab');
   if (!fab) return;
-  const cfg = getFabConfig();
-  if (!cfg) {
+  closeFabMenu();
+  const actions = getFabActions();
+  if (!actions.length) {
     fab.classList.add('hidden');
     return;
   }
-  // Limpa data-* antigos antes de aplicar o contexto atual
   Object.keys(fab.dataset).forEach((k) => { delete fab.dataset[k]; });
-  fab.dataset.action = cfg.action;
+  fab.dataset.action = 'fab-toggle';
   fab.dataset.fab = '1';
-  if (cfg.dataset) {
-    Object.entries(cfg.dataset).forEach(([k, v]) => {
-      if (v) fab.dataset[k] = v;
-    });
-  }
-  fab.setAttribute('aria-label', cfg.label);
-  fab.setAttribute('title', cfg.label);
-  fab.innerHTML = icon(cfg.ico || 'plus', 22);
+  fab.setAttribute('aria-label', 'Menu de ações rápidas');
+  fab.setAttribute('title', 'Ações rápidas');
+  fab.setAttribute('aria-expanded', 'false');
+  fab.innerHTML = `<span class="fab-plus-ico" aria-hidden="true">${icon('plus', 23)}</span>`;
   fab.classList.remove('hidden');
 }
 
@@ -420,12 +522,19 @@ export function render() {
   if (renderTab && main) {
     const subKeyMap = { '01': 'routine', '02': 'diet', '03': 'studies', '04': 'workout', '05': 'diary', '06': 'projects', '07': 'vida' };
     const tabKey = `${state.activeTab}:${state.subTabs[subKeyMap[state.activeTab]] || ''}`;
+    const isSameTab = tabKey === lastRenderedTabKey;
+    const prevScrollY = isSameTab ? window.scrollY : 0;
+
     main.innerHTML = renderGroupSwitcher() + renderTab();
-    if (tabKey !== lastRenderedTabKey) {
+
+    if (!isSameTab) {
       lastRenderedTabKey = tabKey;
+      window.scrollTo(0, 0);
       main.classList.remove('view-enter');
       void main.offsetWidth;
       main.classList.add('view-enter');
+    } else if (prevScrollY > 0) {
+      window.scrollTo(0, prevScrollY);
     }
   }
   renderFab();
@@ -492,11 +601,11 @@ function openSessionPickerModal() {
             </div>
           </button>
 
-          <button type="button" class="session-mode-card" data-action="session-start-workout">
-            <span class="sm-ico">${icon('settings', 14)}</span>
+          <button type="button" class="session-mode-card" data-action="str-routine-run" data-id="${esc(state.workout?.stretching?.routines?.[0]?.id || 'str_din')}">
+            <span class="sm-ico">${icon('activity', 14)}</span>
             <div class="session-mode-body">
-              <div class="session-mode-title">Personalizar</div>
-              <div class="session-mode-sub">Ordem da rotina</div>
+              <div class="session-mode-title">Alongamento</div>
+              <div class="session-mode-sub">Mobilidade guiada</div>
             </div>
           </button>
         </div>
@@ -713,7 +822,8 @@ const GLOBAL_CLICK_ACTIONS = {
     toast(`Hidratação: ${(next * 0.5).toFixed(1)}L`, next >= 6 ? 'emerald' : '');
   },
   'open-session-picker': () => openSessionPickerModal(),
-  'open-quick-dump': () => openQuickDumpModal()
+  'open-quick-dump': () => openQuickDumpModal(),
+  'fab-toggle': () => toggleFabMenu()
 };
 
 const CLICK_HANDLERS = [
@@ -723,7 +833,6 @@ const CLICK_HANDLERS = [
   handleKitchenClick,
   handleMusicClick,
   handleContatoClick,
-  handleGuiaClick,
   handleRotinaClick,
   handleNoticiasClick,
   handleSaudeClick,
@@ -738,7 +847,6 @@ const CLICK_HANDLERS = [
 ];
 
 const CHANGE_HANDLERS = [
-  handleGuiaChange,
   handleKitchenChange,
   handleDietaChange,
   handleTreinoChange,
@@ -758,15 +866,36 @@ const INPUT_HANDLERS = [
 ];
 
 document.addEventListener('click', (event) => {
+  if (event.target?.id === 'fab-backdrop') {
+    closeFabMenu();
+    return;
+  }
   if (event.target?.id === 'modal-backdrop') {
     closeModal();
     return;
   }
 
+  // No Android nativo, ao tocar em qualquer seletor de imagem, garante o pedido de permissão de mídia/câmera
+  if (isNativeAndroid()) {
+    const imgInput = event.target?.matches?.('input[type="file"][accept*="image"]')
+      ? event.target
+      : event.target?.closest?.('label')?.querySelector?.('input[type="file"][accept*="image"]');
+    if (imgInput) {
+      requestPhotosPermission({ silent: true }).catch(() => {});
+    }
+  }
+
   const el = event.target.closest('[data-action]');
   if (!el) return;
 
-  if (el.dataset.fab === '1') haptic('medium');
+  if (el.dataset.fabItem === '1') {
+    closeFabMenu();
+    haptic('light');
+  } else if (el.dataset.fab === '1') {
+    haptic('medium');
+  } else if (fabMenuOpen) {
+    closeFabMenu();
+  }
 
   const act = el.dataset.action;
   if (GLOBAL_CLICK_ACTIONS[act]) {
@@ -825,13 +954,10 @@ document.addEventListener('keydown', (event) => {
     }
     return;
   }
-  if (isGuideOpen()) {
-    if (event.key === 'Escape') { closeGuideOverlay(render); return; }
-    if (event.key === 'ArrowRight') { handleGuiaClick('guide-next', null, render); return; }
-    if (event.key === 'ArrowLeft') { handleGuiaClick('guide-prev', null, render); return; }
-  }
   if (event.key !== 'Escape') return;
-  if (isModalOpen()) {
+  if (fabMenuOpen) {
+    closeFabMenu();
+  } else if (isModalOpen()) {
     closeModal();
   } else if (kitchen.active) {
     closeKitchenMode();
@@ -868,6 +994,7 @@ startDailyNewsScheduler(render);
 render();
 restoreActiveSessionIfAny();
 
-if (!state.ui.onboardingSeen) {
-  setTimeout(() => openGuideModal(render, true), 250);
+// No Android nativo, solicita permissões essenciais (notificações, imagens e localização) na primeira abertura
+if (isNativeAndroid()) {
+  setTimeout(() => { requestInitialMobilePermissions().catch(() => {}); }, 700);
 }

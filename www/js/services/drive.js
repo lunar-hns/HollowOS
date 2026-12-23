@@ -29,7 +29,7 @@ import {
 } from './sound.js';
 import { openMusicModal } from './musicPlayer.js';
 import { callGeminiAPI, hasGeminiKey } from './ai.js';
-import { openGuideModal } from '../modules/guia.js';
+import { detectCurrentCity } from './weather.js';
 import { icon } from '../icons.js';
 
 export { applyThemePreferences };
@@ -337,7 +337,10 @@ function renderSettingsPerfilTab() {
           </div>
           <div class="field mb-0">
             <label class="label">Sua Cidade</label>
-            <input class="input" id="cfg-city" value="${esc(state.userCity || '')}" placeholder="Ex: São Paulo, SP">
+            <div class="row" style="gap:5px">
+              <input class="input flex-1" id="cfg-city" value="${esc(state.userCity || '')}" placeholder="Ex: São Paulo, SP">
+              <button type="button" class="btn btn-icon" data-action="cfg-detect-city" aria-label="Detectar localização" title="Detectar pelo GPS">${icon('mapPin', 14)}</button>
+            </div>
           </div>
         </div>
         <div class="field mb-0">
@@ -350,7 +353,6 @@ function renderSettingsPerfilTab() {
         </div>
         <div class="row-wrap mt-1">
           <button type="button" class="btn btn-sm btn-primary" data-action="cfg-save-profile">Salvar</button>
-          <button type="button" class="btn btn-sm btn-ghost" data-action="cfg-redo-onboarding">Setup</button>
         </div>
       </div>
     </div>
@@ -368,10 +370,6 @@ function renderSettingsSobreTab() {
         <p class="small">
           Sistema pessoal gratuito, privado (seus dados ficam no seu aparelho ou no seu Google Drive) e desenhado para mentes que precisam de clareza visual. Encontrou um bug ou tem uma ideia? Fale comigo!
         </p>
-        <div class="row-wrap">
-          <button type="button" class="btn btn-xs btn-primary" data-action="cfg-open-guide">📖 Manual Completo (Tela Cheia)</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="cfg-redo-onboarding">✨ Assistente Inicial</button>
-        </div>
       </div>
 
       <div class="card col">
@@ -872,7 +870,7 @@ function renderSettingsSyncTab() {
   `;
 }
 
-export function openDriveModal(render = lastRenderFn) {
+export function openDriveModal(render = lastRenderFn, { resetScroll = false } = {}) {
   lastRenderFn = render;
   const tab = state.ui.settingsTab || 'perfil';
 
@@ -903,7 +901,7 @@ export function openDriveModal(render = lastRenderFn) {
     'Configurações',
     tabNav + bodyHtml,
     '',
-    { noAutoFocus: true }
+    { noAutoFocus: true, preserveScroll: !resetScroll }
   );
 }
 
@@ -950,7 +948,7 @@ const CLICK_ACTIONS = {
   'cfg-tab': (el, render) => {
     state.ui.settingsTab = el.dataset.tab;
     playSfx('click');
-    openDriveModal(render);
+    openDriveModal(render, { resetScroll: true });
   },
   'sfx-toggle': (_, render) => {
     state.audio = state.audio || {};
@@ -1012,8 +1010,22 @@ const CLICK_ACTIONS = {
       if (err?.name !== 'AbortError') exportBackupJson();
     }
   },
-  'cfg-open-guide': (_, render) => { closeModal(); openGuideModal(render, false); },
-  'cfg-redo-onboarding': (_, render) => { closeModal(); openGuideModal(render, true); },
+  'cfg-detect-city': async (_, render) => {
+    toast('Detectando localização...', '');
+    try {
+      const det = await detectCurrentCity();
+      if (det?.displayName) {
+        state.userCity = det.displayName;
+        const inp = document.getElementById('cfg-city');
+        if (inp) inp.value = det.displayName;
+        saveState();
+        render();
+        toast(`Cidade: ${det.displayName}`, 'emerald');
+      }
+    } catch (err) {
+      toast(err.message || 'Não foi possível detectar localização.', 'amber');
+    }
+  },
   'prof-avatar-clear': (_, render) => {
     state.profile = state.profile || {};
     state.profile.avatarUrl = '';
@@ -1105,10 +1117,14 @@ const CLICK_ACTIONS = {
     const surf = el.dataset.surface;
     if (!['solid', 'glass'].includes(surf)) return;
     state.ui.surface = surf;
-    // Se ativar Glass com fundo sólido puro, aplica um preset para o efeito aparecer imediatamente
-    if (surf === 'glass' && state.ui.wallpaper?.mode === 'solid') {
+    const isLight = getActiveTheme().mode === 'light';
+    // Se ativar Glass com fundo sólido/topo, aplica um preset harmonioso com o tema atual (claro ou escuro)
+    if (surf === 'glass' && (state.ui.wallpaper?.mode === 'solid' || state.ui.wallpaper?.mode === 'topo')) {
       state.ui.wallpaper.mode = 'preset';
-      state.ui.wallpaper.preset = state.ui.wallpaper.preset || 'obsidian-mesh';
+      state.ui.wallpaper.preset = isLight ? 'sky-mist' : (state.ui.wallpaper.preset || 'obsidian-mesh');
+    } else if (surf === 'glass' && isLight && state.ui.wallpaper?.mode === 'preset') {
+      const cur = WALLPAPER_PRESETS.find(p => p.id === state.ui.wallpaper.preset);
+      if (!cur || cur.mode !== 'light') state.ui.wallpaper.preset = 'sky-mist';
     }
     playSfx('click');
     applyThemePreferences();

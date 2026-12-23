@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * Injeta de forma idempotente as permissões modernas do Android 13+ no
+ * Injeta de forma idempotente as permissões Android (incluindo Android 13/14+) no
  * android/app/src/main/AndroidManifest.xml gerado pelo Capacitor no CI.
  *
  * Permissões declaradas:
  * - POST_NOTIFICATIONS (Android 13+ / API 33+): avisos de rotina e fim de cronômetro
- * - WAKE_LOCK: manter tela/timer confiável durante sessões guiadas
- * - VIBRATE: feedback tátil em ações e alertas
- * - SCHEDULE_EXACT_ALARM: precisão de notificações de timers locais
- * - READ_MEDIA_IMAGES: seleção moderna de wallpaper/avatar sem permissão legada bloqueada
+ * - ACCESS_COARSE_LOCATION / ACCESS_FINE_LOCATION: detecção de cidade, clima e lugares próximos
+ * - READ_MEDIA_IMAGES / READ_MEDIA_VISUAL_USER_SELECTED / READ_EXTERNAL_STORAGE (<=32): galeria/avatar/wallpaper
+ * - CAMERA: digitalização de fotos nos Cadernos e captura de imagem
+ * - WAKE_LOCK / VIBRATE / SCHEDULE_EXACT_ALARM: timers confiáveis e feedback tátil
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,6 +28,30 @@ const REQUIRED_PERMISSIONS = [
     tag: '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />'
   },
   {
+    name: 'android.permission.ACCESS_COARSE_LOCATION',
+    tag: '    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />'
+  },
+  {
+    name: 'android.permission.ACCESS_FINE_LOCATION',
+    tag: '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />'
+  },
+  {
+    name: 'android.permission.READ_MEDIA_IMAGES',
+    tag: '    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />'
+  },
+  {
+    name: 'android.permission.READ_MEDIA_VISUAL_USER_SELECTED',
+    tag: '    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />'
+  },
+  {
+    name: 'android.permission.READ_EXTERNAL_STORAGE',
+    tag: '    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />'
+  },
+  {
+    name: 'android.permission.CAMERA',
+    tag: '    <uses-permission android:name="android.permission.CAMERA" />'
+  },
+  {
     name: 'android.permission.WAKE_LOCK',
     tag: '    <uses-permission android:name="android.permission.WAKE_LOCK" />'
   },
@@ -38,10 +62,6 @@ const REQUIRED_PERMISSIONS = [
   {
     name: 'android.permission.SCHEDULE_EXACT_ALARM',
     tag: '    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />'
-  },
-  {
-    name: 'android.permission.READ_MEDIA_IMAGES',
-    tag: '    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />'
   }
 ];
 
@@ -54,7 +74,7 @@ if (missingTags.length === 0) {
   process.exit(0);
 }
 
-const insertion = `\n    <!-- Permissões HollowOS (Android 13+ modernas) -->\n${missingTags.join('\n')}\n`;
+const insertion = `\n    <!-- Permissões HollowOS (Android 13/14+ e compatibilidade) -->\n${missingTags.join('\n')}\n`;
 
 if (xml.includes('<application')) {
   xml = xml.replace('<application', `${insertion}\n    <application`);

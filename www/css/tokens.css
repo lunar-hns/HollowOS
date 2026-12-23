@@ -297,6 +297,109 @@
   border-color: var(--border-default);
 }
 
+/* ==================== MODO CLARO + GLASS (FROSTED CLEAN, ALTO CONTRASTE & PROFUNDIDADE) ==================== */
+:root[data-mode="light"][data-surface="glass"] {
+  --topbar-bg: rgba(255, 255, 255, 0.82);
+  --glass-surface-1: rgba(255, 255, 255, 0.80);
+  --glass-surface-2: rgba(241, 245, 249, 0.72);
+  --border-subtle: rgba(15, 23, 42, 0.075);
+  --border-default: rgba(15, 23, 42, 0.11);
+  --border-strong: rgba(15, 23, 42, 0.20);
+  --shadow-sm: 0 2px 10px rgba(15, 23, 42, 0.045);
+  --shadow-md: 0 8px 26px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 18px 46px rgba(15, 23, 42, 0.13);
+}
+
+:root[data-mode="light"][data-surface="glass"] .bg-scrim {
+  background: linear-gradient(180deg, rgba(248, 250, 252, 0.26), rgba(241, 245, 249, 0.48));
+  opacity: calc(var(--scrim-opacity, 0.45) * 0.65);
+}
+
+:root[data-mode="light"][data-surface="glass"] .topbar,
+:root[data-mode="light"][data-surface="glass"] .main-nav,
+:root[data-mode="light"][data-surface="glass"] .panel,
+:root[data-mode="light"][data-surface="glass"] .modal-box,
+:root[data-mode="light"][data-surface="glass"] .music-mini-bar,
+:root[data-mode="light"][data-surface="glass"] .picker-sheet {
+  background: rgba(255, 255, 255, max(var(--glass-alpha), 0.80));
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  outline: 1px solid rgba(15, 23, 42, 0.075);
+  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+@supports (backdrop-filter: blur(12px)) {
+  :root[data-mode="light"][data-surface="glass"] .topbar,
+  :root[data-mode="light"][data-surface="glass"] .modal-box,
+  :root[data-mode="light"][data-surface="glass"] .music-mini-bar,
+  :root[data-mode="light"][data-surface="glass"] .mob-nav {
+    backdrop-filter: blur(14px) saturate(160%);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+  }
+}
+
+:root[data-mode="light"][data-surface="glass"] .kpi-strip {
+  background: transparent;
+  border: none;
+  outline: none;
+  box-shadow: none;
+}
+
+:root[data-mode="light"][data-surface="glass"] .kpi-card {
+  background: rgba(255, 255, 255, max(var(--glass-alpha), 0.82));
+  border: 1px solid rgba(15, 23, 42, 0.085);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+}
+
+:root[data-mode="light"][data-surface="glass"] .mob-nav {
+  background: rgba(255, 255, 255, 0.88);
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: 0 -4px 20px rgba(15, 23, 42, 0.06);
+}
+
+:root[data-mode="light"][data-surface="glass"] .panel .card,
+:root[data-mode="light"][data-surface="glass"] .modal-box .card,
+:root[data-mode="light"][data-surface="glass"] .swipe-surface,
+:root[data-mode="light"][data-surface="glass"] .hub-tile,
+:root[data-mode="light"][data-surface="glass"] .settings-section,
+:root[data-mode="light"][data-surface="glass"] .ex-visual-card,
+:root[data-mode="light"][data-surface="glass"] .workout-cover-card,
+:root[data-mode="light"][data-surface="glass"] .mantra-banner,
+:root[data-mode="light"][data-surface="glass"] .routine-active-banner {
+  background: rgba(244, 247, 251, 0.74);
+  border-color: rgba(15, 23, 42, 0.085);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.82);
+}
+
+:root[data-mode="light"][data-surface="glass"] .sub-tabs,
+:root[data-mode="light"][data-surface="glass"] .seg-control,
+:root[data-mode="light"][data-surface="glass"] .group-switcher {
+  background: rgba(241, 245, 249, 0.76);
+  border-color: rgba(15, 23, 42, 0.085);
+}
+
+:root[data-mode="light"][data-surface="glass"] .routine-card-tab,
+:root[data-mode="light"][data-surface="glass"] .notes-tag-pill,
+:root[data-mode="light"][data-surface="glass"] .btn:not(.btn-primary):not(.btn-emerald-solid) {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(15, 23, 42, 0.10);
+}
+
+:root[data-mode="light"][data-surface="glass"] .input,
+:root[data-mode="light"][data-surface="glass"] .select,
+:root[data-mode="light"][data-surface="glass"] .textarea {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+:root[data-mode="light"][data-surface="glass"] .routine-card-tab.active,
+:root[data-mode="light"][data-surface="glass"] .sub-tab.active,
+:root[data-mode="light"][data-surface="glass"] .group-pill.active,
+:root[data-mode="light"][data-surface="glass"] .seg-option.active {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: var(--accent-line);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
 /* ==================== RESET BASE & CAMADAS DE WALLPAPER / SCRIM / NOISE ==================== */
 *,
 *::before,

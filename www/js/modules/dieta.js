@@ -29,7 +29,46 @@ const CATEGORY_LABELS = {
   lanche: 'Lanche'
 };
 
-/* ==================== CALCULADORA DE MACROS & MICROS (BASE TACO APROX. POR 100g/un) ==================== */
+/* ==================== CALCULADORA DE MACROS & CATÁLOGO DE ALIMENTOS (BASE TACO) ==================== */
+export const FOOD_CATALOG = [
+  /* Proteínas */
+  { id: 'fd_ovo', name: 'Ovo cozido / mexido', cat: 'Proteínas', qty: 1, step: 1, unit: 'un', perUnit: { kcal: 74, p: 6.3, c: 0.6, f: 5.0, fib: 0, fe: 0.9, ca: 28, k: 69, vc: 0 } },
+  { id: 'fd_frango', name: 'Peito de frango grelhado', cat: 'Proteínas', qty: 100, step: 50, unit: 'g', per100: { kcal: 165, p: 31, c: 0, f: 3.6, fib: 0, fe: 1.0, ca: 15, k: 256, vc: 0 } },
+  { id: 'fd_patinho', name: 'Patinho moído', cat: 'Proteínas', qty: 100, step: 50, unit: 'g', per100: { kcal: 195, p: 28, c: 0, f: 8.5, fib: 0, fe: 2.8, ca: 12, k: 340, vc: 0 } },
+  { id: 'fd_tilapia', name: 'Filé de tilápia', cat: 'Proteínas', qty: 100, step: 50, unit: 'g', per100: { kcal: 128, p: 26, c: 0, f: 2.7, fib: 0, fe: 0.7, ca: 14, k: 380, vc: 0 } },
+  { id: 'fd_atum', name: 'Atum em água', cat: 'Proteínas', qty: 100, step: 50, unit: 'g', per100: { kcal: 116, p: 25.5, c: 0, f: 1.0, fib: 0, fe: 1.3, ca: 12, k: 240, vc: 0 } },
+  { id: 'fd_whey', name: 'Whey Protein (1 scoop)', cat: 'Proteínas', qty: 30, step: 15, unit: 'g', per100: { kcal: 390, p: 78, c: 8, f: 4, fib: 0, fe: 0.5, ca: 400, k: 350, vc: 0 } },
+
+  /* Carbos */
+  { id: 'fd_arroz', name: 'Arroz branco cozido', cat: 'Carbos', qty: 100, step: 50, unit: 'g', per100: { kcal: 130, p: 2.6, c: 28, f: 0.3, fib: 0.4, fe: 0.2, ca: 10, k: 35, vc: 0 } },
+  { id: 'fd_arroz_int', name: 'Arroz integral cozido', cat: 'Carbos', qty: 100, step: 50, unit: 'g', per100: { kcal: 124, p: 2.6, c: 25.8, f: 1.0, fib: 2.7, fe: 0.4, ca: 10, k: 79, vc: 0 } },
+  { id: 'fd_feijao', name: 'Feijão cozido', cat: 'Carbos', qty: 100, step: 50, unit: 'g', per100: { kcal: 77, p: 4.8, c: 13.6, f: 0.5, fib: 8.5, fe: 1.3, ca: 27, k: 255, vc: 0 } },
+  { id: 'fd_batata_doce', name: 'Batata doce cozida', cat: 'Carbos', qty: 100, step: 50, unit: 'g', per100: { kcal: 86, p: 1.6, c: 20, f: 0.1, fib: 3.0, fe: 0.6, ca: 30, k: 337, vc: 19 } },
+  { id: 'fd_batata', name: 'Batata inglesa / purê', cat: 'Carbos', qty: 100, step: 50, unit: 'g', per100: { kcal: 82, p: 1.8, c: 18.5, f: 0.1, fib: 2.0, fe: 0.5, ca: 12, k: 380, vc: 12 } },
+  { id: 'fd_macarrao', name: 'Macarrão cozido', cat: 'Carbos', qty: 100, step: 50, unit: 'g', per100: { kcal: 158, p: 5.8, c: 31, f: 0.9, fib: 1.8, fe: 1.0, ca: 12, k: 44, vc: 0 } },
+  { id: 'fd_pao_int', name: 'Pão integral', cat: 'Carbos', qty: 2, step: 1, unit: 'fatias', perUnit: { kcal: 70, p: 3.2, c: 12.5, f: 1.1, fib: 2.0, fe: 0.8, ca: 35, k: 60, vc: 0 } },
+  { id: 'fd_pao_fr', name: 'Pão francês', cat: 'Carbos', qty: 1, step: 1, unit: 'un', perUnit: { kcal: 145, p: 4.5, c: 29, f: 1.5, fib: 1.2, fe: 0.5, ca: 12, k: 50, vc: 0 } },
+  { id: 'fd_tapioca', name: 'Goma de tapioca', cat: 'Carbos', qty: 50, step: 25, unit: 'g', per100: { kcal: 240, p: 0.2, c: 60, f: 0, fib: 0.5, fe: 0.2, ca: 10, k: 10, vc: 0 } },
+  { id: 'fd_aveia', name: 'Aveia em flocos', cat: 'Carbos', qty: 30, step: 15, unit: 'g', per100: { kcal: 389, p: 16.9, c: 66, f: 6.9, fib: 10.6, fe: 4.7, ca: 54, k: 429, vc: 0 } },
+
+  /* Frutas & Veg */
+  { id: 'fd_banana', name: 'Banana', cat: 'Frutas/Veg', qty: 1, step: 1, unit: 'un', perUnit: { kcal: 95, p: 1.2, c: 24, f: 0.3, fib: 2.6, fe: 0.3, ca: 6, k: 380, vc: 9 } },
+  { id: 'fd_maca', name: 'Maçã', cat: 'Frutas/Veg', qty: 1, step: 1, unit: 'un', perUnit: { kcal: 78, p: 0.4, c: 20, f: 0.2, fib: 3.6, fe: 0.2, ca: 9, k: 160, vc: 7 } },
+  { id: 'fd_morango', name: 'Morango', cat: 'Frutas/Veg', qty: 100, step: 50, unit: 'g', per100: { kcal: 33, p: 0.7, c: 7.7, f: 0.3, fib: 2.0, fe: 0.4, ca: 16, k: 153, vc: 59 } },
+  { id: 'fd_brocolis', name: 'Brócolis / Legumes', cat: 'Frutas/Veg', qty: 100, step: 50, unit: 'g', per100: { kcal: 32, p: 2.4, c: 6.0, f: 0.3, fib: 2.8, fe: 0.9, ca: 45, k: 290, vc: 48 } },
+  { id: 'fd_salada', name: 'Salada verde + tomate', cat: 'Frutas/Veg', qty: 100, step: 50, unit: 'g', per100: { kcal: 20, p: 1.2, c: 3.8, f: 0.2, fib: 1.8, fe: 0.6, ca: 30, k: 210, vc: 20 } },
+  { id: 'fd_abacate', name: 'Abacate', cat: 'Frutas/Veg', qty: 50, step: 25, unit: 'g', per100: { kcal: 160, p: 2.0, c: 8.5, f: 14.7, fib: 6.7, fe: 0.6, ca: 12, k: 485, vc: 10 } },
+
+  /* Laticínios & Extras */
+  { id: 'fd_iogurte', name: 'Iogurte natural', cat: 'Laticínios', qty: 170, step: 50, unit: 'g', per100: { kcal: 61, p: 3.8, c: 4.7, f: 3.0, fib: 0, fe: 0.1, ca: 121, k: 155, vc: 0 } },
+  { id: 'fd_leite', name: 'Leite (integral/semi)', cat: 'Laticínios', qty: 200, step: 100, unit: 'ml', per100: { kcal: 54, p: 3.2, c: 4.8, f: 2.4, fib: 0, fe: 0.1, ca: 120, k: 145, vc: 0 } },
+  { id: 'fd_queijo', name: 'Queijo minas / mussarela', cat: 'Laticínios', qty: 30, step: 15, unit: 'g', per100: { kcal: 260, p: 18, c: 2.5, f: 20, fib: 0, fe: 0.3, ca: 480, k: 90, vc: 0 } },
+  { id: 'fd_requeijao', name: 'Requeijão (colher)', cat: 'Laticínios', qty: 1, step: 1, unit: 'colher', perUnit: { kcal: 62, p: 2.6, c: 0.8, f: 5.4, fib: 0, fe: 0, ca: 90, k: 25, vc: 0 } },
+  { id: 'fd_amendoim', name: 'Pasta de amendoim', cat: 'Laticínios', qty: 15, step: 15, unit: 'g', per100: { kcal: 588, p: 25, c: 20, f: 50, fib: 8.5, fe: 2.0, ca: 45, k: 650, vc: 0 } },
+  { id: 'fd_azeite', name: 'Azeite de oliva', cat: 'Laticínios', qty: 1, step: 1, unit: 'colher', perUnit: { kcal: 108, p: 0, c: 0, f: 12, fib: 0, fe: 0, ca: 0, k: 0, vc: 0 } },
+  { id: 'fd_cafe', name: 'Café preto sem açúcar', cat: 'Laticínios', qty: 200, step: 100, unit: 'ml', per100: { kcal: 2, p: 0.1, c: 0, f: 0, fib: 0, fe: 0, ca: 2, k: 49, vc: 0 } }
+];
+
 const FOOD_NUTRIENTS = [
   { re: /frango/i, per100: { kcal: 165, p: 31, c: 0, f: 3.6, fib: 0, fe: 1.0, ca: 15, k: 256, vc: 0 } },
   { re: /patinho|carne|acém|músculo|bife/i, per100: { kcal: 195, p: 28, c: 0, f: 8.5, fib: 0, fe: 2.8, ca: 12, k: 340, vc: 0 } },
@@ -42,17 +81,102 @@ const FOOD_NUTRIENTS = [
   { re: /macarrão/i, per100: { kcal: 158, p: 5.8, c: 31, f: 0.9, fib: 1.8, fe: 1.0, ca: 12, k: 44, vc: 0 } },
   { re: /tapioca/i, per100: { kcal: 240, p: 0.2, c: 60, f: 0, fib: 0.5, fe: 0.2, ca: 10, k: 10, vc: 0 } },
   { re: /aveia/i, per100: { kcal: 389, p: 16.9, c: 66, f: 6.9, fib: 10.6, fe: 4.7, ca: 54, k: 429, vc: 0 } },
-  { re: /pão|tortilha|rap10/i, perUnit: { kcal: 78, p: 3.0, c: 14, f: 1.2, fib: 1.8, fe: 0.8, ca: 35, k: 60, vc: 0 } },
+  { re: /pão francês/i, perUnit: { kcal: 145, p: 4.5, c: 29, f: 1.5, fib: 1.2, fe: 0.5, ca: 12, k: 50, vc: 0 } },
+  { re: /pão|tortilha|rap10/i, perUnit: { kcal: 74, p: 3.1, c: 13, f: 1.2, fib: 1.9, fe: 0.8, ca: 35, k: 60, vc: 0 } },
   { re: /banana/i, perUnit: { kcal: 95, p: 1.2, c: 24, f: 0.3, fib: 2.6, fe: 0.3, ca: 6, k: 380, vc: 9 } },
-  { re: /fruta|morango|maçã|laranja/i, per100: { kcal: 52, p: 0.6, c: 13, f: 0.2, fib: 2.4, fe: 0.3, ca: 14, k: 150, vc: 35 } },
+  { re: /maçã/i, perUnit: { kcal: 78, p: 0.4, c: 20, f: 0.2, fib: 3.6, fe: 0.2, ca: 9, k: 160, vc: 7 } },
+  { re: /abacate/i, per100: { kcal: 160, p: 2.0, c: 8.5, f: 14.7, fib: 6.7, fe: 0.6, ca: 12, k: 485, vc: 10 } },
+  { re: /fruta|morango|laranja|mamão/i, per100: { kcal: 48, p: 0.6, c: 12, f: 0.2, fib: 2.2, fe: 0.3, ca: 14, k: 150, vc: 40 } },
   { re: /iogurte/i, per100: { kcal: 61, p: 3.8, c: 4.7, f: 3.0, fib: 0, fe: 0.1, ca: 121, k: 155, vc: 0 } },
   { re: /leite/i, per100: { kcal: 54, p: 3.2, c: 4.8, f: 2.4, fib: 0, fe: 0.1, ca: 120, k: 145, vc: 0 } },
-  { re: /queijo|requeijão|ricota/i, per100: { kcal: 260, p: 18, c: 2.5, f: 20, fib: 0, fe: 0.3, ca: 480, k: 90, vc: 0 } },
+  { re: /requeijão/i, perUnit: { kcal: 62, p: 2.6, c: 0.8, f: 5.4, fib: 0, fe: 0, ca: 90, k: 25, vc: 0 } },
+  { re: /queijo|ricota/i, per100: { kcal: 260, p: 18, c: 2.5, f: 20, fib: 0, fe: 0.3, ca: 480, k: 90, vc: 0 } },
   { re: /whey/i, per100: { kcal: 390, p: 78, c: 8, f: 4, fib: 0, fe: 0.5, ca: 400, k: 350, vc: 0 } },
-  { re: /brócolis|espinafre|legume|abobrinha|cenoura|salada|tomate|alface/i, per100: { kcal: 32, p: 2.4, c: 6.0, f: 0.3, fib: 2.8, fe: 0.9, ca: 45, k: 290, vc: 48 } },
+  { re: /brócolis|espinafre|legume|abobrinha|cenoura|salada|tomate|alface/i, per100: { kcal: 30, p: 2.1, c: 5.5, f: 0.3, fib: 2.5, fe: 0.8, ca: 40, k: 260, vc: 40 } },
   { re: /amendoim/i, per100: { kcal: 588, p: 25, c: 20, f: 50, fib: 8.5, fe: 2.0, ca: 45, k: 650, vc: 0 } },
+  { re: /azeite|óleo/i, perUnit: { kcal: 108, p: 0, c: 0, f: 12, fib: 0, fe: 0, ca: 0, k: 0, vc: 0 } },
+  { re: /café/i, per100: { kcal: 2, p: 0.1, c: 0, f: 0, fib: 0, fe: 0, ca: 2, k: 49, vc: 0 } },
   { re: /molho de tomate/i, per100: { kcal: 38, p: 1.5, c: 7.2, f: 0.4, fib: 1.5, fe: 0.8, ca: 18, k: 290, vc: 12 } }
 ];
+
+export function estimateFoodItemNutrition(item) {
+  const out = { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fiberG: 0, ironMg: 0, calciumMg: 0, potassiumMg: 0, vitCMg: 0 };
+  if (!item) return out;
+  const qty = Number(item.qty) || 0;
+  if (!qty) return out;
+
+  // Item manual com kcal explícito
+  if (item.customKcal != null && Number(item.customKcal) > 0) {
+    const mult = qty / (Number(item.baseQty) || 1);
+    return {
+      kcal: Math.round(Number(item.customKcal) * mult),
+      proteinG: Math.round((Number(item.customProt) || 0) * mult),
+      carbsG: Math.round((Number(item.customCarb) || 0) * mult),
+      fatG: Math.round((Number(item.customFat) || 0) * mult),
+      fiberG: 0, ironMg: 0, calciumMg: 0, potassiumMg: 0, vitCMg: 0
+    };
+  }
+
+  const unit = String(item.unit || 'g').toLowerCase();
+  const catItem = item.foodId ? FOOD_CATALOG.find(f => f.id === item.foodId) : null;
+  const row = catItem || FOOD_NUTRIENTS.find(f => f.re.test(item.name || ''));
+  if (!row) return out;
+
+  let factor = 0;
+  let src = row.per100 || row.perUnit;
+  if (row.perUnit && /un|fatia|colher|porç/i.test(unit)) {
+    factor = qty;
+    src = row.perUnit;
+  } else if (row.per100) {
+    const grams = /kg|l$/i.test(unit) ? qty * 1000 : (/colher/i.test(unit) ? qty * 15 : (/un|fatia/i.test(unit) ? qty * 60 : qty));
+    factor = grams / 100;
+    src = row.per100;
+  } else if (row.perUnit) {
+    factor = qty / 50;
+    src = row.perUnit;
+  }
+
+  return {
+    kcal: Math.round(src.kcal * factor),
+    proteinG: Math.round(src.p * factor),
+    carbsG: Math.round(src.c * factor),
+    fatG: Math.round(src.f * factor),
+    fiberG: Math.round(src.fib * factor * 10) / 10,
+    ironMg: Math.round(src.fe * factor * 10) / 10,
+    calciumMg: Math.round(src.ca * factor),
+    potassiumMg: Math.round(src.k * factor),
+    vitCMg: Math.round(src.vc * factor)
+  };
+}
+
+function getMealTodayFoods(meal) {
+  if (!meal) return [];
+  if (meal.todayFoodsDate === todayISO() && Array.isArray(meal.todayFoods) && meal.todayFoods.length) {
+    return meal.todayFoods;
+  }
+  return [];
+}
+
+export function estimateMealNutrition(meal) {
+  if (!meal) return { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fiberG: 0, ironMg: 0, calciumMg: 0, potassiumMg: 0, vitCMg: 0 };
+  const todayFoods = getMealTodayFoods(meal);
+  if (todayFoods.length) {
+    return sumNutrition(todayFoods.map(estimateFoodItemNutrition));
+  }
+  const plannedCombo = meal.slotKey ? getComboForTodaySlot(meal.slotKey) : null;
+  if (plannedCombo) return estimateComboNutrition(plannedCombo);
+  return { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fiberG: 0, ironMg: 0, calciumMg: 0, potassiumMg: 0, vitCMg: 0 };
+}
+
+function getMealSummaryLabel(meal) {
+  const todayFoods = getMealTodayFoods(meal);
+  if (todayFoods.length) {
+    return todayFoods.map(f => `${f.qty}${f.unit === 'un' ? '×' : f.unit} ${f.name.split(' ')[0]}`).join(' + ');
+  }
+  const plannedCombo = meal.slotKey ? getComboForTodaySlot(meal.slotKey) : null;
+  if (plannedCombo) return plannedCombo.name;
+  return meal.customDesc || 'Montar com alimentos';
+}
 
 export function estimateComboNutrition(combo) {
   const out = { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fiberG: 0, ironMg: 0, calciumMg: 0, potassiumMg: 0, vitCMg: 0 };
@@ -305,12 +429,16 @@ function renderSubNav(activeSubTab) {
   `;
 }
 
-/* ==================== SUB-ABA 1: HUB PRINCIPAL DE DIETA (SEM SUB-ABAS ANINHADAS) ==================== */
+/* ==================== SUB-ABA 1: HUB PRINCIPAL DE DIETA (BARRAS PREENCHENDO CONFORME COMPLETA) ==================== */
 function renderTodaySubTab() {
   const todayDay = todayDayPT();
-  const doneCount = state.diet.meals.filter(m => m.done).length;
-  const todayCombos = state.diet.meals.map(m => (m.slotKey ? getComboForTodaySlot(m.slotKey) : null)).filter(Boolean);
-  const todayNut = sumNutrition(todayCombos.map(estimateComboNutrition));
+  const doneMeals = state.diet.meals.filter(m => m.done);
+  const doneCount = doneMeals.length;
+  const consumedNut = sumNutrition(doneMeals.map(estimateMealNutrition));
+  const plannedNut = sumNutrition(state.diet.meals.map(estimateMealNutrition));
+  const titleLabel = plannedNut.kcal > 0
+    ? `Consumido hoje · meta ${state.diet.targets?.kcal || 2100}`
+    : `Consumido hoje · ${todayDay}`;
 
   return `
     <section class="panel panel-hero page-diet-panel">
@@ -320,27 +448,31 @@ function renderTodaySubTab() {
           <div class="sec-title">Dieta</div>
         </div>
         <div class="row" style="gap:5px">
-          ${tabGearButton('02')}
+          <button type="button" class="btn btn-xs btn-cyan" data-action="diet-quick-food-open">+ Alimento</button>
           <button type="button" class="btn btn-sm btn-primary" data-action="open-kitchen-mode">${icon('flame', 13)} Cozinha</button>
         </div>
       </div>
 
-      ${renderNutritionSummaryCard(todayNut, `Macros · ${todayDay}`)}
+      <div id="diet-macro-wrap">
+        ${renderNutritionSummaryCard(consumedNut, titleLabel)}
+      </div>
 
       <div class="list-stack">
         ${state.diet.meals.map(meal => {
           const plannedCombo = meal.slotKey ? getComboForTodaySlot(meal.slotKey) : null;
-          const nut = plannedCombo ? estimateComboNutrition(plannedCombo) : null;
+          const todayFoods = getMealTodayFoods(meal);
+          const nut = estimateMealNutrition(meal);
+          const hasNut = nut.kcal > 0;
+          const summaryName = getMealSummaryLabel(meal);
 
-          // Microcopy curta e escaneável (máx. 1 linha; detalhes completos ao tocar)
           const metaParts = [
             `<span>${esc(meal.time)}</span>`,
-            nut ? `<span class="primary">${nut.kcal} kcal · ${nut.proteinG}g P</span>` : '',
-            plannedCombo ? `<span class="dim">${esc(plannedCombo.name)}</span>` : `<span class="dim">${esc(meal.customDesc || 'Livre')}</span>`
+            hasNut ? `<span class="primary">${nut.kcal} kcal · ${nut.proteinG}g P</span>` : '',
+            `<span class="dim">${esc(summaryName)}</span>`
           ].filter(Boolean).join('<span class="meta-sep">·</span>');
 
           const leftActions = [
-            ...(meal.slotKey ? [{ label: 'Trocar', ico: 'swap', tone: 'accent', action: 'meal-swap-sheet', attrs: { id: meal.id } }] : []),
+            { label: 'Montar', ico: 'utensils', tone: 'accent', action: 'meal-swap-sheet', attrs: { id: meal.id } },
             { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'meal-edit', attrs: { id: meal.id } },
             { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'meal-del', attrs: { id: meal.id } }
           ];
@@ -348,13 +480,11 @@ function renderTodaySubTab() {
           return renderSwipeRow({
             id: meal.id,
             cls: meal.done ? 'is-done' : '',
-            surfaceAttrs: meal.slotKey
-              ? `data-action="meal-swap-sheet" data-id="${esc(meal.id)}" role="button" tabindex="0"`
-              : `data-action="meal-edit" data-id="${esc(meal.id)}" role="button" tabindex="0"`,
+            surfaceAttrs: `data-action="meal-swap-sheet" data-id="${esc(meal.id)}" role="button" tabindex="0"`,
             leadingHtml: `<button type="button" class="chk ${meal.done ? 'on' : ''}" data-action="meal-toggle" data-id="${esc(meal.id)}" aria-label="Marcar ${esc(meal.name)}" aria-pressed="${meal.done}">${meal.done ? '✓' : ''}</button>`,
             titleHtml: esc(meal.name),
             metaHtml: metaParts,
-            trailingHtml: plannedCombo
+            trailingHtml: (!todayFoods.length && plannedCombo)
               ? `<button type="button" class="btn btn-icon" data-action="open-kitchen-mode" data-id="${esc(plannedCombo.id)}" aria-label="Cozinhar" title="Abrir na Cozinha">${icon('flame', 14)}</button>`
               : `<span class="dim">${icon('chevronRight', 14)}</span>`,
             rightSwipe: {
@@ -1128,8 +1258,383 @@ function openMealModal(meal, render) {
   };
 }
 
+/* ==================== MONTADOR DE REFEIÇÃO POR ALIMENTO (COM IMPACTO AO VIVO NAS METAS) ==================== */
+export function openMealFoodBuilderModal(meal, render = () => {}, { isQuick = false } = {}) {
+  const today = todayISO();
+  const todayDay = todayDayPT();
+  const targets = state.diet.targets || { kcal: 2100, proteinG: 140, carbsG: 220, fatG: 65 };
+  const plannedCombo = meal?.slotKey ? getComboForTodaySlot(meal.slotKey) : null;
+
+  // Já consumido hoje em OUTRAS refeições concluídas (para mostrar o impacto exato desta refeição nas metas!)
+  const otherDoneMeals = state.diet.meals.filter(m => m.done && (!meal || m.id !== meal.id));
+  const baseNut = sumNutrition(otherDoneMeals.map(estimateMealNutrition));
+
+  // Alimentos iniciais: se já montou hoje, usa; senão começa com os ingredientes do prato planejado (ou vazio se rápido)
+  let draftFoods = [];
+  if (meal && getMealTodayFoods(meal).length) {
+    draftFoods = structuredClone(meal.todayFoods);
+  } else if (!isQuick && plannedCombo?.ingredients?.length) {
+    draftFoods = plannedCombo.ingredients.map(ing => {
+      const catMatch = FOOD_CATALOG.find(f => ing.name.toLowerCase().includes(f.name.split(' ')[0].toLowerCase()));
+      return {
+        uid: uid('fd'),
+        foodId: catMatch?.id || '',
+        name: ing.name,
+        qty: Number(ing.qty) || 1,
+        step: catMatch?.step || (/un|fatia|colher/i.test(ing.unit || '') ? 1 : 50),
+        unit: ing.unit || 'g'
+      };
+    });
+  }
+
+  let builderTab = 'foods'; // 'foods' | 'dishes'
+  let catFilter = 'Todos';
+  let searchQ = '';
+  let quickTargetMealId = meal?.id || '__new__';
+
+  const FOOD_CATS = ['Todos', 'Proteínas', 'Carbos', 'Frutas/Veg', 'Laticínios'];
+
+  const renderImpactHtml = () => {
+    const mealNut = sumNutrition(draftFoods.map(estimateFoodItemNutrition));
+    const barRow = (lbl, base, add, goal, unit = '', tone = '') => {
+      const basePct = Math.min(100, goal ? Math.round((base / goal) * 100) : 0);
+      const totalPct = Math.min(100, goal ? Math.round(((base + add) / goal) * 100) : 0);
+      const addPct = Math.max(0, totalPct - basePct);
+      const addShare = goal ? Math.round((add / goal) * 100) : 0;
+      return `
+        <div class="mb-impact-row">
+          <div class="between tiny">
+            <span class="mono dim">${lbl}</span>
+            <span class="mono">
+              <strong class="primary">+${add}${unit}</strong>
+              <span class="dim"> (${addShare}% meta · total ${base + add}/${goal}${unit})</span>
+            </span>
+          </div>
+          <div class="prog-dual ${tone}">
+            <i class="prog-base" style="width:${basePct}%"></i>
+            <i class="prog-add" style="left:${basePct}%;width:${addPct}%"></i>
+          </div>
+        </div>
+      `;
+    };
+
+    return `
+      <div class="meal-builder-impact">
+        <div class="between mb-1">
+          <span class="tiny mono bold primary">IMPACTO DESTA REFEIÇÃO NAS METAS</span>
+          <strong class="mono primary" style="font-size:13px">+${mealNut.kcal} kcal</strong>
+        </div>
+        ${barRow('KCAL', baseNut.kcal, mealNut.kcal, targets.kcal, '')}
+        ${barRow('PROT', baseNut.proteinG, mealNut.proteinG, targets.proteinG, 'g')}
+        <div class="grid-2" style="gap:8px;margin-top:2px">
+          ${barRow('CARB', baseNut.carbsG, mealNut.carbsG, targets.carbsG, 'g')}
+          ${barRow('GORD', baseNut.fatG, mealNut.fatG, targets.fatG, 'g', 'amber-bar')}
+        </div>
+      </div>
+    `;
+  };
+
+  const renderModalContent = () => {
+    const body = document.getElementById('modal-body');
+    if (!body) return;
+    const prevScroll = body.scrollTop;
+
+    const filteredCatalog = FOOD_CATALOG.filter(f =>
+      (catFilter === 'Todos' || f.cat === catFilter) &&
+      (!searchQ || f.name.toLowerCase().includes(searchQ.toLowerCase()))
+    );
+
+    const slotInfo = meal?.slotKey ? MEAL_SLOTS.find(s => s.key === meal.slotKey) : null;
+    const matchingCombos = slotInfo ? state.diet.combos.filter(c => c.category === slotInfo.category) : state.diet.combos;
+    const dishOptions = matchingCombos.length ? matchingCombos : state.diet.combos;
+
+    body.innerHTML = `
+      <div class="col" style="gap:10px">
+        ${isQuick ? `
+          <div class="field mb-0">
+            <label class="label">Salvar em qual refeição?</label>
+            <select class="select" id="mb-target-meal">
+              <option value="__new__" ${quickTargetMealId === '__new__' ? 'selected' : ''}>+ Registro rápido (Lanche / Extra de hoje)</option>
+              ${state.diet.meals.map(m => `<option value="${esc(m.id)}" ${quickTargetMealId === m.id ? 'selected' : ''}>${esc(m.name)} (${esc(m.time)})</option>`).join('')}
+            </select>
+          </div>
+        ` : `
+          <div class="seg-control">
+            <button type="button" class="seg-option ${builderTab === 'foods' ? 'active' : ''}" data-mb-tab="foods">Montar Alimentos</button>
+            <button type="button" class="seg-option ${builderTab === 'dishes' ? 'active' : ''}" data-mb-tab="dishes">Pratos Salvos</button>
+          </div>
+        `}
+
+        ${builderTab === 'foods' ? `
+          <div id="mb-impact-slot">${renderImpactHtml()}</div>
+
+          <!-- ALIMENTOS SELECIONADOS -->
+          <div class="col" style="gap:5px">
+            <div class="between">
+              <span class="tiny mono dim">ALIMENTOS NESTA REFEIÇÃO (${draftFoods.length})</span>
+              ${draftFoods.length ? `<button type="button" class="btn btn-xs btn-ghost" id="mb-clear-all">Limpar</button>` : ''}
+            </div>
+            ${draftFoods.length ? draftFoods.map((item, idx) => {
+              const n = estimateFoodItemNutrition(item);
+              return `
+                <div class="mb-picked-row">
+                  <div class="flex-1" style="min-width:0">
+                    <div class="small bold trunc-1">${esc(item.name)}</div>
+                    <div class="tiny mono primary">${n.kcal} kcal · ${n.proteinG}g P · ${n.carbsG}g C · ${n.fatG}g G</div>
+                  </div>
+                  <div class="row" style="gap:4px;flex-shrink:0">
+                    <button type="button" class="btn btn-xs btn-ghost" data-mb-qty="${idx}" data-dir="-1">−</button>
+                    <span class="tiny mono bold" style="min-width:46px;text-align:center">${item.qty}${esc(item.unit)}</span>
+                    <button type="button" class="btn btn-xs btn-ghost" data-mb-qty="${idx}" data-dir="1">+</button>
+                    <button type="button" class="btn btn-icon danger" style="width:28px;height:28px;min-width:28px;min-height:28px" data-mb-rem="${idx}" aria-label="Remover">✕</button>
+                  </div>
+                </div>
+              `;
+            }).join('') : `<div class="tiny muted" style="padding:8px 10px;background:var(--surface-2);border-radius:var(--radius-sm)">Toque nos alimentos abaixo (ex: Ovo, Frango, Arroz) para ir somando.</div>`}
+          </div>
+
+          <!-- BUSCA & CATÁLOGO DE ALIMENTOS -->
+          <div class="col" style="gap:7px">
+            <div class="row" style="gap:6px">
+              <input class="input flex-1" id="mb-search" value="${esc(searchQ)}" placeholder="Buscar alimento (ovo, arroz, banana...)">
+              <button type="button" class="btn btn-xs btn-ghost" id="mb-custom-toggle">+ Livre</button>
+            </div>
+
+            <div id="mb-custom-box" class="card col hidden" style="gap:6px;padding:10px">
+              <div class="tiny mono primary">ALIMENTO PERSONALIZADO</div>
+              <div class="grid-2" style="gap:6px">
+                <input class="input" id="mb-c-name" placeholder="Ex: Bolo de cenoura">
+                <input class="input" type="number" min="1" id="mb-c-kcal" placeholder="kcal (ex: 220)">
+              </div>
+              <div class="grid-3" style="gap:6px">
+                <input class="input" type="number" min="0" id="mb-c-p" placeholder="Prot (g)">
+                <input class="input" type="number" min="0" id="mb-c-c" placeholder="Carb (g)">
+                <input class="input" type="number" min="0" id="mb-c-f" placeholder="Gord (g)">
+              </div>
+              <button type="button" class="btn btn-xs btn-primary" id="mb-c-add">Adicionar alimento</button>
+            </div>
+
+            <div class="notes-tags-strip">
+              ${FOOD_CATS.map(c => `
+                <button type="button" class="notes-tag-pill ${catFilter === c ? 'active' : ''}" data-mb-cat="${c}">${c}</button>
+              `).join('')}
+            </div>
+
+            <div class="mb-food-grid">
+              ${filteredCatalog.map(fd => {
+                const n = estimateFoodItemNutrition({ foodId: fd.id, name: fd.name, qty: fd.qty, unit: fd.unit });
+                return `
+                  <button type="button" class="mb-food-chip" data-mb-add="${esc(fd.id)}">
+                    <span class="mb-food-name">${esc(fd.name)}</span>
+                    <span class="mb-food-meta">${fd.qty}${esc(fd.unit)} · <strong class="primary">${n.kcal} kcal</strong> · ${n.proteinG}g P</span>
+                  </button>
+                `;
+              }).join('') || `<p class="tiny dim">Nenhum alimento encontrado — use "+ Livre".</p>`}
+            </div>
+          </div>
+        ` : `
+          <div class="col" style="gap:6px">
+            <div class="tiny mono dim">ESCOLHER PRATO PRONTO PARA ${todayDay}</div>
+            <button type="button" class="shop-rem-row ${!plannedCombo ? 'is-selected' : ''}" data-pick-combo="">
+              <span class="list-row-title flex-1" style="text-align:left">Livre / Sem prato fixo</span>
+              ${!plannedCombo ? `<span class="tiny mono primary">Atual</span>` : ''}
+            </button>
+            ${dishOptions.map(c => {
+              const nut = estimateComboNutrition(c);
+              const active = plannedCombo?.id === c.id && !getMealTodayFoods(meal).length;
+              return `
+                <button type="button" class="shop-rem-row ${active ? 'is-selected' : ''}" data-pick-combo="${esc(c.id)}">
+                  <div class="list-row-body" style="text-align:left">
+                    <div class="list-row-title">${esc(c.name)}</div>
+                    <div class="list-row-meta"><span class="primary">${nut.kcal} kcal</span><span class="meta-sep">·</span><span>${nut.proteinG}g P</span><span class="meta-sep">·</span><span>${nut.carbsG}g C</span></div>
+                  </div>
+                  ${active ? `<span class="tiny mono primary">✓</span>` : ''}
+                </button>
+              `;
+            }).join('')}
+          </div>
+        `}
+      </div>
+    `;
+
+    body.scrollTop = prevScroll;
+
+    // Bind events inside modal
+    body.querySelectorAll('[data-mb-tab]').forEach(btn => {
+      btn.onclick = () => { builderTab = btn.dataset.mbTab; renderModalContent(); };
+    });
+    const targetSel = document.getElementById('mb-target-meal');
+    if (targetSel) {
+      targetSel.onchange = () => { quickTargetMealId = targetSel.value; };
+    }
+    const clearBtn = document.getElementById('mb-clear-all');
+    if (clearBtn) {
+      clearBtn.onclick = () => { draftFoods = []; renderModalContent(); };
+    }
+    body.querySelectorAll('[data-mb-qty]').forEach(btn => {
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.mbQty);
+        const dir = Number(btn.dataset.dir);
+        const it = draftFoods[idx];
+        if (!it) return;
+        const step = Number(it.step) || (/un|fatia|colher/i.test(it.unit) ? 1 : 25);
+        const next = Math.round((it.qty + dir * step) * 10) / 10;
+        if (next <= 0) draftFoods.splice(idx, 1);
+        else it.qty = next;
+        haptic('light');
+        renderModalContent();
+      };
+    });
+    body.querySelectorAll('[data-mb-rem]').forEach(btn => {
+      btn.onclick = () => {
+        draftFoods.splice(Number(btn.dataset.mbRem), 1);
+        haptic('light');
+        renderModalContent();
+      };
+    });
+    body.querySelectorAll('[data-mb-cat]').forEach(btn => {
+      btn.onclick = () => { catFilter = btn.dataset.mbCat; renderModalContent(); };
+    });
+    const searchInp = document.getElementById('mb-search');
+    if (searchInp) {
+      searchInp.oninput = () => {
+        searchQ = searchInp.value;
+        const caret = searchInp.selectionStart;
+        renderModalContent();
+        const nextInp = document.getElementById('mb-search');
+        if (nextInp) {
+          nextInp.focus();
+          try { nextInp.setSelectionRange(caret, caret); } catch (e) {}
+        }
+      };
+    }
+    const custToggle = document.getElementById('mb-custom-toggle');
+    if (custToggle) {
+      custToggle.onclick = () => document.getElementById('mb-custom-box')?.classList.toggle('hidden');
+    }
+    const custAdd = document.getElementById('mb-c-add');
+    if (custAdd) {
+      custAdd.onclick = () => {
+        const name = document.getElementById('mb-c-name')?.value.trim();
+        const kcal = Math.max(1, Number(document.getElementById('mb-c-kcal')?.value) || 0);
+        if (!name || !kcal) return toast('Informe nome e calorias.', 'amber');
+        draftFoods.push({
+          uid: uid('fd'),
+          foodId: '',
+          name,
+          qty: 1,
+          step: 1,
+          unit: 'porção',
+          baseQty: 1,
+          customKcal: kcal,
+          customProt: Math.max(0, Number(document.getElementById('mb-c-p')?.value) || 0),
+          customCarb: Math.max(0, Number(document.getElementById('mb-c-c')?.value) || 0),
+          customFat: Math.max(0, Number(document.getElementById('mb-c-f')?.value) || 0)
+        });
+        playSfx('pop');
+        renderModalContent();
+      };
+    }
+    body.querySelectorAll('[data-mb-add]').forEach(btn => {
+      btn.onclick = () => {
+        const fd = FOOD_CATALOG.find(f => f.id === btn.dataset.mbAdd);
+        if (!fd) return;
+        const existing = draftFoods.find(x => x.foodId === fd.id);
+        if (existing) {
+          existing.qty = Math.round((existing.qty + fd.step) * 10) / 10;
+        } else {
+          draftFoods.push({
+            uid: uid('fd'),
+            foodId: fd.id,
+            name: fd.name,
+            qty: fd.qty,
+            step: fd.step,
+            unit: fd.unit
+          });
+        }
+        haptic('light');
+        playSfx('click');
+        renderModalContent();
+      };
+    });
+    body.querySelectorAll('[data-pick-combo]').forEach(btn => {
+      btn.onclick = () => {
+        if (meal) {
+          meal.todayFoods = [];
+          meal.todayFoodsDate = '';
+          if (meal.slotKey) {
+            state.diet.weekPlan[todayDay] = state.diet.weekPlan[todayDay] || { cafe: '', almoco: '', lanche: '', jantar: '' };
+            state.diet.weekPlan[todayDay][meal.slotKey] = btn.dataset.pickCombo;
+          }
+          haptic('light');
+          saveState();
+        }
+        closeModal();
+        render();
+      };
+    });
+  };
+
+  const commitDraft = (markDone = false) => {
+    if (isQuick && quickTargetMealId === '__new__') {
+      if (!draftFoods.length) return toast('Adicione pelo menos um alimento.', 'amber');
+      const newMeal = {
+        id: uid('ml'),
+        slotKey: '',
+        name: draftFoods.length === 1 ? draftFoods[0].name : 'Lanche Rápido',
+        time: nowHHMM(),
+        customDesc: '',
+        todayFoods: draftFoods,
+        todayFoodsDate: today,
+        done: markDone,
+        doneAt: markDone ? nowHHMM() : null
+      };
+      state.diet.meals.push(newMeal);
+    } else {
+      const target = isQuick
+        ? state.diet.meals.find(m => m.id === quickTargetMealId)
+        : meal;
+      if (!target) return;
+      target.todayFoods = draftFoods;
+      target.todayFoodsDate = draftFoods.length ? today : '';
+      if (markDone) {
+        target.done = true;
+        target.doneAt = nowHHMM();
+        reflectSyncToTasks('meal', target.id, true);
+      }
+    }
+    haptic(markDone ? 'success' : 'light');
+    playSfx(markDone ? 'check' : 'pop');
+    saveState();
+    closeModal();
+    render();
+    toast(markDone ? 'Refeição registrada e concluída!' : 'Alimentos salvos na refeição!', 'emerald');
+  };
+
+  openModal(
+    isQuick ? 'Registrar Alimento Rápido' : `${meal.name} · Montar`,
+    `<div id="mb-init"></div>`,
+    `
+      ${!isQuick && meal ? `<button type="button" class="btn btn-xs btn-ghost" id="mb-edit-meta">Editar</button>` : ''}
+      <button type="button" class="btn btn-sm btn-ghost" id="mb-save-only">Salvar</button>
+      <button type="button" class="btn btn-sm btn-primary" id="mb-save-done">Salvar & Concluir ✓</button>
+    `,
+    { noAutoFocus: true }
+  );
+
+  renderModalContent();
+
+  document.getElementById('mb-save-only').onclick = () => commitDraft(false);
+  document.getElementById('mb-save-done').onclick = () => commitDraft(true);
+  const editMeta = document.getElementById('mb-edit-meta');
+  if (editMeta && meal) {
+    editMeta.onclick = () => openMealModal(meal, render);
+  }
+}
+
 /* ==================== EVENTOS ==================== */
 const CLICK_ACTIONS = {
+  'diet-quick-food-open': (_, render) => openMealFoodBuilderModal(null, render, { isQuick: true }),
   'diet-sub': (el, render) => { state.subTabs.diet = el.dataset.sub; playSfx('click'); saveState(); render(); },
   'diet-plan-day': (el, render) => { state.ui.dietPlanDay = el.dataset.day; playSfx('click'); render(); },
   'diet-pratos-mode': (el, render) => { state.ui.dietPratosMode = el.dataset.mode; playSfx('click'); render(); },
@@ -1254,65 +1759,7 @@ const CLICK_ACTIONS = {
   'meal-swap-sheet': (el, render) => {
     const meal = state.diet.meals.find(x => x.id === el.dataset.id);
     if (!meal) return;
-    const todayDay = todayDayPT();
-    const slotInfo = MEAL_SLOTS.find(s => s.key === meal.slotKey);
-    const plannedCombo = meal.slotKey ? getComboForTodaySlot(meal.slotKey) : null;
-    const matching = slotInfo ? state.diet.combos.filter(c => c.category === slotInfo.category) : state.diet.combos;
-    const options = matching.length ? matching : state.diet.combos;
-
-    openModal(
-      `${meal.name} · ${todayDay}`,
-      `
-        <div class="col" style="gap:8px">
-          <div class="tiny mono dim">TOQUE PARA ESCOLHER HOJE</div>
-          <div class="list-stack">
-            <button type="button" class="shop-rem-row ${!plannedCombo ? 'is-selected' : ''}" data-pick-combo="">
-              <span class="list-row-title flex-1" style="text-align:left">Livre / Sem opção</span>
-              ${!plannedCombo ? `<span class="tiny mono primary">Atual</span>` : ''}
-            </button>
-            ${options.map(c => {
-              const nut = estimateComboNutrition(c);
-              const active = plannedCombo?.id === c.id;
-              return `
-                <button type="button" class="shop-rem-row ${active ? 'is-selected' : ''}" data-pick-combo="${esc(c.id)}">
-                  <div class="list-row-body" style="text-align:left">
-                    <div class="list-row-title">${esc(c.name)}</div>
-                    <div class="list-row-meta"><span class="primary">${nut.kcal} kcal</span><span class="meta-sep">·</span><span>${nut.proteinG}g P</span><span class="meta-sep">·</span><span>${nut.carbsG}g C</span></div>
-                  </div>
-                  ${active ? `<span class="tiny mono primary">✓</span>` : ''}
-                </button>
-              `;
-            }).join('')}
-          </div>
-        </div>
-      `,
-      `
-        ${plannedCombo ? `<button type="button" class="btn btn-cyan" id="msw-cook">${icon('flame', 13)} Cozinha</button>` : ''}
-        <button type="button" class="btn btn-ghost" id="msw-edit">Editar</button>
-      `,
-      { noAutoFocus: true }
-    );
-
-    document.querySelectorAll('[data-pick-combo]').forEach(btn => {
-      btn.onclick = () => {
-        if (meal.slotKey) {
-          state.diet.weekPlan[todayDay] = state.diet.weekPlan[todayDay] || { cafe: '', almoco: '', lanche: '', jantar: '' };
-          state.diet.weekPlan[todayDay][meal.slotKey] = btn.dataset.pickCombo;
-          haptic('light');
-          saveState();
-        }
-        closeModal();
-        render();
-      };
-    });
-    const cookBtn = document.getElementById('msw-cook');
-    if (cookBtn && plannedCombo) {
-      cookBtn.onclick = () => { closeModal(); openKitchenMode(plannedCombo.id); };
-    }
-    const editBtn = document.getElementById('msw-edit');
-    if (editBtn) {
-      editBtn.onclick = () => openMealModal(meal, render);
-    }
+    openMealFoodBuilderModal(meal, render);
   },
   'meal-toggle': (el, render) => {
     const meal = state.diet.meals.find(x => x.id === el.dataset.id);
@@ -1326,6 +1773,7 @@ const CLICK_ACTIONS = {
 
     const kicker = document.getElementById('diet-done-kicker');
     const row = el.closest('.swipe-row');
+    const macroWrap = document.getElementById('diet-macro-wrap');
     if (kicker && row) {
       const chk = el.classList.contains('chk') ? el : row.querySelector('.chk');
       if (chk) {
@@ -1334,8 +1782,15 @@ const CLICK_ACTIONS = {
         chk.textContent = meal.done ? '✓' : '';
       }
       row.classList.toggle('is-done', meal.done);
-      const doneCount = state.diet.meals.filter(m => m.done).length;
-      kicker.textContent = `${todayDayPT()} · ${doneCount}/${state.diet.meals.length} feitas`;
+      const doneMeals = state.diet.meals.filter(m => m.done);
+      kicker.textContent = `${todayDayPT()} · ${doneMeals.length}/${state.diet.meals.length} feitas`;
+      if (macroWrap) {
+        const consumedNut = sumNutrition(doneMeals.map(estimateMealNutrition));
+        macroWrap.innerHTML = renderNutritionSummaryCard(
+          consumedNut,
+          `Consumido hoje · meta ${state.diet.targets?.kcal || 2100}`
+        );
+      }
       return;
     }
     render();

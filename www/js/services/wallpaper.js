@@ -11,38 +11,50 @@ export const WALLPAPER_PRESETS = [
     id: 'obsidian-mesh',
     name: 'Obsidian',
     tagline: 'Escuro',
+    mode: 'dark',
     bg: 'radial-gradient(ellipse 80% 60% at 15% 15%, rgba(64, 234, 196, 0.28), transparent 60%), radial-gradient(ellipse 70% 60% at 88% 82%, rgba(43, 149, 232, 0.26), transparent 62%), radial-gradient(circle at 55% 45%, rgba(255, 255, 255, 0.04), transparent 50%), linear-gradient(145deg, #040608 0%, #0b1017 52%, #050507 100%)'
   },
   {
     id: 'cyber-dusk',
     name: 'Dusk',
     tagline: 'Índigo',
+    mode: 'dark',
     bg: 'radial-gradient(ellipse 75% 58% at 22% 18%, rgba(255, 92, 184, 0.30), transparent 62%), radial-gradient(ellipse 72% 62% at 82% 78%, rgba(99, 102, 241, 0.32), transparent 64%), linear-gradient(155deg, #09050e 0%, #130b20 50%, #06060b 100%)'
   },
   {
     id: 'solar-amber',
     name: 'Solar',
     tagline: 'Âmbar',
+    mode: 'dark',
     bg: 'radial-gradient(ellipse 72% 55% at 80% 18%, rgba(248, 205, 0, 0.26), transparent 58%), radial-gradient(ellipse 68% 60% at 18% 84%, rgba(251, 146, 60, 0.24), transparent 62%), linear-gradient(145deg, #0b0905 0%, #171209 50%, #070605 100%)'
   },
   {
     id: 'emerald-signal',
     name: 'Forest',
     tagline: 'Verde',
+    mode: 'dark',
     bg: 'radial-gradient(ellipse 75% 60% at 18% 82%, rgba(52, 211, 153, 0.28), transparent 62%), radial-gradient(ellipse 68% 54% at 84% 20%, rgba(16, 185, 129, 0.22), transparent 60%), linear-gradient(155deg, #030a07 0%, #091c15 52%, #040806 100%)'
   },
   {
-    id: 'monolith-grid',
-    name: 'Grid',
-    tagline: 'Técnico',
-    bg: 'linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px), radial-gradient(ellipse 75% 55% at 50% 0%, rgba(64, 234, 196, 0.20), transparent 65%), linear-gradient(180deg, #07080a 0%, #0c0e13 100%)',
-    bgSize: '28px 28px, 28px 28px, 100% 100%, 100% 100%'
+    id: 'sky-mist',
+    name: 'Sky Mist',
+    tagline: 'Claro',
+    mode: 'light',
+    bg: 'radial-gradient(ellipse 80% 60% at 15% 15%, rgba(56, 189, 248, 0.28), transparent 60%), radial-gradient(ellipse 75% 62% at 86% 80%, rgba(45, 212, 191, 0.25), transparent 62%), radial-gradient(circle at 60% 30%, rgba(167, 139, 250, 0.14), transparent 55%), linear-gradient(155deg, #eef6fb 0%, #f8fafc 52%, #e6f2f5 100%)'
   },
   {
     id: 'paper-mist',
     name: 'Paper',
     tagline: 'Claro',
-    bg: 'radial-gradient(ellipse 78% 58% at 18% 18%, rgba(24, 122, 196, 0.24), transparent 62%), radial-gradient(ellipse 70% 60% at 85% 80%, rgba(232, 194, 74, 0.24), transparent 62%), linear-gradient(155deg, #ede9e0 0%, #f6f3ec 55%, #e5dfd2 100%)'
+    mode: 'light',
+    bg: 'radial-gradient(ellipse 78% 58% at 18% 18%, rgba(24, 122, 196, 0.20), transparent 62%), radial-gradient(ellipse 70% 60% at 85% 80%, rgba(232, 194, 74, 0.22), transparent 62%), linear-gradient(155deg, #f3efe6 0%, #faf8f3 55%, #ebe4d7 100%)'
+  },
+  {
+    id: 'sage-morning',
+    name: 'Sage',
+    tagline: 'Claro',
+    mode: 'light',
+    bg: 'radial-gradient(ellipse 76% 58% at 20% 22%, rgba(16, 185, 129, 0.22), transparent 60%), radial-gradient(ellipse 72% 60% at 84% 78%, rgba(14, 165, 233, 0.18), transparent 62%), linear-gradient(155deg, #edf6f1 0%, #f7fbf9 54%, #e5f0ec 100%)'
   }
 ];
 
@@ -215,7 +227,13 @@ export function applyWallpaper() {
     canvas.classList.remove('hidden');
     renderTopographicCanvas(canvas, wp);
   } else if (wp.mode === 'preset') {
-    const preset = WALLPAPER_PRESETS.find(p => p.id === wp.preset) || WALLPAPER_PRESETS[0];
+    const isLight = document.documentElement.getAttribute('data-mode') === 'light';
+    let preset = WALLPAPER_PRESETS.find(p => p.id === wp.preset);
+    // No modo claro + Glass, evita fundo preto escuro por trás de vidro branco (fica feio/barrento)
+    if (isLight && isGlass && (!preset || preset.mode !== 'light')) {
+      preset = WALLPAPER_PRESETS.find(p => p.id === 'sky-mist') || WALLPAPER_PRESETS.find(p => p.mode === 'light');
+    }
+    if (!preset) preset = WALLPAPER_PRESETS[0];
     if (preset) {
       imgLayer.classList.remove('hidden');
       imgLayer.style.background = preset.bg;

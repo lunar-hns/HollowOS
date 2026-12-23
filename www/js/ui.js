@@ -3,6 +3,7 @@ import { haptic } from './services/permissions.js';
 
 let activeCleanup = null;
 let dragCleanup = null;
+let currentModalTitle = '';
 
 function detachSheetDrag() {
   if (typeof dragCleanup === 'function') {
@@ -99,16 +100,62 @@ function attachSheetDrag(backdrop, box) {
   };
 }
 
-/* -------------------- MODAL & BOTTOM SHEET REUTILIZÁVEL (ZERO alert/confirm) -------------------- */
+/* -------------------- MODAL & BOTTOM SHEET REUTILIZÁVEL (PRESERVA SCROLL EM ATUALIZAÇÕES) -------------------- */
 export function openModal(title, bodyHtml, footHtml = '', options = {}) {
+  const backdrop = document.getElementById('modal-backdrop');
+  const box = document.getElementById('modal-box');
+  if (!backdrop || !box) return;
+
+  const alreadyOpen = !backdrop.classList.contains('hidden');
+  const existingBody = box.querySelector('#modal-body');
+  const isSameModalUpdate =
+    alreadyOpen &&
+    !!existingBody &&
+    options.preserveScroll !== false &&
+    (options.preserveScroll === true || currentModalTitle === title);
+
   if (typeof activeCleanup === 'function') {
     activeCleanup();
     activeCleanup = null;
   }
 
-  const backdrop = document.getElementById('modal-backdrop');
-  const box = document.getElementById('modal-box');
-  if (!backdrop || !box) return;
+  activeCleanup = typeof options.onClose === 'function' ? options.onClose : null;
+  currentModalTitle = title;
+  backdrop.setAttribute('aria-label', title);
+
+  // Atualização in-place do mesmo modal: preserva scrollTop (mobile #modal-body e desktop .modal-box)
+  if (isSameModalUpdate) {
+    const prevBodyScroll = existingBody.scrollTop;
+    const prevBoxScroll = box.scrollTop;
+    const titleEl = box.querySelector('.modal-title');
+    if (titleEl) titleEl.textContent = title;
+
+    existingBody.innerHTML = bodyHtml;
+
+    const existingFoot = box.querySelector('.modal-foot');
+    if (footHtml) {
+      if (existingFoot) {
+        existingFoot.innerHTML = footHtml;
+      } else {
+        const footDiv = document.createElement('div');
+        footDiv.className = 'modal-foot';
+        footDiv.innerHTML = footHtml;
+        box.appendChild(footDiv);
+      }
+    } else if (existingFoot) {
+      existingFoot.remove();
+    }
+
+    existingBody.scrollTop = prevBodyScroll;
+    box.scrollTop = prevBoxScroll;
+    requestAnimationFrame(() => {
+      const b = document.getElementById('modal-body');
+      const bx = document.getElementById('modal-box');
+      if (b) b.scrollTop = prevBodyScroll;
+      if (bx) bx.scrollTop = prevBoxScroll;
+    });
+    return;
+  }
 
   box.style.transform = '';
   box.style.transition = '';
@@ -124,16 +171,14 @@ export function openModal(title, bodyHtml, footHtml = '', options = {}) {
     ${footHtml ? `<div class="modal-foot">${footHtml}</div>` : ''}
   `;
 
-  activeCleanup = typeof options.onClose === 'function' ? options.onClose : null;
   backdrop.classList.remove('hidden');
-  backdrop.setAttribute('aria-label', title);
   document.body.classList.add('modal-open');
 
   attachSheetDrag(backdrop, box);
 
   if (!options.noAutoFocus) {
     const firstInput = box.querySelector('input:not([type="hidden"]), textarea, select');
-    if (firstInput) setTimeout(() => firstInput.focus(), 60);
+    if (firstInput) setTimeout(() => firstInput.focus({ preventScroll: true }), 60);
   }
 }
 
@@ -143,6 +188,7 @@ export function openSheet(title, bodyHtml, footHtml = '', options = {}) {
 
 export function closeModal() {
   detachSheetDrag();
+  currentModalTitle = '';
   if (typeof activeCleanup === 'function') {
     activeCleanup();
     activeCleanup = null;
@@ -253,9 +299,14 @@ export function openSelectSheet({ title = 'Escolher', items = [], selected = '',
     };
   });
 
-  // Scroll automático até o item selecionado
+  // Scroll local dentro da lista do seletor (sem usar scrollIntoView, que puxava a tela de fundo!)
+  const listEl = sheet.querySelector('.picker-list');
   const actEl = sheet.querySelector('.picker-opt.active');
-  if (actEl) setTimeout(() => actEl.scrollIntoView({ block: 'center', behavior: 'instant' }), 20);
+  if (listEl && actEl) {
+    requestAnimationFrame(() => {
+      listEl.scrollTop = Math.max(0, actEl.offsetTop - listEl.clientHeight / 2 + actEl.clientHeight / 2);
+    });
+  }
 }
 
 /**

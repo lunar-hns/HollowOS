@@ -20,6 +20,7 @@ import {
 } from '../services/trackers.js';
 import { fetchWeatherForDate } from '../services/weather.js';
 import { renderSaudeSection, renderTrackerSection } from './saude.js';
+import { renderDadosSection } from './rotina.js';
 import { tabGearButton } from '../services/tabConfig.js';
 import { playSfx } from '../services/sound.js';
 
@@ -189,6 +190,13 @@ function renderVidaTodaySubTab() {
           <span class="hub-tile-sub">${plural(careCount, 'pendente', 'pendentes')}</span>
         </span>
       </button>
+      <button type="button" class="hub-tile" data-action="vida-sub" data-sub="dados">
+        <span class="hub-tile-ico">${icon('barChart', 15)}</span>
+        <span class="hub-tile-body">
+          <span class="hub-tile-title">Dados</span>
+          <span class="hub-tile-sub">Hábitos · 30d</span>
+        </span>
+      </button>
       <button type="button" class="hub-tile" data-action="vida-sub" data-sub="estantes">
         <span class="hub-tile-ico">${icon('book', 15)}</span>
         <span class="hub-tile-body">
@@ -210,13 +218,12 @@ function renderVidaTodaySubTab() {
           <span class="hub-tile-sub">${money(monthlyTotal)}/mês</span>
         </span>
       </button>
-      <button type="button" class="hub-tile hub-tile-wide" data-action="vida-sub" data-sub="autoconhecimento">
+      <button type="button" class="hub-tile" data-action="vida-sub" data-sub="autoconhecimento">
         <span class="hub-tile-ico">${icon('sparkles', 15)}</span>
         <span class="hub-tile-body">
           <span class="hub-tile-title">Reflexão</span>
           <span class="hub-tile-sub">Manual pessoal</span>
         </span>
-        <span class="dim" style="flex-shrink:0">${icon('chevronRight', 14)}</span>
       </button>
     </div>
 
@@ -938,6 +945,17 @@ function renderFinancasSubTab() {
 export function renderVida(renderFn = () => {}) {
   const sub = state.subTabs.vida || 'hoje';
   if (sub === 'hoje') return renderVidaTodaySubTab();
+  if (sub === 'dados') {
+    const backBar = `
+      <div class="between mb-3">
+        <div class="row" style="gap:8px">
+          <button type="button" class="btn btn-icon" data-action="vida-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+          <div class="sec-title">Dados & Hábitos</div>
+        </div>
+      </div>
+    `;
+    return backBar + renderDadosSection();
+  }
   if (sub === 'autoconhecimento') return renderAutoconhecimentoSubTab();
   if (sub === 'cuidados' || sub === 'saude' || sub === 'tracker') {
     const backBar = `

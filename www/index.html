@@ -57,7 +57,6 @@
 <footer class="app-footer">
   <span>HOLLOWOS v6.0</span>
   <div class="row-wrap" style="gap:10px">
-    <button type="button" class="footer-link" data-action="open-guide">Guia</button>
     <button type="button" class="footer-link" data-action="open-contact-modal">Sobre & Contato</button>
     <a class="footer-link" href="https://hollowns.com" target="_blank" rel="noopener noreferrer">hollowns.com ↗</a>
     <a class="footer-link" href="https://github.com/lunar-hns/HollowOS" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
@@ -67,8 +66,10 @@
 <!-- ==================== PLAYER FLUTUANTE DE MÚSICA ==================== -->
 <div class="music-mini-bar hidden" id="music-mini-bar" role="region" aria-label="Player de música"></div>
 
-<!-- ==================== BOTÃO FLUTUANTE CONTEXTUAL (+) ==================== -->
-<button type="button" id="app-fab" class="app-fab hidden" aria-label="Adicionar"></button>
+<!-- ==================== BOTÃO FLUTUANTE ESTILO WHATSAPP (+) ==================== -->
+<div class="fab-backdrop hidden" id="fab-backdrop" aria-hidden="true"></div>
+<div class="fab-menu hidden" id="fab-menu" role="menu" aria-label="Ações rápidas"></div>
+<button type="button" id="app-fab" class="app-fab hidden" aria-label="Menu rápido" aria-expanded="false"></button>
 
 <!-- ==================== NAV INFERIOR MOBILE ==================== -->
 <nav class="mob-nav" id="mobile-nav" aria-label="Navegação mobile"></nav>
@@ -78,9 +79,6 @@
 
 <!-- ==================== MODO COZINHA MULTI-TIMER ==================== -->
 <div class="kitchen-overlay hidden" id="kitchen-overlay" role="dialog" aria-modal="true" aria-label="Modo Cozinha"></div>
-
-<!-- ==================== MANUAL & SETUP INICIAL FULLSCREEN ==================== -->
-<div class="guide-overlay hidden" id="guide-overlay" role="dialog" aria-modal="true" aria-label="Guia e Configuração do HollowOS"></div>
 
 <!-- ==================== MODAL REUTILIZÁVEL ==================== -->
 <div class="modal-backdrop hidden" id="modal-backdrop" role="dialog" aria-modal="true">
@@ -95,7 +93,7 @@
 <!-- ==================== TOASTS ==================== -->
 <div class="toast-wrap" id="toast-wrap" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./js/app.js?v=6.2.0"></script>
+<script type="module" src="./js/app.js?v=6.5.0"></script>
 <script>
 setTimeout(function () {
   var m = document.getElementById('app-main');
