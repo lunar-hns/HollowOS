@@ -1,24 +1,27 @@
 import { esc } from '../utils.js';
 import { icon } from '../icons.js';
+import { openActionSheet } from '../ui.js';
 import { haptic } from './permissions.js';
 
 /**
- * Motor universal de Swipe-to-Reveal (Things 3 / Apple Mail style).
- * - Puxar para a DIREITA: revela ação positiva (Concluir / Fixar / Favoritar).
- *   Puxar até o fim dispara automaticamente com feedback tátil.
- * - Puxar para a ESQUERDA: revela ações administrativas (Editar / Excluir / etc.).
- * - Desktop: botão discreto "⋯" aparece ao passar o mouse e abre/fecha a bandeja.
- * - Delegação única no document: zero vazamento de listeners em re-renders.
+ * Motor leve de Swipe-to-Complete + Progressive Disclosure (⋮ Action Sheet).
+ * - Trava direcional estrita: só ativa gesto horizontal quando |dx| >= 18px e |dx| > |dy| * 1.5.
+ * - Animação 100% via GPU (transform: translate3d) com snap-back suave.
+ * - Scroll vertical tem prioridade total (zero briga com listas roláveis no Android WebView).
+ * - Ações secundárias (Editar / Excluir / Mover / etc.) ficam acessíveis no botão discreto ⋮ (bottom sheet)
+ *   ou puxando para a esquerda.
  */
 
-const DIRECTION_LOCK_PX = 8;
-const SNAP_OPEN_PX = 44;
-const INSTANT_TRIGGER_PX = 104;
-const MAX_RIGHT_PULL = 132;
-const MAX_LEFT_TRAY = 220;
+const HORIZONTAL_THRESHOLD_PX = 18;
+const VERTICAL_BAIL_PX = 10;
+const HORIZONTAL_RATIO = 1.5;
+const SNAP_OPEN_PX = 52;
+const INSTANT_TRIGGER_PX = 88;
+const MAX_RIGHT_PULL = 112;
+const MAX_LEFT_TRAY = 196;
 
 let openRow = null;
-let openSide = null; // 'left' (revealed right-swipe tray) | 'right' (revealed left-swipe tray)
+let openSide = null; // 'left' | 'right'
 let suppressClickUntil = 0;
 let initialized = false;
 
@@ -31,15 +34,15 @@ function getTrayWidth(row, side) {
   const sel = side === 'left' ? ':scope > .swipe-tray-left' : ':scope > .swipe-tray-right';
   const tray = row.querySelector(sel);
   if (!tray) return 0;
-  const w = tray.scrollWidth || tray.offsetWidth || 76;
-  return Math.min(side === 'left' ? 92 : MAX_LEFT_TRAY, Math.max(68, w));
+  const w = tray.scrollWidth || tray.offsetWidth || 68;
+  return Math.min(side === 'left' ? 76 : MAX_LEFT_TRAY, Math.max(64, w));
 }
 
 function setRowTranslate(row, x, animate = false) {
   const surface = getSurface(row);
   if (!surface) return;
   surface.style.transition = animate
-    ? 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)'
+    ? 'transform 0.2s cubic-bezier(0.22, 1, 0.36, 1)'
     : 'none';
   surface.style.transform = x === 0 ? '' : `translate3d(${x}px, 0, 0)`;
 }
@@ -77,19 +80,27 @@ function openSwipeTo(row, side) {
   haptic('light');
 }
 
-function toggleDesktopMenu(row) {
+function openRowActionSheet(row) {
   if (!row) return;
-  if (openRow === row && openSide === 'right') {
-    closeSwipeRow(row, true);
-    return;
-  }
-  const hasRightTray = !!row.querySelector(':scope > .swipe-tray-right');
-  const hasLeftTray = !!row.querySelector(':scope > .swipe-tray-left');
-  if (hasRightTray) {
-    openSwipeTo(row, 'right');
-  } else if (hasLeftTray) {
-    openSwipeTo(row, 'left');
-  }
+  const titleEl = row.querySelector('.list-row-title');
+  const title = titleEl?.textContent?.trim() || 'Ações';
+  const buttons = Array.from(row.querySelectorAll(':scope > .swipe-tray-right > .swipe-act'));
+  if (!buttons.length) return;
+
+  const actions = buttons.map((btn) => {
+    const label = btn.getAttribute('aria-label') || btn.textContent?.trim() || 'Ação';
+    const isDanger = btn.classList.contains('swipe-act-danger');
+    const isAccent = btn.classList.contains('swipe-act-accent') || btn.classList.contains('swipe-act-emerald');
+    const svg = btn.querySelector('svg');
+    return {
+      label,
+      iconHtml: svg ? svg.outerHTML : '',
+      tone: isDanger ? 'danger' : (isAccent ? 'accent' : 'default'),
+      onClick: () => btn.click()
+    };
+  });
+
+  openActionSheet({ title, actions });
 }
 
 export function initSwipeEngine() {
@@ -108,12 +119,10 @@ export function initSwipeEngine() {
   let rightW = 0;
   let armed = false;
 
-  // Touch swipe handling (mobile / Android WebView)
   document.addEventListener('touchstart', (e) => {
     if (e.touches.length !== 1) return;
     const row = e.target.closest('.swipe-row');
 
-    // Toque fora da linha aberta -> fecha suavemente
     if (openRow && openRow !== row) {
       closeSwipeRow(openRow, true);
     }
@@ -123,8 +132,7 @@ export function initSwipeEngine() {
       return;
     }
 
-    // Não interceptar gestos iniciados em botões de bandeja já expostos ou inputs
-    if (e.target.closest('.swipe-tray-left, .swipe-tray-right, input, select, textarea')) {
+    if (e.target.closest('.swipe-tray-left, .swipe-tray-right, .swipe-more-btn, input, select, textarea')) {
       activeRow = null;
       return;
     }
@@ -144,26 +152,29 @@ export function initSwipeEngine() {
     armed = false;
     leftW = hasLeftTray ? getTrayWidth(row, 'left') : 0;
     rightW = hasRightTray ? getTrayWidth(row, 'right') : 0;
-
-    if (openRow === row) {
-      baseOffset = openSide === 'left' ? leftW : -rightW;
-    } else {
-      baseOffset = 0;
-    }
+    baseOffset = openRow === row ? (openSide === 'left' ? leftW : -rightW) : 0;
     currentX = baseOffset;
   }, { passive: true });
 
+  // Listener passivo: só move horizontalmente quando passar da trava direcional estrita;
+  // touch-action: pan-y no CSS garante rolagem vertical nativa 60fps sem bloquear o compositor!
   document.addEventListener('touchmove', (e) => {
     if (!activeRow || e.touches.length !== 1) return;
     const t = e.touches[0];
     const dx = t.clientX - startX;
     const dy = t.clientY - startY;
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
 
     if (!locked) {
-      if (Math.abs(dx) < DIRECTION_LOCK_PX && Math.abs(dy) < DIRECTION_LOCK_PX) return;
-      if (Math.abs(dy) > Math.abs(dx) * 1.05) {
+      // Se houve movimento vertical antes de atingir o threshold horizontal, libera imediatamente para scroll
+      if (absY >= VERTICAL_BAIL_PX && absX <= absY * HORIZONTAL_RATIO) {
         locked = 'v';
         activeRow = null;
+        return;
+      }
+      // Trava direcional estrita: exige >= 18px horizontal E |dx| > |dy| * 1.5
+      if (absX < HORIZONTAL_THRESHOLD_PX || absX <= absY * HORIZONTAL_RATIO) {
         return;
       }
       locked = 'h';
@@ -171,29 +182,28 @@ export function initSwipeEngine() {
     }
 
     if (locked !== 'h') return;
-    e.preventDefault();
 
-    let next = baseOffset + dx;
+    // Compensa o threshold inicial para o card deslizar sem salto brusco
+    const adjDx = dx > 0 ? dx - HORIZONTAL_THRESHOLD_PX : dx + HORIZONTAL_THRESHOLD_PX;
+    let next = baseOffset + adjDx;
 
-    // Limites com resistência elástica suave
     if (next > 0) {
       if (!hasLeftTray) {
-        next = Math.min(18, next * 0.15);
+        next = 0;
       } else if (next > MAX_RIGHT_PULL) {
-        next = MAX_RIGHT_PULL + (next - MAX_RIGHT_PULL) * 0.2;
+        next = MAX_RIGHT_PULL + (next - MAX_RIGHT_PULL) * 0.18;
       }
     } else if (next < 0) {
       if (!hasRightTray) {
-        next = Math.max(-18, next * 0.15);
+        next = 0;
       } else if (next < -rightW) {
-        next = -rightW + (next + rightW) * 0.22;
+        next = -rightW + (next + rightW) * 0.18;
       }
     }
 
     currentX = next;
     setRowTranslate(activeRow, next, false);
 
-    // Feedback tátil ao cruzar o ponto de disparo automático na direita
     const instantBtn = activeRow.querySelector(':scope > .swipe-tray-left [data-swipe-instant="1"]');
     const nowArmed = !!(instantBtn && next >= INSTANT_TRIGGER_PX);
     if (nowArmed !== armed) {
@@ -201,7 +211,7 @@ export function initSwipeEngine() {
       activeRow.classList.toggle('swipe-armed', armed);
       if (armed) haptic('medium');
     }
-  }, { passive: false });
+  }, { passive: true });
 
   const finishTouch = () => {
     if (!activeRow) return;
@@ -215,7 +225,6 @@ export function initSwipeEngine() {
     suppressClickUntil = Date.now() + 260;
     row.classList.remove('swipe-dragging');
 
-    // Disparo imediato ao puxar completamente para a direita (ex: concluir/favoritar)
     const instantBtn = row.querySelector(':scope > .swipe-tray-left [data-swipe-instant="1"]');
     if (hasLeftTray && instantBtn && currentX >= INSTANT_TRIGGER_PX) {
       closeSwipeRow(row, true);
@@ -223,26 +232,27 @@ export function initSwipeEngine() {
       return;
     }
 
-    // Snap aberto para a direita (bandeja esquerda)
     if (hasLeftTray && currentX >= SNAP_OPEN_PX) {
-      openSwipeTo(row, 'left');
+      if (instantBtn) {
+        closeSwipeRow(row, true);
+        setTimeout(() => instantBtn.click(), 60);
+      } else {
+        openSwipeTo(row, 'left');
+      }
       return;
     }
 
-    // Snap aberto para a esquerda (bandeja direita)
     if (hasRightTray && currentX <= -SNAP_OPEN_PX) {
       openSwipeTo(row, 'right');
       return;
     }
 
-    // Caso contrário, volta suavemente ao repouso
     closeSwipeRow(row, true);
   };
 
   document.addEventListener('touchend', finishTouch, { passive: true });
   document.addEventListener('touchcancel', finishTouch, { passive: true });
 
-  // Captura de clique: suprime clique fantasma pós-swipe, trata botão ⋯ e fecha linha aberta
   document.addEventListener('click', (e) => {
     if (Date.now() < suppressClickUntil && !e.target.closest('.swipe-tray-left, .swipe-tray-right')) {
       e.preventDefault();
@@ -255,18 +265,17 @@ export function initSwipeEngine() {
       e.preventDefault();
       e.stopPropagation();
       const row = moreBtn.closest('.swipe-row');
-      toggleDesktopMenu(row);
+      closeSwipeRow(row, true);
+      openRowActionSheet(row);
       return;
     }
 
-    // Clicou em uma ação dentro da bandeja -> fecha após disparar
     if (e.target.closest('.swipe-tray-left, .swipe-tray-right')) {
       const row = e.target.closest('.swipe-row');
       setTimeout(() => closeSwipeRow(row, true), 40);
       return;
     }
 
-    // Se havia uma linha aberta e clicou na própria superfície ou fora -> fecha primeiro
     if (openRow) {
       const clickedOpenSurface = openRow.contains(e.target);
       closeSwipeRow(openRow, true);
@@ -286,8 +295,8 @@ function buildDataAttrs(attrs = {}) {
 }
 
 /**
- * Helper declarativo para renderizar uma linha limpa de 2 linhas com ações ocultas no swipe.
- * Mantém a tela limpa e revela ações administrativas somente ao puxar para o lado (ou no ⋯ desktop).
+ * Helper declarativo para renderizar linha limpa de 2 linhas (Título + 1 meta)
+ * com swipe-to-complete limpo e botão discreto ⋮ (abre bottom sheet com ações secundárias).
  */
 export function renderSwipeRow({
   id = '',
@@ -299,20 +308,20 @@ export function renderSwipeRow({
   trailingHtml = '',
   rightSwipe = null,
   leftActions = [],
-  showDesktopMore = true
+  showDesktopMore = true,
+  showMoreAlways = false
 } = {}) {
   const leftTrayHtml = rightSwipe ? `
     <div class="swipe-tray swipe-tray-left">
       <button
         type="button"
-        class="swipe-act swipe-act-${esc(rightSwipe.tone || 'accent')}"
+        class="swipe-act swipe-act-clean swipe-act-${esc(rightSwipe.tone || 'accent')}"
         data-action="${esc(rightSwipe.action)}"
         ${rightSwipe.instant !== false ? 'data-swipe-instant="1"' : ''}
         ${buildDataAttrs(rightSwipe.attrs)}
         aria-label="${esc(rightSwipe.label)}"
       >
-        ${rightSwipe.ico ? icon(rightSwipe.ico, 15) : ''}
-        <span>${esc(rightSwipe.label)}</span>
+        ${rightSwipe.ico ? icon(rightSwipe.ico, 17) : icon('check', 17)}
       </button>
     </div>
   ` : '';
@@ -334,9 +343,9 @@ export function renderSwipeRow({
     </div>
   ` : '';
 
-  const hasAnyTray = !!(rightSwipe || leftActions.length);
-  const moreBtnHtml = (hasAnyTray && showDesktopMore)
-    ? `<button type="button" class="swipe-more-btn" data-swipe-toggle="1" aria-label="Mais ações" title="Ações">${icon('more', 15)}</button>`
+  const hasMenu = leftActions.length > 0 && showDesktopMore;
+  const moreBtnHtml = hasMenu
+    ? `<button type="button" class="swipe-more-btn ${showMoreAlways ? 'always-visible' : ''}" data-swipe-toggle="1" aria-label="Mais ações" title="Ações">${icon('moreVert', 15)}</button>`
     : '';
 
   return `

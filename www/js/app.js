@@ -1,5 +1,5 @@
 import { state, saveState, checkRollover } from './state.js';
-import { getOrderedNavGroups, getGroupForTab, NAV_GROUPS, DAYS_PT, todayISO, todayDayPT, fmtShortDate, uid, esc, toast } from './utils.js';
+import { getOrderedNavGroups, getGroupForTab, NAV_GROUPS, DAYS_PT, todayISO, todayDayPT, fmtShortDate, uid, esc, plural, toast } from './utils.js';
 import { icon } from './icons.js';
 import { openModal, closeModal, isModalOpen, initThemedSelects } from './ui.js';
 import { applyThemePreferences, handleDriveClick, handleDriveChange, handleDriveInput } from './services/drive.js';
@@ -7,7 +7,6 @@ import { handleSessionClick, session, restoreActiveSessionIfAny } from './servic
 import { startNotificationScheduler } from './services/notifications.js';
 import { handlePermissionsClick, haptic } from './services/permissions.js';
 import { initSwipeEngine, closeAllSwipes } from './services/swipe.js';
-import { initTouchFx } from './services/touchFx.js';
 import { playSfx } from './services/sound.js';
 import {
   renderMusicMiniBar,
@@ -68,14 +67,12 @@ function renderTopActions() {
   if (!bar) return;
   const playing = isMusicPlaying();
   bar.innerHTML = `
-    <button type="button" class="btn btn-ghost btn-sm top-act-btn" data-action="open-session-picker" aria-label="Iniciar sessão" title="Sessões guiadas">${icon('play', 13)} <span class="hide-md">Sessão</span></button>
-    <button type="button" class="btn btn-ghost btn-sm top-act-btn music-pill-btn" data-action="open-music-modal" aria-label="Música Lo-fi e Som" title="Música Lo-fi & Som">
+    <button type="button" class="btn btn-ghost btn-sm top-act-btn" data-action="open-session-picker" aria-label="Iniciar sessão" title="Sessões guiadas">${icon('play', 14)} <span class="hide-md">Sessão</span></button>
+    <button type="button" class="btn btn-ghost btn-sm top-act-btn music-pill-btn" data-action="open-music-modal" aria-label="Som e música" title="Som & Música">
       <span id="top-music-eq" class="eq-bars ${playing ? 'playing primary' : ''}" aria-hidden="true"><span></span><span></span><span></span></span>
       <span class="hide-md">Som</span>
     </button>
-    <button type="button" class="btn btn-ghost btn-sm top-act-btn" data-action="open-quick-dump" aria-label="Quick Dump para Inbox" title="Quick Dump">${icon('plus', 14)} <span class="hide-md">Dump</span></button>
-    <button type="button" class="btn btn-ghost btn-sm top-act-btn hide-mob" data-action="open-impulse-modal" aria-label="Freio de impulso" title="Freio de Impulso">${icon('shield', 14)}</button>
-    <button type="button" class="btn btn-ghost btn-sm top-act-btn" data-action="open-drive-modal" aria-label="Configurações" title="Configurações">${icon('settings', 14)}</button>
+    <button type="button" class="btn btn-ghost btn-sm top-act-btn" data-action="open-drive-modal" aria-label="Configurações" title="Configurações">${icon('settings', 15)}</button>
   `;
 }
 
@@ -163,13 +160,15 @@ function setupNavDragAndDrop() {
     });
   }
 
-  // Mobile: segure por 320ms e arraste para reordenar
+  // Mobile: reordenação apenas em long-press intencional (480ms parado) sem listener non-passive
   const mob = document.getElementById('mobile-nav');
   if (mob && !mob.dataset.dndReady) {
     mob.dataset.dndReady = '1';
     let holdTimer = null;
     let dragId = null;
     let hoverId = null;
+    let startX = 0;
+    let startY = 0;
 
     const clearMobDrag = () => {
       if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
@@ -182,25 +181,30 @@ function setupNavDragAndDrop() {
     };
 
     mob.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
       const btn = e.target.closest('.mob-tab[data-group]');
       if (!btn) return;
       const startId = btn.dataset.group;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
       holdTimer = setTimeout(() => {
         dragId = startId;
         btn.classList.add('dragging');
         playSfx('click');
-        if (navigator.vibrate) navigator.vibrate(25);
-      }, 320);
+        if (navigator.vibrate) navigator.vibrate(20);
+      }, 480);
     }, { passive: true });
 
     mob.addEventListener('touchmove', (e) => {
-      if (!dragId) {
-        if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
-        return;
-      }
-      e.preventDefault();
       const touch = e.touches?.[0];
       if (!touch) return;
+      if (!dragId) {
+        if (holdTimer && (Math.abs(touch.clientX - startX) > 6 || Math.abs(touch.clientY - startY) > 6)) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+        }
+        return;
+      }
       const target = document.elementFromPoint(touch.clientX, touch.clientY)?.closest?.('.mob-tab[data-group]');
       mob.querySelectorAll('.mob-tab.drag-over').forEach(el => el.classList.remove('drag-over'));
       if (target && target.dataset.group !== dragId) {
@@ -209,7 +213,7 @@ function setupNavDragAndDrop() {
       } else {
         hoverId = null;
       }
-    }, { passive: false });
+    }, { passive: true });
 
     mob.addEventListener('touchend', () => {
       if (dragId && hoverId && dragId !== hoverId) {
@@ -219,17 +223,38 @@ function setupNavDragAndDrop() {
         suppressNavClickUntil = Date.now() + 250;
       }
       clearMobDrag();
-    });
+    }, { passive: true });
 
-    mob.addEventListener('touchcancel', clearMobDrag);
+    mob.addEventListener('touchcancel', clearMobDrag, { passive: true });
   }
 }
 
+let lastNavOrderKey = '';
+
 function renderNav() {
   const ordered = getOrderedNavGroups(state.ui.navGroupOrder);
+  const orderKey = ordered.map(g => g.id).join(',');
   const activeGroup = getGroupForTab(state.activeTab);
   const desk = document.getElementById('desktop-nav');
   const mob = document.getElementById('mobile-nav');
+
+  // Evita destruir e recriar toda a barra de navegação via innerHTML a cada render
+  if (orderKey === lastNavOrderKey && mob?.children.length && desk?.children.length) {
+    desk.querySelectorAll('.nav-tab[data-group]').forEach(btn => {
+      const active = btn.dataset.group === activeGroup.id;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-current', active ? 'page' : 'false');
+    });
+    mob.querySelectorAll('.mob-tab[data-group]').forEach(btn => {
+      const active = btn.dataset.group === activeGroup.id;
+      btn.classList.toggle('active', active);
+      btn.classList.remove('dragging', 'drag-over');
+      btn.setAttribute('aria-current', active ? 'page' : 'false');
+    });
+    return;
+  }
+
+  lastNavOrderKey = orderKey;
 
   if (desk) {
     desk.innerHTML = ordered.map(grp => {
@@ -413,63 +438,77 @@ function openSessionPickerModal() {
     <button
       type="button"
       class="btn btn-ghost"
-      style="justify-content:space-between;padding:9px 12px"
+      style="justify-content:space-between;padding:7px 10px;min-height:38px"
       data-action="session-start-routine"
       data-id="${esc(routine.id)}"
     >
-      <span class="row" style="gap:8px">${icon('play', 12)} <strong>${esc(routine.name)}</strong> <span class="tiny dim">(${routine.tasks.length} passos)</span></span>
-      <span class="tiny primary">Iniciar →</span>
+      <span class="row" style="gap:7px;min-width:0">${icon('play', 12)} <strong class="trunc-1">${esc(routine.name)}</strong> <span class="tiny dim">${plural(routine.tasks.length, 'passo', 'passos')}</span></span>
+      <span class="tiny primary" style="flex-shrink:0">Iniciar →</span>
     </button>
   `).join('');
 
   openModal(
     'Qual sessão iniciar agora?',
     `
-      <div class="col">
+      <div class="col" style="gap:8px">
         <div class="session-mode-grid">
           <button type="button" class="session-mode-card" data-action="workout-run-flow">
-            <span class="sm-ico">${icon('dumbbell', 16)}</span>
-            <div class="small bold">Corpo & Mente</div>
-            <div class="tiny muted">Sua ordem pessoal de calma, alongamento e o treino agendado de hoje.</div>
+            <span class="sm-ico">${icon('dumbbell', 14)}</span>
+            <div class="session-mode-body">
+              <div class="session-mode-title">Corpo & Mente</div>
+              <div class="session-mode-sub">Calma + treino</div>
+            </div>
           </button>
 
           <button type="button" class="session-mode-card" data-action="study-open-session">
-            <span class="sm-ico">${icon('book', 16)}</span>
-            <div class="small bold">Foco & Estudos</div>
-            <div class="tiny muted">Pomodoro, Sprint TDAH ou Deep Work no curso/matéria agendado de hoje.</div>
+            <span class="sm-ico">${icon('book', 14)}</span>
+            <div class="session-mode-body">
+              <div class="session-mode-title">Foco & Estudos</div>
+              <div class="session-mode-sub">Timer de estudo</div>
+            </div>
           </button>
 
           <button type="button" class="session-mode-card" data-action="open-kitchen-mode">
-            <span class="sm-ico">${icon('flame', 16)}</span>
-            <div class="small bold">Modo Cozinha</div>
-            <div class="tiny muted">Receitas na tela, ingredientes e vários timers simultâneos.</div>
+            <span class="sm-ico">${icon('flame', 14)}</span>
+            <div class="session-mode-body">
+              <div class="session-mode-title">Modo Cozinha</div>
+              <div class="session-mode-sub">Receitas + timers</div>
+            </div>
           </button>
 
           <button type="button" class="session-mode-card" data-action="session-start-news">
-            <span class="sm-ico">${icon('globe', 16)}</span>
-            <div class="small bold">Briefing Diário</div>
-            <div class="tiny muted">Leitura rápida de 5 min com as principais manchetes do dia.</div>
+            <span class="sm-ico">${icon('globe', 14)}</span>
+            <div class="session-mode-body">
+              <div class="session-mode-title">Briefing Diário</div>
+              <div class="session-mode-sub">Manchetes em 5 min</div>
+            </div>
           </button>
 
           <button type="button" class="session-mode-card" data-action="session-start-journal">
-            <span class="sm-ico">${icon('notebook', 16)}</span>
-            <div class="small bold">Escrita nos Cadernos</div>
-            <div class="tiny muted">10 min de escrita livre sem distrações, salva direto nos Cadernos.</div>
+            <span class="sm-ico">${icon('notebook', 14)}</span>
+            <div class="session-mode-body">
+              <div class="session-mode-title">Cadernos</div>
+              <div class="session-mode-sub">10 min de escrita livre</div>
+            </div>
           </button>
 
           <button type="button" class="session-mode-card" data-action="session-start-workout">
-            <span class="sm-ico">${icon('settings', 16)}</span>
-            <div class="small bold">Personalizar Corpo & Mente</div>
-            <div class="tiny muted">Escolha a ordem exata de respiração, meditação, alongamento e treino.</div>
+            <span class="sm-ico">${icon('settings', 14)}</span>
+            <div class="session-mode-body">
+              <div class="session-mode-title">Personalizar</div>
+              <div class="session-mode-sub">Ordem da rotina</div>
+            </div>
           </button>
         </div>
 
-        <div class="label mb-0">Rotinas Guiadas (executam sessões e sub-rotinas incluídas)</div>
-        <div class="col" style="gap:6px">
+        <div class="label mb-0">Rotinas Guiadas</div>
+        <div class="col" style="gap:5px">
           ${routineButtons}
         </div>
       </div>
-    `
+    `,
+    '',
+    { noAutoFocus: true }
   );
 }
 
@@ -648,14 +687,30 @@ const GLOBAL_CLICK_ACTIONS = {
     saveState();
     render();
   },
-  'water-quick-inc': () => {
+  'water-quick-inc': (el) => {
     const cur = Number(state.tracker.waterBlocks) || 0;
-    state.tracker.waterBlocks = cur >= 6 ? 0 : cur + 1;
+    const next = cur >= 6 ? 0 : cur + 1;
+    state.tracker.waterBlocks = next;
     haptic('light');
     playSfx('water');
     saveState();
-    render();
-    toast(`Hidratação: ${(state.tracker.waterBlocks * 0.5).toFixed(1)}L`, state.tracker.waterBlocks >= 6 ? 'emerald' : '');
+    const card = el?.closest?.('.kpi-card');
+    if (card) {
+      const full = next >= 6;
+      card.classList.toggle('kpi-done', full);
+      const pill = card.querySelector('.kpi-pill');
+      if (pill) pill.textContent = full ? 'Meta ✓' : '+500ml';
+      const val = card.querySelector('.kpi-val');
+      if (val) {
+        val.classList.toggle('primary', full);
+        val.innerHTML = `${(next * 0.5).toFixed(1)}L <span class="kpi-sub">/ 3L</span>`;
+      }
+      const bar = card.querySelector('.prog > i');
+      if (bar) bar.style.width = `${Math.round((next / 6) * 100)}%`;
+    } else {
+      render();
+    }
+    toast(`Hidratação: ${(next * 0.5).toFixed(1)}L`, next >= 6 ? 'emerald' : '');
   },
   'open-session-picker': () => openSessionPickerModal(),
   'open-quick-dump': () => openQuickDumpModal()
@@ -804,7 +859,6 @@ checkRollover();
 applyThemePreferences();
 initSwipeEngine();
 initThemedSelects();
-initTouchFx();
 renderTopActions();
 renderMusicMiniBar();
 updateClock();

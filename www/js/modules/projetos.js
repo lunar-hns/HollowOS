@@ -1,5 +1,5 @@
 import { state, saveState } from '../state.js';
-import { uid, esc, safeHref, todayISO, fmtShortDate, money, toast, toastUndo, dispatchAction } from '../utils.js';
+import { uid, esc, safeHref, todayISO, fmtShortDate, money, plural, toast, toastUndo, dispatchAction } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { hasGeminiKey, callGeminiAPI, openGeminiWebWithPrompt, buildTaskBreakdownPrompt } from '../services/ai.js';
@@ -56,7 +56,7 @@ function renderInboxRow(item) {
   const metaParts = [
     `<span>${esc(item.tag || 'Geral')}</span>`,
     item.priority === 'Alta' && !item.done ? `<span class="danger">Alta</span>` : ''
-  ].filter(Boolean).join('<span class="dim">·</span>');
+  ].filter(Boolean).join('<span class="meta-sep">·</span>');
 
   const leftActions = [
     ...(!item.done ? [{ label: 'Focar', ico: 'play', tone: 'accent', action: 'session-start-task-focus', attrs: { id: item.id, title: item.text, min: '25' } }] : []),
@@ -117,19 +117,26 @@ function renderProjectsTodaySubTab() {
 
     <div class="hub-grid mb-3">
       <button type="button" class="hub-tile" data-action="projects-sub" data-sub="ativos">
-        <span class="hub-tile-ico">${icon('folder', 18)}</span>
-        <span class="hub-tile-title">Projetos</span>
-        <span class="hub-tile-sub">${state.projects.length} total${trackedProjects.length ? ` · ${trackedProjects.length} 🔔` : ''}</span>
+        <span class="hub-tile-ico">${icon('folder', 15)}</span>
+        <span class="hub-tile-body">
+          <span class="hub-tile-title">Projetos</span>
+          <span class="hub-tile-sub">${state.projects.length} total${trackedProjects.length ? ` · ${trackedProjects.length} 🔔` : ''}</span>
+        </span>
       </button>
       <button type="button" class="hub-tile" data-action="projects-sub" data-sub="inbox">
-        <span class="hub-tile-ico">${icon('check', 18)}</span>
-        <span class="hub-tile-title">Inbox</span>
-        <span class="hub-tile-sub">${openInbox.length} pendentes</span>
+        <span class="hub-tile-ico">${icon('check', 15)}</span>
+        <span class="hub-tile-body">
+          <span class="hub-tile-title">Inbox</span>
+          <span class="hub-tile-sub">${plural(openInbox.length, 'pendente', 'pendentes')}</span>
+        </span>
       </button>
-      <button type="button" class="hub-tile" data-action="projects-sub" data-sub="ideias">
-        <span class="hub-tile-ico">${icon('sparkles', 18)}</span>
-        <span class="hub-tile-title">Ideias</span>
-        <span class="hub-tile-sub">${(state.ideaBank || []).length} salvas</span>
+      <button type="button" class="hub-tile hub-tile-wide" data-action="projects-sub" data-sub="ideias">
+        <span class="hub-tile-ico">${icon('sparkles', 15)}</span>
+        <span class="hub-tile-body">
+          <span class="hub-tile-title">Ideias</span>
+          <span class="hub-tile-sub">${plural((state.ideaBank || []).length, 'salva', 'salvas')}</span>
+        </span>
+        <span class="dim" style="flex-shrink:0">${icon('chevronRight', 14)}</span>
       </button>
     </div>
 
@@ -148,7 +155,7 @@ function renderProjectsTodaySubTab() {
             surfaceAttrs: `data-action="prj-open" data-id="${esc(na.project.id)}" role="button" tabindex="0"`,
             leadingHtml: `<button type="button" class="chk" data-action="ptask-toggle" data-pid="${esc(na.project.id)}" data-mid="${esc(na.milestoneId)}" data-tid="${esc(na.task.id)}" aria-label="Concluir"></button>`,
             titleHtml: esc(na.task.text),
-            metaHtml: `<span class="primary">${esc(na.project.name)}</span><span class="dim">·</span><span>${esc(na.milestoneTitle)}</span>`,
+            metaHtml: `<span class="primary">${esc(na.project.name)}</span><span class="meta-sep">·</span><span>${esc(na.milestoneTitle)}</span>`,
             trailingHtml: `<button type="button" class="btn btn-icon ${na.project.tracked ? 'primary' : ''}" data-action="prj-toggle-track" data-id="${esc(na.project.id)}" aria-label="Rastrear em Hoje" title="${na.project.tracked ? 'Rastreando em Hoje' : 'Ativar rastreio em Hoje'}">${icon('bell', 14)}</button>`,
             rightSwipe: {
               label: 'Feito',
@@ -375,7 +382,7 @@ function renderProjectsList() {
             `<span>${stats.doneTasks}/${stats.totalTasks} tarefas</span>`,
             project.deadline ? `<span class="amber">${fmtShortDate(project.deadline)}</span>` : '',
             stats.nextAction ? `<span class="dim">${esc(stats.nextAction.task.text)}</span>` : ''
-          ].filter(Boolean).join('<span class="dim">·</span>');
+          ].filter(Boolean).join('<span class="meta-sep">·</span>');
 
           return renderSwipeRow({
             id: project.id,
@@ -468,7 +475,7 @@ function renderIdeasSubTab() {
           const metaParts = [
             `<span>${esc(item.category || 'Geral')}</span>`,
             item.notes ? `<span class="dim">${esc(String(item.notes).replace(/\s+/g, ' ').slice(0, 52))}</span>` : ''
-          ].filter(Boolean).join('<span class="dim">·</span>');
+          ].filter(Boolean).join('<span class="meta-sep">·</span>');
 
           return renderSwipeRow({
             id: item.id,

@@ -2,7 +2,6 @@ import { state, saveState } from '../state.js';
 import { uid, esc, toast } from '../utils.js';
 import { openModal, closeModal } from '../ui.js';
 import { applyWallpaper } from './wallpaper.js';
-import { applyTouchFxPreferences } from './touchFx.js';
 
 /**
  * Temas modernos curados (5 Escuros + 3 Claros) com fallback automático para IDs antigos
@@ -310,7 +309,6 @@ export function applyThemePreferences() {
   if (metaTheme) metaTheme.setAttribute('content', theme.bg);
 
   applyWallpaper();
-  applyTouchFxPreferences();
 }
 
 const PRESET_ACCENTS = [

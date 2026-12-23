@@ -53,7 +53,6 @@ function attachSheetDrag(backdrop, box) {
       return;
     }
 
-    e.preventDefault();
     currentDy = dy;
     box.style.transform = `translate3d(0, ${dy}px, 0)`;
     const progress = Math.min(1, dy / 280);
@@ -85,7 +84,7 @@ function attachSheetDrag(backdrop, box) {
   };
 
   box.addEventListener('touchstart', onStart, { passive: true });
-  box.addEventListener('touchmove', onMove, { passive: false });
+  box.addEventListener('touchmove', onMove, { passive: true });
   box.addEventListener('touchend', onEnd, { passive: true });
   box.addEventListener('touchcancel', onEnd, { passive: true });
 
@@ -257,6 +256,63 @@ export function openSelectSheet({ title = 'Escolher', items = [], selected = '',
   // Scroll automático até o item selecionado
   const actEl = sheet.querySelector('.picker-opt.active');
   if (actEl) setTimeout(() => actEl.scrollIntoView({ block: 'center', behavior: 'instant' }), 20);
+}
+
+/**
+ * Abre um Bottom Sheet curto de ações secundárias (Progressive Disclosure via botão ⋮).
+ * actions: [{ label, iconHtml?, tone?: 'default'|'accent'|'danger', onClick?: fn, action?, attrs? }]
+ */
+export function openActionSheet({ title = 'Ações', actions = [] } = {}) {
+  const backdrop = document.getElementById('picker-backdrop');
+  const sheet = document.getElementById('picker-sheet');
+  if (!backdrop || !sheet || !actions.length) return;
+
+  const buildAttrs = (attrs = {}) =>
+    Object.entries(attrs)
+      .filter(([, v]) => v !== undefined && v !== null && v !== '')
+      .map(([k, v]) => `data-${k}="${esc(String(v))}"`)
+      .join(' ');
+
+  sheet.innerHTML = `
+    <div class="sheet-handle-wrap" aria-hidden="true"><span class="sheet-handle"></span></div>
+    <div class="picker-head">
+      <div class="modal-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">${esc(title)}</div>
+      <button type="button" class="btn btn-icon" id="picker-close-btn" aria-label="Fechar">✕</button>
+    </div>
+    <div class="picker-list">
+      ${actions.map((act, idx) => `
+        <button
+          type="button"
+          class="picker-opt action-sheet-opt ${act.tone === 'danger' ? 'danger' : (act.tone === 'accent' ? 'active' : '')}"
+          data-as-idx="${idx}"
+          ${act.action ? `data-action="${esc(act.action)}"` : ''}
+          ${buildAttrs(act.attrs)}
+        >
+          <span class="row flex-1" style="gap:10px;min-width:0">
+            ${act.iconHtml ? `<span class="action-sheet-ico" aria-hidden="true">${act.iconHtml}</span>` : ''}
+            <span class="picker-opt-lbl" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(act.label)}</span>
+          </span>
+          ${act.meta ? `<span class="tiny mono dim">${esc(act.meta)}</span>` : ''}
+        </button>
+      `).join('')}
+    </div>
+  `;
+
+  backdrop.classList.remove('hidden');
+
+  const closeBtn = document.getElementById('picker-close-btn');
+  if (closeBtn) closeBtn.onclick = () => closePickerSheet();
+
+  sheet.querySelectorAll('[data-as-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const item = actions[Number(btn.dataset.asIdx)];
+      haptic('light');
+      closePickerSheet();
+      if (typeof item?.onClick === 'function') {
+        item.onClick(btn);
+      }
+    });
+  });
 }
 
 function openThemedSelectForEl(sel) {

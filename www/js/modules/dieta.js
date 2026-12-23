@@ -1,5 +1,5 @@
 import { state, saveState } from '../state.js';
-import { DAYS_PT, uid, esc, todayISO, todayDayPT, fmtShortDate, nowHHMM, safeCopy, toast, toastUndo, dispatchAction } from '../utils.js';
+import { DAYS_PT, uid, esc, todayISO, todayDayPT, fmtShortDate, nowHHMM, plural, safeCopy, toast, toastUndo, dispatchAction } from '../utils.js';
 import { openModal, closeModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { reflectSyncToTasks } from '../services/sync.js';
@@ -314,12 +314,12 @@ function renderTodaySubTab() {
 
   return `
     <section class="panel panel-hero page-diet-panel">
-      <div class="between mb-3">
+      <div class="between mb-2">
         <div>
-          <div class="sec-kicker">${todayDay} · ${doneCount}/${state.diet.meals.length} feitas</div>
+          <div class="sec-kicker" id="diet-done-kicker">${todayDay} · ${doneCount}/${state.diet.meals.length} feitas</div>
           <div class="sec-title">Dieta</div>
         </div>
-        <div class="row" style="gap:6px">
+        <div class="row" style="gap:5px">
           ${tabGearButton('02')}
           <button type="button" class="btn btn-sm btn-primary" data-action="open-kitchen-mode">${icon('flame', 13)} Cozinha</button>
         </div>
@@ -332,11 +332,12 @@ function renderTodaySubTab() {
           const plannedCombo = meal.slotKey ? getComboForTodaySlot(meal.slotKey) : null;
           const nut = plannedCombo ? estimateComboNutrition(plannedCombo) : null;
 
+          // Microcopy curta e escaneável (máx. 1 linha; detalhes completos ao tocar)
           const metaParts = [
             `<span>${esc(meal.time)}</span>`,
-            plannedCombo ? `<span class="primary">${esc(plannedCombo.name)}</span>` : `<span>${esc(meal.customDesc || 'Livre hoje')}</span>`,
-            nut ? `<span class="dim">${nut.kcal} kcal · ${nut.proteinG}g P</span>` : ''
-          ].filter(Boolean).join('<span class="dim">·</span>');
+            nut ? `<span class="primary">${nut.kcal} kcal · ${nut.proteinG}g P</span>` : '',
+            plannedCombo ? `<span class="dim">${esc(plannedCombo.name)}</span>` : `<span class="dim">${esc(meal.customDesc || 'Livre')}</span>`
+          ].filter(Boolean).join('<span class="meta-sep">·</span>');
 
           const leftActions = [
             ...(meal.slotKey ? [{ label: 'Trocar', ico: 'swap', tone: 'accent', action: 'meal-swap-sheet', attrs: { id: meal.id } }] : []),
@@ -368,42 +369,38 @@ function renderTodaySubTab() {
         }).join('')}
       </div>
 
-      <!-- HUB DE ACESSO RÁPIDO DA DIETA -->
-      <div class="hub-grid mt-4">
+      <!-- ATALHOS EM GRID 2x2 COMPACTO -->
+      <div class="hub-grid mt-3">
         <button type="button" class="hub-tile" data-action="diet-sub" data-sub="cardapio">
-          <span class="hub-tile-ico">${icon('utensils', 16)}</span>
-          <div class="col" style="gap:1px">
-            <strong class="small">Pratos & Receitas</strong>
-            <span class="tiny dim">${state.diet.combos.length} salvos · ${RECIPE_POOL.length} receitas</span>
-          </div>
-          <span class="dim" style="margin-left:auto">${icon('chevronRight', 15)}</span>
+          <span class="hub-tile-ico">${icon('utensils', 15)}</span>
+          <span class="hub-tile-body">
+            <span class="hub-tile-title">Pratos</span>
+            <span class="hub-tile-sub">${plural(state.diet.combos.length, 'salvo', 'salvos')} · ${RECIPE_POOL.length} rec.</span>
+          </span>
         </button>
 
         <button type="button" class="hub-tile" data-action="diet-sub" data-sub="prep">
-          <span class="hub-tile-ico">${icon('check', 16)}</span>
-          <div class="col" style="gap:1px">
-            <strong class="small">Lista de Compras</strong>
-            <span class="tiny dim">Por corredor · preparo em lote</span>
-          </div>
-          <span class="dim" style="margin-left:auto">${icon('chevronRight', 15)}</span>
+          <span class="hub-tile-ico">${icon('check', 15)}</span>
+          <span class="hub-tile-body">
+            <span class="hub-tile-title">Compras</span>
+            <span class="hub-tile-sub">Por corredor</span>
+          </span>
         </button>
 
         <button type="button" class="hub-tile" data-action="diet-open-generator">
-          <span class="hub-tile-ico">${icon('sparkles', 16)}</span>
-          <div class="col" style="gap:1px">
-            <strong class="small">Gerar Plano</strong>
-            <span class="tiny dim">Montar cardápio sob medida</span>
-          </div>
-          <span class="dim" style="margin-left:auto">${icon('chevronRight', 15)}</span>
+          <span class="hub-tile-ico">${icon('sparkles', 15)}</span>
+          <span class="hub-tile-body">
+            <span class="hub-tile-title">Gerar Plano</span>
+            <span class="hub-tile-sub">Cardápio</span>
+          </span>
         </button>
 
         <button type="button" class="hub-tile" data-action="open-kitchen-mode">
-          <span class="hub-tile-ico">${icon('flame', 16)}</span>
-          <div class="col" style="gap:1px">
-            <strong class="small">Modo Cozinha</strong>
-            <span class="tiny dim">Receitas na tela + multi-timer</span>
-          </div>
-          <span class="dim" style="margin-left:auto">${icon('chevronRight', 15)}</span>
+          <span class="hub-tile-ico">${icon('flame', 15)}</span>
+          <span class="hub-tile-body">
+            <span class="hub-tile-title">Cozinha</span>
+            <span class="hub-tile-sub">Receitas + timers</span>
+          </span>
         </button>
       </div>
     </section>
@@ -548,7 +545,7 @@ function renderCardapioSubTab(subNav) {
               id: combo.id,
               surfaceAttrs: `data-action="open-kitchen-mode" data-id="${esc(combo.id)}" role="button" tabindex="0"`,
               titleHtml: esc(combo.name),
-              metaHtml: `<span class="primary">${nut.kcal} kcal</span><span class="dim">·</span><span>${nut.proteinG}g P</span><span class="dim">·</span><span>${CATEGORY_LABELS[combo.category] || 'Prato'}</span>`,
+              metaHtml: `<span class="primary">${nut.kcal} kcal</span><span class="meta-sep">·</span><span>${nut.proteinG}g P</span><span class="meta-sep">·</span><span>${CATEGORY_LABELS[combo.category] || 'Prato'}</span>`,
               trailingHtml: `<span class="dim">${icon('flame', 14)}</span>`,
               leftActions: [
                 { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'combo-edit', attrs: { id: combo.id } },
@@ -572,7 +569,7 @@ function renderCardapioSubTab(subNav) {
               id: r.id,
               surfaceAttrs: `data-action="open-kitchen-mode" data-id="${esc(r.id)}" role="button" tabindex="0"`,
               titleHtml: esc(r.name),
-              metaHtml: `<span>${r.timeMin}m</span><span class="dim">·</span><span class="primary">${nut.kcal} kcal · ${nut.proteinG}g P</span><span class="dim">·</span><span>${CATEGORY_LABELS[r.category]}</span>`,
+              metaHtml: `<span>${r.timeMin}m</span><span class="meta-sep">·</span><span class="primary">${nut.kcal} kcal · ${nut.proteinG}g P</span><span class="meta-sep">·</span><span>${CATEGORY_LABELS[r.category]}</span>`,
               trailingHtml: `<button type="button" class="btn btn-xs ${alreadyAdded ? 'btn-ghost' : 'btn-cyan'}" data-action="recipe-add-combo" data-id="${esc(r.id)}">${alreadyAdded ? '✓ Salvo' : '+ Salvar'}</button>`,
               rightSwipe: {
                 label: alreadyAdded ? 'Cozinhar' : 'Salvar',
@@ -1280,7 +1277,7 @@ const CLICK_ACTIONS = {
                 <button type="button" class="shop-rem-row ${active ? 'is-selected' : ''}" data-pick-combo="${esc(c.id)}">
                   <div class="list-row-body" style="text-align:left">
                     <div class="list-row-title">${esc(c.name)}</div>
-                    <div class="list-row-meta"><span class="primary">${nut.kcal} kcal</span><span class="dim">·</span><span>${nut.proteinG}g P</span><span class="dim">·</span><span>${nut.carbsG}g C</span></div>
+                    <div class="list-row-meta"><span class="primary">${nut.kcal} kcal</span><span class="meta-sep">·</span><span>${nut.proteinG}g P</span><span class="meta-sep">·</span><span>${nut.carbsG}g C</span></div>
                   </div>
                   ${active ? `<span class="tiny mono primary">✓</span>` : ''}
                 </button>
@@ -1326,6 +1323,21 @@ const CLICK_ACTIONS = {
     haptic(meal.done ? 'success' : 'light');
     playSfx(meal.done ? 'check' : 'uncheck');
     saveState();
+
+    const kicker = document.getElementById('diet-done-kicker');
+    const row = el.closest('.swipe-row');
+    if (kicker && row) {
+      const chk = el.classList.contains('chk') ? el : row.querySelector('.chk');
+      if (chk) {
+        chk.classList.toggle('on', meal.done);
+        chk.setAttribute('aria-pressed', String(meal.done));
+        chk.textContent = meal.done ? '✓' : '';
+      }
+      row.classList.toggle('is-done', meal.done);
+      const doneCount = state.diet.meals.filter(m => m.done).length;
+      kicker.textContent = `${todayDayPT()} · ${doneCount}/${state.diet.meals.length} feitas`;
+      return;
+    }
     render();
   },
   'meal-add': (_, render) => openMealModal(null, render),

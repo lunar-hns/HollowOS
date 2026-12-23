@@ -11,13 +11,6 @@ import {
   applyThemePreferences,
   openCustomThemeCreatorModal
 } from './themes.js';
-import {
-  TOUCH_FX_MODES,
-  TOUCH_FX_COLORS,
-  TOUCH_FX_INTENSITIES,
-  applyTouchFxPreferences,
-  burstTouchFxDemo
-} from './touchFx.js';
 import { applyWallpaper, WALLPAPER_PRESETS } from './wallpaper.js';
 import {
   getNotificationPermission,
@@ -448,7 +441,6 @@ function renderSettingsAparenciaTab() {
   const surface = state.ui.surface || 'solid';
   const glass = state.ui.glass || { blur: 16, opacity: 0.64, scrim: 0.56, noise: true };
   const wp = state.ui.wallpaper || { mode: 'topo', preset: 'obsidian-mesh', seed: 42, levels: 12, opacity: 0.16, imageUrl: '', dim: 0.56 };
-  const tfx = state.ui.touchFx || { mode: 'stars', color: 'accent', intensity: 'normal' };
   const animationsOn = state.ui.animations !== false;
 
   const blurVal = Math.max(4, Math.min(28, Math.round(Number(glass.blur ?? 16))));
@@ -466,26 +458,23 @@ function renderSettingsAparenciaTab() {
       <div class="theme-swatch-card ${active ? 'active' : ''}">
         <button type="button" class="row flex-1 theme-swatch-btn" data-action="${actionName}" data-tid="${esc(thm.id)}" aria-pressed="${active}">
           <span class="theme-swatch-dot" style="background:linear-gradient(135deg,${esc(thm.bg)} 50%,${esc(thm.primary)} 50%);border-color:${esc(thm.border || 'var(--border-default)')}"></span>
-          <span class="col" style="gap:1px;min-width:0">
-            <span class="tiny bold">${esc(thm.name)}</span>
-            <span class="tiny dim">${esc(thm.tagline || '')}</span>
-          </span>
+          <span class="theme-swatch-name">${esc(thm.name)}</span>
         </button>
         ${isCustom ? `
-          <button type="button" class="btn btn-icon" data-action="theme-edit" data-tid="${esc(thm.id)}" aria-label="Editar tema">${icon('edit', 12)}</button>
-          <button type="button" class="btn btn-icon danger" data-action="theme-del" data-tid="${esc(thm.id)}" aria-label="Excluir tema">✕</button>
+          <button type="button" class="btn btn-icon" style="width:24px;height:24px;min-width:24px;min-height:24px" data-action="theme-edit" data-tid="${esc(thm.id)}" aria-label="Editar tema">${icon('edit', 11)}</button>
+          <button type="button" class="btn btn-icon danger" style="width:24px;height:24px;min-width:24px;min-height:24px" data-action="theme-del" data-tid="${esc(thm.id)}" aria-label="Excluir tema">✕</button>
         ` : ''}
       </div>
     `;
   };
 
   return `
-    <div class="col" style="gap:12px">
-      <!-- TEMA + MODO AUTOMÁTICO (DISPOSITIVO) -->
+    <div class="col" style="gap:10px">
+      <!-- TEMA + MODO AUTOMÁTICO (GRID COMPACTO 3 COLUNAS) -->
       <div class="settings-section col">
         <div class="between">
           <div class="small bold">Tema</div>
-          <button type="button" class="btn btn-xs btn-primary" data-action="theme-create">+ Criar Tema</button>
+          <button type="button" class="btn btn-xs btn-primary" data-action="theme-create">+ Criar</button>
         </div>
 
         <div class="seg-control" role="radiogroup" aria-label="Modo do tema">
@@ -494,58 +483,24 @@ function renderSettingsAparenciaTab() {
         </div>
 
         ${themeMode === 'auto' ? `
-          <div class="col" style="gap:10px">
-            <div class="tiny muted">Troca sozinho quando o seu aparelho alternar entre Claro e Escuro.</div>
+          <div class="col" style="gap:8px">
             <div>
-              <div class="label">No Modo Escuro</div>
-              <div class="grid-2">${darkThemes.map(t => renderThemeCard(t, themeDarkId, 'theme-select-dark')).join('')}</div>
+              <div class="label">Escuro</div>
+              <div class="theme-compact-grid">${darkThemes.map(t => renderThemeCard(t, themeDarkId, 'theme-select-dark')).join('')}</div>
             </div>
             <div>
-              <div class="label">No Modo Claro</div>
-              <div class="grid-2">${lightThemes.map(t => renderThemeCard(t, themeLightId, 'theme-select-light')).join('')}</div>
+              <div class="label">Claro</div>
+              <div class="theme-compact-grid">${lightThemes.map(t => renderThemeCard(t, themeLightId, 'theme-select-light')).join('')}</div>
             </div>
           </div>
         ` : `
-          <div class="col" style="gap:8px">
+          <div class="col" style="gap:6px">
             <div class="label mb-0">Escuros</div>
-            <div class="grid-2">${darkThemes.map(t => renderThemeCard(t, currentThemeId, 'theme-select')).join('')}</div>
+            <div class="theme-compact-grid">${darkThemes.map(t => renderThemeCard(t, currentThemeId, 'theme-select')).join('')}</div>
             <div class="label mb-0 mt-1">Claros</div>
-            <div class="grid-2">${lightThemes.map(t => renderThemeCard(t, currentThemeId, 'theme-select')).join('')}</div>
+            <div class="theme-compact-grid">${lightThemes.map(t => renderThemeCard(t, currentThemeId, 'theme-select')).join('')}</div>
           </div>
         `}
-      </div>
-
-      <!-- EFEITO AO PASSAR O DEDO NA TELA -->
-      <div class="settings-section col">
-        <div class="between">
-          <div class="small bold">Efeito ao Tocar</div>
-          <span class="tiny dim mono">Arraste na tela</span>
-        </div>
-        <div class="seg-scroll" role="radiogroup" aria-label="Efeito de toque">
-          ${TOUCH_FX_MODES.map(m => `
-            <button type="button" class="seg-chip ${tfx.mode === m.id ? 'active' : ''}" data-action="touchfx-mode" data-mode="${m.id}">${m.label}</button>
-          `).join('')}
-        </div>
-        ${tfx.mode !== 'off' ? `
-          <div class="col" style="gap:6px;margin-top:4px">
-            <div class="between" style="gap:6px">
-              <span class="tiny muted">Cor</span>
-              <div class="row" style="gap:4px">
-                ${TOUCH_FX_COLORS.map(c => `
-                  <button type="button" class="btn btn-xs ${tfx.color === c.id ? 'btn-cyan' : 'btn-ghost'}" data-action="touchfx-color" data-color="${c.id}">${c.label}</button>
-                `).join('')}
-              </div>
-            </div>
-            <div class="between" style="gap:6px">
-              <span class="tiny muted">Intensidade</span>
-              <div class="row" style="gap:4px">
-                ${TOUCH_FX_INTENSITIES.map(i => `
-                  <button type="button" class="btn btn-xs ${tfx.intensity === i.id ? 'btn-cyan' : 'btn-ghost'}" data-action="touchfx-intensity" data-val="${i.id}">${i.label}</button>
-                `).join('')}
-              </div>
-            </div>
-          </div>
-        ` : ''}
       </div>
 
       <!-- CANTOS / GEOMETRIA -->
@@ -947,7 +902,8 @@ export function openDriveModal(render = lastRenderFn) {
   openModal(
     'Configurações',
     tabNav + bodyHtml,
-    `<button type="button" class="btn btn-ghost" data-action="close-modal">Fechar</button>`
+    '',
+    { noAutoFocus: true }
   );
 }
 
@@ -1127,33 +1083,6 @@ const CLICK_ACTIONS = {
     if (state.ui.themeDarkId === el.dataset.tid) state.ui.themeDarkId = 'obsidian';
     if (state.ui.themeLightId === el.dataset.tid) state.ui.themeLightId = 'paper';
     applyThemePreferences();
-    saveState();
-    openDriveModal(render);
-  },
-  'touchfx-mode': (el, render) => {
-    state.ui.touchFx = state.ui.touchFx || { mode: 'stars', color: 'accent', intensity: 'normal' };
-    state.ui.touchFx.mode = el.dataset.mode || 'off';
-    playSfx('click');
-    applyTouchFxPreferences();
-    burstTouchFxDemo();
-    saveState();
-    openDriveModal(render);
-  },
-  'touchfx-color': (el, render) => {
-    state.ui.touchFx = state.ui.touchFx || { mode: 'stars', color: 'accent', intensity: 'normal' };
-    state.ui.touchFx.color = el.dataset.color || 'accent';
-    playSfx('click');
-    applyTouchFxPreferences();
-    burstTouchFxDemo();
-    saveState();
-    openDriveModal(render);
-  },
-  'touchfx-intensity': (el, render) => {
-    state.ui.touchFx = state.ui.touchFx || { mode: 'stars', color: 'accent', intensity: 'normal' };
-    state.ui.touchFx.intensity = el.dataset.val || 'normal';
-    playSfx('click');
-    applyTouchFxPreferences();
-    burstTouchFxDemo();
     saveState();
     openDriveModal(render);
   },
@@ -1438,7 +1367,7 @@ export function handleDriveChange(act, el, render) {
         if (!parsed || typeof parsed !== 'object') throw new Error('inválido');
         replaceState(parsed);
         applyThemePreferences();
-        saveState();
+        saveState({ immediate: true });
         closeModal();
         render();
         toast('Backup importado!', 'emerald');

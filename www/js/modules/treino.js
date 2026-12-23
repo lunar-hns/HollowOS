@@ -1,5 +1,5 @@
 import { state, saveState } from '../state.js';
-import { DAYS_PT, uid, esc, safeHref, todayISO, todayDayPT, fmtShortDate, fmtTimer, fmtDurationShort, toast, toastUndo, dispatchAction } from '../utils.js';
+import { DAYS_PT, uid, esc, safeHref, todayISO, todayDayPT, fmtShortDate, fmtTimer, fmtDurationShort, plural, toast, toastUndo, dispatchAction } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { restTimer, startRest, adjustRest, stopRest } from '../services/timer.js';
@@ -412,7 +412,29 @@ function launchDirectSplit(locKey, split) {
   });
 }
 
-/* -------------------- RENDER: HUB PRINCIPAL DE TREINO (ZERO SUB-ABAS REPETIDAS) -------------------- */
+/* -------------------- BARRA SUPERIOR COMPACTA DE MODALIDADES (SEM SCROLL P/ TROCAR) -------------------- */
+function renderModalityTopBar(activeModId = '') {
+  const modalities = ensureWorkoutModalities();
+  return `
+    <div class="modality-pill-bar" role="tablist" aria-label="Modalidades de treino">
+      <button type="button" role="tab" aria-selected="${!activeModId}" class="notes-tag-pill ${!activeModId ? 'active' : ''}" data-action="modality-back">Hoje</button>
+      ${modalities.map(mod => `
+        <button
+          type="button"
+          role="tab"
+          aria-selected="${activeModId === mod.id}"
+          class="notes-tag-pill ${activeModId === mod.id ? 'active' : ''}"
+          data-action="modality-open"
+          data-mid="${esc(mod.id)}"
+        >${esc(mod.name)}</button>
+      `).join('')}
+      <button type="button" class="notes-tag-pill" data-action="modality-add" aria-label="Nova modalidade">+ Nova</button>
+      <button type="button" class="notes-tag-pill" data-action="workout-wizard" aria-label="Ordem da sessão" title="Ordem Corpo & Mente">${icon('sliders', 12)}</button>
+    </div>
+  `;
+}
+
+/* -------------------- RENDER: HUB PRINCIPAL DE TREINO (MODALIDADES NO TOPO + DESCANSO UNIFICADO) -------------------- */
 function renderWorkoutHub() {
   const today = todayISO();
   const workoutDone = state.tracker.workoutDoneDate === today;
@@ -421,53 +443,54 @@ function renderWorkoutHub() {
   const exercises = !sched.isOff && sched.split ? sched.split.exercises : [];
   const exDoneCount = exercises.filter(ex => isExerciseDoneToday(ex.id)).length;
   const totalSets = exercises.reduce((sum, ex) => sum + (Number(ex.sets) || 0), 0);
-  const modalities = ensureWorkoutModalities();
   const schedLocName = sched.loc ? getLocationMeta(sched.loc).short : '';
 
   return `
+    ${renderModalityTopBar('')}
+
     <!-- TREINO DE HOJE -->
     <section class="panel panel-hero page-workout-panel">
-      <div class="between mb-3">
-        <div>
+      <div class="between mb-2" style="gap:8px">
+        <div class="flex-1" style="min-width:0">
           <div class="sec-kicker">${sched.day} · Treino</div>
-          <div class="sec-title">
+          <div class="sec-title trunc-1">
             ${sched.isOff ? 'Dia de Descanso' : `${esc(schedLocName)} · ${esc(sched.split.name)}`}
           </div>
         </div>
-        <div class="row" style="gap:6px">
+        <div class="row" style="gap:5px;flex-shrink:0">
           <button type="button" class="btn btn-xs ${workoutDone ? 'btn-cyan' : 'btn-ghost'}" data-action="workout-toggle-today">${workoutDone ? '✓ Feito' : 'Concluir'}</button>
           <button type="button" class="btn btn-sm btn-primary" data-action="workout-run-flow">${icon('play', 12)} Iniciar</button>
         </div>
       </div>
 
       ${!sched.isOff && sched.split ? `
-        <div class="workout-stat-strip mb-3">
+        <div class="workout-stat-strip mb-2">
           <div class="workout-stat-box">
             <span class="tiny mono dim">FEITOS</span>
-            <strong class="mono primary">${exDoneCount}/${exercises.length}</strong>
+            <strong class="mono primary" id="workout-done-count">${exDoneCount}/${exercises.length}</strong>
           </div>
           <div class="workout-stat-box">
             <span class="tiny mono dim">SÉRIES</span>
             <strong class="mono">${totalSets}</strong>
           </div>
-          <div class="workout-stat-box">
-            <span class="tiny mono dim">DESCANSO</span>
-            <strong class="mono ${restActive ? 'primary' : ''}" id="rest-val" style="font-variant-numeric:tabular-nums">${fmtTimer(restTimer.sec)}</strong>
-          </div>
         </div>
 
-        <div class="rest-quick-bar mb-3">
-          <div class="row" style="gap:6px">
+        <!-- BARRA ÚNICA DE TIMER DE DESCANSO -->
+        <div class="workout-rest-unified mb-2 ${restActive ? 'active' : ''}">
+          <div class="row" style="gap:8px">
+            <span class="tiny mono dim">DESCANSO</span>
+            <strong class="workout-rest-clock ${restActive ? 'primary' : ''}" id="rest-val">${fmtTimer(restTimer.sec)}</strong>
+          </div>
+          <div class="row" style="gap:4px">
             ${restActive ? `
               <button type="button" class="btn btn-xs btn-ghost" data-action="rest-adj" data-delta="-15">−15s</button>
               <button type="button" class="btn btn-xs btn-ghost" data-action="rest-adj" data-delta="15">+15s</button>
               <button type="button" class="btn btn-xs btn-rose" data-action="rest-stop">Parar</button>
-            ` : `<span class="tiny mono dim">DESCANSO</span>`}
-          </div>
-          <div class="row" style="gap:4px">
-            <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="60">60s</button>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="90">90s</button>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="120">2m</button>
+            ` : `
+              <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="60">60s</button>
+              <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="90">90s</button>
+              <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="120">2m</button>
+            `}
           </div>
         </div>
 
@@ -475,53 +498,8 @@ function renderWorkoutHub() {
           ${exercises.map((ex, idx) => renderExerciseRow(ex, idx, true)).join('')}
         </div>
       ` : `
-        <p class="small muted">Nenhum treino agendado para hoje — escolha qualquer modalidade abaixo para treinar ou alongar.</p>
+        <p class="small muted">Descanso agendado — selecione uma modalidade no topo se quiser treinar ou alongar.</p>
       `}
-    </section>
-
-    <!-- HUB DE MODALIDADES (CARDS CRIÁVEIS PELO USUÁRIO) -->
-    <section class="panel">
-      <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Suas modalidades</div>
-          <div class="sec-title">Treinos & Mobilidade</div>
-        </div>
-        <div class="row" style="gap:4px">
-          <button type="button" class="btn btn-icon" data-action="workout-wizard" aria-label="Ordem da sessão" title="Ordem da sessão">${icon('sliders', 15)}</button>
-          <button type="button" class="btn btn-xs btn-cyan" data-action="modality-add">+ Modalidade</button>
-        </div>
-      </div>
-
-      <div class="hub-card-grid">
-        ${modalities.map(mod => {
-          if (mod.kind === 'stretch') {
-            const rtCount = (state.workout?.stretching?.routines || []).length;
-            return `
-              <button type="button" class="modality-card" data-action="modality-open" data-mid="${esc(mod.id)}">
-                <div class="between">
-                  <span class="hub-tile-ico">${icon('activity', 17)}</span>
-                  <span class="dim">${icon('chevronRight', 15)}</span>
-                </div>
-                <strong class="small" style="font-size:15px">${esc(mod.name)}</strong>
-                <span class="tiny muted">${rtCount} ${rtCount === 1 ? 'rotina' : 'rotinas'} de mobilidade</span>
-              </button>
-            `;
-          }
-          const loc = state.workout.locations?.[mod.locKey || mod.id] || { splits: [] };
-          const splitsCount = (loc.splits || []).length;
-          const exCount = (loc.splits || []).reduce((s, sp) => s + (sp.exercises?.length || 0), 0);
-          return `
-            <button type="button" class="modality-card" data-action="modality-open" data-mid="${esc(mod.id)}">
-              <div class="between">
-                <span class="hub-tile-ico">${icon('dumbbell', 17)}</span>
-                <span class="dim">${icon('chevronRight', 15)}</span>
-              </div>
-              <strong class="small" style="font-size:15px">${esc(mod.name)}</strong>
-              <span class="tiny muted">${splitsCount} ${splitsCount === 1 ? 'treino' : 'treinos'} · ${exCount} exerc.</span>
-            </button>
-          `;
-        }).join('')}
-      </div>
     </section>
   `;
 }
@@ -615,15 +593,25 @@ function renderInlineExercisePicker(locKey) {
   `;
 }
 
-/* -------------------- RENDER: EXERCÍCIO ESTILO HEVY / STRONG (2 LINHAS + SWIPE) -------------------- */
+/* -------------------- RENDER: EXERCÍCIO ESTILO HEVY / STRONG (2 LINHAS + MICROCOPY DIRETA) -------------------- */
+function shortRepsLabel(reps) {
+  const raw = String(reps || 'livre').trim();
+  if (/falha|no reps/i.test(raw)) return 'falha';
+  return raw;
+}
+
+function shortGroupLabel(group) {
+  return String(group || '').replace(/\s*\([^)]*\)/g, '').trim();
+}
+
 function renderExerciseRow(ex, idx, checkable = false) {
   const done = checkable && isExerciseDoneToday(ex.id);
+  const shortGrp = shortGroupLabel(ex.group);
   const metaParts = [
-    `<span class="primary">${ex.sets}× ${esc(ex.reps || 'livre')}</span>`,
-    ex.load ? `<span>${esc(ex.load)}</span>` : '',
-    ex.group ? `<span class="dim">${esc(ex.group)}</span>` : '',
+    `<span class="primary">${ex.sets}× ${esc(shortRepsLabel(ex.reps))}</span>`,
+    shortGrp ? `<span class="dim">${esc(shortGrp)}</span>` : '',
     ex.restSec ? `<span class="dim">${ex.restSec}s</span>` : ''
-  ].filter(Boolean).join('<span class="dim">·</span>');
+  ].filter(Boolean).join('<span class="meta-sep">·</span>');
 
   const leadingHtml = checkable
     ? `<button type="button" class="chk ${done ? 'on' : ''}" data-action="ex-check-today" data-id="${esc(ex.id)}" aria-label="Marcar ${esc(ex.name)}" aria-pressed="${done}">${done ? '✓' : ''}</button>`
@@ -713,16 +701,16 @@ function renderTreinarSubTab() {
   const isCustomMod = mod && mod.id !== 'academia' && mod.id !== 'alongamento';
 
   return `
+    ${renderModalityTopBar(mod?.id || locKey)}
     <section class="panel page-workout-panel">
-      <div class="between mb-3" style="gap:8px">
+      <div class="between mb-2" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
-          <button type="button" class="btn btn-icon" data-action="modality-back" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
           <div style="min-width:0">
             <div class="sec-kicker">Modalidade</div>
-            <div class="sec-title">${esc(mod?.name || getLocationMeta(locKey).short)}</div>
+            <div class="sec-title trunc-1">${esc(mod?.name || getLocationMeta(locKey).short)}</div>
           </div>
         </div>
-        <div class="row" style="gap:4px">
+        <div class="row" style="gap:4px;flex-shrink:0">
           ${isCustomMod ? `<button type="button" class="btn btn-icon danger" data-action="modality-del" data-mid="${esc(mod.id)}" aria-label="Remover modalidade">${icon('trash', 14)}</button>` : ''}
           <button type="button" class="btn btn-xs btn-cyan" data-action="open-ex-library">${icon('search', 12)} Biblioteca</button>
           ${activeSplit ? `<button type="button" class="btn btn-xs btn-primary" data-action="workout-start-direct">${icon('play', 11)} Treinar</button>` : ''}
@@ -895,7 +883,7 @@ function renderMenteSubTab() {
           id: pat.id,
           surfaceAttrs: `data-action="breath-run" data-id="${esc(pat.id)}" role="button" tabindex="0"`,
           titleHtml: esc(pat.name),
-          metaHtml: `<span class="primary">${pat.inhale}s · ${pat.hold1}s · ${pat.exhale}s${pat.hold2 ? ` · ${pat.hold2}s` : ''}</span><span class="dim">·</span><span>${pat.cycles}×</span>${pat.desc ? `<span class="dim">· ${esc(pat.desc)}</span>` : ''}`,
+          metaHtml: `<span class="primary">${pat.inhale}s · ${pat.hold1}s · ${pat.exhale}s${pat.hold2 ? ` · ${pat.hold2}s` : ''}</span><span class="meta-sep">·</span><span>${pat.cycles}×</span>${pat.desc ? `<span class="meta-sep">·</span><span class="dim">${esc(pat.desc)}</span>` : ''}`,
           trailingHtml: `<span class="primary">${icon('play', 14)}</span>`,
           rightSwipe: { label: 'Iniciar', ico: 'play', tone: 'accent', action: 'breath-run', attrs: { id: pat.id } },
           leftActions: [
@@ -943,14 +931,12 @@ function renderAlongamentoSubTab() {
   const stretchPool = EXERCISE_POOL.filter(p => p.env === 'alongamento');
 
   return `
+    ${renderModalityTopBar('alongamento')}
     <section class="panel page-workout-panel">
-      <div class="between mb-3">
-        <div class="row" style="gap:8px">
-          <button type="button" class="btn btn-icon" data-action="modality-back" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div>
-            <div class="sec-kicker">Modalidade</div>
-            <div class="sec-title">Alongamentos</div>
-          </div>
+      <div class="between mb-2">
+        <div>
+          <div class="sec-kicker">Mobilidade</div>
+          <div class="sec-title">Alongamentos</div>
         </div>
         <button type="button" class="btn btn-xs btn-cyan" data-action="str-routine-add">+ Rotina</button>
       </div>
@@ -976,7 +962,7 @@ function renderAlongamentoSubTab() {
                   id: item.id,
                   surfaceAttrs: `data-action="str-item-demo" data-rid="${esc(rt.id)}" data-id="${esc(item.id)}" role="button" tabindex="0"`,
                   titleHtml: esc(item.name),
-                  metaHtml: `<span class="primary">${fmtDurationShort(item.durationSec)}</span>${item.note ? `<span class="dim">· ${esc(item.note)}</span>` : ''}`,
+                  metaHtml: `<span class="primary">${fmtDurationShort(item.durationSec)}</span>${item.note ? `<span class="meta-sep">·</span><span class="dim">${esc(item.note)}</span>` : ''}`,
                   trailingHtml: `<span class="tiny mono dim">GIF</span>`,
                   leftActions: [
                     { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'str-item-edit', attrs: { rid: rt.id, id: item.id } },
@@ -1400,7 +1386,7 @@ const CLICK_ACTIONS = {
   'rest-adj': (el) => adjustRest(el.dataset.delta),
   'rest-stop': (_, render) => { stopRest(); render(); },
   'ex-check-today': (el, render) => {
-    const { ex } = findSplitAndExercise(el.dataset.id);
+    const { split, ex } = findSplitAndExercise(el.dataset.id);
     if (!ex) return;
     const today = todayISO();
     state.tracker.workoutExDone = state.tracker.workoutExDone || {};
@@ -1409,11 +1395,28 @@ const CLICK_ACTIONS = {
     state.tracker.workoutExDone[today][ex.id] = next;
     haptic(next ? 'success' : 'light');
     playSfx(next ? 'check' : 'uncheck');
+    saveState();
+
     if (next && Number(ex.restSec) > 0) {
       startRest(Number(ex.restSec));
+      render();
+      return;
     }
-    saveState();
-    render();
+
+    const row = el.closest('.swipe-row');
+    const chk = el.classList.contains('chk') ? el : row?.querySelector('.chk');
+    if (chk) {
+      chk.classList.toggle('on', next);
+      chk.setAttribute('aria-pressed', String(next));
+      chk.textContent = next ? '✓' : '';
+    }
+    if (row) row.classList.toggle('is-done', next);
+
+    const cntEl = document.getElementById('workout-done-count');
+    if (cntEl && split) {
+      const doneCnt = split.exercises.filter(x => isExerciseDoneToday(x.id)).length;
+      cntEl.textContent = `${doneCnt}/${split.exercises.length}`;
+    }
   },
   'ex-demo': (el, render) => {
     const { ex } = findSplitAndExercise(el.dataset.id);

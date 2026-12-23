@@ -225,10 +225,10 @@
 }
 
 /* ==================== MODO GLASS (data-surface="glass") ==================== */
-/* Regra de ouro: backdrop-filter APENAS em containers de Nível 1.
-   Elementos internos usam fundo translúcido simples sem blur (performance Android + nitidez). */
+/* Performance Android WebView 60fps: sem backdrop-filter em cards/painéis/listas roláveis.
+   Usa superfícies translúcidas leves com borda de 1px; blur restrito a overlays estáticos em desktop. */
 :root[data-surface="glass"] {
-  --topbar-bg: rgba(var(--surface-0-rgb), calc(var(--glass-alpha) + 0.08));
+  --topbar-bg: rgba(var(--surface-0-rgb), calc(var(--glass-alpha) + 0.16));
 }
 
 :root[data-surface="glass"] .topbar,
@@ -238,32 +238,32 @@
 :root[data-surface="glass"] .modal-box,
 :root[data-surface="glass"] .music-mini-bar,
 :root[data-surface="glass"] .kpi-strip {
-  background: var(--glass-surface-1);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-  border-top: 1px solid var(--glass-specular-top);
-  border-left: 1px solid var(--glass-specular-left);
-  border-bottom: 1px solid var(--glass-specular-bottom);
-  border-right: 1px solid var(--glass-specular-right);
-  box-shadow: var(--shadow-sm);
+  background: rgba(var(--surface-1-rgb), max(var(--glass-alpha), 0.78));
+  border: 1px solid var(--border-default);
+  box-shadow: none;
+}
+
+@media (min-width: 721px) {
+  :root[data-surface="glass"] .topbar,
+  :root[data-surface="glass"] .modal-box {
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
 }
 
 :root[data-surface="glass"] .topbar {
   border-top: none;
   border-left: none;
   border-right: none;
-  border-bottom: 1px solid var(--glass-specular-top);
-  transform: translateZ(0);
-  contain: layout style;
+  border-bottom: 1px solid var(--border-default);
 }
 
 :root[data-surface="glass"] .mob-nav {
   border-bottom: none;
   border-left: none;
   border-right: none;
-  border-top: 1px solid var(--glass-specular-top);
-  transform: translateZ(0);
-  contain: layout style;
+  border-top: 1px solid var(--border-default);
+  background: rgba(var(--surface-0-rgb), 0.94);
 }
 
 /* Nível 2 dentro de containers Glass: ZERO backdrop-filter (sem vidro sobre vidro) */
@@ -557,11 +557,18 @@ textarea {
 .mb-3 { margin-bottom: var(--space-3); }
 .mb-4 { margin-bottom: var(--space-4); }
 
-.touch-fx-canvas {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 125;
-  pointer-events: none;
+/* Truncamento utilitário global */
+.trunc-1 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trunc-2 {
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }

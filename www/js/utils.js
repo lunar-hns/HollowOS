@@ -217,6 +217,12 @@ export function money(value) {
   return `R$ ${amount.toFixed(2).replace('.', ',')}`;
 }
 
+/** Concordância simples: plural(1, 'ativo', 'ativos') -> "1 ativo" */
+export function plural(count, singular, pluralForm) {
+  const n = Number(count) || 0;
+  return `${n} ${n === 1 ? singular : pluralForm}`;
+}
+
 /* -------------------- FEEDBACK & CLIPBOARD -------------------- */
 export function toast(message, tone = '') {
   try {

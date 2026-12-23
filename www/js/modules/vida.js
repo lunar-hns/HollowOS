@@ -1,5 +1,5 @@
 import { state, saveState } from '../state.js';
-import { uid, esc, safeHref, todayISO, diffDaysFromToday, fmtShortDate, fmtFullDateBR, money, toast, toastUndo, dispatchAction } from '../utils.js';
+import { uid, esc, safeHref, todayISO, diffDaysFromToday, fmtShortDate, fmtFullDateBR, money, plural, toast, toastUndo, dispatchAction } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { haptic } from '../services/permissions.js';
@@ -169,50 +169,60 @@ function renderVidaTodaySubTab() {
   const trackedMediaCount = (state.vida.mediaItems || []).filter(m => m.tracked && m.status !== 'Concluído').length;
   const monthlyTotal = (state.subs || []).filter(s => s.using).reduce((sum, s) => sum + (Number(s.price) || 0), 0);
   const mantra = (state.vida.selfKnowledge || []).find(b => b.kind === 'mantra') || (state.vida.selfKnowledge || [])[0];
+  const careCount = pendingMeds.length + dueTracker.length;
 
   return `
-    <section class="panel panel-hero" ${mantra ? `style="border-color:color-mix(in srgb, ${esc(mantra.color || 'var(--primary)')} 45%, var(--border));background:color-mix(in srgb, ${esc(mantra.color || 'var(--primary)')} 7%, var(--panel))"` : ''}>
-      <div class="between mb-2">
-        <div>
-          <div class="sec-kicker">${mantra ? esc(mantra.title) : 'Espaço Pessoal'}</div>
-          <div class="sec-title">${mantra ? 'Vida' : 'Vida & Cuidados'}</div>
-        </div>
-        ${tabGearButton('07')}
+    <div class="mantra-banner" ${mantra ? `style="border-color:color-mix(in srgb, ${esc(mantra.color || 'var(--primary)')} 40%, var(--border))"` : ''}>
+      <div class="mantra-text">
+        ${mantra
+          ? `“${esc(mantra.content || (mantra.tags || []).join(' · '))}”`
+          : `<strong class="small">Vida & Cuidados</strong>`}
       </div>
-      ${mantra ? `<div class="small bold mt-1" style="font-size:14px;line-height:1.5">“${esc(mantra.content || (mantra.tags || []).join(' · '))}”</div>` : ''}
-    </section>
+      ${tabGearButton('07')}
+    </div>
 
     <div class="hub-grid mb-3">
       <button type="button" class="hub-tile" data-action="vida-sub" data-sub="cuidados">
-        <span class="hub-tile-ico">${icon('heart', 18)}</span>
-        <span class="hub-tile-title">Cuidados</span>
-        <span class="hub-tile-sub">${pendingMeds.length + dueTracker.length} pendentes</span>
+        <span class="hub-tile-ico">${icon('heart', 15)}</span>
+        <span class="hub-tile-body">
+          <span class="hub-tile-title">Cuidados</span>
+          <span class="hub-tile-sub">${plural(careCount, 'pendente', 'pendentes')}</span>
+        </span>
       </button>
       <button type="button" class="hub-tile" data-action="vida-sub" data-sub="estantes">
-        <span class="hub-tile-ico">${icon('book', 18)}</span>
-        <span class="hub-tile-title">Estantes</span>
-        <span class="hub-tile-sub">${consuming.length} ativos${trackedMediaCount ? ` · ${trackedMediaCount} 🔔` : ''}</span>
+        <span class="hub-tile-ico">${icon('book', 15)}</span>
+        <span class="hub-tile-body">
+          <span class="hub-tile-title">Estantes</span>
+          <span class="hub-tile-sub">${plural(consuming.length, 'ativo', 'ativos')}${trackedMediaCount ? ` · ${trackedMediaCount} 🔔` : ''}</span>
+        </span>
       </button>
       <button type="button" class="hub-tile" data-action="vida-sub" data-sub="eventos">
-        <span class="hub-tile-ico">${icon('calendar', 18)}</span>
-        <span class="hub-tile-title">Eventos</span>
-        <span class="hub-tile-sub">${upcomingEvents.length} planos</span>
+        <span class="hub-tile-ico">${icon('calendar', 15)}</span>
+        <span class="hub-tile-body">
+          <span class="hub-tile-title">Eventos</span>
+          <span class="hub-tile-sub">${plural(upcomingEvents.length, 'plano', 'planos')}</span>
+        </span>
       </button>
       <button type="button" class="hub-tile" data-action="vida-sub" data-sub="financas">
-        <span class="hub-tile-ico">${icon('shield', 18)}</span>
-        <span class="hub-tile-title">Finanças</span>
-        <span class="hub-tile-sub">${money(monthlyTotal)}/mês</span>
+        <span class="hub-tile-ico">${icon('shield', 15)}</span>
+        <span class="hub-tile-body">
+          <span class="hub-tile-title">Finanças</span>
+          <span class="hub-tile-sub">${money(monthlyTotal)}/mês</span>
+        </span>
       </button>
-      <button type="button" class="hub-tile" data-action="vida-sub" data-sub="autoconhecimento">
-        <span class="hub-tile-ico">${icon('sparkles', 18)}</span>
-        <span class="hub-tile-title">Reflexão</span>
-        <span class="hub-tile-sub">Manual pessoal</span>
+      <button type="button" class="hub-tile hub-tile-wide" data-action="vida-sub" data-sub="autoconhecimento">
+        <span class="hub-tile-ico">${icon('sparkles', 15)}</span>
+        <span class="hub-tile-body">
+          <span class="hub-tile-title">Reflexão</span>
+          <span class="hub-tile-sub">Manual pessoal</span>
+        </span>
+        <span class="dim" style="flex-shrink:0">${icon('chevronRight', 14)}</span>
       </button>
     </div>
 
-    ${(pendingMeds.length || dueTracker.length) ? `
+    ${careCount ? `
       <section class="panel">
-        <div class="between mb-3">
+        <div class="between mb-2">
           <div class="sec-title">Cuidados de Hoje</div>
           <button type="button" class="btn btn-xs btn-ghost" data-action="vida-sub" data-sub="cuidados">Todos →</button>
         </div>
@@ -231,7 +241,7 @@ function renderVidaTodaySubTab() {
             surfaceAttrs: `data-action="radar-toggle" data-id="${esc(entry.id)}" role="button" tabindex="0"`,
             leadingHtml: `<span class="chk" aria-hidden="true"></span>`,
             titleHtml: esc(entry.name),
-            metaHtml: `<span class="amber">Manutenção</span><span class="dim">·</span><span>${esc(entry.category)}</span>`,
+            metaHtml: `<span class="amber">Manutenção</span><span class="meta-sep">·</span><span>${esc(entry.category)}</span>`,
             rightSwipe: { label: 'Feito', ico: 'check', tone: 'accent', action: 'radar-toggle', attrs: { id: entry.id } },
             showDesktopMore: false
           })).join('')}
@@ -576,7 +586,7 @@ function renderEventosSubTab() {
             countdown ? `<span class="amber">${countdown}</span>` : '',
             `<span>${esc(ev.occasion || 'Plano')}</span>`,
             ev.placeName ? `<span class="dim">${esc(ev.placeName)}</span>` : ''
-          ].filter(Boolean).join('<span class="dim">·</span>');
+          ].filter(Boolean).join('<span class="meta-sep">·</span>');
 
           return renderSwipeRow({
             id: ev.id,
@@ -622,7 +632,7 @@ function renderEstantesSubTab() {
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="vida-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
           <div>
-            <div class="sec-kicker">${consumingCount} ativos · ${queueCount} fila · ${doneCount} feitos</div>
+            <div class="sec-kicker">${plural(consumingCount, 'ativo', 'ativos')} · ${queueCount} fila · ${plural(doneCount, 'feito', 'feitos')}</div>
             <div class="sec-title">Estantes</div>
           </div>
         </div>
@@ -871,7 +881,7 @@ function renderFinancasSubTab() {
             <button type="button" class="btn btn-xs btn-ghost" data-action="sub-add">+ Nova</button>
           </div>
           <div class="bobby-total mono primary">${money(monthlyTotal)}<span class="tiny muted">/mês</span></div>
-          <div class="tiny mono dim">${activeSubs.length} ativas · ${money(monthlyTotal * 12)} por ano</div>
+          <div class="tiny mono dim">${plural(activeSubs.length, 'ativa', 'ativas')} · ${money(monthlyTotal * 12)}/ano</div>
         </div>
 
         <div class="list-stack">
@@ -880,7 +890,7 @@ function renderFinancasSubTab() {
             cls: sub.using ? '' : 'is-done',
             surfaceAttrs: `data-action="sub-edit" data-id="${esc(sub.id)}" role="button" tabindex="0"`,
             titleHtml: esc(sub.name),
-            metaHtml: `<span>Dia ${sub.day}</span>${sub.category ? `<span class="dim">·</span><span>${esc(sub.category)}</span>` : ''}${!sub.using ? `<span class="dim">·</span><span class="amber">Pausada</span>` : ''}`,
+            metaHtml: `<span>Dia ${sub.day}</span>${sub.category ? `<span class="meta-sep">·</span><span>${esc(sub.category)}</span>` : ''}${!sub.using ? `<span class="meta-sep">·</span><span class="amber">Pausada</span>` : ''}`,
             trailingHtml: `<strong class="mono ${sub.using ? 'primary' : 'dim'}" style="font-variant-numeric:tabular-nums">${money(sub.price)}</strong>`,
             rightSwipe: {
               label: sub.using ? 'Pausar' : 'Ativar',

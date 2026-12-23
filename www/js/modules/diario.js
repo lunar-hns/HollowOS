@@ -80,7 +80,7 @@ function renderNoteRow(entry) {
       : '',
     firstTag ? `<span class="dim">#${esc(firstTag)}</span>` : '',
     `<span class="note-snippet">${esc(snippet)}</span>`
-  ].filter(Boolean).join('<span class="dim">·</span>');
+  ].filter(Boolean).join('<span class="meta-sep">·</span>');
 
   return renderSwipeRow({
     id: entry.id,
@@ -190,12 +190,15 @@ function renderDiaryEntriesHtml() {
   return html;
 }
 
-/* -------------------- RENDER PRINCIPAL (ESTILO APPLE NOTES / BEAR) -------------------- */
+/* -------------------- RENDER PRINCIPAL (ULTRA CLEAN: NOTAS IMEDIATAS SEM SCROLL) -------------------- */
 export function renderDiario() {
   const validSub = getActiveBookSub();
   const tagFilter = state.ui.diaryTagFilter || 'Todas';
   const tags = getAllTagsForBook();
   const activeBookObj = state.diaryBooks.find(b => b.id === validSub);
+  const searchOpen = !!state.ui.diarySearchOpen || !!(state.ui.diarySearch || '').trim();
+  const filtersOpen = !!state.ui.diaryFiltersOpen || !!state.ui.diaryFavOnly || tagFilter !== 'Todas';
+  const hasActiveFilter = !!state.ui.diaryFavOnly || tagFilter !== 'Todas';
 
   const nav = `
     <div class="tab-subbar">
@@ -204,7 +207,7 @@ export function renderDiario() {
         ${state.diaryBooks.map((b, idx) => {
           const color = getBookColor(b, idx);
           return `
-            <button type="button" role="tab" aria-selected="${validSub === b.id}" class="sub-tab ${validSub === b.id ? 'active' : ''}" data-action="diary-sub" data-sub="${esc(b.id)}" style="display:inline-flex;align-items:center;gap:6px">
+            <button type="button" role="tab" aria-selected="${validSub === b.id}" class="sub-tab ${validSub === b.id ? 'active' : ''}" data-action="diary-sub" data-sub="${esc(b.id)}" style="display:inline-flex;align-items:center;gap:5px">
               <span class="note-dot" style="background:${esc(color)}"></span>
               ${esc(b.name)}
             </button>
@@ -219,16 +222,37 @@ export function renderDiario() {
     ${nav}
 
     <section class="panel notes-panel page-notes-editorial">
-      <div class="between">
-        <div class="row" style="gap:8px">
-          <div class="sec-title">${activeBookObj ? esc(activeBookObj.name) : 'Cadernos'}</div>
+      <div class="between" style="gap:6px">
+        <div class="row" style="gap:6px;min-width:0">
+          <div class="sec-title trunc-1">${activeBookObj ? esc(activeBookObj.name) : 'Cadernos'}</div>
           <span class="tiny mono dim">${getFilteredEntries().length}</span>
         </div>
-        <button type="button" class="btn btn-xs btn-ghost" data-action="session-start-journal" title="10 min de escrita livre sem distrações">${icon('play', 11)} Escrever 10m</button>
+        <div class="row" style="gap:3px;flex-shrink:0">
+          <button
+            type="button"
+            class="btn btn-icon ${searchOpen ? 'primary' : ''}"
+            data-action="diary-toggle-search"
+            aria-label="Buscar notas"
+            aria-pressed="${searchOpen}"
+            title="Buscar"
+          >${icon('search', 15)}</button>
+          <button
+            type="button"
+            class="btn btn-icon ${hasActiveFilter ? 'primary' : ''}"
+            data-action="diary-toggle-filters"
+            aria-label="Filtros"
+            aria-pressed="${filtersOpen}"
+            title="Fixadas e tags"
+          >${icon('star', 15)}</button>
+          <label class="btn btn-icon" aria-label="Digitalizar foto" title="Ler foto com IA" style="cursor:pointer">
+            ${icon('camera', 15)}
+            <input type="file" accept="image/*" id="diary-photo-input" class="hidden" data-action="diary-photo">
+          </label>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="session-start-journal" title="10 min de escrita livre">${icon('play', 11)} 10m</button>
+        </div>
       </div>
 
-      <!-- Barra compacta de busca + favoritos + digitalizar -->
-      <div class="notes-toolbar">
+      ${searchOpen ? `
         <div class="notes-search-wrap">
           <span class="notes-search-ico" aria-hidden="true">${icon('search', 14)}</span>
           <input
@@ -239,21 +263,26 @@ export function renderDiario() {
             data-action="diary-search"
           >
         </div>
-        <button
-          type="button"
-          class="btn btn-icon notes-tool-btn ${state.ui.diaryFavOnly ? 'active-amber' : ''}"
-          data-action="diary-fav-filter"
-          aria-label="Filtrar fixadas"
-          title="Apenas fixadas"
-        >${icon('star', 15)}</button>
-        <label class="btn btn-icon notes-tool-btn" aria-label="Digitalizar foto" title="Ler foto com IA" style="cursor:pointer">
-          ${icon('camera', 15)}
-          <input type="file" accept="image/*" id="diary-photo-input" class="hidden" data-action="diary-photo">
-        </label>
-      </div>
+      ` : ''}
+
+      ${filtersOpen ? `
+        <div class="notes-tags-strip">
+          <button
+            type="button"
+            class="notes-tag-pill ${state.ui.diaryFavOnly ? 'active' : ''}"
+            data-action="diary-fav-filter"
+          >★ Fixadas</button>
+          ${tags.length ? `
+            <button type="button" class="notes-tag-pill ${tagFilter === 'Todas' ? 'active' : ''}" data-action="diary-tag-filter" data-tag="Todas">Todas</button>
+            ${tags.map(t => `
+              <button type="button" class="notes-tag-pill ${tagFilter === t ? 'active' : ''}" data-action="diary-tag-filter" data-tag="${esc(t)}">#${esc(t)}</button>
+            `).join('')}
+          ` : ''}
+        </div>
+      ` : ''}
 
       ${pendingPhoto.dataUrl ? `
-        <div class="card mb-3">
+        <div class="card mb-2">
           <img class="photo-preview" src="${esc(pendingPhoto.dataUrl)}" alt="Prévia da página">
           <div class="row mt-2">
             <button type="button" class="btn btn-sm btn-primary" data-action="diary-ai-read">Transcrever</button>
@@ -261,26 +290,6 @@ export function renderDiario() {
           </div>
         </div>
       ` : ''}
-
-      ${tags.length ? `
-        <div class="notes-tags-strip">
-          <button type="button" class="notes-tag-pill ${tagFilter === 'Todas' ? 'active' : ''}" data-action="diary-tag-filter" data-tag="Todas">Todas</button>
-          ${tags.map(t => `
-            <button type="button" class="notes-tag-pill ${tagFilter === t ? 'active' : ''}" data-action="diary-tag-filter" data-tag="${esc(t)}">#${esc(t)}</button>
-          `).join('')}
-        </div>
-      ` : ''}
-
-      <!-- Captura rápida inline (<3s, salva direto no caderno atual) -->
-      <div class="notes-quick-bar">
-        <input
-          class="input notes-quick-inp"
-          id="diary-quick-txt"
-          placeholder="Nota rápida... (Enter salva)"
-          data-enter-action="diary-quick-save"
-        >
-        <button type="button" class="btn btn-sm btn-cyan" data-action="diary-quick-save">Salvar</button>
-      </div>
 
       <div id="diary-list">
         ${renderDiaryEntriesHtml()}
@@ -628,6 +637,18 @@ const CLICK_ACTIONS = {
     saveState();
     render();
     toast(entry.favorite ? 'Nota fixada' : 'Nota solta', entry.favorite ? 'emerald' : '');
+  },
+  'diary-toggle-search': (_, render) => {
+    state.ui.diarySearchOpen = !state.ui.diarySearchOpen;
+    if (!state.ui.diarySearchOpen) state.ui.diarySearch = '';
+    render();
+    if (state.ui.diarySearchOpen) {
+      setTimeout(() => document.getElementById('diary-search-inp')?.focus(), 40);
+    }
+  },
+  'diary-toggle-filters': (_, render) => {
+    state.ui.diaryFiltersOpen = !state.ui.diaryFiltersOpen;
+    render();
   },
   'diary-fav-filter': (_, render) => {
     state.ui.diaryFavOnly = !state.ui.diaryFavOnly;

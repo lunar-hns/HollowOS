@@ -10,6 +10,7 @@ import {
   fmtShortDate,
   fmtTimer,
   fmtMinutesHours,
+  plural,
   toast,
   toastUndo,
   dispatchAction
@@ -114,12 +115,12 @@ function renderSubNav(sub) {
 function renderHobbyRow(hb) {
   const st = getHobbyStats(hb);
   const goal = Math.max(1, Number(hb.weeklyGoal) || 3);
+  // Microcopy curta e escaneável (detalhes/foco atual aparecem ao abrir ou editar)
   const metaParts = [
-    `<span class="primary">${fmtMinutesHours(hb.totalMinutes)}</span>`,
     `<span>${st.weekCount}/${goal}× sem</span>`,
-    st.streak > 0 ? `<span>🔥 ${st.streak}d</span>` : '',
-    hb.currentFocus ? `<span class="dim">${esc(hb.currentFocus)}</span>` : ''
-  ].filter(Boolean).join('<span class="dim">·</span>');
+    `<span class="primary">${fmtMinutesHours(hb.totalMinutes)}</span>`,
+    st.streak > 0 ? `<span>🔥 ${st.streak}d</span>` : ''
+  ].filter(Boolean).join('<span class="meta-sep">·</span>');
 
   return renderSwipeRow({
     id: hb.id,
@@ -224,24 +225,32 @@ function renderStudyTodaySection() {
 
     <div class="hub-grid mb-3">
       <button type="button" class="hub-tile" data-action="studies-sub" data-sub="cursos">
-        <span class="hub-tile-ico">${icon('book', 18)}</span>
-        <span class="hub-tile-title">Cursos</span>
-        <span class="hub-tile-sub">${(state.courses || []).length} trilhas</span>
+        <span class="hub-tile-ico">${icon('book', 15)}</span>
+        <span class="hub-tile-body">
+          <span class="hub-tile-title">Cursos</span>
+          <span class="hub-tile-sub">${plural((state.courses || []).length, 'trilha', 'trilhas')}</span>
+        </span>
       </button>
       <button type="button" class="hub-tile" data-action="studies-sub" data-sub="hobbies">
-        <span class="hub-tile-ico">${icon('sparkles', 18)}</span>
-        <span class="hub-tile-title">Hobbies</span>
-        <span class="hub-tile-sub">${(state.hobbies || []).length} habilidades</span>
+        <span class="hub-tile-ico">${icon('sparkles', 15)}</span>
+        <span class="hub-tile-body">
+          <span class="hub-tile-title">Hobbies</span>
+          <span class="hub-tile-sub">${plural((state.hobbies || []).length, 'habilidade', 'habilidades')}</span>
+        </span>
       </button>
       <button type="button" class="hub-tile" data-action="studies-sub" data-sub="extras">
-        <span class="hub-tile-ico">${icon('check', 18)}</span>
-        <span class="hub-tile-title">Revisões</span>
-        <span class="hub-tile-sub">${openExtras.length} pendentes</span>
+        <span class="hub-tile-ico">${icon('check', 15)}</span>
+        <span class="hub-tile-body">
+          <span class="hub-tile-title">Revisões</span>
+          <span class="hub-tile-sub">${plural(openExtras.length, 'pendente', 'pendentes')}</span>
+        </span>
       </button>
       <button type="button" class="hub-tile" data-action="study-open-session">
-        <span class="hub-tile-ico">${icon('sliders', 18)}</span>
-        <span class="hub-tile-title">Escolher Sessão</span>
-        <span class="hub-tile-sub">Matéria & tempo</span>
+        <span class="hub-tile-ico">${icon('sliders', 15)}</span>
+        <span class="hub-tile-body">
+          <span class="hub-tile-title">Sessão</span>
+          <span class="hub-tile-sub">Matéria & tempo</span>
+        </span>
       </button>
     </div>
 
@@ -448,7 +457,7 @@ function renderCoursesList() {
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="studies-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
           <div>
-            <div class="sec-kicker">${state.courses.length} trilhas</div>
+            <div class="sec-kicker">${plural(state.courses.length, 'trilha', 'trilhas')}</div>
             <div class="sec-title">Cursos</div>
           </div>
         </div>
@@ -463,7 +472,7 @@ function renderCoursesList() {
             cls: stats.completed ? 'is-done' : '',
             surfaceAttrs: `data-action="course-open" data-id="${esc(course.id)}" role="button" tabindex="0"`,
             titleHtml: `${esc(course.name)}${stats.completed ? ' <span class="primary">★</span>' : ''}`,
-            metaHtml: `<span>${esc(course.category || 'Curso')}</span><span class="dim">·</span><span>${stats.completedLessons}/${stats.totalLessons} aulas</span><span class="dim">·</span><span>${stats.masteredSubjects}/${stats.totalSubjects} matérias</span>`,
+            metaHtml: `<span>${esc(course.category || 'Curso')}</span><span class="meta-sep">·</span><span>${stats.completedLessons}/${stats.totalLessons} aulas</span><span class="meta-sep">·</span><span>${stats.masteredSubjects}/${stats.totalSubjects} matérias</span>`,
             trailingHtml: `<span class="mono bold primary">${stats.pct}%</span><span class="dim">${icon('chevronRight', 14)}</span>`,
             rightSwipe: {
               label: 'Focar',
@@ -496,7 +505,7 @@ function renderHobbiesSection() {
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="studies-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
           <div>
-            <div class="sec-kicker">${state.hobbies.length} habilidades</div>
+            <div class="sec-kicker">${plural(state.hobbies.length, 'habilidade', 'habilidades')}</div>
             <div class="sec-title">Hobbies</div>
           </div>
         </div>

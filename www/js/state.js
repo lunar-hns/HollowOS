@@ -460,11 +460,20 @@ export function snapshotToday() {
   };
 }
 
-function writeStorage(notify = true) {
+let saveTimer = null;
+let pendingNotify = false;
+
+function flushStorageNow() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  const shouldNotify = pendingNotify;
+  pendingNotify = false;
   try {
     state.updatedAt = new Date().toISOString();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    if (notify) {
+    if (shouldNotify) {
       saveListeners.forEach(cb => {
         try { cb(); } catch (err) {}
       });
@@ -475,13 +484,34 @@ function writeStorage(notify = true) {
   }
 }
 
-export function saveState(options = {}) {
-  snapshotToday();
-  writeStorage(options.notify !== false);
+function writeStorage(notify = true, immediate = false) {
+  if (notify) pendingNotify = true;
+  if (immediate) {
+    flushStorageNow();
+    return;
+  }
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushStorageNow, 220);
 }
 
-export function persistRawState() {
-  writeStorage(true);
+if (typeof window !== 'undefined') {
+  const flushIfPending = () => {
+    if (saveTimer) flushStorageNow();
+  };
+  window.addEventListener('pagehide', flushIfPending, { passive: true });
+  window.addEventListener('beforeunload', flushIfPending);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushIfPending();
+  }, { passive: true });
+}
+
+export function saveState(options = {}) {
+  snapshotToday();
+  writeStorage(options.notify !== false, !!options.immediate);
+}
+
+export function persistRawState(options = {}) {
+  writeStorage(options.notify !== false, !!options.immediate);
 }
 
 /* -------------------- VIRADA DE DIA (ROLLOVER) -------------------- */

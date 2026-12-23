@@ -54,7 +54,7 @@ export function renderSaudeSection() {
                   item.dose ? esc(item.dose) : '',
                   item.timeHint ? esc(item.timeHint) : '',
                   item.takenAt ? `<span class="primary">✓ ${esc(item.takenAt)}</span>` : ''
-                ].filter(Boolean).join('<span class="dim">·</span>');
+                ].filter(Boolean).join('<span class="meta-sep">·</span>');
 
                 return renderSwipeRow({
                   id: item.id,
@@ -130,7 +130,7 @@ export function renderTrackerSection() {
             surfaceAttrs: `data-action="radar-toggle" data-id="${esc(item.id)}" role="button" tabindex="0"`,
             leadingHtml: `<span class="chk ${doneToday ? 'on' : ''}" aria-hidden="true">${doneToday ? '✓' : ''}</span>`,
             titleHtml: esc(item.name),
-            metaHtml: `<span class="${statusTone}">${statusLabel}</span><span class="dim">·</span><span>${esc(item.category)}</span><span class="dim">·</span><span>a cada ${item.intervalDays}d</span>`,
+            metaHtml: `<span class="${statusTone}">${statusLabel}</span><span class="meta-sep">·</span><span>${esc(item.category)}</span><span class="meta-sep">·</span><span>a cada ${item.intervalDays}d</span>`,
             trailingHtml: `<span class="tiny mono ${statusTone}">${lastText}</span>`,
             rightSwipe: {
               label: doneToday ? 'Desfazer' : 'Feito',

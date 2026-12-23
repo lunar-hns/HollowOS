@@ -93,9 +93,9 @@ function renderTopographicCanvas(canvas, cfg) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = window.innerWidth || 1280;
   const h = window.innerHeight || 720;
+  const dpr = w <= 720 ? 1 : Math.min(window.devicePixelRatio || 1, 2);
 
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
@@ -233,19 +233,25 @@ export function applyWallpaper() {
   }
 
   if (noiseLayer) {
-    const showNoise = isGlass && glass.noise !== false;
+    // Desativa filtro SVG feTurbulence no mobile para evitar repaints pesados durante scroll
+    const isMobile = typeof window !== 'undefined' && window.innerWidth <= 720;
+    const showNoise = !isMobile && isGlass && glass.noise !== false;
     noiseLayer.classList.toggle('hidden', !showNoise);
   }
 }
 
 let resizeTimer = null;
+let lastWpWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
 if (typeof window !== 'undefined') {
   window.addEventListener('resize', () => {
+    // Ignora mudanças apenas de altura (barra de endereço / teclado virtual no mobile)
+    if (Math.abs(window.innerWidth - lastWpWidth) < 24) return;
+    lastWpWidth = window.innerWidth;
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
       if ((state.ui.wallpaper?.mode || 'topo') === 'topo') {
         applyWallpaper();
       }
-    }, 180);
-  });
+    }, 240);
+  }, { passive: true });
 }
