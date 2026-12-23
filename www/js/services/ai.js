@@ -151,11 +151,16 @@ export async function callGeminiAPI(prompt, { expectJson = false, useSearch = fa
   throw lastErr || new Error('Não foi possível consultar a IA agora. Verifique sua chave em Config → Sync & IA.');
 }
 
-/* -------------------- NOTÍCIAS REAIS AO VIVO (SEM PRECISAR DE API KEY) -------------------- */
+/* -------------------- NOTÍCIAS REAIS AO VIVO (MULTI-FONTE RESILIENTE COM FALLBACK) -------------------- */
 const CATEGORY_QUERIES = {
+  'Tecnologia': 'tecnologia inteligencia artificial software',
   'TI & IA': 'tecnologia inteligencia artificial',
+  'Economia': 'economia mercado financeiro brasil hoje',
+  'Concursos': 'concursos publicos edital aberto brasil',
+  'Geral': 'principais noticias brasil hoje',
+  'Mundo': 'noticias internacionais mundo hoje',
   'Games': 'games jogos video game lancamento',
-  'Cultura Pop & Fofocas': 'entretenimento famosos viral internet',
+  'Cultura Pop & Fofocas': 'entretenimento cultura pop musica',
   'Política & Economia': 'brasil politica economia hoje',
   'Esportes': 'esportes futebol hoje brasil',
   'Ciência': 'ciencia descoberta espaco',
@@ -163,67 +168,187 @@ const CATEGORY_QUERIES = {
   'Mercado & Carreira': 'carreira mercado de trabalho tecnologia'
 };
 
-async function fetchGoogleNewsRssJson(query) {
-  const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=pt-BR&gl=BR&ceid=BR:pt-419`;
-  const apiUrl = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`;
-  const res = await fetch(apiUrl);
-  if (!res.ok) return [];
-  const data = await res.json();
-  if (data.status !== 'ok' || !Array.isArray(data.items)) return [];
-  return data.items.slice(0, 3).map(it => {
-    const cleanTitle = String(it.title || '').replace(/\s+-\s+[^-]+$/, '').trim();
-    const sourceMatch = String(it.title || '').match(/\s+-\s+([^-]+)$/);
-    return {
-      title: cleanTitle || it.title || 'Notícia',
-      source: sourceMatch ? sourceMatch[1].trim() : (it.author || 'Notícias'),
-      url: it.link || '',
-      pubDate: it.pubDate || ''
-    };
-  });
+function stripHtmlSnippet(raw) {
+  if (!raw) return '';
+  const txt = String(raw)
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+  return txt.length > 160 ? `${txt.slice(0, 157)}…` : txt;
 }
 
-async function fetchHackerNewsFallback() {
-  const res = await fetch('https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=4');
-  if (!res.ok) return [];
+async function fetchWithTimeout(url, timeoutMs = 8000) {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  try {
+    return await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function normalizeHeadlineItem(rawTitle, rawSource, url, pubDate, rawDesc = '') {
+  const full = String(rawTitle || '').trim();
+  const cleanTitle = full.replace(/\s+-\s+[^-]+$/, '').trim();
+  const sourceMatch = full.match(/\s+-\s+([^-]+)$/);
+  const source = (sourceMatch ? sourceMatch[1].trim() : String(rawSource || '').trim()) || 'Notícias';
+  const snippet = stripHtmlSnippet(rawDesc);
+  // Evita snippet que apenas repete o título
+  const usefulSnippet = snippet && !snippet.toLowerCase().startsWith(cleanTitle.slice(0, 32).toLowerCase()) ? snippet : '';
+  return {
+    title: cleanTitle || full || 'Notícia',
+    source,
+    url: String(url || '').trim(),
+    pubDate: pubDate || '',
+    snippet: usefulSnippet
+  };
+}
+
+async function fetchViaRss2Json(rssUrl) {
+  const apiUrl = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`;
+  const res = await fetchWithTimeout(apiUrl, 7500);
+  if (!res.ok) throw new Error(`rss2json ${res.status}`);
   const data = await res.json();
-  return (data.hits || []).map(h => ({
-    category: 'TI & IA',
-    title: h.title || 'Destaque Tech',
-    source: 'Hacker News',
-    url: h.url || `https://news.ycombinator.com/item?id=${h.objectID}`,
-    pubDate: h.created_at || ''
-  }));
+  if (data.status !== 'ok' || !Array.isArray(data.items) || !data.items.length) {
+    throw new Error('rss2json empty');
+  }
+  return data.items.slice(0, 4).map(it =>
+    normalizeHeadlineItem(it.title, it.author, it.link, it.pubDate, it.description)
+  );
+}
+
+async function fetchViaXmlProxy(rssUrl) {
+  const proxies = [
+    `https://api.allorigins.win/raw?url=${encodeURIComponent(rssUrl)}`,
+    `https://corsproxy.io/?${encodeURIComponent(rssUrl)}`
+  ];
+
+  for (const proxyUrl of proxies) {
+    try {
+      const res = await fetchWithTimeout(proxyUrl, 7500);
+      if (!res.ok) continue;
+      const xmlText = await res.text();
+      if (!xmlText || !xmlText.includes('<item')) continue;
+
+      const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
+      const nodes = Array.from(doc.querySelectorAll('item')).slice(0, 4);
+      if (!nodes.length) continue;
+
+      return nodes.map(node => {
+        const title = node.querySelector('title')?.textContent || '';
+        const link = node.querySelector('link')?.textContent || '';
+        const pubDate = node.querySelector('pubDate')?.textContent || '';
+        const source = node.querySelector('source')?.textContent || '';
+        const desc = node.querySelector('description')?.textContent || '';
+        return normalizeHeadlineItem(title, source, link, pubDate, desc);
+      });
+    } catch (err) {}
+  }
+  throw new Error('xml proxies failed');
+}
+
+async function fetchGoogleNewsResilient(query) {
+  const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=pt-BR&gl=BR&ceid=BR:pt-419`;
+  try {
+    return await fetchViaRss2Json(rssUrl);
+  } catch (err) {
+    return await fetchViaXmlProxy(rssUrl);
+  }
+}
+
+async function fetchPublicJsonFallback() {
+  const out = [];
+  try {
+    const res = await fetchWithTimeout('https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=5', 7000);
+    if (res.ok) {
+      const data = await res.json();
+      (data.hits || []).forEach(h => out.push({
+        category: 'Tecnologia',
+        title: h.title || 'Destaque Tech',
+        source: 'Hacker News',
+        url: h.url || `https://news.ycombinator.com/item?id=${h.objectID}`,
+        pubDate: h.created_at || '',
+        snippet: h.points ? `${h.points} pontos · ${h.num_comments || 0} comentários` : ''
+      }));
+    }
+  } catch (err) {}
+
+  try {
+    const res = await fetchWithTimeout('https://dev.to/api/articles?top=1&per_page=4', 7000);
+    if (res.ok) {
+      const list = await res.json();
+      (Array.isArray(list) ? list : []).forEach(a => out.push({
+        category: 'Tecnologia',
+        title: a.title || 'Artigo Dev',
+        source: 'DEV.to',
+        url: a.url || '',
+        pubDate: a.published_at || '',
+        snippet: stripHtmlSnippet(a.description || '')
+      }));
+    }
+  } catch (err) {}
+
+  return out;
 }
 
 /**
- * Busca manchetes reais de hoje direto no navegador para todas as categorias ativas.
+ * Busca manchetes reais com pipeline multi-fonte (rss2json → proxy XML → APIs públicas JSON)
+ * e retorna metadados de resiliência para o Briefing Diário.
  */
-export async function fetchLiveNewsForCategories(categories, city = '') {
+export async function fetchLiveNewsDetailed(categories, city = '') {
   const active = (categories || []).filter(c => c !== 'Clima').slice(0, 6);
+  const targetCats = active.length ? active : ['Tecnologia', 'Economia', 'Geral', 'Mundo'];
   const allItems = [];
+  const failedCategories = [];
+  const seenKeys = new Set();
 
   await Promise.all(
-    active.map(async (cat) => {
+    targetCats.map(async (cat) => {
       try {
         let q = CATEGORY_QUERIES[cat] || cat;
         if (cat === 'Sua Cidade') {
           if (!city) return;
           q = `${city} noticias hoje`;
         }
-        const items = await fetchGoogleNewsRssJson(q);
-        items.forEach(it => allItems.push({ category: cat, ...it }));
-      } catch (err) {}
+        const items = await fetchGoogleNewsResilient(q);
+        items.forEach(it => {
+          const dedupKey = (it.title || '').toLowerCase().slice(0, 48);
+          if (!dedupKey || seenKeys.has(dedupKey)) return;
+          seenKeys.add(dedupKey);
+          allItems.push({ category: cat, ...it });
+        });
+      } catch (err) {
+        failedCategories.push(cat);
+      }
     })
   );
 
+  let usedFallback = false;
   if (!allItems.length) {
-    try {
-      const hn = await fetchHackerNewsFallback();
-      allItems.push(...hn);
-    } catch (err) {}
+    const fb = await fetchPublicJsonFallback();
+    if (fb.length) {
+      usedFallback = true;
+      allItems.push(...fb);
+    }
   }
 
-  return allItems;
+  // Ordena pelas mais recentes quando houver pubDate válida
+  allItems.sort((a, b) => {
+    const ta = Date.parse(a.pubDate || '') || 0;
+    const tb = Date.parse(b.pubDate || '') || 0;
+    return tb - ta;
+  });
+
+  return { items: allItems, failedCategories, usedFallback };
+}
+
+export async function fetchLiveNewsForCategories(categories, city = '') {
+  const res = await fetchLiveNewsDetailed(categories, city);
+  return res.items;
 }
 
 /**

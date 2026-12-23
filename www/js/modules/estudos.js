@@ -11,15 +11,18 @@ import {
   fmtTimer,
   fmtMinutesHours,
   toast,
+  toastUndo,
   dispatchAction
 } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { safeBeep } from '../services/timer.js';
 import { playSfx } from '../services/sound.js';
+import { haptic } from '../services/permissions.js';
 import { startCustomSession } from '../services/session.js';
 import { STUDY_MODES, getTodayScheduledStudy, buildStudySteps } from '../services/sessionBuilders.js';
 import { tabGearButton } from '../services/tabConfig.js';
+import { renderSwipeRow } from '../services/swipe.js';
 
 /* -------------------- CÁLCULOS DE CURSOS & HOBBIES -------------------- */
 function getCourseStats(course) {
@@ -108,6 +111,61 @@ function renderSubNav(sub) {
   `;
 }
 
+function renderHobbyRow(hb) {
+  const st = getHobbyStats(hb);
+  const goal = Math.max(1, Number(hb.weeklyGoal) || 3);
+  const metaParts = [
+    `<span class="primary">${fmtMinutesHours(hb.totalMinutes)}</span>`,
+    `<span>${st.weekCount}/${goal}× sem</span>`,
+    st.streak > 0 ? `<span>🔥 ${st.streak}d</span>` : '',
+    hb.currentFocus ? `<span class="dim">${esc(hb.currentFocus)}</span>` : ''
+  ].filter(Boolean).join('<span class="dim">·</span>');
+
+  return renderSwipeRow({
+    id: hb.id,
+    cls: st.doneToday ? 'is-done' : '',
+    surfaceAttrs: `data-action="hobby-timer" data-id="${esc(hb.id)}" role="button" tabindex="0"`,
+    titleHtml: `${esc(hb.name)}${st.doneToday ? ' <span class="primary">✓</span>' : ''}`,
+    metaHtml: metaParts,
+    trailingHtml: `<button type="button" class="btn btn-xs btn-cyan" data-action="hobby-log-min" data-id="${esc(hb.id)}" data-min="15">+15m</button>`,
+    rightSwipe: {
+      label: '+15m',
+      ico: 'clock',
+      tone: 'accent',
+      action: 'hobby-log-min',
+      attrs: { id: hb.id, min: '15' }
+    },
+    leftActions: [
+      { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'hobby-edit', attrs: { id: hb.id } },
+      { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'hobby-del', attrs: { id: hb.id } }
+    ]
+  });
+}
+
+function renderExtraRow(ex) {
+  const href = safeHref(ex.url);
+  return renderSwipeRow({
+    id: ex.id,
+    cls: ex.done ? 'is-done' : '',
+    surfaceAttrs: `data-action="extra-toggle" data-id="${esc(ex.id)}" role="button" tabindex="0"`,
+    leadingHtml: `<span class="chk ${ex.done ? 'on' : ''}" aria-hidden="true">${ex.done ? '✓' : ''}</span>`,
+    titleHtml: esc(ex.title),
+    metaHtml: esc(ex.tag || 'Extra'),
+    trailingHtml: href ? `<a class="btn btn-xs btn-ghost" href="${esc(href)}" target="_blank" rel="noopener noreferrer">↗</a>` : '',
+    rightSwipe: {
+      label: ex.done ? 'Reabrir' : 'Feito',
+      ico: 'check',
+      tone: 'accent',
+      action: 'extra-toggle',
+      attrs: { id: ex.id }
+    },
+    leftActions: [
+      { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'extra-edit', attrs: { id: ex.id } },
+      { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'extra-del', attrs: { id: ex.id } }
+    ]
+  });
+}
+
 function renderStudyTodaySection() {
   const today = todayISO();
   const todayDay = todayDayPT();
@@ -116,71 +174,104 @@ function renderStudyTodaySection() {
   const openExtras = (state.extraStudies || []).filter(e => !e.done);
   const fixedTodayHobbies = (state.hobbies || []).filter(h => h.scheduleMode === 'fixed' && Array.isArray(h.scheduleDays) && h.scheduleDays.includes(todayDay));
   const flexHobbies = (state.hobbies || []).filter(h => h.scheduleMode !== 'fixed');
+  const todayHobbies = [...fixedTodayHobbies, ...flexHobbies].slice(0, 3);
+  const activeMode = state.studyPlan?.defaultMode || sched.mode || 'pomodoro';
+  const subDone = Number(sched.subject?.completedLessons) || 0;
+  const subTot = Number(sched.subject?.totalLessons) || 0;
+  const subPct = subTot > 0 ? Math.min(100, Math.round((subDone / subTot) * 100)) : 0;
 
   return `
-    <section class="panel panel-hero">
-      <div class="between mb-2">
-        <div>
-          <div class="sec-kicker">Plano de Estudos · ${todayDay}</div>
+    <section class="panel panel-hero page-study-studio">
+      <div class="between mb-3" style="gap:10px">
+        <div style="min-width:0">
+          <div class="sec-kicker">Estúdio de Foco · ${todayDay}${doneToday ? ' · Feito ✓' : ''}</div>
           <div class="sec-title">
             ${sched.isOff
-              ? 'Dia livre de estudos'
-              : (sched.course ? `${esc(sched.course.name)}${sched.subject ? ` · ${esc(sched.subject.name)}` : ''}` : 'Sessão de Foco Livre')
+              ? 'Dia livre'
+              : (sched.course ? `${esc(sched.course.name)}${sched.subject ? ` · ${esc(sched.subject.name)}` : ''}` : 'Foco Livre')
             }
           </div>
-          <div class="tiny muted">
-            ${sched.subject ? `Progresso na matéria: ${sched.subject.completedLessons || 0}/${sched.subject.totalLessons || 0} aulas` : (STUDY_MODES[sched.mode]?.label || 'Pomodoro')}
+        </div>
+        <div class="row" style="gap:6px;flex-shrink:0">
+          ${sched.course && sched.subject ? `<button type="button" class="btn btn-xs btn-cyan" data-action="subject-step" data-cid="${esc(sched.course.id)}" data-sid="${esc(sched.subject.id)}" data-delta="1">+1 Aula</button>` : ''}
+          <button type="button" class="btn btn-sm btn-primary" data-action="study-quick-start">${icon('play', 12)} Focar</button>
+          ${tabGearButton('03')}
+        </div>
+      </div>
+
+      ${sched.subject && subTot > 0 ? `
+        <div class="mb-3">
+          <div class="between tiny mono muted mb-1">
+            <span>${esc(sched.subject.name)}</span>
+            <span class="primary">${subDone}/${subTot} aulas (${subPct}%)</span>
           </div>
+          <div class="prog"><i style="width:${subPct}%"></i></div>
         </div>
-        <div class="row-wrap">
-          <button type="button" class="btn btn-sm btn-primary" data-action="study-open-session">${icon('play', 12)} Iniciar Foco</button>
-          ${sched.course && sched.subject ? `<button type="button" class="btn btn-sm btn-cyan" data-action="subject-step" data-cid="${esc(sched.course.id)}" data-sid="${esc(sched.subject.id)}" data-delta="1">+1 Aula</button>` : ''}
-          ${sched.course?.driveUrl ? `<a class="btn btn-xs btn-ghost" href="${esc(safeHref(sched.course.driveUrl))}" target="_blank" rel="noopener noreferrer">📁 Drive ↗</a>` : ''}
-          ${doneToday ? `<span class="badge badge-emerald">Estudado hoje ✓</span>` : ''}
-        </div>
+      ` : ''}
+
+      <!-- Seletor rápido de ritmo -->
+      <div class="notes-tags-strip" role="radiogroup" aria-label="Ritmo de foco">
+        ${[
+          ['sprint', 'Sprint 15m'],
+          ['pomodoro', 'Pomodoro 25m'],
+          ['deep', 'Deep 50m'],
+          ['free', 'Livre']
+        ].map(([k, lbl]) => `
+          <button type="button" class="notes-tag-pill ${activeMode === k ? 'active' : ''}" data-action="study-pick-mode" data-mode="${k}">${lbl}</button>
+        `).join('')}
       </div>
     </section>
 
-    <div class="grid-2">
-      <section class="panel">
-        <div class="between mb-2">
-          <div class="sec-title">Hobbies de Hoje</div>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="studies-sub" data-sub="acervo">Ver todos →</button>
-        </div>
-        <div class="col" style="gap:6px">
-          ${[...fixedTodayHobbies, ...flexHobbies].slice(0, 4).map(hb => {
-            const st = getHobbyStats(hb);
-            return `
-              <div class="card ${st.doneToday ? 'done-card' : ''} between" style="padding:9px 10px">
-                <div>
-                  <div class="small bold">${esc(hb.name)} ${hb.scheduleMode === 'fixed' ? '<span class="badge badge-amber">Hoje</span>' : '<span class="tiny dim">flexível</span>'}</div>
-                  <div class="tiny muted">${st.weekCount}/${hb.weeklyGoal || 1}× na semana · ${fmtMinutesHours(hb.totalMinutes)}</div>
-                </div>
-                <div class="row" style="gap:4px">
-                  <button type="button" class="btn btn-xs btn-cyan" data-action="hobby-log-min" data-id="${esc(hb.id)}" data-min="15">+15m</button>
-                  <button type="button" class="btn btn-xs btn-ghost" data-action="hobby-timer" data-id="${esc(hb.id)}">⏱</button>
-                </div>
-              </div>
-            `;
-          }).join('') || `<p class="tiny muted">Nenhum hobby cadastrado no Acervo.</p>`}
-        </div>
-      </section>
-
-      <section class="panel">
-        <div class="between mb-2">
-          <div class="sec-title">Revisões & Extras Pendentes</div>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="extra-add">+ Extra</button>
-        </div>
-        <div class="col" style="gap:6px">
-          ${openExtras.map(ex => `
-            <button type="button" class="sub-row" data-action="extra-toggle" data-id="${esc(ex.id)}" style="justify-content:space-between;width:100%">
-              <span class="row"><span class="chk" style="width:15px;height:15px" aria-hidden="true"></span><span class="small">${esc(ex.title)}</span></span>
-              <span class="tiny dim">${esc(ex.tag)}</span>
-            </button>
-          `).join('') || `<p class="tiny muted">Sem revisões avulsas pendentes hoje.</p>`}
-        </div>
-      </section>
+    <div class="hub-grid mb-3">
+      <button type="button" class="hub-tile" data-action="studies-sub" data-sub="cursos">
+        <span class="hub-tile-ico">${icon('book', 18)}</span>
+        <span class="hub-tile-title">Cursos</span>
+        <span class="hub-tile-sub">${(state.courses || []).length} trilhas</span>
+      </button>
+      <button type="button" class="hub-tile" data-action="studies-sub" data-sub="hobbies">
+        <span class="hub-tile-ico">${icon('sparkles', 18)}</span>
+        <span class="hub-tile-title">Hobbies</span>
+        <span class="hub-tile-sub">${(state.hobbies || []).length} habilidades</span>
+      </button>
+      <button type="button" class="hub-tile" data-action="studies-sub" data-sub="extras">
+        <span class="hub-tile-ico">${icon('check', 18)}</span>
+        <span class="hub-tile-title">Revisões</span>
+        <span class="hub-tile-sub">${openExtras.length} pendentes</span>
+      </button>
+      <button type="button" class="hub-tile" data-action="study-open-session">
+        <span class="hub-tile-ico">${icon('sliders', 18)}</span>
+        <span class="hub-tile-title">Escolher Sessão</span>
+        <span class="hub-tile-sub">Matéria & tempo</span>
+      </button>
     </div>
+
+    ${todayHobbies.length || openExtras.length ? `
+      <div class="grid-2">
+        ${todayHobbies.length ? `
+          <section class="panel">
+            <div class="between mb-3">
+              <div class="sec-title">Hobbies de Hoje</div>
+              <button type="button" class="btn btn-xs btn-ghost" data-action="studies-sub" data-sub="hobbies">Todos →</button>
+            </div>
+            <div class="list-stack">
+              ${todayHobbies.map(renderHobbyRow).join('')}
+            </div>
+          </section>
+        ` : ''}
+
+        ${openExtras.length ? `
+          <section class="panel">
+            <div class="between mb-3">
+              <div class="sec-title">Revisões & Extras</div>
+              <button type="button" class="btn btn-xs btn-ghost" data-action="extra-add">+ Extra</button>
+            </div>
+            <div class="list-stack">
+              ${openExtras.slice(0, 4).map(renderExtraRow).join('')}
+            </div>
+          </section>
+        ` : ''}
+      </div>
+    ` : ''}
   `;
 }
 
@@ -276,7 +367,7 @@ export function openStudySessionModal(preselectCourseId = '') {
   };
 }
 
-/* -------------------- RENDER: CURSOS & MATÉRIAS -------------------- */
+/* -------------------- RENDER: CURSOS & MATÉRIAS (NOTION LEVE + SWIPE) -------------------- */
 function renderCourseDetail(course) {
   const stats = getCourseStats(course);
   const driveHref = safeHref(course.driveUrl);
@@ -284,330 +375,163 @@ function renderCourseDetail(course) {
 
   return `
     <section class="panel">
-      <div class="between mb-3">
-        <div class="row-wrap">
-          <button type="button" class="btn btn-sm btn-ghost" data-action="course-back">← Voltar</button>
-          <div>
-            <div class="sec-kicker">${esc(course.category || 'Trilha de Estudo')}${course.schedule ? ` · ${esc(course.schedule)}` : ''}</div>
-            <div class="sec-title">
-              ${esc(course.name)}
-              ${stats.completed ? `<span class="badge badge-emerald">Trilha Concluída ★</span>` : ''}
-            </div>
+      <div class="between mb-3" style="gap:8px">
+        <div class="row" style="gap:8px;min-width:0">
+          <button type="button" class="btn btn-icon" data-action="course-back" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+          <div style="min-width:0">
+            <div class="sec-kicker">${esc(course.category || 'Curso')}${stats.completed ? ' · Concluído ★' : ''}</div>
+            <div class="sec-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(course.name)}</div>
           </div>
         </div>
-        <div class="row-wrap">
-          ${driveHref
-            ? `<a class="btn btn-sm btn-cyan" href="${esc(driveHref)}" target="_blank" rel="noopener noreferrer">📁 Materiais Drive ↗</a>`
-            : `<button type="button" class="btn btn-sm btn-ghost" data-action="course-link-drive" data-id="${esc(course.id)}">+ Link Drive</button>`
-          }
-          ${platHref ? `<a class="btn btn-sm btn-ghost" href="${esc(platHref)}" target="_blank" rel="noopener noreferrer">Abrir Curso ↗</a>` : ''}
-          <button type="button" class="btn btn-icon" data-action="course-edit" data-id="${esc(course.id)}" aria-label="Editar curso">✎</button>
+        <div class="row" style="gap:4px;flex-shrink:0">
+          ${driveHref ? `<a class="btn btn-xs btn-ghost" href="${esc(driveHref)}" target="_blank" rel="noopener noreferrer">Drive ↗</a>` : ''}
+          ${platHref ? `<a class="btn btn-xs btn-ghost" href="${esc(platHref)}" target="_blank" rel="noopener noreferrer">Curso ↗</a>` : ''}
+          <button type="button" class="btn btn-icon" data-action="course-edit" data-id="${esc(course.id)}" aria-label="Editar">${icon('edit', 14)}</button>
+          <button type="button" class="btn btn-xs btn-primary" data-action="subject-add" data-cid="${esc(course.id)}">+ Matéria</button>
         </div>
       </div>
 
       ${course.notes ? `<p class="small muted mb-3">${esc(course.notes)}</p>` : ''}
 
-      <div class="kpi-strip mb-4">
-        <div class="kpi-cell">
-          <span class="kpi-label">Progresso Geral</span>
-          <span class="kpi-val primary">${stats.pct}%</span>
-          <div class="prog"><i style="width:${stats.pct}%"></i></div>
+      <div class="macro-header mb-4">
+        <div class="between">
+          <span class="tiny mono muted">${stats.completedLessons}/${stats.totalLessons} aulas · ${stats.masteredSubjects}/${stats.totalSubjects} matérias</span>
+          <span class="mono bold primary">${stats.pct}%</span>
         </div>
-        <div class="kpi-cell">
-          <span class="kpi-label">Matérias Dominadas</span>
-          <span class="kpi-val ${stats.completed ? 'primary' : ''}">${stats.masteredSubjects} / ${stats.totalSubjects}</span>
-          <span class="tiny dim mono">Complete todas p/ concluir trilha</span>
-        </div>
-        <div class="kpi-cell">
-          <span class="kpi-label">Aulas Concluídas</span>
-          <span class="kpi-val">${stats.completedLessons} / ${stats.totalLessons}</span>
-          <span class="tiny dim mono">Avanço automático</span>
-        </div>
+        <div class="prog"><i style="width:${stats.pct}%"></i></div>
       </div>
 
-      <div class="between mb-3">
-        <div class="label" style="margin:0">Matérias / Módulos</div>
-        <button type="button" class="btn btn-sm btn-primary" data-action="subject-add" data-cid="${esc(course.id)}">+ Matéria</button>
-      </div>
-
-      <div class="col">
+      <div class="list-stack">
         ${(course.subjects || []).map(sub => {
           const tot = Math.max(1, Number(sub.totalLessons) || 1);
           const done = Math.max(0, Math.min(tot, Number(sub.completedLessons) || 0));
           const subPct = Math.round((done / tot) * 100);
           const mastered = done >= tot;
-          const subDrive = safeHref(sub.driveUrl);
 
-          return `
-            <div class="card ${mastered ? 'done-card' : ''} col" style="gap:8px">
-              <div class="between">
-                <div class="flex-1">
-                  <div class="row-wrap">
-                    <strong class="small">${esc(sub.name)}</strong>
-                    ${mastered
-                      ? `<span class="badge badge-emerald">Dominada ★</span>`
-                      : `<span class="badge">${done}/${tot} aulas (${subPct}%)</span>`
-                    }
-                  </div>
-                  ${sub.notes ? `<div class="tiny muted mt-1">${esc(sub.notes)}</div>` : ''}
-                </div>
-
-                <div class="row" style="gap:4px">
-                  ${subDrive ? `<a class="btn btn-xs btn-cyan" href="${esc(subDrive)}" target="_blank" rel="noopener noreferrer">📁 Drive</a>` : ''}
-                  <button type="button" class="btn btn-icon" data-action="subject-edit" data-cid="${esc(course.id)}" data-sid="${esc(sub.id)}" aria-label="Editar matéria">✎</button>
-                  <button type="button" class="btn btn-icon danger" data-action="subject-del" data-cid="${esc(course.id)}" data-sid="${esc(sub.id)}" aria-label="Excluir matéria">✕</button>
-                </div>
-              </div>
-
-              <div class="row" style="gap:8px">
-                <div class="prog flex-1"><i style="width:${subPct}%"></i></div>
-                <button type="button" class="btn btn-xs btn-ghost" data-action="subject-step" data-cid="${esc(course.id)}" data-sid="${esc(sub.id)}" data-delta="-1" aria-label="Menos 1 aula">−1</button>
-                <button type="button" class="btn btn-xs btn-primary" data-action="subject-step" data-cid="${esc(course.id)}" data-sid="${esc(sub.id)}" data-delta="1" aria-label="Mais 1 aula">+1 aula</button>
-                ${!mastered ? `<button type="button" class="btn btn-xs btn-cyan" data-action="subject-master" data-cid="${esc(course.id)}" data-sid="${esc(sub.id)}" title="Marcar todas as aulas como concluídas">Dominar</button>` : ''}
-              </div>
-            </div>
-          `;
-        }).join('') || `<p class="small muted">Nenhuma matéria adicionada ainda. Clique em "+ Matéria" para começar.</p>`}
+          return renderSwipeRow({
+            id: sub.id,
+            cls: mastered ? 'is-done' : '',
+            surfaceAttrs: `data-action="subject-step" data-cid="${esc(course.id)}" data-sid="${esc(sub.id)}" data-delta="1" role="button" tabindex="0"`,
+            titleHtml: `${esc(sub.name)}${mastered ? ' <span class="primary">★</span>' : ''}`,
+            metaHtml: `<span class="primary">${done}/${tot} aulas (${subPct}%)</span>${sub.notes ? `<span class="dim">· ${esc(sub.notes)}</span>` : ''}`,
+            trailingHtml: !mastered
+              ? `<button type="button" class="btn btn-xs btn-cyan" data-action="subject-step" data-cid="${esc(course.id)}" data-sid="${esc(sub.id)}" data-delta="1">+1</button>`
+              : `<span class="tiny mono primary">100%</span>`,
+            rightSwipe: {
+              label: '+1 Aula',
+              ico: 'plus',
+              tone: 'accent',
+              action: 'subject-step',
+              attrs: { cid: course.id, sid: sub.id, delta: '1' }
+            },
+            leftActions: [
+              ...(!mastered ? [{ label: 'Dominar', ico: 'check', tone: 'accent', action: 'subject-master', attrs: { cid: course.id, sid: sub.id } }] : []),
+              { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'subject-edit', attrs: { cid: course.id, sid: sub.id } },
+              { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'subject-del', attrs: { cid: course.id, sid: sub.id } }
+            ]
+          });
+        }).join('') || `
+          <div class="empty-state-box">
+            <div class="empty-state-title">Sem matérias</div>
+            <div class="empty-state-desc">Toque em + Matéria para adicionar módulos e aulas.</div>
+          </div>
+        `}
       </div>
     </section>
   `;
 }
 
 function renderCoursesList() {
-  const todaySched = getTodayScheduledStudy();
-  const todayText = todaySched.isOff
-    ? `Hoje (${todaySched.day}): Dia livre de estudos`
-    : (todaySched.course
-        ? `Hoje (${todaySched.day}): ${todaySched.course.name}${todaySched.subject ? ` · ${todaySched.subject.name}` : ''}`
-        : `Hoje (${todaySched.day}): Foco livre (${STUDY_MODES[todaySched.mode]?.label || 'Pomodoro'})`);
-
   return `
-    <section class="panel panel-hero" style="padding:14px 16px">
-      <div class="between">
-        <div>
-          <div class="sec-kicker">Sessão de Foco & Estudos</div>
-          <div class="sec-title">${esc(todayText)}</div>
-        </div>
-        <div class="row-wrap">
-          <button type="button" class="btn btn-sm btn-primary" data-action="study-open-session">${icon('play', 12)} Iniciar Foco</button>
-          <button type="button" class="btn btn-sm btn-ghost" data-action="course-add">+ Novo Curso</button>
-        </div>
-      </div>
-    </section>
-
     <section class="panel">
-      <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Cursos → Matérias → Aulas → Domínio</div>
-          <div class="sec-title">Trilhas & Cursos</div>
+      <div class="between mb-3" style="gap:8px">
+        <div class="row" style="gap:8px;min-width:0">
+          <button type="button" class="btn btn-icon" data-action="studies-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+          <div>
+            <div class="sec-kicker">${state.courses.length} trilhas</div>
+            <div class="sec-title">Cursos</div>
+          </div>
         </div>
+        <button type="button" class="btn btn-xs btn-primary" data-action="course-add">+ Curso</button>
       </div>
 
-      <div class="grid-2">
+      <div class="list-stack">
         ${state.courses.map(course => {
           const stats = getCourseStats(course);
-          const driveHref = safeHref(course.driveUrl);
-          return `
-            <div class="card ${stats.completed ? 'done-card' : ''} col" style="gap:10px">
-              <div class="between" style="align-items:flex-start">
-                <button type="button" class="col flex-1" style="background:none;border:none;text-align:left;cursor:pointer;padding:0;gap:3px" data-action="course-open" data-id="${esc(course.id)}">
-                  <div class="row-wrap">
-                    <span class="tiny mono dim">${esc(course.category || 'Curso')}</span>
-                    ${stats.completed ? `<span class="badge badge-emerald">Concluído ★</span>` : ''}
-                  </div>
-                  <strong class="small" style="font-size:14px">${esc(course.name)}</strong>
-                  <span class="tiny muted">${esc(course.schedule || 'Ritmo livre')} · ${stats.masteredSubjects}/${stats.totalSubjects} matérias dominadas</span>
-                </button>
-                <div class="row" style="gap:0">
-                  <button type="button" class="btn btn-icon" data-action="course-edit" data-id="${esc(course.id)}" aria-label="Editar curso">✎</button>
-                  <button type="button" class="btn btn-icon danger" data-action="course-del" data-id="${esc(course.id)}" aria-label="Excluir curso">✕</button>
-                </div>
-              </div>
-
-              <div>
-                <div class="between tiny mono muted mb-1">
-                  <span>${stats.completedLessons} de ${stats.totalLessons} aulas</span>
-                  <span class="primary">${stats.pct}%</span>
-                </div>
-                <div class="prog"><i style="width:${stats.pct}%"></i></div>
-              </div>
-
-              <div class="between">
-                <div class="row-wrap">
-                  ${driveHref
-                    ? `<a class="btn btn-xs btn-cyan" href="${esc(driveHref)}" target="_blank" rel="noopener noreferrer">📁 Drive ↗</a>`
-                    : `<button type="button" class="btn btn-xs btn-ghost" data-action="course-link-drive" data-id="${esc(course.id)}">+ Drive</button>`
-                  }
-                </div>
-                <button type="button" class="btn btn-xs btn-primary" data-action="course-open" data-id="${esc(course.id)}">Abrir matérias →</button>
-              </div>
-            </div>
-          `;
-        }).join('') || `<p class="small muted">Nenhum curso cadastrado. Crie seu primeiro curso ou trilha de estudo!</p>`}
+          return renderSwipeRow({
+            id: course.id,
+            cls: stats.completed ? 'is-done' : '',
+            surfaceAttrs: `data-action="course-open" data-id="${esc(course.id)}" role="button" tabindex="0"`,
+            titleHtml: `${esc(course.name)}${stats.completed ? ' <span class="primary">★</span>' : ''}`,
+            metaHtml: `<span>${esc(course.category || 'Curso')}</span><span class="dim">·</span><span>${stats.completedLessons}/${stats.totalLessons} aulas</span><span class="dim">·</span><span>${stats.masteredSubjects}/${stats.totalSubjects} matérias</span>`,
+            trailingHtml: `<span class="mono bold primary">${stats.pct}%</span><span class="dim">${icon('chevronRight', 14)}</span>`,
+            rightSwipe: {
+              label: 'Focar',
+              ico: 'play',
+              tone: 'accent',
+              action: 'study-open-session',
+              attrs: { cid: course.id }
+            },
+            leftActions: [
+              { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'course-edit', attrs: { id: course.id } },
+              { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'course-del', attrs: { id: course.id } }
+            ]
+          });
+        }).join('') || `
+          <div class="empty-state-box">
+            <div class="empty-state-title">Nenhum curso</div>
+            <div class="empty-state-desc">Toque no + para criar seu primeiro curso ou trilha de estudo.</div>
+          </div>
+        `}
       </div>
     </section>
   `;
 }
 
-/* -------------------- RENDER: HOBBIES & HABILIDADES -------------------- */
+/* -------------------- RENDER: HOBBIES & HABILIDADES (LIMPO + SWIPE) -------------------- */
 function renderHobbiesSection() {
   return `
     <section class="panel">
-      <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Constância + Prática Deliberada</div>
-          <div class="sec-title">Hobbies & Habilidades</div>
-          <div class="sec-sub">Habilidades crescem com consistência semanal e horas de prática — sem culpa nos dias corridos.</div>
+      <div class="between mb-3" style="gap:8px">
+        <div class="row" style="gap:8px;min-width:0">
+          <button type="button" class="btn btn-icon" data-action="studies-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+          <div>
+            <div class="sec-kicker">${state.hobbies.length} habilidades</div>
+            <div class="sec-title">Hobbies</div>
+          </div>
         </div>
-        <button type="button" class="btn btn-sm btn-primary" data-action="hobby-add">+ Habilidade</button>
+        <button type="button" class="btn btn-xs btn-primary" data-action="hobby-add">+ Hobby</button>
       </div>
 
-      <div class="grid-2">
-        ${state.hobbies.map(hobby => {
-          const stats = getHobbyStats(hobby);
-          const goal = Math.max(1, Number(hobby.weeklyGoal) || 3);
-          const goalHit = stats.weekCount >= goal;
-          const driveHref = safeHref(hobby.driveUrl);
-          const resHref = safeHref(hobby.resourcesUrl);
-          const schedMode = hobby.scheduleMode === 'fixed' ? 'fixed' : 'flexible';
-          const schedDays = Array.isArray(hobby.scheduleDays) ? hobby.scheduleDays : [];
-          const isPlannedToday = schedMode === 'fixed' && schedDays.includes(todayDayPT());
-
-          return `
-            <div class="card ${stats.doneToday ? 'done-card' : ''} col" style="gap:10px">
-              <div class="between" style="align-items:flex-start">
-                <div>
-                  <div class="row-wrap">
-                    <strong class="small" style="font-size:14px">${esc(hobby.name)}</strong>
-                    <span class="badge ${hobby.status === 'Ativo' ? 'badge-cyan' : ''}">${esc(hobby.status)}</span>
-                    <span class="badge">${esc(stats.level.tier)}</span>
-                    ${isPlannedToday && !stats.doneToday ? `<span class="badge badge-amber">Hoje é dia</span>` : ''}
-                  </div>
-                  <div class="tiny mono muted mt-1">
-                    Total: <strong class="primary">${fmtMinutesHours(hobby.totalMinutes)}</strong>
-                    · Semana: <strong class="${goalHit ? 'primary' : ''}">${stats.weekCount}/${goal}x</strong>
-                    ${stats.streak > 0 ? ` · 🔥 ${stats.streak}d` : ''}
-                  </div>
-                </div>
-                <div class="row" style="gap:0">
-                  <button type="button" class="btn btn-icon" data-action="hobby-edit" data-id="${esc(hobby.id)}" aria-label="Editar hobby">✎</button>
-                  <button type="button" class="btn btn-icon danger" data-action="hobby-del" data-id="${esc(hobby.id)}" aria-label="Excluir hobby">✕</button>
-                </div>
-              </div>
-
-              ${hobby.currentFocus ? `
-                <div class="tiny muted" style="border-left:2px solid var(--primary-line);padding-left:8px">
-                  <span class="dim mono">FOCO ATUAL:</span> ${esc(hobby.currentFocus)}
-                </div>
-              ` : ''}
-
-              <!-- Frequência opcional: Flexível (sem dia fixo) ou Dias Fixos -->
-              <div class="col" style="gap:6px">
-                <div class="between">
-                  <span class="tiny dim mono">FREQUÊNCIA NA SEMANA</span>
-                  <div class="row" style="gap:4px">
-                    <button type="button" class="btn btn-xs ${schedMode === 'flexible' ? 'btn-cyan' : 'btn-ghost'}" data-action="hobby-sched-mode" data-id="${esc(hobby.id)}" data-mode="flexible">Flexível</button>
-                    <button type="button" class="btn btn-xs ${schedMode === 'fixed' ? 'btn-cyan' : 'btn-ghost'}" data-action="hobby-sched-mode" data-id="${esc(hobby.id)}" data-mode="fixed">Dias fixos</button>
-                  </div>
-                </div>
-                ${schedMode === 'fixed' ? `
-                  <div class="row" style="gap:4px">
-                    ${DAYS_PT.map(d => {
-                      const active = schedDays.includes(d);
-                      return `
-                        <button
-                          type="button"
-                          class="btn btn-xs ${active ? 'btn-primary' : 'btn-ghost'}"
-                          style="flex:1;padding:4px 2px;font-size:10px"
-                          data-action="hobby-toggle-sched-day"
-                          data-id="${esc(hobby.id)}"
-                          data-day="${d}"
-                          aria-pressed="${active}"
-                        >${d}</button>
-                      `;
-                    }).join('')}
-                  </div>
-                ` : `
-                  <div class="between" style="padding:5px 8px;background:var(--bg);border:1px solid var(--border-soft);border-radius:var(--radius)">
-                    <span class="tiny muted">Sem dia fixo — meta livre: <strong class="primary">${goal}× na semana</strong></span>
-                    <div class="row" style="gap:4px">
-                      <button type="button" class="btn btn-xs btn-ghost" data-action="hobby-goal-step" data-id="${esc(hobby.id)}" data-delta="-1">−</button>
-                      <button type="button" class="btn btn-xs btn-ghost" data-action="hobby-goal-step" data-id="${esc(hobby.id)}" data-delta="1">+</button>
-                    </div>
-                  </div>
-                `}
-              </div>
-
-              <!-- Últimos 7 dias clicáveis -->
-              <div>
-                <div class="tiny dim mono mb-1">ÚLTIMOS 7 DIAS (TOQUE PARA MARCAR)</div>
-                <div class="row" style="gap:6px">
-                  ${stats.last7.map(date => {
-                    const active = stats.dates.includes(date);
-                    return `
-                      <button
-                        type="button"
-                        class="t-dot ${active ? 'on' : ''}"
-                        style="width:auto;flex:1;height:26px;font-size:10px;color:${active ? 'var(--primary-fg)' : 'var(--dim)'}"
-                        data-action="hobby-toggle-date"
-                        data-id="${esc(hobby.id)}"
-                        data-date="${date}"
-                        title="${fmtShortDate(date)}"
-                      >${date.slice(8, 10)}</button>
-                    `;
-                  }).join('')}
-                </div>
-              </div>
-
-              <!-- Ações rápidas de prática -->
-              <div class="row-wrap">
-                <button type="button" class="btn btn-xs btn-primary" data-action="hobby-timer" data-id="${esc(hobby.id)}">⏱ Praticar</button>
-                <button type="button" class="btn btn-xs btn-cyan" data-action="hobby-log-min" data-id="${esc(hobby.id)}" data-min="15">+15m</button>
-                <button type="button" class="btn btn-xs btn-ghost" data-action="hobby-log-min" data-id="${esc(hobby.id)}" data-min="30">+30m</button>
-                <button type="button" class="btn btn-xs btn-ghost" data-action="hobby-log-min" data-id="${esc(hobby.id)}" data-min="60">+1h</button>
-                ${driveHref ? `<a class="btn btn-xs btn-ghost" href="${esc(driveHref)}" target="_blank" rel="noopener noreferrer">📁 Drive</a>` : ''}
-                ${resHref ? `<a class="btn btn-xs btn-ghost" href="${esc(resHref)}" target="_blank" rel="noopener noreferrer">Referências ↗</a>` : ''}
-              </div>
-            </div>
-          `;
-        }).join('') || `<p class="small muted">Adicione um hobby ou habilidade que você quer evoluir com constância.</p>`}
+      <div class="list-stack">
+        ${state.hobbies.map(renderHobbyRow).join('') || `
+          <div class="empty-state-box">
+            <div class="empty-state-title">Sem hobbies</div>
+            <div class="empty-state-desc">Adicione habilidades que quer praticar com leveza.</div>
+          </div>
+        `}
       </div>
     </section>
   `;
 }
 
-/* -------------------- RENDER: EXTRAS -------------------- */
+/* -------------------- RENDER: EXTRAS (LIMPO + SWIPE) -------------------- */
 function renderExtrasSection() {
   return `
     <section class="panel">
-      <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Avulsos & Revisões</div>
-          <div class="sec-title">Estudos Extras</div>
+      <div class="between mb-3" style="gap:8px">
+        <div class="row" style="gap:8px;min-width:0">
+          <button type="button" class="btn btn-icon" data-action="studies-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+          <div>
+            <div class="sec-kicker">Revisões & Avulsos</div>
+            <div class="sec-title">Revisões & Extras</div>
+          </div>
         </div>
-        <button type="button" class="btn btn-sm btn-primary" data-action="extra-add">+ Extra</button>
+        <button type="button" class="btn btn-xs btn-primary" data-action="extra-add">+ Extra</button>
       </div>
 
-      <div class="col">
-        ${state.extraStudies.map(extra => {
-          const href = safeHref(extra.url);
-          return `
-            <div class="card ${extra.done ? 'done-card' : ''} between">
-              <button type="button" class="row flex-1" style="background:none;border:none;text-align:left;cursor:pointer;padding:0;gap:9px" data-action="extra-toggle" data-id="${esc(extra.id)}">
-                <span class="chk ${extra.done ? 'on' : ''}" aria-hidden="true">${extra.done ? '✓' : ''}</span>
-                <div>
-                  <div class="small ${extra.done ? 'strike' : ''}">${esc(extra.title)}</div>
-                  <div class="tiny dim">${esc(extra.tag)}</div>
-                </div>
-              </button>
-              <div class="row" style="gap:4px">
-                ${href ? `<a class="btn btn-xs btn-cyan" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Abrir ↗</a>` : ''}
-                <button type="button" class="btn btn-icon" data-action="extra-edit" data-id="${esc(extra.id)}" aria-label="Editar extra">✎</button>
-                <button type="button" class="btn btn-icon danger" data-action="extra-del" data-id="${esc(extra.id)}" aria-label="Excluir extra">✕</button>
-              </div>
-            </div>
-          `;
-        }).join('') || `<p class="small muted">Nenhum estudo extra pendente.</p>`}
+      <div class="list-stack">
+        ${state.extraStudies.map(renderExtraRow).join('') || `<p class="tiny muted">Nenhum estudo extra pendente.</p>`}
       </div>
     </section>
   `;
@@ -626,24 +550,25 @@ function renderStudyAgendaSection() {
           <div class="sec-title">Agenda Semanal de Estudos</div>
           <div class="sec-sub">Escolha qual curso/trilha (ou dia livre) estudar em cada dia da semana.</div>
         </div>
-        <button type="button" class="btn btn-sm btn-primary" data-action="study-open-session">${icon('play', 12)} Estudar Agora</button>
+        <button type="button" class="btn btn-sm btn-primary" data-action="study-open-session">${icon('play', 12)} Focar</button>
       </div>
 
-      <div class="grid-7">
+      <div class="col" style="gap:8px">
         ${DAYS_PT.map(day => {
           const entry = sched[day] || { courseId: '', mode: 'pomodoro' };
           const isToday = day === todayDay;
           return `
-            <div class="day-col" style="${isToday ? 'border-color:var(--primary)' : ''}">
-              <h4>${day}${isToday ? ' · Hoje' : ''}</h4>
-              <span class="slot-lbl">Curso / Trilha</span>
-              <select class="select tiny" style="padding:4px" aria-label="Curso de ${day}" data-action="study-sched-course" data-day="${day}">
+            <div class="week-day-row ${isToday ? 'is-today' : ''}">
+              <div class="week-day-badge ${isToday ? 'primary' : 'muted'}">
+                <strong>${day}</strong>
+                ${isToday ? `<span class="tiny">Hoje</span>` : ''}
+              </div>
+              <select class="select flex-1" aria-label="Curso de ${day}" data-action="study-sched-course" data-day="${day}">
                 <option value="off" ${entry.courseId === 'off' ? 'selected' : ''}>Folga / Livre</option>
                 <option value="" ${entry.courseId === '' ? 'selected' : ''}>Automático (1º curso)</option>
                 ${courses.map(c => `<option value="${esc(c.id)}" ${entry.courseId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
               </select>
-              <span class="slot-lbl">Ritmo</span>
-              <select class="select tiny" style="padding:4px" aria-label="Ritmo de ${day}" data-action="study-sched-mode" data-day="${day}">
+              <select class="select" style="width:108px;flex-shrink:0" aria-label="Ritmo de ${day}" data-action="study-sched-mode" data-day="${day}">
                 ${Object.entries(STUDY_MODES).map(([k, m]) => `<option value="${k}" ${(entry.mode || 'pomodoro') === k ? 'selected' : ''}>${esc(m.label.split(' ')[0])}</option>`).join('')}
               </select>
             </div>
@@ -677,19 +602,19 @@ function renderStudyAgendaSection() {
 
 export function renderEstudos() {
   const rawSub = state.subTabs.studies || 'hoje';
-  const sub = rawSub === 'agenda' ? 'agenda' : (rawSub === 'hoje' ? 'hoje' : 'acervo');
-  const nav = renderSubNav(sub);
 
-  if (sub === 'hoje') return nav + renderStudyTodaySection();
-  if (sub === 'agenda') return nav + renderStudyAgendaSection();
+  if (rawSub === 'cursos' || rawSub === 'acervo') {
+    const activeCourse = state.ui.activeCourseId
+      ? state.courses.find(c => c.id === state.ui.activeCourseId)
+      : null;
+    if (activeCourse) return renderCourseDetail(activeCourse);
+    return renderCoursesList();
+  }
 
-  const activeCourse = state.ui.activeCourseId
-    ? state.courses.find(c => c.id === state.ui.activeCourseId)
-    : null;
+  if (rawSub === 'hobbies') return renderHobbiesSection();
+  if (rawSub === 'extras') return renderExtrasSection();
 
-  if (activeCourse) return nav + renderCourseDetail(activeCourse);
-
-  return nav + renderCoursesList() + renderHobbiesSection() + renderExtrasSection();
+  return renderStudyTodaySection();
 }
 
 /* -------------------- MODAIS -------------------- */
@@ -936,6 +861,7 @@ function openHobbyTimerModal(hobby, render) {
     }
   );
 
+  let startMs = Date.now();
   const updateView = () => {
     const el = document.getElementById('hb-timer-val');
     if (el) el.textContent = fmtTimer(elapsedSec);
@@ -943,16 +869,18 @@ function openHobbyTimerModal(hobby, render) {
 
   timerId = setInterval(() => {
     if (!running) return;
-    elapsedSec++;
+    elapsedSec = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
     updateView();
-  }, 1000);
+  }, 250);
 
   document.getElementById('hb-timer-toggle').onclick = (e) => {
     running = !running;
-    e.target.textContent = running ? '⏸ Pausar' : '▶ Retomar';
+    if (running) startMs = Date.now() - elapsedSec * 1000;
+    e.target.textContent = running ? 'Pausar' : 'Retomar';
   };
   document.getElementById('hb-timer-add').onclick = () => {
     elapsedSec += 300;
+    startMs -= 300000;
     updateView();
   };
   document.getElementById('hb-timer-finish').onclick = () => {
@@ -1005,8 +933,33 @@ function openExtraModal(extra, render) {
 const findCourse = (id) => state.courses.find(c => c.id === id);
 
 const CLICK_ACTIONS = {
+  'study-quick-start': () => {
+    const sched = getTodayScheduledStudy();
+    const mode = sched.mode && sched.mode !== 'off' ? sched.mode : (state.studyPlan?.defaultMode || 'pomodoro');
+    const steps = buildStudySteps({
+      courseId: sched.course?.id || '',
+      subjectId: sched.subject?.id || '',
+      mode,
+      customTitle: ''
+    });
+    haptic('medium');
+    startCustomSession({
+      mode: 'study',
+      refId: sched.course?.id || 'free',
+      title: sched.course ? sched.course.name : 'Foco',
+      steps
+    });
+  },
   'studies-sub': (el, render) => {
     state.subTabs.studies = el.dataset.sub;
+    saveState();
+    render();
+  },
+  'study-pick-mode': (el, render) => {
+    state.studyPlan = state.studyPlan || {};
+    state.studyPlan.defaultMode = el.dataset.mode || 'pomodoro';
+    playSfx('click');
+    haptic('light');
     saveState();
     render();
   },
@@ -1046,9 +999,17 @@ const CLICK_ACTIONS = {
   'subject-del': (el, render) => {
     const course = findCourse(el.dataset.cid);
     if (!course) return;
-    course.subjects = course.subjects.filter(s => s.id !== el.dataset.sid);
+    const idx = course.subjects.findIndex(s => s.id === el.dataset.sid);
+    if (idx < 0) return;
+    const [removed] = course.subjects.splice(idx, 1);
+    haptic('warning');
     saveState();
     render();
+    toastUndo(`"${removed.name}" removida`, () => {
+      course.subjects.splice(Math.min(idx, course.subjects.length), 0, removed);
+      saveState();
+      render();
+    });
   },
   'subject-step': (el, render) => {
     const course = findCourse(el.dataset.cid);
@@ -1092,9 +1053,17 @@ const CLICK_ACTIONS = {
   'hobby-add': (_, render) => openHobbyModal(null, render),
   'hobby-edit': (el, render) => openHobbyModal(state.hobbies.find(x => x.id === el.dataset.id), render),
   'hobby-del': (el, render) => {
-    state.hobbies = state.hobbies.filter(x => x.id !== el.dataset.id);
+    const idx = state.hobbies.findIndex(x => x.id === el.dataset.id);
+    if (idx < 0) return;
+    const [removed] = state.hobbies.splice(idx, 1);
+    haptic('warning');
     saveState();
     render();
+    toastUndo(`"${removed.name}" removido`, () => {
+      state.hobbies.splice(Math.min(idx, state.hobbies.length), 0, removed);
+      saveState();
+      render();
+    });
   },
   'hobby-sched-mode': (el, render) => {
     const hobby = state.hobbies.find(x => x.id === el.dataset.id);
@@ -1171,9 +1140,17 @@ const CLICK_ACTIONS = {
   'extra-edit': (el, render) => openExtraModal(state.extraStudies.find(x => x.id === el.dataset.id), render),
   'study-open-session': (el) => openStudySessionModal(el?.dataset?.cid || ''),
   'extra-del': (el, render) => {
-    state.extraStudies = state.extraStudies.filter(x => x.id !== el.dataset.id);
+    const idx = state.extraStudies.findIndex(x => x.id === el.dataset.id);
+    if (idx < 0) return;
+    const [removed] = state.extraStudies.splice(idx, 1);
+    haptic('warning');
     saveState();
     render();
+    toastUndo(`"${removed.title}" removido`, () => {
+      state.extraStudies.splice(Math.min(idx, state.extraStudies.length), 0, removed);
+      saveState();
+      render();
+    });
   }
 };
 

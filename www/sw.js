@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hollowos-shell-v18';
+const CACHE_NAME = 'hollowos-shell-v31';
 const APP_SHELL = [
   './',
   './css/layout.css',
@@ -20,6 +20,7 @@ const APP_SHELL = [
   './js/modules/dieta.js',
   './js/modules/estudos.js',
   './js/modules/guia.js',
+  './js/modules/mente.js',
   './js/modules/noticias.js',
   './js/modules/projetos.js',
   './js/modules/rotina.js',
@@ -34,14 +35,17 @@ const APP_SHELL = [
   './js/services/musicPlayer.js',
   './js/services/notifications.js',
   './js/services/ocr.js',
+  './js/services/permissions.js',
   './js/services/recipePool.js',
   './js/services/session.js',
   './js/services/sessionBuilders.js',
   './js/services/sound.js',
+  './js/services/swipe.js',
   './js/services/sync.js',
   './js/services/tabConfig.js',
   './js/services/themes.js',
   './js/services/timer.js',
+  './js/services/touchFx.js',
   './js/services/trackers.js',
   './js/services/wallpaper.js',
   './js/services/weather.js',

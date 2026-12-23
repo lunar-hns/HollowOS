@@ -210,19 +210,19 @@ function renderOnboardingBody() {
 
         <div class="grid-2 mt-1">
           <div class="col" style="gap:6px">
-            <span class="label mb-0">Fundo Principal</span>
+            <span class="label mb-0">Fundo</span>
             <div class="row-wrap">
-              ${[['topo', 'Topográfico'], ['gradient', 'Gradiente'], ['solid', 'Limpo']].map(([id, lbl]) => `
-                <button type="button" class="btn btn-xs ${curWp === id ? 'btn-primary' : 'btn-ghost'}" data-action="ob-wp" data-mode="${id}">${lbl}</button>
+              ${[['topo', 'Relevo'], ['gradient', 'Gradiente'], ['solid', 'Sólido']].map(([id, lbl]) => `
+                <button type="button" class="btn btn-xs ${curWp === id ? 'btn-cyan' : 'btn-ghost'}" data-action="ob-wp" data-mode="${id}">${lbl}</button>
               `).join('')}
             </div>
           </div>
 
           <div class="col" style="gap:6px">
-            <span class="label mb-0">Fundo da Tela de Sessão</span>
+            <span class="label mb-0">Sessão</span>
             <div class="row-wrap">
               ${[['aurora', 'Aurora'], ['theme', 'Limpo'], ['topo', 'Relevo']].map(([id, lbl]) => `
-                <button type="button" class="btn btn-xs ${curSessBg === id ? 'btn-primary' : 'btn-ghost'}" data-action="ob-swp" data-mode="${id}">${lbl}</button>
+                <button type="button" class="btn btn-xs ${curSessBg === id ? 'btn-cyan' : 'btn-ghost'}" data-action="ob-swp" data-mode="${id}">${lbl}</button>
               `).join('')}
             </div>
           </div>
@@ -273,7 +273,7 @@ function renderOnboardingBody() {
                 <div class="small bold">Encaixar Treino na rotina "${esc(morningRt.name)}"</div>
                 <div class="tiny dim">Sai dos avisos do topo e entra direto na sua rotina da manhã.</div>
               </div>
-              <button type="button" class="btn btn-xs ${workoutInMorning ? 'btn-primary' : 'btn-ghost'}" data-action="ob-route-workout">${workoutInMorning ? '✓ Encaixado' : 'Encaixar'}</button>
+              <button type="button" class="btn btn-xs ${workoutInMorning ? 'btn-cyan' : 'btn-ghost'}" data-action="ob-route-workout">${workoutInMorning ? '✓ Encaixado' : 'Encaixar'}</button>
             </div>
           ` : ''}
 
@@ -283,7 +283,7 @@ function renderOnboardingBody() {
                 <div class="small bold">Encaixar Estudos na rotina "${esc(nightRt.name)}"</div>
                 <div class="tiny dim">Seu curso do dia aparece pronto dentro da rotina da noite.</div>
               </div>
-              <button type="button" class="btn btn-xs ${studyInNight ? 'btn-primary' : 'btn-ghost'}" data-action="ob-route-study">${studyInNight ? '✓ Encaixado' : 'Encaixar'}</button>
+              <button type="button" class="btn btn-xs ${studyInNight ? 'btn-cyan' : 'btn-ghost'}" data-action="ob-route-study">${studyInNight ? '✓ Encaixado' : 'Encaixar'}</button>
             </div>
           ` : ''}
 
@@ -336,7 +336,7 @@ function renderManualBody() {
       ${MANUAL_CHAPTERS.map((c, idx) => `
         <button
           type="button"
-          class="btn btn-xs ${idx === guideState.step ? 'btn-primary' : 'btn-ghost'}"
+          class="btn btn-xs ${idx === guideState.step ? 'btn-cyan' : 'btn-ghost'}"
           data-action="guide-jump"
           data-step="${idx}"
         >${String(idx + 1).padStart(2, '0')}</button>
@@ -401,8 +401,8 @@ function renderGuideOverlay() {
       <div class="row" style="gap:8px">
         <span class="mono tiny primary bold">HOLLOWOS v6.0</span>
         <div class="sub-tabs" style="margin:0;padding:2px">
-          <button type="button" class="sub-tab ${isOnboard ? 'active' : ''}" style="padding:4px 9px" data-action="guide-switch-mode" data-mode="onboarding">Setup Inicial</button>
-          <button type="button" class="sub-tab ${!isOnboard ? 'active' : ''}" style="padding:4px 9px" data-action="guide-switch-mode" data-mode="manual">Manual Completo</button>
+          <button type="button" class="sub-tab ${isOnboard ? 'active' : ''}" style="padding:4px 9px" data-action="guide-switch-mode" data-mode="onboarding">Setup</button>
+          <button type="button" class="sub-tab ${!isOnboard ? 'active' : ''}" style="padding:4px 9px" data-action="guide-switch-mode" data-mode="manual">Manual</button>
         </div>
       </div>
 
@@ -567,8 +567,7 @@ const CLICK_ACTIONS = {
   },
   'ob-notif': async () => {
     persistOnboardingInputs();
-    await requestNotificationPermission();
-    renderGuideOverlay();
+    await requestNotificationPermission(() => renderGuideOverlay());
   }
 };
 

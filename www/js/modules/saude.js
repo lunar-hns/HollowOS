@@ -7,17 +7,21 @@ import {
   fmtShortDate,
   nowHHMM,
   toast,
+  toastUndo,
   dispatchAction
 } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
+import { icon } from '../icons.js';
 import { reflectSyncToTasks } from '../services/sync.js';
 import { playSfx } from '../services/sound.js';
+import { haptic } from '../services/permissions.js';
+import { renderSwipeRow } from '../services/swipe.js';
 import { renderBioimpedancePanel } from './dieta.js';
 
 const RADAR_CATEGORIES = ['Todos', 'Beleza', 'Casa', 'Pets', 'Geral'];
 const RADAR_ITEM_CATEGORIES = ['Beleza', 'Casa', 'Pets', 'Geral'];
 
-/* -------------------- RENDER: SAÚDE -------------------- */
+/* -------------------- RENDER: SAÚDE (APPLE REMINDERS + SWIPE) -------------------- */
 export function renderSaudeSection() {
   return `
     <section class="panel">
@@ -26,47 +30,53 @@ export function renderSaudeSection() {
           <div class="sec-kicker">Cuidado diário</div>
           <div class="sec-title">Saúde</div>
         </div>
-        <button type="button" class="btn btn-sm btn-ghost" data-action="hg-add">+ Grupo</button>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="hg-add">+ Grupo</button>
       </div>
 
-      <div class="grid-3">
+      <div class="col" style="gap:16px">
         ${state.healthGroups.map(group => `
-          <div class="card col" style="gap:6px">
-            <div class="between" style="padding-bottom:6px;border-bottom:1px solid var(--border-soft)">
-              <strong class="small">${esc(group.name)}</strong>
+          <div class="col" style="gap:6px">
+            <div class="between">
+              <div class="notes-group-head" style="padding:0">
+                <span>${esc(group.name)}</span>
+                <span class="dim" style="margin-left:6px">${group.items.filter(i => i.taken).length}/${group.items.length}</span>
+              </div>
               <div class="row" style="gap:2px">
-                <button type="button" class="btn btn-icon" data-action="hg-edit" data-id="${esc(group.id)}" aria-label="Editar grupo">✎</button>
-                <button type="button" class="btn btn-icon danger" data-action="hg-del" data-id="${esc(group.id)}" aria-label="Excluir grupo">✕</button>
+                <button type="button" class="btn btn-xs btn-ghost" data-action="med-add" data-gid="${esc(group.id)}">+ Item</button>
+                <button type="button" class="btn btn-icon" data-action="hg-edit" data-id="${esc(group.id)}" aria-label="Renomear grupo">${icon('edit', 13)}</button>
+                <button type="button" class="btn btn-icon danger" data-action="hg-del" data-id="${esc(group.id)}" aria-label="Excluir grupo">${icon('trash', 13)}</button>
               </div>
             </div>
 
-            ${group.items.map(item => `
-              <div class="health-row">
-                <button
-                  type="button"
-                  class="row flex-1"
-                  style="background:none;border:none;text-align:left;cursor:pointer;padding:0;gap:9px"
-                  data-action="med-toggle"
-                  data-gid="${esc(group.id)}"
-                  data-id="${esc(item.id)}"
-                  aria-pressed="${item.taken}"
-                >
-                  <span class="chk ${item.taken ? 'on' : ''}" aria-hidden="true">${item.taken ? '✓' : ''}</span>
-                  <div class="flex-1">
-                    <div class="small ${item.taken ? 'strike' : ''}">${esc(item.name)}</div>
-                    <div class="tiny dim mono">
-                      ${esc(item.dose)}${item.timeHint ? ` · ${esc(item.timeHint)}` : ''}${item.takenAt ? ` · <span class="primary">feito ${esc(item.takenAt)}</span>` : ''}
-                    </div>
-                  </div>
-                </button>
-                <div class="row" style="gap:0">
-                  <button type="button" class="btn btn-icon" data-action="med-edit" data-gid="${esc(group.id)}" data-id="${esc(item.id)}" aria-label="Editar item">✎</button>
-                  <button type="button" class="btn btn-icon danger" data-action="med-del" data-gid="${esc(group.id)}" data-id="${esc(item.id)}" aria-label="Excluir item">✕</button>
-                </div>
-              </div>
-            `).join('') || `<p class="tiny dim">Sem itens.</p>`}
+            <div class="list-stack">
+              ${group.items.map(item => {
+                const metaParts = [
+                  item.dose ? esc(item.dose) : '',
+                  item.timeHint ? esc(item.timeHint) : '',
+                  item.takenAt ? `<span class="primary">✓ ${esc(item.takenAt)}</span>` : ''
+                ].filter(Boolean).join('<span class="dim">·</span>');
 
-            <button type="button" class="btn btn-xs btn-ghost mt-1" data-action="med-add" data-gid="${esc(group.id)}">+ Item</button>
+                return renderSwipeRow({
+                  id: item.id,
+                  cls: item.taken ? 'is-done' : '',
+                  surfaceAttrs: `data-action="med-toggle" data-gid="${esc(group.id)}" data-id="${esc(item.id)}" role="button" tabindex="0"`,
+                  leadingHtml: `<span class="chk ${item.taken ? 'on' : ''}" aria-hidden="true">${item.taken ? '✓' : ''}</span>`,
+                  titleHtml: esc(item.name),
+                  metaHtml: metaParts,
+                  rightSwipe: {
+                    label: item.taken ? 'Desfazer' : 'Feito',
+                    ico: 'check',
+                    tone: 'accent',
+                    action: 'med-toggle',
+                    attrs: { gid: group.id, id: item.id }
+                  },
+                  leftActions: [
+                    { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'med-edit', attrs: { gid: group.id, id: item.id } },
+                    { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'med-del', attrs: { gid: group.id, id: item.id } }
+                  ]
+                });
+              }).join('') || `<p class="tiny dim" style="padding:4px 2px">Sem itens neste grupo.</p>`}
+            </div>
           </div>
         `).join('')}
       </div>
@@ -75,7 +85,7 @@ export function renderSaudeSection() {
   `;
 }
 
-/* -------------------- RENDER: MANUTENÇÃO PERIÓDICA -------------------- */
+/* -------------------- RENDER: MANUTENÇÃO PERIÓDICA (APPLE REMINDERS + SWIPE) -------------------- */
 export function renderTrackerSection() {
   const today = todayISO();
   const filtered = state.radar.filter(
@@ -86,54 +96,55 @@ export function renderTrackerSection() {
     <section class="panel">
       <div class="between mb-3">
         <div>
-          <div class="sec-kicker">Cuidados periódicos de casa, pets e rotina</div>
+          <div class="sec-kicker">Cuidados periódicos</div>
           <div class="sec-title">Manutenção</div>
         </div>
-        <button type="button" class="btn btn-sm btn-ghost" data-action="radar-add">+ Item</button>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="radar-add">+ Item</button>
       </div>
 
-      <div class="row-wrap mb-3">
+      <div class="notes-tags-strip mb-3">
         ${RADAR_CATEGORIES.map(category => `
           <button
             type="button"
-            class="btn btn-xs ${state.ui.radarFilter === category ? 'btn-cyan' : 'btn-ghost'}"
+            class="notes-tag-pill ${state.ui.radarFilter === category ? 'active' : ''}"
             data-action="radar-filter"
             data-cat="${category}"
           >${category}</button>
         `).join('')}
       </div>
 
-      <div class="grid-3">
+      <div class="list-stack">
         ${filtered.map(item => {
           const last = item.history?.length ? item.history[item.history.length - 1] : null;
           const days = diffDaysFromToday(last);
           const doneToday = last === today;
           const isLate = !doneToday && days >= item.intervalDays;
           const isSoon = !doneToday && !isLate && days >= item.intervalDays - 1;
-          const statusClass = doneToday ? 'done-card' : (isLate ? 'late-card' : (isSoon ? 'warn-card' : ''));
-          const statusTone = doneToday ? 'primary' : (isLate ? 'danger' : (isSoon ? 'amber' : 'muted'));
+          const statusTone = doneToday ? 'primary' : (isLate ? 'danger' : (isSoon ? 'amber' : 'dim'));
           const statusLabel = doneToday ? 'Feito hoje' : (isLate ? 'Atrasado' : (isSoon ? 'Próximo' : 'Em dia'));
-          const lastText = !last ? 'Nunca feito' : (doneToday ? 'Atualizado hoje' : (days === 1 ? 'Ontem' : `Há ${days} dias`));
-          const recentDates = (item.history || []).slice(-4).map(fmtShortDate).join(' · ');
+          const lastText = !last ? 'Nunca' : (doneToday ? 'Hoje' : (days === 1 ? 'Ontem' : `Há ${days}d`));
 
-          return `
-            <div class="card ${statusClass} col">
-              <div class="between">
-                <span class="mono tiny ${statusTone}">${statusLabel}</span>
-                <div class="row" style="gap:0">
-                  <button type="button" class="btn btn-icon" data-action="radar-edit" data-id="${esc(item.id)}" aria-label="Editar item de manutenção">✎</button>
-                  <button type="button" class="btn btn-icon danger" data-action="radar-del" data-id="${esc(item.id)}" aria-label="Excluir item de manutenção">✕</button>
-                </div>
-              </div>
-              <div class="small bold">${esc(item.name)}</div>
-              <div class="tiny muted">${lastText} · ${esc(item.category)}</div>
-              ${recentDates ? `<details class="tiny dim mono"><summary style="cursor:pointer">Histórico</summary><div class="mt-1">${esc(recentDates)}</div></details>` : ''}
-              <button type="button" class="btn btn-sm ${doneToday ? 'btn-ghost' : 'btn-cyan'}" data-action="radar-toggle" data-id="${esc(item.id)}">
-                ${doneToday ? 'Desmarcar' : 'Marcar feito'}
-              </button>
-            </div>
-          `;
-        }).join('')}
+          return renderSwipeRow({
+            id: item.id,
+            cls: doneToday ? 'is-done' : '',
+            surfaceAttrs: `data-action="radar-toggle" data-id="${esc(item.id)}" role="button" tabindex="0"`,
+            leadingHtml: `<span class="chk ${doneToday ? 'on' : ''}" aria-hidden="true">${doneToday ? '✓' : ''}</span>`,
+            titleHtml: esc(item.name),
+            metaHtml: `<span class="${statusTone}">${statusLabel}</span><span class="dim">·</span><span>${esc(item.category)}</span><span class="dim">·</span><span>a cada ${item.intervalDays}d</span>`,
+            trailingHtml: `<span class="tiny mono ${statusTone}">${lastText}</span>`,
+            rightSwipe: {
+              label: doneToday ? 'Desfazer' : 'Feito',
+              ico: 'check',
+              tone: 'accent',
+              action: 'radar-toggle',
+              attrs: { id: item.id }
+            },
+            leftActions: [
+              { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'radar-edit', attrs: { id: item.id } },
+              { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'radar-del', attrs: { id: item.id } }
+            ]
+          });
+        }).join('') || `<p class="tiny muted">Nenhum item neste filtro.</p>`}
       </div>
     </section>
   `;
@@ -323,6 +334,11 @@ function openRadarModal(entry, render) {
 const findHealthGroup = (id) => state.healthGroups.find(group => group.id === id);
 
 const CLICK_ACTIONS = {
+  'care-toggle-edit': (_, render) => {
+    state.ui.careEditMode = !state.ui.careEditMode;
+    playSfx('click');
+    render();
+  },
   'hg-add': (_, render) => openHealthGroupModal(null, render),
   'hg-edit': (el, render) => openHealthGroupModal(findHealthGroup(el.dataset.id), render),
   'hg-del': (el, render) => {
@@ -338,6 +354,7 @@ const CLICK_ACTIONS = {
     item.taken = !item.taken;
     item.takenAt = item.taken ? nowHHMM() : null;
     reflectSyncToTasks('health', item.id, item.taken);
+    haptic(item.taken ? 'success' : 'light');
     playSfx(item.taken ? 'check' : 'uncheck');
     saveState();
     render();
@@ -351,9 +368,17 @@ const CLICK_ACTIONS = {
   'med-del': (el, render) => {
     const group = findHealthGroup(el.dataset.gid);
     if (!group) return;
-    group.items = group.items.filter(item => item.id !== el.dataset.id);
+    const idx = group.items.findIndex(item => item.id === el.dataset.id);
+    if (idx < 0) return;
+    const [removed] = group.items.splice(idx, 1);
+    haptic('warning');
     saveState();
     render();
+    toastUndo(`"${removed.name}" removido`, () => {
+      group.items.splice(Math.min(idx, group.items.length), 0, removed);
+      saveState();
+      render();
+    });
   },
   'radar-filter': (el, render) => {
     state.ui.radarFilter = el.dataset.cat;
@@ -367,6 +392,7 @@ const CLICK_ACTIONS = {
     if (doneToday) entry.history.pop();
     else entry.history.push(today);
     reflectSyncToTasks('radar', entry.id, !doneToday);
+    haptic(!doneToday ? 'success' : 'light');
     playSfx(!doneToday ? 'check' : 'uncheck');
     saveState();
     render();
@@ -377,9 +403,17 @@ const CLICK_ACTIONS = {
     openRadarModal(entry, render);
   },
   'radar-del': (el, render) => {
-    state.radar = state.radar.filter(item => item.id !== el.dataset.id);
+    const idx = state.radar.findIndex(item => item.id === el.dataset.id);
+    if (idx < 0) return;
+    const [removed] = state.radar.splice(idx, 1);
+    haptic('warning');
     saveState();
     render();
+    toastUndo(`"${removed.name}" removido`, () => {
+      state.radar.splice(Math.min(idx, state.radar.length), 0, removed);
+      saveState();
+      render();
+    });
   }
 };
 

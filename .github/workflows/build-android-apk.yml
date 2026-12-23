@@ -39,13 +39,18 @@ jobs:
           java-version: '21'
 
       - name: Instalar dependências Capacitor
-        run: npm install
+        run: |
+          npm install
+          npm install --no-save @capacitor/local-notifications@^8.0.0 || true
 
       - name: Criar projeto Android (se ainda não existir)
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
           fi
+
+      - name: Aplicar permissões Android 13+ no AndroidManifest.xml
+        run: node scripts/patch-android-manifest.mjs
 
       - name: Aplicar ícones customizados HollowOS
         run: |

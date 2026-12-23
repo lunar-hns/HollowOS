@@ -6,19 +6,20 @@ import { playSfx } from './sound.js';
 
 export function tabGearButton(tabId) {
   if (tabId === '04') {
-    return `<button type="button" class="btn btn-ghost btn-icon tab-gear-btn" data-action="workout-wizard" aria-label="Personalizar ordem Corpo & Mente" title="Personalizar ordem Corpo & Mente">${icon('settings', 15)}</button>`;
+    return `<button type="button" class="btn btn-ghost btn-icon tab-gear-btn" data-action="workout-wizard" aria-label="Opções de Corpo & Mente" title="Personalizar ordem Corpo & Mente">${icon('sliders', 15)}</button>`;
   }
   if (tabId === '05') {
-    return `<button type="button" class="btn btn-ghost btn-icon tab-gear-btn" data-action="diary-books-manage" aria-label="Gerenciar cadernos e cores" title="Gerenciar cadernos e cores">${icon('settings', 15)}</button>`;
+    return `<button type="button" class="btn btn-ghost btn-icon tab-gear-btn" data-action="diary-books-manage" aria-label="Gerenciar cadernos e cores" title="Gerenciar cadernos e cores">${icon('sliders', 15)}</button>`;
   }
-  return `<button type="button" class="btn btn-ghost btn-icon tab-gear-btn" data-action="open-tab-config" data-tab="${esc(tabId)}" aria-label="Preferências desta aba" title="Preferências desta aba">${icon('settings', 15)}</button>`;
+  return `<button type="button" class="btn btn-ghost btn-icon tab-gear-btn" data-action="open-tab-config" data-tab="${esc(tabId)}" aria-label="Opções desta seção" title="Opções desta seção">${icon('sliders', 15)}</button>`;
 }
 
 export function openTabConfigModal(tabId, render = () => {}) {
   playSfx('click');
 
   if (tabId === '01') {
-    const hasCustomOrder = Array.isArray(state.ui.navOrder) && state.ui.navOrder.length > 0;
+    const hasCustomOrder = (Array.isArray(state.ui.navGroupOrder) && state.ui.navGroupOrder.length > 0) ||
+      (Array.isArray(state.ui.navOrder) && state.ui.navOrder.length > 0);
     openModal(
       'Preferências — Início',
       `
@@ -111,7 +112,7 @@ export function openTabConfigModal(tabId, render = () => {}) {
                 ['deep', 'Deep Work (45/10)'],
                 ['free', 'Livre']
               ].map(([k, lbl]) => `
-                <button type="button" class="btn btn-xs ${mode === k ? 'btn-primary' : 'btn-ghost'}" data-action="tcfg-study-mode" data-mode="${k}">${lbl}</button>
+                <button type="button" class="btn btn-xs ${mode === k ? 'btn-cyan' : 'btn-ghost'}" data-action="tcfg-study-mode" data-mode="${k}">${lbl}</button>
               `).join('')}
             </div>
           </div>
@@ -183,6 +184,7 @@ const CLICK_ACTIONS = {
   },
   'tcfg-reset-nav': (_, render) => {
     state.ui.navOrder = [];
+    state.ui.navGroupOrder = [];
     saveState();
     render();
     openTabConfigModal('01', render);

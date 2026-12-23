@@ -61,6 +61,13 @@ export const LOC_META = {
   off: { label: 'Descanso (Off)', short: 'Descanso', tag: 'Recuperação' }
 };
 
+export function getWorkoutModalityLabel(loc) {
+  if (!loc || loc === 'off') return 'Descanso';
+  const mod = (state.workout?.modalities || []).find(m => m.id === loc);
+  if (mod?.name) return mod.name;
+  return LOC_META[loc]?.short || loc;
+}
+
 export const BLOCK_TYPE_LABELS = {
   breathing: 'Respiração Guiada',
   meditation_guided: 'Meditação Guiada (no App)',
@@ -222,7 +229,7 @@ export function buildBodyMindSteps(template = null, dayKey = todayDayPT()) {
       }
 
       if (split) {
-        const locLabel = LOC_META[loc]?.short || loc;
+        const locLabel = getWorkoutModalityLabel(loc);
         (split.exercises || []).forEach(ex => {
           steps.push({
             id: ex.id,
@@ -351,6 +358,7 @@ export function resolveItemRoutineAssignment(itemKey, dayKey = todayDayPT(), iso
       if (!isTaskActiveToday(t, dayKey, isoDate)) continue;
       if (itemKey === 'workout' && t.syncType === 'session_body_mind') return { routineId: rt.id, scopeLabel: 'Na rotina', source: 'task' };
       if (itemKey === 'study' && t.syncType === 'session_study') return { routineId: rt.id, scopeLabel: 'Na rotina', source: 'task' };
+      if (itemKey === 'news' && t.syncType === 'session_news') return { routineId: rt.id, scopeLabel: 'Na rotina', source: 'task' };
       if (itemKey.startsWith('med:') && t.syncType === 'health' && t.syncTargetId === itemKey.slice(4)) return { routineId: rt.id, scopeLabel: 'Na rotina', source: 'task' };
       if (itemKey.startsWith('meal:') && t.syncType === 'meal' && t.syncTargetId === itemKey.slice(5)) return { routineId: rt.id, scopeLabel: 'Na rotina', source: 'task' };
       if (itemKey.startsWith('maint:') && t.syncType === 'radar' && t.syncTargetId === itemKey.slice(6)) return { routineId: rt.id, scopeLabel: 'Na rotina', source: 'task' };
@@ -370,7 +378,7 @@ export function getTodayDynamicItems(dayKey = todayDayPT(), isoDate = todayISO()
       itemKey: 'workout',
       kind: 'workout',
       tag: 'Treino',
-      title: `${LOC_META[todayWorkout.loc].short} · ${todayWorkout.split.name.split('—')[0].trim()}`,
+      title: `${getWorkoutModalityLabel(todayWorkout.loc)} · ${todayWorkout.split.name.split('—')[0].trim()}`,
       done: state.tracker.workoutDoneDate === isoDate,
       action: 'workout-run-flow',
       actionLabel: 'Iniciar',
@@ -457,6 +465,17 @@ export function getTodayDynamicItems(dayKey = todayDayPT(), isoDate = todayISO()
       action: 'meal-toggle',
       meta: meal.time || ''
     });
+  });
+
+  items.push({
+    itemKey: 'news',
+    kind: 'news',
+    tag: 'Notícias',
+    title: 'Briefing Diário',
+    done: state.news?.lastReadDate === isoDate,
+    action: 'session-start-news',
+    actionLabel: 'Ler',
+    meta: '5 min'
   });
 
   return items.map(it => ({

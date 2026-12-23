@@ -2,7 +2,7 @@
 export const DAYS_PT = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 
 export const NAV_ITEMS = [
-  { id: '01', label: 'Início', short: 'Início', ico: 'sun' },
+  { id: '01', label: 'Hoje', short: 'Hoje', ico: 'sun' },
   { id: '02', label: 'Dieta', short: 'Dieta', ico: 'utensils' },
   { id: '03', label: 'Estudos', short: 'Estudos', ico: 'book' },
   { id: '04', label: 'Treino', short: 'Treino', ico: 'dumbbell' },
@@ -10,6 +10,67 @@ export const NAV_ITEMS = [
   { id: '06', label: 'Projetos', short: 'Projetos', ico: 'folder' },
   { id: '07', label: 'Vida', short: 'Vida', ico: 'compass' }
 ];
+
+/* Navegação ergonômica agrupada em 5 abas principais (máx. 2 toques p/ qualquer tela) */
+export const NAV_GROUPS = [
+  {
+    id: 'hoje',
+    label: 'Hoje',
+    short: 'Hoje',
+    ico: 'sun',
+    defaultTab: '01',
+    tabs: [{ id: '01', label: 'Hoje' }]
+  },
+  {
+    id: 'corpo',
+    label: 'Corpo',
+    short: 'Corpo',
+    ico: 'activity',
+    defaultTab: '04',
+    tabs: [
+      { id: '04', label: 'Treino' },
+      { id: '02', label: 'Dieta' },
+      { id: '08', label: 'Mente' }
+    ]
+  },
+  {
+    id: 'foco',
+    label: 'Foco',
+    short: 'Foco',
+    ico: 'target',
+    defaultTab: '03',
+    tabs: [
+      { id: '03', label: 'Estudos' },
+      { id: '06', label: 'Projetos' }
+    ]
+  },
+  {
+    id: 'cadernos',
+    label: 'Cadernos',
+    short: 'Cadernos',
+    ico: 'notebook',
+    defaultTab: '05',
+    tabs: [{ id: '05', label: 'Cadernos' }]
+  },
+  {
+    id: 'vida',
+    label: 'Vida',
+    short: 'Vida',
+    ico: 'compass',
+    defaultTab: '07',
+    tabs: [{ id: '07', label: 'Vida' }]
+  }
+];
+
+export function getGroupForTab(tabId) {
+  return NAV_GROUPS.find(g => g.tabs.some(t => t.id === tabId)) || NAV_GROUPS[0];
+}
+
+export function getOrderedNavGroups(order = []) {
+  const valid = Array.isArray(order) ? order.filter(id => NAV_GROUPS.some(g => g.id === id)) : [];
+  const missing = NAV_GROUPS.map(g => g.id).filter(id => !valid.includes(id));
+  return [...valid, ...missing].map(id => NAV_GROUPS.find(g => g.id === id));
+}
 
 export function getOrderedNavItems(order = []) {
   const valid = Array.isArray(order) ? order.filter(id => NAV_ITEMS.some(n => n.id === id)) : [];
@@ -172,6 +233,41 @@ export function toast(message, tone = '') {
         el.remove();
       } catch (err) {}
     }, 3000);
+  } catch (err) {}
+}
+
+/** Toast interativo com botão "Desfazer" (5s) para exclusões rápidas sem modal de confirmação. */
+export function toastUndo(message, onUndo, tone = '') {
+  try {
+    const wrap = document.getElementById('toast-wrap');
+    if (!wrap) return;
+
+    const el = document.createElement('div');
+    el.className = `toast toast-interactive ${tone}`;
+    const span = document.createElement('span');
+    span.textContent = message;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-undo-btn';
+    btn.textContent = 'Desfazer';
+
+    let undone = false;
+    const dismiss = () => {
+      try { el.remove(); } catch (err) {}
+    };
+    const timer = setTimeout(dismiss, 5200);
+
+    btn.onclick = () => {
+      if (undone) return;
+      undone = true;
+      clearTimeout(timer);
+      dismiss();
+      try { if (typeof onUndo === 'function') onUndo(); } catch (err) {}
+    };
+
+    el.appendChild(span);
+    el.appendChild(btn);
+    wrap.appendChild(el);
   } catch (err) {}
 }
 

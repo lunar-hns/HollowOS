@@ -1,8 +1,106 @@
 import { esc } from './utils.js';
+import { haptic } from './services/permissions.js';
 
 let activeCleanup = null;
+let dragCleanup = null;
 
-/* -------------------- MODAL REUTILIZÁVEL (ZERO alert/confirm) -------------------- */
+function detachSheetDrag() {
+  if (typeof dragCleanup === 'function') {
+    dragCleanup();
+    dragCleanup = null;
+  }
+}
+
+function attachSheetDrag(backdrop, box) {
+  detachSheetDrag();
+  if (!backdrop || !box) return;
+
+  let startY = 0;
+  let startTime = 0;
+  let currentDy = 0;
+  let dragging = false;
+
+  const isMobileViewport = () => window.innerWidth <= 720;
+
+  const onStart = (e) => {
+    if (!isMobileViewport() || e.touches.length !== 1) return;
+    const target = e.target;
+    const onHandleOrHead = !!target.closest('.sheet-handle-wrap, .modal-head');
+    const bodyEl = box.querySelector('#modal-body');
+    const atTopOfBody = !bodyEl || bodyEl.scrollTop <= 0;
+
+    if (!onHandleOrHead && !atTopOfBody) return;
+    if (target.closest('input, textarea, select, button')) {
+      if (!target.closest('.sheet-handle-wrap')) return;
+    }
+
+    startY = e.touches[0].clientY;
+    startTime = Date.now();
+    currentDy = 0;
+    dragging = true;
+    box.style.transition = 'none';
+  };
+
+  const onMove = (e) => {
+    if (!dragging || e.touches.length !== 1) return;
+    const dy = e.touches[0].clientY - startY;
+    if (dy <= 0) {
+      // Usuário rolando para baixo no conteúdo: libera scroll normal
+      if (currentDy === 0) {
+        dragging = false;
+        box.style.transition = '';
+      }
+      return;
+    }
+
+    e.preventDefault();
+    currentDy = dy;
+    box.style.transform = `translate3d(0, ${dy}px, 0)`;
+    const progress = Math.min(1, dy / 280);
+    backdrop.style.backgroundColor = `rgba(5, 5, 8, ${(0.82 * (1 - progress * 0.7)).toFixed(3)})`;
+  };
+
+  const onEnd = () => {
+    if (!dragging) return;
+    dragging = false;
+    const elapsed = Math.max(1, Date.now() - startTime);
+    const velocity = currentDy / elapsed; // px/ms
+
+    if (currentDy >= 88 || (currentDy >= 36 && velocity > 0.52)) {
+      box.style.transition = 'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease';
+      box.style.transform = 'translate3d(0, 100%, 0)';
+      haptic('light');
+      setTimeout(() => {
+        box.style.transform = '';
+        box.style.transition = '';
+        backdrop.style.backgroundColor = '';
+        closeModal();
+      }, 160);
+    } else {
+      box.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+      box.style.transform = '';
+      backdrop.style.backgroundColor = '';
+    }
+    currentDy = 0;
+  };
+
+  box.addEventListener('touchstart', onStart, { passive: true });
+  box.addEventListener('touchmove', onMove, { passive: false });
+  box.addEventListener('touchend', onEnd, { passive: true });
+  box.addEventListener('touchcancel', onEnd, { passive: true });
+
+  dragCleanup = () => {
+    box.removeEventListener('touchstart', onStart);
+    box.removeEventListener('touchmove', onMove);
+    box.removeEventListener('touchend', onEnd);
+    box.removeEventListener('touchcancel', onEnd);
+    box.style.transform = '';
+    box.style.transition = '';
+    backdrop.style.backgroundColor = '';
+  };
+}
+
+/* -------------------- MODAL & BOTTOM SHEET REUTILIZÁVEL (ZERO alert/confirm) -------------------- */
 export function openModal(title, bodyHtml, footHtml = '', options = {}) {
   if (typeof activeCleanup === 'function') {
     activeCleanup();
@@ -11,11 +109,17 @@ export function openModal(title, bodyHtml, footHtml = '', options = {}) {
 
   const backdrop = document.getElementById('modal-backdrop');
   const box = document.getElementById('modal-box');
+  if (!backdrop || !box) return;
+
+  box.style.transform = '';
+  box.style.transition = '';
+  backdrop.style.backgroundColor = '';
 
   box.innerHTML = `
+    <div class="sheet-handle-wrap" aria-hidden="true"><span class="sheet-handle"></span></div>
     <div class="modal-head">
       <div class="modal-title">${esc(title)}</div>
-      <button type="button" class="btn btn-icon" data-action="close-modal" aria-label="Fechar modal">✕</button>
+      <button type="button" class="btn btn-icon" data-action="close-modal" aria-label="Fechar">✕</button>
     </div>
     <div id="modal-body">${bodyHtml}</div>
     ${footHtml ? `<div class="modal-foot">${footHtml}</div>` : ''}
@@ -24,18 +128,29 @@ export function openModal(title, bodyHtml, footHtml = '', options = {}) {
   activeCleanup = typeof options.onClose === 'function' ? options.onClose : null;
   backdrop.classList.remove('hidden');
   backdrop.setAttribute('aria-label', title);
+  document.body.classList.add('modal-open');
 
-  const firstInput = box.querySelector('input:not([type="hidden"]), textarea, select');
-  if (firstInput) setTimeout(() => firstInput.focus(), 40);
+  attachSheetDrag(backdrop, box);
+
+  if (!options.noAutoFocus) {
+    const firstInput = box.querySelector('input:not([type="hidden"]), textarea, select');
+    if (firstInput) setTimeout(() => firstInput.focus(), 60);
+  }
+}
+
+export function openSheet(title, bodyHtml, footHtml = '', options = {}) {
+  return openModal(title, bodyHtml, footHtml, { ...options, sheet: true });
 }
 
 export function closeModal() {
+  detachSheetDrag();
   if (typeof activeCleanup === 'function') {
     activeCleanup();
     activeCleanup = null;
   }
   const backdrop = document.getElementById('modal-backdrop');
   if (backdrop) backdrop.classList.add('hidden');
+  document.body.classList.remove('modal-open');
 }
 
 export function isModalOpen() {
@@ -50,7 +165,8 @@ export function confirmModal(title, message, onConfirm) {
     `
       <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
       <button type="button" class="btn btn-rose" id="modal-confirm-yes">Confirmar</button>
-    `
+    `,
+    { noAutoFocus: true }
   );
 
   const btn = document.getElementById('modal-confirm-yes');
@@ -60,4 +176,168 @@ export function confirmModal(title, message, onConfirm) {
       onConfirm();
     };
   }
+}
+
+/* -------------------- SELETOR INTERNO TEMÁTICO (SUBSTITUI <select> NATIVO FEIO) -------------------- */
+let pickerBound = false;
+
+export function closePickerSheet() {
+  const backdrop = document.getElementById('picker-backdrop');
+  if (backdrop) backdrop.classList.add('hidden');
+}
+
+export function isPickerOpen() {
+  const backdrop = document.getElementById('picker-backdrop');
+  return !!backdrop && !backdrop.classList.contains('hidden');
+}
+
+/**
+ * Abre um Bottom Sheet temático interno para escolha de opções (segue 100% o tema/geometria/Glass).
+ * items: [{ value, label, group?, meta?, disabled? }]
+ */
+export function openSelectSheet({ title = 'Escolher', items = [], selected = '', onSelect = () => {} } = {}) {
+  const backdrop = document.getElementById('picker-backdrop');
+  const sheet = document.getElementById('picker-sheet');
+  if (!backdrop || !sheet) return;
+
+  // Agrupa por group preservando ordem
+  const groups = [];
+  let curGroup = null;
+  items.forEach((it) => {
+    const gName = it.group || '';
+    if (!curGroup || curGroup.name !== gName) {
+      curGroup = { name: gName, list: [] };
+      groups.push(curGroup);
+    }
+    curGroup.list.push(it);
+  });
+
+  sheet.innerHTML = `
+    <div class="sheet-handle-wrap" aria-hidden="true"><span class="sheet-handle"></span></div>
+    <div class="picker-head">
+      <div class="modal-title">${esc(title)}</div>
+      <button type="button" class="btn btn-icon" id="picker-close-btn" aria-label="Fechar">✕</button>
+    </div>
+    <div class="picker-list">
+      ${groups.map((grp) => `
+        ${grp.name ? `<div class="picker-group-lbl">${esc(grp.name)}</div>` : ''}
+        ${grp.list.map((it, i) => {
+          const active = String(it.value) === String(selected);
+          return `
+            <button
+              type="button"
+              class="picker-opt ${active ? 'active' : ''}"
+              data-picker-val="${esc(it.value)}"
+              ${it.disabled ? 'disabled' : ''}
+            >
+              <span class="picker-opt-lbl">${esc(it.label)}</span>
+              ${it.meta ? `<span class="tiny mono dim">${esc(it.meta)}</span>` : ''}
+              <span class="picker-opt-chk" aria-hidden="true">${active ? '✓' : ''}</span>
+            </button>
+          `;
+        }).join('')}
+      `).join('')}
+    </div>
+  `;
+
+  backdrop.classList.remove('hidden');
+
+  const closeBtn = document.getElementById('picker-close-btn');
+  if (closeBtn) closeBtn.onclick = () => closePickerSheet();
+
+  sheet.querySelectorAll('.picker-opt').forEach((btn) => {
+    btn.onclick = () => {
+      const val = btn.dataset.pickerVal;
+      haptic('light');
+      closePickerSheet();
+      onSelect(val);
+    };
+  });
+
+  // Scroll automático até o item selecionado
+  const actEl = sheet.querySelector('.picker-opt.active');
+  if (actEl) setTimeout(() => actEl.scrollIntoView({ block: 'center', behavior: 'instant' }), 20);
+}
+
+function openThemedSelectForEl(sel) {
+  if (!sel || sel.disabled) return;
+  const field = sel.closest('.field');
+  const lblEl = field?.querySelector('.label');
+  const title = sel.getAttribute('aria-label') || lblEl?.textContent?.trim() || 'Selecionar';
+
+  const items = [];
+  Array.from(sel.children).forEach((child) => {
+    if (child.tagName === 'OPTGROUP') {
+      const gLabel = child.label || '';
+      Array.from(child.children).forEach((opt) => {
+        if (opt.tagName === 'OPTION') {
+          items.push({ value: opt.value, label: opt.textContent.trim(), group: gLabel, disabled: opt.disabled });
+        }
+      });
+    } else if (child.tagName === 'OPTION') {
+      items.push({ value: child.value, label: child.textContent.trim(), group: '', disabled: child.disabled });
+    }
+  });
+
+  if (!items.length) return;
+  sel.blur();
+
+  openSelectSheet({
+    title,
+    items,
+    selected: sel.value,
+    onSelect: (val) => {
+      if (sel.value !== val) {
+        sel.value = val;
+        sel.dispatchEvent(new Event('input', { bubbles: true }));
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+  });
+}
+
+export function initThemedSelects() {
+  if (pickerBound || typeof document === 'undefined') return;
+  pickerBound = true;
+
+  const backdrop = document.getElementById('picker-backdrop');
+  if (backdrop) {
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) closePickerSheet();
+    });
+  }
+
+  // Intercepta abertura nativa no mouse/touch para exibir o menu temático interno do HollowOS
+  const intercept = (e) => {
+    const sel = e.target?.closest?.('select.select:not([data-native-select="1"])');
+    if (!sel || sel.disabled || sel.multiple) return;
+    e.preventDefault();
+    openThemedSelectForEl(sel);
+  };
+
+  document.addEventListener('mousedown', intercept, true);
+  document.addEventListener('touchstart', (e) => {
+    const sel = e.target?.closest?.('select.select:not([data-native-select="1"])');
+    if (!sel || sel.disabled || sel.multiple) return;
+    // Marca para abrir no touchend sem disparar popup nativo do Android
+    sel.dataset.tapStartY = String(e.touches?.[0]?.clientY || 0);
+  }, { passive: true, capture: true });
+
+  document.addEventListener('touchend', (e) => {
+    const sel = e.target?.closest?.('select.select:not([data-native-select="1"])');
+    if (!sel || sel.disabled || sel.multiple) return;
+    const startY = Number(sel.dataset.tapStartY || 0);
+    const endY = e.changedTouches?.[0]?.clientY || startY;
+    if (Math.abs(endY - startY) < 12) {
+      e.preventDefault();
+      openThemedSelectForEl(sel);
+    }
+  }, { passive: false, capture: true });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && isPickerOpen()) {
+      e.stopImmediatePropagation();
+      closePickerSheet();
+    }
+  }, true);
 }

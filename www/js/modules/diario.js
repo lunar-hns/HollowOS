@@ -3,20 +3,22 @@ import {
   uid,
   esc,
   todayISO,
-  isoDaysAgo,
   fmtShortDate,
   fmtFullDateBR,
   fmtMonthYear,
   safeCopy,
   toast,
+  toastUndo,
   dispatchAction
 } from '../utils.js';
+import { icon } from '../icons.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import { pendingPhoto, setPendingPhoto, clearPendingPhoto, readDiaryPhotoWithAI } from '../services/ocr.js';
 import { tabGearButton } from '../services/tabConfig.js';
+import { haptic } from '../services/permissions.js';
+import { renderSwipeRow } from '../services/swipe.js';
 
 const DIARY_MOODS = ['Inspirado', 'Bem', 'Neutro', 'Cansado', 'Ansioso'];
-
 const BOOK_COLORS = ['#40eac4', '#38bdf8', '#f59e0b', '#a855f7', '#fb7185', '#4ade80'];
 
 function getBookColor(book, idx = 0) {
@@ -25,26 +27,22 @@ function getBookColor(book, idx = 0) {
   return BOOK_COLORS[(foundIdx >= 0 ? foundIdx : idx) % BOOK_COLORS.length];
 }
 
-const MOOD_META = {
-  Inspirado: { cls: 'mood-inspirado', color: 'var(--primary)', short: 'Ins' },
-  Bem: { cls: 'mood-bem', color: '#58d68d', short: 'Bem' },
-  Neutro: { cls: 'mood-neutro', color: 'var(--muted)', short: 'Neu' },
-  Cansado: { cls: 'mood-cansado', color: 'var(--warn)', short: 'Can' },
-  Ansioso: { cls: 'mood-ansioso', color: 'var(--danger)', short: 'Ans' }
-};
+function getActiveBookSub() {
+  const raw = state.subTabs.diary || '__all__';
+  if (raw === 'hoje' || raw === '__all__') return '__all__';
+  return state.diaryBooks.some(b => b.id === raw) ? raw : '__all__';
+}
 
 function getFilteredEntries() {
-  const book = state.subTabs.diary || 'hoje';
+  const book = getActiveBookSub();
   const query = (state.ui.diarySearch || '').trim().toLowerCase();
-  const moodFilter = state.ui.diaryMoodFilter || 'Todos';
   const tagFilter = state.ui.diaryTagFilter || 'Todas';
   const favOnly = !!state.ui.diaryFavOnly;
 
   return state.diary
     .filter(entry =>
-      (book === '__all__' || book === 'hoje' || entry.book === book) &&
+      (book === '__all__' || entry.book === book) &&
       (!favOnly || !!entry.favorite) &&
-      (moodFilter === 'Todos' || entry.mood === moodFilter) &&
       (tagFilter === 'Todas' || (entry.tags || []).includes(tagFilter)) &&
       (!query || `${entry.title} ${entry.content} ${(entry.tags || []).join(' ')}`.toLowerCase().includes(query))
     )
@@ -52,235 +50,101 @@ function getFilteredEntries() {
 }
 
 function getAllTagsForBook() {
-  const book = state.subTabs.diary || 'hoje';
+  const book = getActiveBookSub();
   const set = new Set();
   state.diary
-    .filter(e => book === '__all__' || book === 'hoje' || e.book === book)
+    .filter(e => book === '__all__' || e.book === book)
     .forEach(e => (e.tags || []).forEach(t => set.add(t)));
   return Array.from(set).sort();
 }
 
-/* -------------------- TRACKER POR CADERNO (ÚLTIMOS 30 DIAS) -------------------- */
-function renderBookTracker(activeSub) {
-  const last30 = Array.from({ length: 30 }, (_, i) => isoDaysAgo(29 - i));
-
-  // Visão individual de um caderno específico
-  const activeBook = state.diaryBooks.find(b => b.id === activeSub);
-  if (activeBook) {
-    const color = getBookColor(activeBook);
-    const byDate = new Map();
-    state.diary
-      .filter(e => e.book === activeBook.id && e.date)
-      .forEach(e => { if (!byDate.has(e.date)) byDate.set(e.date, e); });
-
-    const writtenDays = last30.filter(d => byDate.has(d)).length;
-
-    return `
-      <details class="panel" open>
-        <summary class="between" style="cursor:pointer;list-style:none">
-          <div class="row" style="gap:8px">
-            <span style="width:10px;height:10px;border-radius:2px;background:${esc(color)};display:inline-block;flex-shrink:0"></span>
-            <div>
-              <div class="sec-kicker">Tracker do Caderno · Últimos 30 dias</div>
-              <div class="sec-title">${esc(activeBook.name)} (${writtenDays}/30 dias escritos)</div>
-            </div>
-          </div>
-          <span class="tiny mono dim">Clique no dia p/ abrir</span>
-        </summary>
-
-        <div class="mood-grid mt-3">
-          ${last30.map(date => {
-            const entry = byDate.get(date);
-            if (entry) {
-              return `
-                <button
-                  type="button"
-                  class="mood-cell"
-                  style="background:color-mix(in srgb, ${esc(color)} 24%, transparent);border-color:${esc(color)};color:${esc(color)};font-weight:700"
-                  data-action="diary-open"
-                  data-id="${esc(entry.id)}"
-                  title="${fmtShortDate(date)} · ${esc(entry.title)}"
-                >${date.slice(8, 10)}</button>
-              `;
-            }
-            return `<span class="mood-cell empty" title="${fmtShortDate(date)} · sem nota neste caderno">${date.slice(8, 10)}</span>`;
-          }).join('')}
-        </div>
-      </details>
-    `;
-  }
-
-  // Visão geral (Hoje / Todos): constância de cada caderno com sua cor
-  const last14 = Array.from({ length: 14 }, (_, i) => isoDaysAgo(13 - i));
-  return `
-    <details class="panel" open>
-      <summary class="between" style="cursor:pointer;list-style:none">
-        <div>
-          <div class="sec-kicker">Constância por Caderno · Últimos 14 dias</div>
-          <div class="sec-title">Tracker dos Cadernos</div>
-        </div>
-        <span class="tiny mono dim">Toque p/ abrir nota</span>
-      </summary>
-
-      <div class="col mt-3" style="gap:8px">
-        ${state.diaryBooks.map((bk, idx) => {
-          const color = getBookColor(bk, idx);
-          const byDate = new Map();
-          state.diary
-            .filter(e => e.book === bk.id && e.date)
-            .forEach(e => { if (!byDate.has(e.date)) byDate.set(e.date, e); });
-          const daysCount = last14.filter(d => byDate.has(d)).length;
-
-          return `
-            <div class="card col" style="gap:6px;padding:10px 12px">
-              <div class="between">
-                <button type="button" class="btn btn-xs btn-ghost" style="padding:2px 6px;gap:6px" data-action="diary-sub" data-sub="${esc(bk.id)}">
-                  <span style="width:9px;height:9px;border-radius:2px;background:${esc(color)};display:inline-block"></span>
-                  <strong>${esc(bk.name)}</strong>
-                </button>
-                <span class="tiny mono dim">${daysCount}/14 dias</span>
-              </div>
-              <div style="display:grid;grid-template-columns:repeat(14,1fr);gap:4px">
-                ${last14.map(date => {
-                  const entry = byDate.get(date);
-                  if (entry) {
-                    return `
-                      <button
-                        type="button"
-                        class="mood-cell"
-                        style="min-height:22px;font-size:9px;background:color-mix(in srgb, ${esc(color)} 26%, transparent);border-color:${esc(color)};color:${esc(color)};font-weight:700"
-                        data-action="diary-open"
-                        data-id="${esc(entry.id)}"
-                        title="${fmtShortDate(date)} · ${esc(bk.name)} — ${esc(entry.title)}"
-                      >${date.slice(8, 10)}</button>
-                    `;
-                  }
-                  return `<span class="mood-cell empty" style="min-height:22px;font-size:9px" title="${fmtShortDate(date)} · sem escrita">${date.slice(8, 10)}</span>`;
-                }).join('')}
-              </div>
-            </div>
-          `;
-        }).join('')}
-      </div>
-    </details>
-  `;
+function makeSnippet(content) {
+  const clean = String(content || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return 'Sem texto';
+  return clean.length > 68 ? `${clean.slice(0, 68)}…` : clean;
 }
 
-/* -------------------- MAPA DE HUMOR (ÚLTIMOS 30 DIAS) -------------------- */
-function renderMoodMap() {
-  const last30 = Array.from({ length: 30 }, (_, i) => isoDaysAgo(29 - i));
-  const entryByDate = new Map();
-  const counts = { Inspirado: 0, Bem: 0, Neutro: 0, Cansado: 0, Ansioso: 0 };
-
-  state.diary.forEach(e => {
-    if (!e.date) return;
-    if (!entryByDate.has(e.date)) entryByDate.set(e.date, e);
-  });
-
-  last30.forEach(d => {
-    const e = entryByDate.get(d);
-    if (e && counts[e.mood] !== undefined) counts[e.mood]++;
-  });
-
-  const loggedDays = Object.values(counts).reduce((a, b) => a + b, 0);
-
-  return `
-    <details class="panel" ${loggedDays > 0 ? 'open' : ''}>
-      <summary class="between" style="cursor:pointer;list-style:none">
-        <div>
-          <div class="sec-kicker">Mapa de Humor · Últimos 30 dias</div>
-          <div class="sec-title">Mapa Emocional (${loggedDays}/30 dias registrados)</div>
-        </div>
-        <span class="tiny mono dim">Clique em um dia p/ ler</span>
-      </summary>
-
-      <div class="mood-grid mt-3">
-        ${last30.map(date => {
-          const entry = entryByDate.get(date);
-          const meta = entry ? MOOD_META[entry.mood] : null;
-          if (entry) {
-            return `
-              <button
-                type="button"
-                class="mood-cell ${meta ? meta.cls : ''}"
-                data-action="diary-open"
-                data-id="${esc(entry.id)}"
-                title="${fmtShortDate(date)} · ${esc(entry.mood)} — ${esc(entry.title)}"
-              >${date.slice(8, 10)}</button>
-            `;
-          }
-          return `<span class="mood-cell empty" title="${fmtShortDate(date)} · sem registro">${date.slice(8, 10)}</span>`;
-        }).join('')}
-      </div>
-
-      <div class="row-wrap mt-3">
-        ${DIARY_MOODS.map(m => `
-          <span class="badge" style="gap:6px">
-            <span style="width:8px;height:8px;display:inline-block;background:${MOOD_META[m].color}"></span>
-            ${m}: <strong>${counts[m]}</strong>
-          </span>
-        `).join('')}
-      </div>
-    </details>
-  `;
-}
-
-function renderEntryCard(entry) {
-  const words = String(entry.content || '').trim().split(/\s+/).filter(Boolean).length;
+/* -------------------- LINHA LIMPA DE NOTA (APPLE NOTES / BEAR + SWIPE) -------------------- */
+function renderNoteRow(entry) {
+  const activeBook = getActiveBookSub();
   const bookObj = state.diaryBooks.find(b => b.id === entry.book);
-  const bookName = bookObj?.name || '';
   const bookColor = getBookColor(bookObj);
-  const meta = MOOD_META[entry.mood];
-  const showBookBadge = state.subTabs.diary === '__all__' || state.subTabs.diary === 'hoje';
-  return `
-    <article class="card diary-card col" style="gap:8px">
-      <div class="between">
-        <div class="row-wrap" style="gap:6px">
-          <span class="mono tiny" style="color:${meta ? meta.color : 'var(--primary)'}">● ${esc(entry.mood)}</span>
-          ${showBookBadge && bookName ? `<span class="badge" style="gap:5px"><span style="width:7px;height:7px;border-radius:2px;background:${esc(bookColor)};display:inline-block"></span>${esc(bookName)}</span>` : ''}
-        </div>
-        <div class="row" style="gap:4px">
-          <button
-            type="button"
-            class="btn btn-icon ${entry.favorite ? 'amber' : ''}"
-            data-action="diary-fav"
-            data-id="${esc(entry.id)}"
-            aria-label="Favoritar página"
-          >${entry.favorite ? '★' : '☆'}</button>
-          <span class="tiny mono dim">${fmtShortDate(entry.date)}</span>
-        </div>
-      </div>
+  const snippet = makeSnippet(entry.content);
+  const showBook = activeBook === '__all__' && bookObj;
+  const firstTag = (entry.tags || [])[0];
 
-      <button
-        type="button"
-        class="diary-open-btn col"
-        data-action="diary-open"
-        data-id="${esc(entry.id)}"
-        aria-label="Abrir página ${esc(entry.title)}"
-      >
-        <strong class="small" style="font-size:14px">${esc(entry.title)}</strong>
-        <p class="small muted diary-preview">${esc(entry.content || 'Sem texto ainda.')}</p>
-      </button>
+  const metaParts = [
+    `<span class="mono">${fmtShortDate(entry.date)}</span>`,
+    showBook
+      ? `<span class="note-book-tag"><i class="note-dot" style="background:${esc(bookColor)}"></i>${esc(bookObj.name)}</span>`
+      : '',
+    firstTag ? `<span class="dim">#${esc(firstTag)}</span>` : '',
+    `<span class="note-snippet">${esc(snippet)}</span>`
+  ].filter(Boolean).join('<span class="dim">·</span>');
 
-      <div class="between">
-        <div class="row-wrap" style="gap:4px">
-          ${(entry.tags || []).slice(0, 3).map(t => `<span class="badge">#${esc(t)}</span>`).join('')}
-          <span class="tiny dim mono">${words} pal.</span>
-        </div>
-        <div class="row" style="gap:2px">
-          <button type="button" class="btn btn-xs btn-ghost" data-action="diary-open" data-id="${esc(entry.id)}">Ler</button>
-          <button type="button" class="btn btn-icon" data-action="diary-edit" data-id="${esc(entry.id)}" aria-label="Editar página">✎</button>
-          <button type="button" class="btn btn-icon danger" data-action="diary-del" data-id="${esc(entry.id)}" aria-label="Excluir página">✕</button>
-        </div>
-      </div>
-    </article>
-  `;
+  return renderSwipeRow({
+    id: entry.id,
+    cls: 'note-editorial-row',
+    surfaceAttrs: `data-action="diary-open" data-id="${esc(entry.id)}" role="button" tabindex="0" style="--note-color:${esc(bookColor)}"`,
+    leadingHtml: `<span class="note-edge-bar" style="background:${esc(bookColor)}" aria-hidden="true"></span>`,
+    titleHtml: `
+      ${entry.favorite ? `<span class="note-fav-dot" aria-label="Fixada">★</span> ` : ''}${esc(entry.title || 'Sem título')}
+    `,
+    metaHtml: metaParts,
+    trailingHtml: `<span class="dim" aria-hidden="true">${icon('chevronRight', 14)}</span>`,
+    rightSwipe: {
+      label: entry.favorite ? 'Soltar' : 'Fixar',
+      ico: 'star',
+      tone: 'amber',
+      action: 'diary-fav',
+      attrs: { id: entry.id }
+    },
+    leftActions: [
+      {
+        label: 'Editar',
+        ico: 'edit',
+        tone: 'neutral',
+        action: 'diary-edit',
+        attrs: { id: entry.id }
+      },
+      {
+        label: 'Apagar',
+        ico: 'trash',
+        tone: 'danger',
+        action: 'diary-del',
+        attrs: { id: entry.id }
+      }
+    ]
+  });
 }
 
 function renderDiaryEntriesHtml() {
   const entries = getFilteredEntries();
+  const hasFilters = !!(
+    (state.ui.diarySearch || '').trim() ||
+    state.ui.diaryFavOnly ||
+    (state.ui.diaryTagFilter && state.ui.diaryTagFilter !== 'Todas')
+  );
+
   if (!entries.length) {
-    return `<p class="small muted">Nenhuma página encontrada neste filtro.</p>`;
+    if (hasFilters) {
+      return `
+        <div class="empty-state-box">
+          <div class="empty-state-title">Nada encontrado</div>
+          <div class="empty-state-desc">Nenhuma nota corresponde ao filtro atual.</div>
+          <button type="button" class="btn btn-sm btn-ghost mt-2" data-action="diary-clear-filters">Limpar filtros</button>
+        </div>
+      `;
+    }
+    const activeBook = getActiveBookSub();
+    return `
+      <div class="empty-state-box">
+        <div class="empty-state-ico">${icon('notebook', 22)}</div>
+        <div class="empty-state-title">Caderno em branco</div>
+        <div class="empty-state-desc">Escreva acima ou toque no botão + para registrar sua primeira nota.</div>
+        <button type="button" class="btn btn-sm btn-primary mt-2" data-action="diary-add" ${activeBook !== '__all__' ? `data-book="${esc(activeBook)}"` : ''}>+ Nova nota</button>
+      </div>
+    `;
   }
 
   const favorites = !state.ui.diaryFavOnly ? entries.filter(e => e.favorite) : [];
@@ -297,216 +161,143 @@ function renderDiaryEntriesHtml() {
 
   if (favorites.length) {
     html += `
-      <div class="mb-4">
-        <div class="label amber">★ Fixadas / Favoritas (${favorites.length})</div>
-        <div class="grid-2">${favorites.map(renderEntryCard).join('')}</div>
+      <div class="notes-group">
+        <div class="notes-group-head">
+          <span class="amber">★ Fixadas</span>
+          <span class="dim">${favorites.length}</span>
+        </div>
+        <div class="list-stack">
+          ${favorites.map(renderNoteRow).join('')}
+        </div>
       </div>
     `;
   }
 
-  Array.from(groups.entries()).forEach(([monthLabel, list], idx) => {
+  Array.from(groups.entries()).forEach(([monthLabel, list]) => {
     html += `
-      <details class="diary-month-group mb-3" ${idx < 2 ? 'open' : ''}>
-        <summary class="diary-month-head">
-          <span class="mono tiny bold">${esc(monthLabel.toUpperCase())}</span>
-          <span class="badge">${list.length} ${list.length === 1 ? 'página' : 'páginas'}</span>
-        </summary>
-        <div class="grid-2 mt-2">
-          ${list.map(renderEntryCard).join('')}
+      <div class="notes-group">
+        <div class="notes-group-head">
+          <span>${esc(monthLabel)}</span>
+          <span class="dim">${list.length}</span>
         </div>
-      </details>
+        <div class="list-stack">
+          ${list.map(renderNoteRow).join('')}
+        </div>
+      </div>
     `;
   });
 
   return html;
 }
 
-/* -------------------- SUB-ABA: HOJE -------------------- */
-function renderDiaryTodayView() {
-  const today = todayISO();
-  const todayEntries = state.diary.filter(e => e.date === today);
-  const recentEntries = [...state.diary]
-    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))
-    .slice(0, 4);
-
-  return `
-    <section class="panel panel-hero">
-      <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Hoje · ${fmtShortDate(today)}</div>
-          <div class="sec-title">Escrever Agora</div>
-          <div class="sec-sub">Escolha um caderno para anotar rápido ou digitalizar uma página física.</div>
-        </div>
-        <div class="row-wrap">
-          <label class="btn btn-sm btn-ghost" style="cursor:pointer">
-            📷 Ler foto
-            <input type="file" accept="image/*" id="diary-photo-input" class="hidden" data-action="diary-photo">
-          </label>
-          <button type="button" class="btn btn-sm btn-primary" data-action="diary-add">+ Nova Nota</button>
-        </div>
-      </div>
-
-      <div class="row-wrap mb-3" style="gap:6px">
-        ${state.diaryBooks.map((bk, idx) => {
-          const color = getBookColor(bk, idx);
-          const doneToday = todayEntries.some(e => e.book === bk.id);
-          return `
-            <button
-              type="button"
-              class="btn btn-xs ${doneToday ? 'btn-cyan' : 'btn-ghost'}"
-              style="gap:6px"
-              data-action="diary-add"
-              data-book="${esc(bk.id)}"
-            >
-              <span style="width:8px;height:8px;border-radius:2px;background:${esc(color)};display:inline-block"></span>
-              + ${esc(bk.name)} ${doneToday ? '✓' : ''}
-            </button>
-          `;
-        }).join('')}
-      </div>
-
-      ${pendingPhoto.dataUrl ? `
-        <div class="card mb-3">
-          <img class="photo-preview" src="${esc(pendingPhoto.dataUrl)}" alt="Prévia da página do caderno">
-          <div class="row mt-2">
-            <button type="button" class="btn btn-sm btn-cyan" data-action="diary-ai-read">Transcrever com IA</button>
-            <button type="button" class="btn btn-sm btn-ghost" data-action="diary-photo-clear">Remover</button>
-          </div>
-        </div>
-      ` : ''}
-
-      ${todayEntries.length ? `
-        <div class="label primary">Notas de Hoje (${todayEntries.length})</div>
-        <div class="grid-2">${todayEntries.map(renderEntryCard).join('')}</div>
-      ` : `
-        <div class="card mb-3">
-          <div class="small muted">Nenhuma nota escrita hoje ainda. Um parágrafo rápido já marca o dia no tracker do seu caderno!</div>
-        </div>
-        ${recentEntries.length ? `
-          <div class="label">Últimas notas recentes</div>
-          <div class="grid-2">${recentEntries.map(renderEntryCard).join('')}</div>
-        ` : ''}
-      `}
-    </section>
-
-    ${renderBookTracker('hoje')}
-    ${renderMoodMap()}
-  `;
-}
-
-/* -------------------- RENDER -------------------- */
+/* -------------------- RENDER PRINCIPAL (ESTILO APPLE NOTES / BEAR) -------------------- */
 export function renderDiario() {
-  const sub = state.subTabs.diary || 'hoje';
-  const validSub = sub === 'hoje' || sub === '__all__' || state.diaryBooks.some(b => b.id === sub)
-    ? sub
-    : 'hoje';
+  const validSub = getActiveBookSub();
+  const tagFilter = state.ui.diaryTagFilter || 'Todas';
+  const tags = getAllTagsForBook();
+  const activeBookObj = state.diaryBooks.find(b => b.id === validSub);
 
   const nav = `
     <div class="tab-subbar">
       <div class="sub-tabs" role="tablist" aria-label="Cadernos">
-        <button type="button" role="tab" aria-selected="${validSub === 'hoje'}" class="sub-tab ${validSub === 'hoje' ? 'active' : ''}" data-action="diary-sub" data-sub="hoje">Hoje</button>
+        <button type="button" role="tab" aria-selected="${validSub === '__all__'}" class="sub-tab ${validSub === '__all__' ? 'active' : ''}" data-action="diary-sub" data-sub="__all__">Todas</button>
         ${state.diaryBooks.map((b, idx) => {
           const color = getBookColor(b, idx);
           return `
             <button type="button" role="tab" aria-selected="${validSub === b.id}" class="sub-tab ${validSub === b.id ? 'active' : ''}" data-action="diary-sub" data-sub="${esc(b.id)}" style="display:inline-flex;align-items:center;gap:6px">
-              <span style="width:7px;height:7px;border-radius:2px;background:${esc(color)};display:inline-block"></span>
+              <span class="note-dot" style="background:${esc(color)}"></span>
               ${esc(b.name)}
             </button>
           `;
         }).join('')}
-        <button type="button" role="tab" aria-selected="${validSub === '__all__'}" class="sub-tab ${validSub === '__all__' ? 'active' : ''}" data-action="diary-sub" data-sub="__all__">Todos</button>
       </div>
       ${tabGearButton('05')}
     </div>
   `;
 
-  if (validSub === 'hoje') {
-    return nav + renderDiaryTodayView();
-  }
-
-  const moodFilter = state.ui.diaryMoodFilter || 'Todos';
-  const tagFilter = state.ui.diaryTagFilter || 'Todas';
-  const tags = getAllTagsForBook();
-  const totalInBook = state.diary.filter(e => validSub === '__all__' || e.book === validSub).length;
-  const activeBookObj = state.diaryBooks.find(b => b.id === validSub);
-
   return `
     ${nav}
 
-    <section class="panel">
-      <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Organizado por mês, tags e favoritos · ${totalInBook} ${totalInBook === 1 ? 'nota' : 'notas'}</div>
-          <div class="sec-title">${activeBookObj ? esc(activeBookObj.name) : 'Todos os Cadernos'}</div>
-          <div class="sec-sub">Clique em qualquer nota para abrir em modo leitura completo.</div>
+    <section class="panel notes-panel page-notes-editorial">
+      <div class="between">
+        <div class="row" style="gap:8px">
+          <div class="sec-title">${activeBookObj ? esc(activeBookObj.name) : 'Cadernos'}</div>
+          <span class="tiny mono dim">${getFilteredEntries().length}</span>
         </div>
-        <div class="row-wrap">
-          <label class="btn btn-sm btn-ghost" style="cursor:pointer">
-            📷 Ler foto
-            <input type="file" accept="image/*" id="diary-photo-input" class="hidden" data-action="diary-photo">
-          </label>
-          <button type="button" class="btn btn-sm btn-primary" data-action="diary-add">+ Nova Nota</button>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="session-start-journal" title="10 min de escrita livre sem distrações">${icon('play', 11)} Escrever 10m</button>
+      </div>
+
+      <!-- Barra compacta de busca + favoritos + digitalizar -->
+      <div class="notes-toolbar">
+        <div class="notes-search-wrap">
+          <span class="notes-search-ico" aria-hidden="true">${icon('search', 14)}</span>
+          <input
+            class="input notes-search-inp"
+            id="diary-search-inp"
+            placeholder="Buscar em ${activeBookObj ? esc(activeBookObj.name) : 'Cadernos'}..."
+            value="${esc(state.ui.diarySearch)}"
+            data-action="diary-search"
+          >
         </div>
+        <button
+          type="button"
+          class="btn btn-icon notes-tool-btn ${state.ui.diaryFavOnly ? 'active-amber' : ''}"
+          data-action="diary-fav-filter"
+          aria-label="Filtrar fixadas"
+          title="Apenas fixadas"
+        >${icon('star', 15)}</button>
+        <label class="btn btn-icon notes-tool-btn" aria-label="Digitalizar foto" title="Ler foto com IA" style="cursor:pointer">
+          ${icon('camera', 15)}
+          <input type="file" accept="image/*" id="diary-photo-input" class="hidden" data-action="diary-photo">
+        </label>
       </div>
 
       ${pendingPhoto.dataUrl ? `
         <div class="card mb-3">
-          <img class="photo-preview" src="${esc(pendingPhoto.dataUrl)}" alt="Prévia da página do caderno">
+          <img class="photo-preview" src="${esc(pendingPhoto.dataUrl)}" alt="Prévia da página">
           <div class="row mt-2">
-            <button type="button" class="btn btn-sm btn-cyan" data-action="diary-ai-read">Transcrever com IA</button>
-            <button type="button" class="btn btn-sm btn-ghost" data-action="diary-photo-clear">Remover</button>
+            <button type="button" class="btn btn-sm btn-primary" data-action="diary-ai-read">Transcrever</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="diary-photo-clear">Descartar</button>
           </div>
         </div>
       ` : ''}
 
-      <div class="row-wrap mb-3">
-        <input
-          class="input flex-1"
-          id="diary-search-inp"
-          placeholder="Buscar por título, texto ou #tag..."
-          value="${esc(state.ui.diarySearch)}"
-          data-action="diary-search"
-        >
-        <select class="select" style="width:130px" id="diary-mood-sel" aria-label="Filtrar por humor" data-action="diary-mood-filter">
-          ${['Todos', ...DIARY_MOODS].map(mood =>
-            `<option ${moodFilter === mood ? 'selected' : ''}>${mood}</option>`
-          ).join('')}
-        </select>
-        <button
-          type="button"
-          class="btn btn-sm ${state.ui.diaryFavOnly ? 'btn-amber' : 'btn-ghost'}"
-          data-action="diary-fav-filter"
-        >★ Favoritas</button>
-      </div>
-
       ${tags.length ? `
-        <div class="row-wrap mb-3">
-          <button type="button" class="btn btn-xs ${tagFilter === 'Todas' ? 'btn-cyan' : 'btn-ghost'}" data-action="diary-tag-filter" data-tag="Todas">Todas as tags</button>
+        <div class="notes-tags-strip">
+          <button type="button" class="notes-tag-pill ${tagFilter === 'Todas' ? 'active' : ''}" data-action="diary-tag-filter" data-tag="Todas">Todas</button>
           ${tags.map(t => `
-            <button type="button" class="btn btn-xs ${tagFilter === t ? 'btn-cyan' : 'btn-ghost'}" data-action="diary-tag-filter" data-tag="${esc(t)}">#${esc(t)}</button>
+            <button type="button" class="notes-tag-pill ${tagFilter === t ? 'active' : ''}" data-action="diary-tag-filter" data-tag="${esc(t)}">#${esc(t)}</button>
           `).join('')}
         </div>
       ` : ''}
+
+      <!-- Captura rápida inline (<3s, salva direto no caderno atual) -->
+      <div class="notes-quick-bar">
+        <input
+          class="input notes-quick-inp"
+          id="diary-quick-txt"
+          placeholder="Nota rápida... (Enter salva)"
+          data-enter-action="diary-quick-save"
+        >
+        <button type="button" class="btn btn-sm btn-cyan" data-action="diary-quick-save">Salvar</button>
+      </div>
 
       <div id="diary-list">
         ${renderDiaryEntriesHtml()}
       </div>
     </section>
-
-    ${renderBookTracker(validSub)}
-    ${renderMoodMap()}
   `;
 }
 
-/* -------------------- MODAL: GERENCIAR / EXCLUIR CADERNOS & CORES -------------------- */
+/* -------------------- SHEET: GERENCIAR CADERNOS & CORES -------------------- */
 function openManageBooksModal(render) {
   openModal(
-    'Gerenciar Cadernos & Cores',
+    'Cadernos',
     `
       <div class="col">
         <div class="row">
-          <input class="input flex-1" id="mb-new-name" placeholder="Novo caderno (ex: Trabalho, Livros, Terapia)">
-          <button type="button" class="btn btn-sm btn-primary" id="mb-add-btn">+ Criar</button>
+          <input class="input flex-1" id="mb-new-name" placeholder="Novo caderno (ex: Trabalho, Livros)">
+          <button type="button" class="btn btn-sm btn-primary" id="mb-add-btn">Criar</button>
         </div>
 
         <div class="col mt-2">
@@ -517,7 +308,7 @@ function openManageBooksModal(render) {
               <div class="card col" style="gap:8px">
                 <div class="between">
                   <div class="row" style="gap:8px">
-                    <span style="width:10px;height:10px;border-radius:2px;background:${esc(curColor)};display:inline-block"></span>
+                    <span class="note-dot" style="width:10px;height:10px;background:${esc(curColor)}"></span>
                     <div>
                       <strong class="small">${esc(bk.name)}</strong>
                       <div class="tiny dim mono">${count} ${count === 1 ? 'nota' : 'notas'}</div>
@@ -527,19 +318,19 @@ function openManageBooksModal(render) {
                     <button type="button" class="btn btn-xs btn-ghost" data-mb-rename="${esc(bk.id)}">Renomear</button>
                     ${state.diaryBooks.length > 1
                       ? `<button type="button" class="btn btn-xs btn-rose" data-mb-del="${esc(bk.id)}">Excluir</button>`
-                      : `<span class="tiny dim">Principal</span>`
+                      : `<span class="tiny dim">Padrão</span>`
                     }
                   </div>
                 </div>
                 <div class="row" style="gap:6px;align-items:center">
-                  <span class="tiny dim">Cor do tracker:</span>
+                  <span class="tiny dim">Cor:</span>
                   ${BOOK_COLORS.map(c => `
                     <button
                       type="button"
                       data-mb-color="${esc(bk.id)}"
                       data-color="${esc(c)}"
                       aria-label="Cor ${esc(c)}"
-                      style="width:18px;height:18px;border-radius:3px;background:${esc(c)};border:${curColor === c ? '2px solid #fff' : '1px solid var(--border-hi)'};cursor:pointer;padding:0"
+                      style="width:20px;height:20px;border-radius:var(--radius-xs);background:${esc(c)};border:${curColor === c ? '2px solid #fff' : '1px solid var(--border-hi)'};cursor:pointer;padding:0"
                     ></button>
                   `).join('')}
                 </div>
@@ -550,14 +341,15 @@ function openManageBooksModal(render) {
 
         <div class="card between mt-2">
           <div>
-            <div class="small bold">Exportar Notas em Markdown</div>
-            <div class="tiny muted">Copia todas as suas notas formatadas para backup ou texto.</div>
+            <div class="small bold">Exportar em Markdown</div>
+            <div class="tiny muted">Copia todas as notas formatadas.</div>
           </div>
-          <button type="button" class="btn btn-xs btn-cyan" id="mb-export-md">Copiar MD</button>
+          <button type="button" class="btn btn-xs btn-cyan" id="mb-export-md">Copiar</button>
         </div>
       </div>
     `,
-    `<button type="button" class="btn btn-ghost" data-action="close-modal">Fechar</button>`
+    `<button type="button" class="btn btn-ghost" data-action="close-modal">Fechar</button>`,
+    { noAutoFocus: true }
   );
 
   document.getElementById('mb-add-btn').onclick = () => {
@@ -575,7 +367,7 @@ function openManageBooksModal(render) {
 
   document.getElementById('mb-export-md').onclick = () => {
     const md = (state.diary || [])
-      .map(e => `## ${e.date} — ${e.title} (${e.mood})\n\n${e.content || ''}\n`)
+      .map(e => `## ${e.date} — ${e.title}\n\n${e.content || ''}\n`)
       .join('\n---\n\n');
     safeCopy(md || 'Cadernos vazios.', 'Notas copiadas em Markdown!');
   };
@@ -619,10 +411,10 @@ function openManageBooksModal(render) {
       const count = state.diary.filter(e => e.book === bk.id).length;
 
       confirmModal(
-        `Excluir caderno "${bk.name}"`,
+        `Excluir "${bk.name}"`,
         count > 0
-          ? `As ${count} páginas deste caderno serão movidas com segurança para "${fallback.name}". Confirmar exclusão do caderno?`
-          : `Deseja remover o caderno "${bk.name}"?`,
+          ? `As ${count} notas serão movidas para "${fallback.name}". Confirmar?`
+          : `Remover o caderno "${bk.name}"?`,
         () => {
           state.diary.forEach(e => {
             if (e.book === bk.id) e.book = fallback.id;
@@ -638,7 +430,7 @@ function openManageBooksModal(render) {
   });
 }
 
-/* -------------------- MODAL: MODO LEITURA COMPLETO -------------------- */
+/* -------------------- SHEET: LEITURA LIMPA (BEAR / APPLE NOTES) -------------------- */
 function openDiaryReaderModal(entryId, render) {
   const entries = getFilteredEntries();
   const idx = entries.findIndex(e => e.id === entryId);
@@ -647,109 +439,112 @@ function openDiaryReaderModal(entryId, render) {
 
   const prevEntry = idx > 0 ? entries[idx - 1] : null;
   const nextEntry = idx >= 0 && idx < entries.length - 1 ? entries[idx + 1] : null;
-  const bookName = state.diaryBooks.find(b => b.id === entry.book)?.name || 'Diário';
+  const bookObj = state.diaryBooks.find(b => b.id === entry.book);
+  const bookName = bookObj?.name || 'Caderno';
+  const bookColor = getBookColor(bookObj);
 
   openModal(
-    entry.title,
+    entry.title || 'Sem título',
     `
-      <div class="col">
-        <div class="between" style="padding-bottom:10px;border-bottom:1px solid var(--border-soft)">
-          <div class="row-wrap">
-            <span class="badge badge-cyan">${esc(bookName)}</span>
-            <span class="badge">${esc(entry.mood)}</span>
+      <div class="col" style="gap:12px">
+        <div class="between" style="padding-bottom:10px;border-bottom:1px solid var(--border-subtle)">
+          <div class="row-wrap" style="gap:8px;align-items:center">
+            <span class="note-book-tag"><i class="note-dot" style="background:${esc(bookColor)}"></i>${esc(bookName)}</span>
             <span class="tiny mono muted">${fmtFullDateBR(entry.date)}</span>
           </div>
           <button type="button" class="btn btn-xs ${entry.favorite ? 'btn-amber' : 'btn-ghost'}" id="rd-fav">
-            ${entry.favorite ? '★ Favorita' : '☆ Favoritar'}
+            ${entry.favorite ? '★ Fixada' : '☆ Fixar'}
           </button>
         </div>
 
         ${(entry.tags || []).length ? `
-          <div class="row-wrap">
+          <div class="row-wrap" style="gap:5px">
             ${entry.tags.map(t => `<span class="badge">#${esc(t)}</span>`).join('')}
           </div>
         ` : ''}
 
-        <div class="diary-reader-body">${esc(entry.content || 'Página vazia.')}</div>
+        <div class="diary-reader-body">${esc(entry.content || 'Nota vazia.')}</div>
       </div>
     `,
     `
       <div class="row" style="margin-right:auto;gap:4px">
-        ${prevEntry ? `<button type="button" class="btn btn-xs btn-ghost" id="rd-prev">← Anterior</button>` : ''}
-        ${nextEntry ? `<button type="button" class="btn btn-xs btn-ghost" id="rd-next">Próxima →</button>` : ''}
+        ${prevEntry ? `<button type="button" class="btn btn-xs btn-ghost" id="rd-prev" aria-label="Anterior">←</button>` : ''}
+        ${nextEntry ? `<button type="button" class="btn btn-xs btn-ghost" id="rd-next" aria-label="Próxima">→</button>` : ''}
       </div>
-      <button type="button" class="btn btn-xs btn-ghost" id="rd-copy">Copiar MD</button>
-      <button type="button" class="btn btn-xs btn-rose" id="rd-del">Excluir</button>
-      <button type="button" class="btn btn-sm btn-primary" id="rd-edit">✎ Editar</button>
-    `
+      <button type="button" class="btn btn-xs btn-ghost" id="rd-copy">Copiar</button>
+      <button type="button" class="btn btn-xs btn-rose" id="rd-del">Apagar</button>
+      <button type="button" class="btn btn-sm btn-primary" id="rd-edit">Editar</button>
+    `,
+    { noAutoFocus: true }
   );
 
   document.getElementById('rd-fav').onclick = () => {
     entry.favorite = !entry.favorite;
+    haptic('light');
     saveState();
     render();
     openDiaryReaderModal(entry.id, render);
   };
   document.getElementById('rd-edit').onclick = () => openDiaryFormModal(entry, null, render);
   document.getElementById('rd-copy').onclick = () => {
-    const md = `# ${entry.title}\n_${fmtFullDateBR(entry.date)} · ${entry.mood}_\n\n${entry.content}`;
-    safeCopy(md, 'Página copiada em Markdown!');
+    const md = `# ${entry.title}\n_${fmtFullDateBR(entry.date)}_\n\n${entry.content}`;
+    safeCopy(md, 'Copiado em Markdown!');
   };
   document.getElementById('rd-del').onclick = () => {
-    confirmModal('Excluir Página', `Apagar "${entry.title}" permanentemente?`, () => {
-      state.diary = state.diary.filter(x => x.id !== entry.id);
-      saveState();
-      render();
-      toast('Página excluída.', 'amber');
-    });
+    closeModal();
+    deleteEntryWithUndo(entry.id, render);
   };
   if (prevEntry) document.getElementById('rd-prev').onclick = () => openDiaryReaderModal(prevEntry.id, render);
   if (nextEntry) document.getElementById('rd-next').onclick = () => openDiaryReaderModal(nextEntry.id, render);
 }
 
-/* -------------------- MODAL: CRIAR / EDITAR PÁGINA -------------------- */
+/* -------------------- SHEET: EDITOR LIMPO (TEXTO PRIMEIRO) -------------------- */
 export function openDiaryFormModal(entry = null, preset = null, render = () => {}) {
-  const curSub = state.subTabs.diary;
+  const curSub = getActiveBookSub();
   const fallbackBook = state.diaryBooks[0]?.id || 'noite';
-  const activeBook = (curSub === '__all__' || curSub === 'hoje' || !state.diaryBooks.some(b => b.id === curSub))
-    ? fallbackBook
-    : curSub;
+  const activeBook = curSub === '__all__' ? fallbackBook : curSub;
   const title = preset?.title ?? (entry ? entry.title : '');
-  const mood = preset?.mood ?? (entry ? entry.mood : 'Inspirado');
+  const mood = preset?.mood ?? (entry ? entry.mood : 'Neutro');
   const book = preset?.book ?? (entry ? entry.book : activeBook);
   const tagsArr = preset?.tags ?? (entry ? (entry.tags || []) : []);
   const content = preset?.content ?? (entry ? entry.content : '');
 
   openModal(
-    entry ? 'Editar Página' : 'Nova Página',
+    entry ? 'Editar nota' : 'Nova nota',
     `
-      <div class="field"><label class="label">Título</label><input class="input" id="fd-t" value="${esc(title)}" placeholder="Título da página"></div>
-      <div class="grid-3">
-        <div class="field">
+      <div class="field">
+        <input class="input notes-editor-title" id="fd-t" value="${esc(title)}" placeholder="Título">
+      </div>
+      <div class="field">
+        <textarea class="textarea notes-editor-body" id="fd-c" placeholder="Escreva livremente...">${esc(content)}</textarea>
+      </div>
+      <div class="grid-2" style="gap:8px">
+        <div class="field mb-0">
           <label class="label">Caderno</label>
           <select class="select" id="fd-b">
             ${state.diaryBooks.map(b => `<option value="${esc(b.id)}" ${book === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}
           </select>
         </div>
-        <div class="field">
-          <label class="label">Humor</label>
-          <select class="select" id="fd-m">
-            ${DIARY_MOODS.map(item => `<option ${mood === item ? 'selected' : ''}>${item}</option>`).join('')}
-          </select>
-        </div>
-        <div class="field">
-          <label class="label">Data</label>
-          <input class="input" type="date" id="fd-dt" value="${esc(entry ? entry.date : todayISO())}">
+        <div class="field mb-0">
+          <label class="label">Tags</label>
+          <input class="input" id="fd-tags" value="${esc(tagsArr.join(', '))}" placeholder="ideias, estudo">
         </div>
       </div>
-      <div class="field">
-        <label class="label">Tags (separadas por vírgula)</label>
-        <input class="input" id="fd-tags" value="${esc(tagsArr.join(', '))}" placeholder="Ex: saúde, aprendizado, gratidão">
-      </div>
-      <div class="field mb-0">
-        <label class="label">Texto</label>
-        <textarea class="textarea" style="min-height:180px" id="fd-c">${esc(content)}</textarea>
-      </div>
+      <details class="mt-2">
+        <summary class="tiny mono muted" style="cursor:pointer;padding:6px 0">Mais detalhes (data e humor)</summary>
+        <div class="grid-2 mt-2" style="gap:8px">
+          <div class="field mb-0">
+            <label class="label">Data</label>
+            <input class="input" type="date" id="fd-dt" value="${esc(entry ? entry.date : todayISO())}">
+          </div>
+          <div class="field mb-0">
+            <label class="label">Humor</label>
+            <select class="select" id="fd-m">
+              ${DIARY_MOODS.map(item => `<option ${mood === item ? 'selected' : ''}>${item}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+      </details>
     `,
     `
       <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
@@ -758,7 +553,10 @@ export function openDiaryFormModal(entry = null, preset = null, render = () => {
   );
 
   document.getElementById('fd-save').onclick = () => {
-    const newTitle = document.getElementById('fd-t').value.trim() || 'Página sem título';
+    const newContent = document.getElementById('fd-c').value.trim();
+    const rawTitle = document.getElementById('fd-t').value.trim();
+    const autoTitle = newContent.split('\n')[0]?.slice(0, 48) || 'Sem título';
+    const newTitle = rawTitle || autoTitle;
     const newBook = document.getElementById('fd-b').value;
     const newMood = document.getElementById('fd-m').value;
     const newDate = document.getElementById('fd-dt').value || todayISO();
@@ -766,7 +564,6 @@ export function openDiaryFormModal(entry = null, preset = null, render = () => {
       .split(',')
       .map(t => t.trim().replace(/^#/, '').toLowerCase())
       .filter(Boolean);
-    const newContent = document.getElementById('fd-c').value.trim();
 
     if (entry) {
       entry.title = newTitle;
@@ -791,11 +588,26 @@ export function openDiaryFormModal(entry = null, preset = null, render = () => {
     }
 
     clearPendingPhoto();
+    haptic('success');
     saveState();
     closeModal();
     render();
-    toast('Página salva!', 'emerald');
+    toast('Nota salva!', 'emerald');
   };
+}
+
+function deleteEntryWithUndo(entryId, render) {
+  const idx = state.diary.findIndex(item => item.id === entryId);
+  if (idx < 0) return;
+  const [removed] = state.diary.splice(idx, 1);
+  haptic('warning');
+  saveState();
+  render();
+  toastUndo(`"${removed.title || 'Nota'}" apagada`, () => {
+    state.diary.splice(Math.min(idx, state.diary.length), 0, removed);
+    saveState();
+    render();
+  });
 }
 
 /* -------------------- EVENTOS -------------------- */
@@ -812,8 +624,10 @@ const CLICK_ACTIONS = {
     const entry = state.diary.find(item => item.id === el.dataset.id);
     if (!entry) return;
     entry.favorite = !entry.favorite;
+    haptic('light');
     saveState();
     render();
+    toast(entry.favorite ? 'Nota fixada' : 'Nota solta', entry.favorite ? 'emerald' : '');
   },
   'diary-fav-filter': (_, render) => {
     state.ui.diaryFavOnly = !state.ui.diaryFavOnly;
@@ -823,23 +637,46 @@ const CLICK_ACTIONS = {
     state.ui.diaryTagFilter = el.dataset.tag;
     render();
   },
+  'diary-clear-filters': (_, render) => {
+    state.ui.diarySearch = '';
+    state.ui.diaryFavOnly = false;
+    state.ui.diaryTagFilter = 'Todas';
+    render();
+  },
   'diary-photo-clear': (_, render) => {
     clearPendingPhoto();
     render();
+  },
+  'diary-quick-save': (_, render) => {
+    const inp = document.getElementById('diary-quick-txt');
+    const content = inp?.value.trim() || '';
+    if (!content) return;
+    const today = todayISO();
+    const curBook = getActiveBookSub();
+    const bookId = curBook !== '__all__' ? curBook : (state.diaryBooks?.[0]?.id || 'noite');
+    const firstLine = content.split('\n')[0].slice(0, 48);
+    state.diary.unshift({
+      id: uid('d'),
+      book: bookId,
+      date: today,
+      updatedAt: today,
+      title: firstLine || `Nota · ${fmtShortDate(today)}`,
+      content,
+      mood: 'Neutro',
+      tags: [],
+      favorite: false
+    });
+    haptic('success');
+    saveState();
+    render();
+    toast('Nota salva!', 'emerald');
   },
   'diary-add': (el, render) => openDiaryFormModal(null, el?.dataset?.book ? { book: el.dataset.book } : null, render),
   'diary-edit': (el, render) => {
     const entry = state.diary.find(item => item.id === el.dataset.id);
     openDiaryFormModal(entry, null, render);
   },
-  'diary-del': (el, render) => {
-    const entry = state.diary.find(item => item.id === el.dataset.id);
-    confirmModal('Excluir Página', `Deseja apagar "${entry?.title || 'esta página'}"?`, () => {
-      state.diary = state.diary.filter(item => item.id !== el.dataset.id);
-      saveState();
-      render();
-    });
-  },
+  'diary-del': (el, render) => deleteEntryWithUndo(el.dataset.id, render),
   'diary-ai-read': (_, render) => {
     readDiaryPhotoWithAI(parsed => openDiaryFormModal(null, parsed, render));
   }
@@ -850,12 +687,6 @@ export function handleDiarioClick(act, el, render) {
 }
 
 export function handleDiarioChange(act, el, render) {
-  if (act === 'diary-mood-filter') {
-    state.ui.diaryMoodFilter = el.value;
-    render();
-    return true;
-  }
-
   if (act === 'diary-photo' && el.files?.[0]) {
     const file = el.files[0];
     const reader = new FileReader();

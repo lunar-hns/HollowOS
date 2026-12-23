@@ -5,6 +5,7 @@ import { closeModal } from '../ui.js';
 import { RECIPE_POOL } from './recipePool.js';
 import { playSfx } from './sound.js';
 import { fireSystemNotification } from './notifications.js';
+import { acquireWakeLock, releaseWakeLock, haptic } from './permissions.js';
 
 /* ==================== MODO COZINHA SIMPLES & LIMPO ==================== */
 export const kitchen = {
@@ -29,31 +30,50 @@ function getAllRecipes() {
   return [...userCombos, ...poolItems];
 }
 
+function syncKitchenTimersNow() {
+  if (!kitchen.timers.length) return;
+  let rang = false;
+  const now = Date.now();
+
+  kitchen.timers.forEach(t => {
+    if (!t.running) return;
+    if (!t.endTime) t.endTime = now + Math.max(0, t.secLeft) * 1000;
+    const remMs = Math.max(0, t.endTime - now);
+    t.secLeft = Math.ceil(remMs / 1000);
+    const clk = document.getElementById(`kt-clk-${t.id}`);
+    if (clk) clk.textContent = fmtTimer(t.secLeft);
+    if (remMs <= 0) {
+      t.running = false;
+      t.endTime = 0;
+      t.secLeft = 0;
+      t.ringing = true;
+      rang = true;
+      toast(`Pronto: ${t.label}!`, 'emerald');
+      fireSystemNotification('HollowOS Cozinha', `Timer finalizado: ${t.label}`);
+    }
+  });
+
+  if (rang) {
+    playSfx('alarm');
+    haptic('alarm');
+    renderKitchenOverlay();
+  }
+}
+
 function ensureKitchenTicker() {
   if (kitchen.tickId) return;
   kitchen.tickId = setInterval(() => {
-    if (!kitchen.active) return;
-    let rang = false;
+    if (!kitchen.active && !kitchen.timers.some(t => t.running)) return;
+    syncKitchenTimersNow();
+  }, 250);
+}
 
-    kitchen.timers.forEach(t => {
-      if (!t.running || t.secLeft <= 0) return;
-      t.secLeft -= 1;
-      const clk = document.getElementById(`kt-clk-${t.id}`);
-      if (clk) clk.textContent = fmtTimer(t.secLeft);
-      if (t.secLeft === 0) {
-        t.running = false;
-        t.ringing = true;
-        rang = true;
-        toast(`⏰ Pronto: ${t.label}!`, 'emerald');
-        fireSystemNotification('HollowOS Cozinha', `Timer finalizado: ${t.label}`);
-      }
-    });
-
-    if (rang) {
-      playSfx('alarm');
-      renderKitchenOverlay();
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && kitchen.timers.some(t => t.running)) {
+      syncKitchenTimersNow();
     }
-  }, 1000);
+  });
 }
 
 export function addKitchenTimer(label, minutes) {
@@ -63,10 +83,12 @@ export function addKitchenTimer(label, minutes) {
     label: String(label || 'Timer').trim(),
     totalSec: sec,
     secLeft: sec,
+    endTime: Date.now() + sec * 1000,
     running: true,
     ringing: false
   });
   ensureKitchenTicker();
+  haptic('light');
   playSfx('pop');
   renderKitchenOverlay();
 }
@@ -84,12 +106,14 @@ export function openKitchenMode(initialRecipeId = null) {
   }
 
   ensureKitchenTicker();
+  acquireWakeLock('kitchen');
   playSfx('pop');
   renderKitchenOverlay();
 }
 
 export function closeKitchenMode() {
   kitchen.active = false;
+  releaseWakeLock('kitchen');
   if (!kitchen.timers.some(t => t.running) && kitchen.tickId) {
     clearInterval(kitchen.tickId);
     kitchen.tickId = null;
@@ -255,8 +279,10 @@ const CLICK_ACTIONS = {
     if (!t) return;
     if (t.secLeft <= 0) t.secLeft = t.totalSec;
     t.running = !t.running;
+    t.endTime = t.running ? Date.now() + t.secLeft * 1000 : 0;
     t.ringing = false;
     ensureKitchenTicker();
+    haptic('light');
     playSfx('click');
     renderKitchenOverlay();
   },
@@ -265,6 +291,8 @@ const CLICK_ACTIONS = {
     if (!t) return;
     t.ringing = false;
     t.running = false;
+    t.endTime = 0;
+    haptic('light');
     playSfx('check');
     renderKitchenOverlay();
   },
@@ -273,7 +301,9 @@ const CLICK_ACTIONS = {
     if (!t) return;
     t.secLeft += 60;
     t.totalSec = Math.max(t.totalSec, t.secLeft);
+    if (t.running) t.endTime = Date.now() + t.secLeft * 1000;
     t.ringing = false;
+    haptic('light');
     playSfx('click');
     renderKitchenOverlay();
   },
@@ -282,6 +312,7 @@ const CLICK_ACTIONS = {
     if (!t) return;
     t.secLeft = t.totalSec;
     t.running = false;
+    t.endTime = 0;
     t.ringing = false;
     renderKitchenOverlay();
   },

@@ -2,169 +2,307 @@ import { state, saveState } from '../state.js';
 import { uid, esc, toast } from '../utils.js';
 import { openModal, closeModal } from '../ui.js';
 import { applyWallpaper } from './wallpaper.js';
+import { applyTouchFxPreferences } from './touchFx.js';
 
 /**
- * Paleta oficial Hollowns.com (#050505 / #0e0e0e + Aqua / Pink / Yellow)
- * + Identidade Hollow Blue (#187ac4) + Papel Editorial Claro + Criador de Temas.
+ * Temas modernos curados (5 Escuros + 3 Claros) com fallback automático para IDs antigos
+ * + Modo Automático Claro/Escuro (prefers-color-scheme) + Criador de Tema com preview ao vivo.
  */
 export const BUILTIN_THEMES = [
   {
-    id: 'hollowns-aqua',
-    name: 'Hollow Aqua',
-    tagline: 'Paleta Hollowns.com',
+    id: 'dark-default',
+    name: 'Escuro',
+    tagline: 'Padrão · Menta',
     mode: 'dark',
-    bg: '#050505',
-    panel: '#0a0a0a',
-    card: '#0f0f0f',
-    cardHi: '#171717',
-    mutedBg: '#1f1f1f',
-    border: '#272727',
-    borderHi: '#383838',
-    text: '#ebebeb',
-    muted: '#9b9b9b',
-    dim: '#6e6e6e',
-    primary: '#40eac4',
-    primaryFg: '#070b0a',
-    radius: '3px'
+    bg: '#0b0c0f',
+    panel: '#13151a',
+    card: '#1a1d24',
+    cardHi: '#232731',
+    mutedBg: '#2a2f3b',
+    border: '#282d38',
+    borderHi: '#3b4252',
+    text: '#f1f3f7',
+    muted: '#98a0b0',
+    dim: '#6c7485',
+    primary: '#3ee8c0',
+    primaryFg: '#06110e'
   },
   {
-    id: 'hollowns-pink',
-    name: 'Hollow Pink',
-    tagline: 'Hollowns.com Pink',
+    id: 'midnight',
+    name: 'Meia-Noite',
+    tagline: 'Escuro · Azul',
     mode: 'dark',
-    bg: '#050505',
-    panel: '#0a0a0a',
-    card: '#0f0f0f',
-    cardHi: '#171717',
-    mutedBg: '#1f1f1f',
-    border: '#292427',
-    borderHi: '#3d3339',
-    text: '#ebebeb',
-    muted: '#a0969c',
-    dim: '#70666c',
-    primary: '#ff5cb8',
-    primaryFg: '#0d060a',
-    radius: '3px'
+    bg: '#070b14',
+    panel: '#0e1526',
+    card: '#151f36',
+    cardHi: '#1e2b47',
+    mutedBg: '#253559',
+    border: '#233354',
+    borderHi: '#364d7a',
+    text: '#eef4fc',
+    muted: '#91a5c7',
+    dim: '#62779b',
+    primary: '#38bdf8',
+    primaryFg: '#041019'
   },
   {
-    id: 'hollowns-yellow',
-    name: 'Hollow Yellow',
-    tagline: 'Hollowns.com Yellow',
+    id: 'ember',
+    name: 'Grafite',
+    tagline: 'Escuro · Âmbar',
     mode: 'dark',
-    bg: '#050505',
-    panel: '#0a0a0a',
-    card: '#0f0f0f',
-    cardHi: '#171717',
-    mutedBg: '#1f1f1f',
-    border: '#2a2822',
-    borderHi: '#3e3a2e',
-    text: '#ebebeb',
-    muted: '#a09d93',
-    dim: '#706d64',
-    primary: '#f8cd00',
-    primaryFg: '#0f0d03',
-    radius: '3px'
+    bg: '#0f0e0d',
+    panel: '#181614',
+    card: '#211e1b',
+    cardHi: '#2c2824',
+    mutedBg: '#36312c',
+    border: '#332d28',
+    borderHi: '#4a413a',
+    text: '#f5f2ee',
+    muted: '#aba299',
+    dim: '#786f66',
+    primary: '#f97316',
+    primaryFg: '#140903'
   },
   {
-    id: 'hollow-neon',
-    name: 'Hollow Blue',
-    tagline: 'Identidade oficial',
+    id: 'amethyst',
+    name: 'Lavanda',
+    tagline: 'Escuro · Roxo',
     mode: 'dark',
-    bg: '#060709',
-    panel: '#0b0d11',
-    card: '#101318',
-    cardHi: '#181d25',
-    mutedBg: '#202630',
-    border: '#262e3a',
-    borderHi: '#384457',
-    text: '#edf1f6',
-    muted: '#97a3b3',
-    dim: '#697585',
-    primary: '#2b95e8',
-    primaryFg: '#050b11',
-    radius: '3px'
+    bg: '#0c0a14',
+    panel: '#151124',
+    card: '#1e1833',
+    cardHi: '#292145',
+    mutedBg: '#332954',
+    border: '#30264f',
+    borderHi: '#473970',
+    text: '#f3effb',
+    muted: '#a69ac0',
+    dim: '#746890',
+    primary: '#c084fc',
+    primaryFg: '#12071e'
   },
   {
-    id: 'brutal-paper',
-    name: 'Paper Light',
-    tagline: 'Editorial claro',
+    id: 'rose-dark',
+    name: 'Rosa',
+    tagline: 'Escuro · Coral',
+    mode: 'dark',
+    bg: '#0e0a0c',
+    panel: '#181216',
+    card: '#22191f',
+    cardHi: '#2e222a',
+    mutedBg: '#382933',
+    border: '#352630',
+    borderHi: '#4d3745',
+    text: '#f7eff4',
+    muted: '#ad99a5',
+    dim: '#7a6773',
+    primary: '#fb7185',
+    primaryFg: '#17060a'
+  },
+  {
+    id: 'light-default',
+    name: 'Claro',
+    tagline: 'Padrão · Limpo',
     mode: 'light',
-    bg: '#f2efe9',
-    panel: '#f8f6f2',
+    bg: '#f5f7fa',
+    panel: '#ffffff',
+    card: '#edf1f6',
+    cardHi: '#e2e8f0',
+    mutedBg: '#d8e0ea',
+    border: '#cfd8e3',
+    borderHi: '#94a3b8',
+    text: '#0f172a',
+    muted: '#475569',
+    dim: '#7c8ba1',
+    primary: '#0d9488',
+    primaryFg: '#ffffff'
+  },
+  {
+    id: 'paper',
+    name: 'Papel',
+    tagline: 'Claro · Azul',
+    mode: 'light',
+    bg: '#f5f2eb',
+    panel: '#fcfaf6',
     card: '#ffffff',
-    cardHi: '#ebe6dc',
-    mutedBg: '#e4ded2',
-    border: '#d3ccbe',
-    borderHi: '#aba393',
-    text: '#141413',
-    muted: '#59554d',
-    dim: '#7d776d',
-    primary: '#187ac4',
-    primaryFg: '#ffffff',
-    radius: '3px'
+    cardHi: '#ede8de',
+    mutedBg: '#e4ddd0',
+    border: '#d6cfc1',
+    borderHi: '#b4ab9a',
+    text: '#171614',
+    muted: '#5e594f',
+    dim: '#857e72',
+    primary: '#1d6fd6',
+    primaryFg: '#ffffff'
+  },
+  {
+    id: 'latte',
+    name: 'Areia',
+    tagline: 'Claro · Quente',
+    mode: 'light',
+    bg: '#f7f0e6',
+    panel: '#fdf9f3',
+    card: '#ffffff',
+    cardHi: '#efe4d4',
+    mutedBg: '#e5d6c1',
+    border: '#d8c7b0',
+    borderHi: '#b6a187',
+    text: '#1f1812',
+    muted: '#6b5b4b',
+    dim: '#917f6d',
+    primary: '#d97706',
+    primaryFg: '#ffffff'
   }
 ];
 
+const LEGACY_THEME_MAP = {
+  'obsidian': 'dark-default',
+  'alabaster': 'light-default',
+  'hollowns-aqua': 'dark-default',
+  'hollowns-pink': 'rose-dark',
+  'hollowns-yellow': 'ember',
+  'hollow-neon': 'midnight',
+  'brutal-paper': 'paper'
+};
+
 export const WALLPAPER_MODES = [
-  { id: 'topo', label: 'Mapa Topográfico' },
-  { id: 'gradient', label: 'Gradiente Sutil' },
-  { id: 'solid', label: 'Cor Sólida' },
-  { id: 'image', label: 'Minha Imagem' }
+  { id: 'topo', label: 'Relevo' },
+  { id: 'preset', label: 'Presets' },
+  { id: 'gradient', label: 'Gradiente' },
+  { id: 'solid', label: 'Sólido' },
+  { id: 'image', label: 'Foto' }
 ];
 
+export const GEOMETRY_MODES = [
+  { id: 'sharp', label: 'Quadrado', desc: 'Reto' },
+  { id: 'balanced', label: 'Equilibrado', desc: 'Médio' },
+  { id: 'rounded', label: 'Arredondado', desc: 'Suave' }
+];
+
+export const SURFACE_MODES = [
+  { id: 'solid', label: 'Sólido', desc: 'Fosco' },
+  { id: 'glass', label: 'Glass', desc: 'Vidro' }
+];
+
+let systemSchemeBound = false;
+
+export function isDeviceDarkMode() {
+  if (typeof window === 'undefined' || !window.matchMedia) return true;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+function bindSystemSchemeListener() {
+  if (systemSchemeBound || typeof window === 'undefined' || !window.matchMedia) return;
+  systemSchemeBound = true;
+  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  const onChange = () => {
+    if (state.ui?.themeMode === 'auto') {
+      applyThemePreferences();
+    }
+  };
+  if (mq.addEventListener) mq.addEventListener('change', onChange);
+  else if (mq.addListener) mq.addListener(onChange);
+}
+
 function hexToRgb(hex) {
-  const clean = String(hex || '#40eac4').replace('#', '').trim();
+  const clean = String(hex || '#3ee8c0').replace('#', '').trim();
   const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean;
   const num = parseInt(full, 16);
-  if (Number.isNaN(num)) return { r: 64, g: 234, b: 196 };
+  if (Number.isNaN(num)) return { r: 62, g: 232, b: 192 };
   return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
 }
 
 function contrastFg(hex) {
   const { r, g, b } = hexToRgb(hex);
   const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return lum > 0.55 ? '#0a0a0a' : '#ffffff';
+  return lum > 0.56 ? '#0a0a0c' : '#ffffff';
 }
 
 export function getAllThemes() {
-  return [...BUILTIN_THEMES, ...(state.ui.customThemes || [])];
+  return [...BUILTIN_THEMES, ...(state.ui?.customThemes || [])];
+}
+
+function resolveThemeById(rawId, fallbackId = 'dark-default') {
+  const mapped = LEGACY_THEME_MAP[rawId] || rawId;
+  const all = getAllThemes();
+  return all.find(t => t.id === mapped) || all.find(t => t.id === fallbackId) || BUILTIN_THEMES[0];
 }
 
 export function getActiveTheme() {
-  const all = getAllThemes();
-  return all.find(t => t.id === state.ui.themeId) || BUILTIN_THEMES[0];
+  const mode = state.ui?.themeMode || 'manual';
+  if (mode === 'auto') {
+    const dark = isDeviceDarkMode();
+    const targetId = dark
+      ? (state.ui?.themeDarkId || 'dark-default')
+      : (state.ui?.themeLightId || 'light-default');
+    return resolveThemeById(targetId, dark ? 'dark-default' : 'light-default');
+  }
+  return resolveThemeById(state.ui?.themeId || 'dark-default', 'dark-default');
 }
 
 export function applyThemePreferences() {
+  bindSystemSchemeListener();
   const root = document.documentElement;
   const theme = getActiveTheme();
+  const isCustom = !BUILTIN_THEMES.some(b => b.id === theme.id);
   const rgb = hexToRgb(theme.primary);
+  const bgRgb = hexToRgb(theme.bg);
+  const panelRgb = hexToRgb(theme.panel || theme.card);
+  const cardRgb = hexToRgb(theme.card);
   const isLight = theme.mode === 'light';
+
+  const geometry = ['sharp', 'balanced', 'rounded'].includes(state.ui.geometry)
+    ? state.ui.geometry
+    : 'rounded';
+  const surface = ['solid', 'glass'].includes(state.ui.surface)
+    ? state.ui.surface
+    : 'solid';
+  const glass = state.ui.glass || {};
+  const blurPx = Math.max(4, Math.min(28, Number(glass.blur ?? 16)));
+  const alpha = Math.max(0.25, Math.min(0.90, Number(glass.opacity ?? 0.64)));
+  const innerAlpha = Math.max(0.14, Math.min(0.65, Number((alpha * 0.54).toFixed(2))));
+  const scrim = Math.max(0.10, Math.min(0.92, Number(glass.scrim ?? state.ui.wallpaper?.dim ?? 0.56)));
+  const noiseOn = glass.noise !== false;
 
   root.setAttribute('data-theme', theme.id);
   root.setAttribute('data-mode', isLight ? 'light' : 'dark');
   root.setAttribute('data-animations', state.ui.animations === false ? 'off' : 'on');
+  root.setAttribute('data-geometry', geometry);
+  root.setAttribute('data-surface', surface);
+
+  root.style.removeProperty('--radius');
+  root.style.removeProperty('--radius-sm');
+  root.style.removeProperty('--border');
+  root.style.removeProperty('--border-hi');
+  root.style.removeProperty('--border-soft');
+  root.style.removeProperty('--primary-soft');
+  root.style.removeProperty('--primary-line');
 
   const vars = {
-    '--bg': theme.bg,
-    '--panel': theme.panel,
-    '--card': theme.card,
-    '--card-hi': theme.cardHi || theme.card,
-    '--muted-bg': theme.mutedBg || theme.card,
-    '--border': theme.border,
-    '--border-hi': theme.borderHi || theme.border,
-    '--border-soft': isLight ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.06)',
+    '--surface-0': theme.bg,
+    '--surface-1': theme.panel || theme.card,
+    '--surface-2': theme.card,
+    '--surface-3': theme.cardHi || theme.mutedBg || theme.card,
+    '--surface-0-rgb': `${bgRgb.r}, ${bgRgb.g}, ${bgRgb.b}`,
+    '--surface-1-rgb': `${panelRgb.r}, ${panelRgb.g}, ${panelRgb.b}`,
+    '--surface-2-rgb': `${cardRgb.r}, ${cardRgb.g}, ${cardRgb.b}`,
     '--text': theme.text,
     '--muted': theme.muted,
     '--dim': theme.dim || theme.muted,
-    '--primary': theme.primary,
-    '--primary-fg': theme.primaryFg || contrastFg(theme.primary),
-    '--primary-soft': `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${isLight ? '0.11' : '0.10'})`,
-    '--primary-line': `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.36)`,
-    '--radius': theme.radius || '3px',
-    '--radius-sm': theme.radius || '3px',
-    '--topbar-bg': isLight ? 'rgba(242, 239, 233, 0.88)' : 'rgba(5, 5, 5, 0.88)'
+    '--accent': theme.primary,
+    '--accent-rgb': `${rgb.r}, ${rgb.g}, ${rgb.b}`,
+    '--accent-fg': theme.primaryFg || contrastFg(theme.primary),
+    '--glass-blur': `${blurPx}px`,
+    '--glass-alpha': String(alpha),
+    '--glass-inner-alpha': String(innerAlpha),
+    '--scrim-opacity': String(scrim),
+    '--glass-noise-opacity': noiseOn ? '0.025' : '0'
   };
+
+  if (isCustom && theme.border) {
+    vars['--border'] = theme.border;
+    vars['--border-hi'] = theme.borderHi || theme.border;
+  }
 
   Object.entries(vars).forEach(([k, v]) => root.style.setProperty(k, v));
 
@@ -172,118 +310,176 @@ export function applyThemePreferences() {
   if (metaTheme) metaTheme.setAttribute('content', theme.bg);
 
   applyWallpaper();
+  applyTouchFxPreferences();
 }
 
 const PRESET_ACCENTS = [
-  { name: 'Hollow Aqua', hex: '#40eac4' },
-  { name: 'Hollow Pink', hex: '#ff5cb8' },
-  { name: 'Hollow Yellow', hex: '#f8cd00' },
-  { name: 'Hollow Blue', hex: '#2b95e8' },
-  { name: 'Esmeralda', hex: '#34d399' },
-  { name: 'Violeta', hex: '#a78bfa' },
-  { name: 'Laranja Solar', hex: '#fb923c' },
-  { name: 'Coral', hex: '#f87171' },
-  { name: 'Ciano Neon', hex: '#22d3ee' },
-  { name: 'Lima', hex: '#a3e635' },
+  { name: 'Menta', hex: '#3ee8c0' },
+  { name: 'Celeste', hex: '#38bdf8' },
+  { name: 'Laranja', hex: '#f97316' },
+  { name: 'Lavanda', hex: '#c084fc' },
+  { name: 'Rosa', hex: '#fb7185' },
+  { name: 'Esmeralda', hex: '#10b981' },
+  { name: 'Ouro', hex: '#facc15' },
   { name: 'Índigo', hex: '#6366f1' },
-  { name: 'Branco Puro', hex: '#f4f4f5' }
+  { name: 'Coral', hex: '#f87171' },
+  { name: 'Ciano', hex: '#22d3ee' },
+  { name: 'Lima', hex: '#84cc16' },
+  { name: 'Magenta', hex: '#ec4899' },
+  { name: 'Azul Real', hex: '#2563eb' },
+  { name: 'Teal', hex: '#0d9488' },
+  { name: 'Terracota', hex: '#ea580c' },
+  { name: 'Mono', hex: '#e4e4e7' }
+];
+
+const QUICK_PALETTES = [
+  { name: 'Cyber Mint', mode: 'dark', bg: '#070a0b', panel: '#0f1416', card: '#161d20', border: '#243036', text: '#edf5f4', primary: '#3ee8c0' },
+  { name: 'Tokyo Sunset', mode: 'dark', bg: '#0e0910', panel: '#18101c', card: '#221728', border: '#382542', text: '#f6effa', primary: '#fb7185' },
+  { name: 'Nordic Ice', mode: 'dark', bg: '#0b1017', panel: '#121a24', card: '#192433', border: '#2a3a52', text: '#e8f0fa', primary: '#38bdf8' },
+  { name: 'Forest Pine', mode: 'dark', bg: '#08100c', panel: '#0f1c15', card: '#16271e', border: '#243e30', text: '#eaf4ee', primary: '#4ade80' },
+  { name: 'Matcha Paper', mode: 'light', bg: '#f3f5ef', panel: '#fafcf8', card: '#ffffff', border: '#cfd8c5', text: '#182117', primary: '#16a34a' },
+  { name: 'Sakura Light', mode: 'light', bg: '#faf2f5', panel: '#fffafc', card: '#ffffff', border: '#e5cdd6', text: '#26141c', primary: '#db2777' }
 ];
 
 const PRESET_SURFACES = [
-  { name: 'Preto Hollow', mode: 'dark', bg: '#050505', card: '#0f0f0f', border: '#272727', text: '#ebebeb' },
-  { name: 'Carvão Suave', mode: 'dark', bg: '#0e1013', card: '#161a1f', border: '#2a3038', text: '#eef1f5' },
-  { name: 'Azul Noturno', mode: 'dark', bg: '#070b14', card: '#0f1626', border: '#22304a', text: '#e9effa' },
-  { name: 'Roxo Noite', mode: 'dark', bg: '#0c0814', card: '#161024', border: '#2e2244', text: '#f0ebf8' },
-  { name: 'Floresta Escura', mode: 'dark', bg: '#07100c', card: '#0f1c16', border: '#21382d', text: '#e8f4ee' },
-  { name: 'Papel Claro', mode: 'light', bg: '#f2efe9', card: '#ffffff', border: '#d3ccbe', text: '#141413' }
+  { name: 'Obsidian', mode: 'dark', bg: '#08090b', panel: '#101216', card: '#16191f', border: '#252933', text: '#eef1f5' },
+  { name: 'Noite Azul', mode: 'dark', bg: '#060a13', panel: '#0d1424', card: '#131c31', border: '#21304f', text: '#ebf2fc' },
+  { name: 'Carvão Quente', mode: 'dark', bg: '#0c0a09', panel: '#151210', card: '#1d1916', border: '#2e2722', text: '#f5f0eb' },
+  { name: 'Roxo Escuro', mode: 'dark', bg: '#0a0812', panel: '#130f20', card: '#1b152d', border: '#2c2247', text: '#f2eefb' },
+  { name: 'Papel Claro', mode: 'light', bg: '#f4f1ea', panel: '#fbf9f5', card: '#ffffff', border: '#d6cfc1', text: '#161513' },
+  { name: 'Branco Limpo', mode: 'light', bg: '#f4f6f9', panel: '#ffffff', card: '#eef2f6', border: '#cbd5e1', text: '#0f172a' }
 ];
 
 export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => {}) {
   const base = editingTheme || getActiveTheme();
+  let saved = false;
+
   openModal(
-    editingTheme ? `Editar Tema — ${editingTheme.name}` : 'Criar Tema Personalizado',
+    editingTheme ? `Editar · ${editingTheme.name}` : 'Novo Tema',
     `
-      <div class="col">
-        <div class="grid-2">
-          <div class="field mb-0"><label class="label">Nome do Tema</label><input class="input" id="ct-name" value="${esc(editingTheme ? editingTheme.name : 'Meu Tema')}"></div>
-          <div class="field mb-0">
-            <label class="label">Cantos</label>
-            <select class="select" id="ct-rad">
-              <option value="2px" ${base.radius === '2px' ? 'selected' : ''}>Reto (2px)</option>
-              <option value="3px" ${(base.radius || '3px') === '3px' ? 'selected' : ''}>Preciso (3px)</option>
-              <option value="6px" ${base.radius === '6px' ? 'selected' : ''}>Suave (6px)</option>
-            </select>
+      <div class="col" style="gap:12px">
+        <!-- Mini Preview interativo ao vivo -->
+        <div id="ct-preview" class="ct-preview-box" style="background:${esc(base.bg)};border-color:${esc(base.border || '#2a2e38')};color:${esc(base.text)}">
+          <div class="ct-preview-panel" id="ct-prev-panel" style="background:${esc(base.panel || base.card)};border-color:${esc(base.border || '#2a2e38')}">
+            <div class="between">
+              <div class="col" style="gap:2px">
+                <span class="tiny mono" style="opacity:0.65">PREVIEW AO VIVO</span>
+                <strong class="small" id="ct-prev-title">${esc(editingTheme ? editingTheme.name : 'Meu Tema')}</strong>
+              </div>
+              <span class="ct-prev-btn" id="ct-prev-btn" style="background:${esc(base.primary)};color:${esc(contrastFg(base.primary))}">Iniciar</span>
+            </div>
+            <div class="ct-prev-bar" style="background:${esc(base.card)}">
+              <i id="ct-prev-fill" style="width:68%;background:${esc(base.primary)}"></i>
+            </div>
           </div>
         </div>
 
-        <div class="card col">
-          <div class="tiny bold">1. Escolha uma cor de destaque pronta</div>
-          <div class="swatch-grid">
-            ${PRESET_ACCENTS.map(sw => `
-              <button type="button" class="swatch-btn ${String(base.primary).toLowerCase() === sw.hex.toLowerCase() ? 'active' : ''}" style="background:${sw.hex}" title="${sw.name}" aria-label="Cor ${sw.name}" data-ct-accent="${sw.hex}"></button>
-            `).join('')}
-          </div>
+        <div class="field mb-0">
+          <label class="label">Nome</label>
+          <input class="input" id="ct-name" value="${esc(editingTheme ? editingTheme.name : 'Meu Tema')}" placeholder="Ex: Meu Tema">
         </div>
 
-        <div class="card col">
-          <div class="tiny bold">2. Escolha o estilo de fundo</div>
-          <div class="row-wrap">
-            ${PRESET_SURFACES.map((sf, idx) => `
-              <button type="button" class="btn btn-xs btn-ghost" data-ct-surface="${idx}" style="gap:6px">
-                <span style="width:11px;height:11px;border:1px solid ${sf.border};background:${sf.bg};display:inline-block"></span>
-                ${sf.name}
+        <!-- Paletas prontas 1 clique -->
+        <div class="col" style="gap:6px">
+          <div class="label mb-0">Paletas prontas (1 toque)</div>
+          <div class="notes-tags-strip">
+            ${QUICK_PALETTES.map((pal, i) => `
+              <button type="button" class="notes-tag-pill" data-ct-pal="${i}" style="display:inline-flex;align-items:center;gap:6px">
+                <span style="width:10px;height:10px;border-radius:50%;background:linear-gradient(135deg,${pal.bg} 50%,${pal.primary} 50%);border:1px solid ${pal.border}"></span>
+                ${esc(pal.name)}
               </button>
             `).join('')}
           </div>
         </div>
 
-        <details class="card">
-          <summary class="tiny bold muted" style="cursor:pointer">Ajuste fino (conta-gotas avançado)</summary>
-          <div class="col mt-2">
+        <!-- Cor de destaque -->
+        <div class="col" style="gap:6px">
+          <div class="between">
+            <span class="label mb-0">Cor de destaque</span>
+            <div class="row" style="gap:6px">
+              <input type="color" id="ct-pri" value="${esc(base.primary || '#3ee8c0')}" style="width:28px;height:24px;border:none;background:none;padding:0;cursor:pointer" aria-label="Escolher cor de destaque">
+              <input class="input mono tiny" id="ct-pri-hex" value="${esc(base.primary || '#3ee8c0')}" style="width:82px;min-height:28px;padding:4px 7px;text-transform:uppercase" aria-label="Código hex">
+            </div>
+          </div>
+          <div class="swatch-grid">
+            ${PRESET_ACCENTS.map(sw => `
+              <button type="button" class="swatch-btn ${String(base.primary).toLowerCase() === sw.hex.toLowerCase() ? 'active' : ''}" style="background:${sw.hex}" title="${sw.name}" aria-label="${sw.name}" data-ct-accent="${sw.hex}"></button>
+            `).join('')}
+          </div>
+        </div>
+
+        <!-- Base Claro/Escuro + Superfícies -->
+        <div class="col" style="gap:6px">
+          <div class="label mb-0">Base e fundo</div>
+          <div class="notes-tags-strip">
+            ${PRESET_SURFACES.map((sf, idx) => `
+              <button type="button" class="notes-tag-pill" data-ct-surface="${idx}" style="display:inline-flex;align-items:center;gap:6px">
+                <span style="width:10px;height:10px;border-radius:2px;background:${sf.bg};border:1px solid ${sf.border}"></span>
+                ${esc(sf.name)}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+
+        <details>
+          <summary class="tiny mono muted" style="cursor:pointer;padding:4px 0">Ajuste fino de cores</summary>
+          <div class="col mt-2" style="gap:8px">
             <div class="field mb-0">
-              <label class="label">Base</label>
+              <label class="label">Polaridade</label>
               <select class="select" id="ct-mode">
                 <option value="dark" ${base.mode !== 'light' ? 'selected' : ''}>Escuro</option>
                 <option value="light" ${base.mode === 'light' ? 'selected' : ''}>Claro</option>
               </select>
             </div>
             <div class="grid-3">
-              <div class="field mb-0"><label class="label">Fundo</label><input class="input" type="color" id="ct-bg" value="${esc(base.bg || '#050505')}" style="height:34px;padding:2px"></div>
-              <div class="field mb-0"><label class="label">Superfície</label><input class="input" type="color" id="ct-card" value="${esc(base.card || '#0f0f0f')}" style="height:34px;padding:2px"></div>
-              <div class="field mb-0"><label class="label">Destaque</label><input class="input" type="color" id="ct-pri" value="${esc(base.primary || '#40eac4')}" style="height:34px;padding:2px"></div>
+              <div class="field mb-0"><label class="label">Fundo</label><input class="input" type="color" id="ct-bg" value="${esc(base.bg || '#08090b')}" style="height:36px;padding:2px"></div>
+              <div class="field mb-0"><label class="label">Painel</label><input class="input" type="color" id="ct-panel" value="${esc(base.panel || base.card || '#101216')}" style="height:36px;padding:2px"></div>
+              <div class="field mb-0"><label class="label">Card</label><input class="input" type="color" id="ct-card" value="${esc(base.card || '#16191f')}" style="height:36px;padding:2px"></div>
             </div>
             <div class="grid-2">
-              <div class="field mb-0"><label class="label">Texto</label><input class="input" type="color" id="ct-txt" value="${esc(base.text || '#ebebeb')}" style="height:34px;padding:2px"></div>
-              <div class="field mb-0"><label class="label">Borda</label><input class="input" type="color" id="ct-brd" value="${esc(base.border || '#272727')}" style="height:34px;padding:2px"></div>
+              <div class="field mb-0"><label class="label">Texto</label><input class="input" type="color" id="ct-txt" value="${esc(base.text || '#eef1f5')}" style="height:36px;padding:2px"></div>
+              <div class="field mb-0"><label class="label">Borda</label><input class="input" type="color" id="ct-brd" value="${esc(base.border || '#252933')}" style="height:36px;padding:2px"></div>
             </div>
           </div>
         </details>
-
-        <p class="tiny muted">As cores mudam ao vivo conforme você clica.</p>
       </div>
     `,
     `
       <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
       <button type="button" class="btn btn-primary" id="ct-save">Salvar Tema</button>
-    `
+    `,
+    {
+      noAutoFocus: true,
+      onClose: () => {
+        if (!saved) applyThemePreferences();
+      }
+    }
   );
 
   const readDraft = () => {
     const mode = document.getElementById('ct-mode').value;
     const bg = document.getElementById('ct-bg').value;
+    const panel = document.getElementById('ct-panel').value;
     const card = document.getElementById('ct-card').value;
     const primary = document.getElementById('ct-pri').value;
     const text = document.getElementById('ct-txt').value;
     const border = document.getElementById('ct-brd').value;
-    const radius = document.getElementById('ct-rad').value;
     return {
       name: document.getElementById('ct-name').value.trim() || 'Meu Tema',
-      tagline: 'Personalizado',
-      mode, bg, panel: card, card, cardHi: border, mutedBg: border,
-      border, borderHi: border, text,
-      muted: mode === 'light' ? '#59554d' : '#9b9b9b',
-      dim: mode === 'light' ? '#7d776d' : '#6e6e6e',
-      primary, primaryFg: contrastFg(primary), radius
+      tagline: mode === 'light' ? 'Claro · Custom' : 'Escuro · Custom',
+      mode,
+      bg,
+      panel,
+      card,
+      cardHi: border,
+      mutedBg: border,
+      border,
+      borderHi: border,
+      text,
+      muted: mode === 'light' ? '#5e594f' : '#949cab',
+      dim: mode === 'light' ? '#857e72' : '#666e7d',
+      primary,
+      primaryFg: contrastFg(primary)
     };
   };
 
@@ -291,24 +487,60 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
     const draft = readDraft();
     const root = document.documentElement;
     const rgb = hexToRgb(draft.primary);
+    const bgRgb = hexToRgb(draft.bg);
+    const panelRgb = hexToRgb(draft.panel);
+    const cardRgb = hexToRgb(draft.card);
+
     root.setAttribute('data-mode', draft.mode);
-    root.style.setProperty('--bg', draft.bg);
-    root.style.setProperty('--panel', draft.panel);
-    root.style.setProperty('--card', draft.card);
+    root.style.setProperty('--surface-0', draft.bg);
+    root.style.setProperty('--surface-1', draft.panel);
+    root.style.setProperty('--surface-2', draft.card);
+    root.style.setProperty('--surface-0-rgb', `${bgRgb.r}, ${bgRgb.g}, ${bgRgb.b}`);
+    root.style.setProperty('--surface-1-rgb', `${panelRgb.r}, ${panelRgb.g}, ${panelRgb.b}`);
+    root.style.setProperty('--surface-2-rgb', `${cardRgb.r}, ${cardRgb.g}, ${cardRgb.b}`);
     root.style.setProperty('--border', draft.border);
     root.style.setProperty('--text', draft.text);
-    root.style.setProperty('--primary', draft.primary);
-    root.style.setProperty('--primary-fg', draft.primaryFg);
-    root.style.setProperty('--primary-soft', `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.11)`);
-    root.style.setProperty('--primary-line', `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.36)`);
-    root.style.setProperty('--radius', draft.radius);
-    root.style.setProperty('--radius-sm', draft.radius);
+    root.style.setProperty('--accent', draft.primary);
+    root.style.setProperty('--accent-rgb', `${rgb.r}, ${rgb.g}, ${rgb.b}`);
+    root.style.setProperty('--accent-fg', draft.primaryFg);
+
+    // Atualiza mini-preview no modal
+    const box = document.getElementById('ct-preview');
+    const pPanel = document.getElementById('ct-prev-panel');
+    const pTitle = document.getElementById('ct-prev-title');
+    const pBtn = document.getElementById('ct-prev-btn');
+    const pFill = document.getElementById('ct-prev-fill');
+    if (box) { box.style.background = draft.bg; box.style.borderColor = draft.border; box.style.color = draft.text; }
+    if (pPanel) { pPanel.style.background = draft.panel; pPanel.style.borderColor = draft.border; }
+    if (pTitle) pTitle.textContent = draft.name;
+    if (pBtn) { pBtn.style.background = draft.primary; pBtn.style.color = draft.primaryFg; }
+    if (pFill) pFill.style.background = draft.primary;
+
     applyWallpaper();
   };
 
+  document.querySelectorAll('[data-ct-pal]').forEach(btn => {
+    btn.onclick = () => {
+      const pal = QUICK_PALETTES[Number(btn.dataset.ctPal)];
+      if (!pal) return;
+      document.getElementById('ct-mode').value = pal.mode;
+      document.getElementById('ct-bg').value = pal.bg;
+      document.getElementById('ct-panel').value = pal.panel;
+      document.getElementById('ct-card').value = pal.card;
+      document.getElementById('ct-brd').value = pal.border;
+      document.getElementById('ct-txt').value = pal.text;
+      document.getElementById('ct-pri').value = pal.primary;
+      document.getElementById('ct-pri-hex').value = pal.primary;
+      if (!editingTheme) document.getElementById('ct-name').value = pal.name;
+      previewLive();
+    };
+  });
+
   document.querySelectorAll('[data-ct-accent]').forEach(btn => {
     btn.onclick = () => {
-      document.getElementById('ct-pri').value = btn.dataset.ctAccent;
+      const hex = btn.dataset.ctAccent;
+      document.getElementById('ct-pri').value = hex;
+      document.getElementById('ct-pri-hex').value = hex;
       document.querySelectorAll('[data-ct-accent]').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       previewLive();
@@ -321,6 +553,7 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
       if (!sf) return;
       document.getElementById('ct-mode').value = sf.mode;
       document.getElementById('ct-bg').value = sf.bg;
+      document.getElementById('ct-panel').value = sf.panel;
       document.getElementById('ct-card').value = sf.card;
       document.getElementById('ct-brd').value = sf.border;
       document.getElementById('ct-txt').value = sf.text;
@@ -328,7 +561,25 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
     };
   });
 
-  ['ct-bg', 'ct-card', 'ct-pri', 'ct-txt', 'ct-brd', 'ct-mode', 'ct-rad'].forEach(id => {
+  const priInp = document.getElementById('ct-pri');
+  const hexInp = document.getElementById('ct-pri-hex');
+  if (priInp) {
+    priInp.addEventListener('input', () => {
+      if (hexInp) hexInp.value = priInp.value;
+      previewLive();
+    });
+  }
+  if (hexInp) {
+    hexInp.addEventListener('input', () => {
+      const val = hexInp.value.trim();
+      if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+        priInp.value = val;
+        previewLive();
+      }
+    });
+  }
+
+  ['ct-name', 'ct-bg', 'ct-panel', 'ct-card', 'ct-txt', 'ct-brd', 'ct-mode'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.addEventListener('input', previewLive);
   });
@@ -338,12 +589,18 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
     state.ui.customThemes = state.ui.customThemes || [];
     if (editingTheme) {
       Object.assign(editingTheme, draft);
-      state.ui.themeId = editingTheme.id;
+      if (state.ui.themeMode !== 'auto') state.ui.themeId = editingTheme.id;
     } else {
       const id = uid('thm');
       state.ui.customThemes.push({ id, ...draft });
-      state.ui.themeId = id;
+      if (state.ui.themeMode === 'auto') {
+        if (draft.mode === 'light') state.ui.themeLightId = id;
+        else state.ui.themeDarkId = id;
+      } else {
+        state.ui.themeId = id;
+      }
     }
+    saved = true;
     applyThemePreferences();
     saveState();
     closeModal();

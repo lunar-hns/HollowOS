@@ -308,7 +308,25 @@ export function normalizeState(parsed) {
       navOrder: Array.isArray(migrated.ui?.navOrder) && migrated.ui.navOrder.length
         ? migrated.ui.navOrder
         : defaults.ui.navOrder,
+      navGroupOrder: Array.isArray(migrated.ui?.navGroupOrder) && migrated.ui.navGroupOrder.length
+        ? migrated.ui.navGroupOrder
+        : defaults.ui.navGroupOrder,
+      groupLastTab: {
+        ...defaults.ui.groupLastTab,
+        ...(migrated.ui?.groupLastTab || {})
+      },
+      routineEditMode: false,
       themeId: migrated.ui?.themeId === 'topo-aqua' ? 'hollowns-aqua' : (migrated.ui?.themeId || 'hollowns-aqua'),
+      geometry: ['sharp', 'balanced', 'rounded'].includes(migrated.ui?.geometry)
+        ? migrated.ui.geometry
+        : defaults.ui.geometry,
+      surface: ['solid', 'glass'].includes(migrated.ui?.surface)
+        ? migrated.ui.surface
+        : defaults.ui.surface,
+      glass: {
+        ...defaults.ui.glass,
+        ...(migrated.ui?.glass || {})
+      },
       wallpaper: {
         ...defaults.ui.wallpaper,
         ...(migrated.ui?.wallpaper || {})
@@ -316,6 +334,10 @@ export function normalizeState(parsed) {
       sessionBg: {
         ...defaults.ui.sessionBg,
         ...(migrated.ui?.sessionBg || {})
+      },
+      permissions: {
+        ...defaults.ui.permissions,
+        ...(migrated.ui?.permissions || {})
       },
       customThemes: Array.isArray(migrated.ui?.customThemes) ? migrated.ui.customThemes : [],
       activeSplitIds: {
@@ -374,6 +396,7 @@ export function normalizeState(parsed) {
     diary: Array.isArray(migrated.diary) ? migrated.diary : defaults.diary,
     projects: Array.isArray(migrated.projects) ? migrated.projects : defaults.projects,
     inbox: Array.isArray(migrated.inbox) ? migrated.inbox : defaults.inbox,
+    standaloneTasks: Array.isArray(migrated.standaloneTasks) ? migrated.standaloneTasks : [],
     ideaBank: Array.isArray(migrated.ideaBank) ? migrated.ideaBank : defaults.ideaBank,
     vida: {
       ...defaults.vida,
@@ -492,6 +515,18 @@ export function checkRollover() {
   });
 
   state.extraStudies.forEach(extra => { extra.done = false; });
+
+  if (Array.isArray(state.standaloneTasks)) {
+    state.standaloneTasks = state.standaloneTasks.filter(t => {
+      if (t.recurrence === 'today' && t.onlyDate && t.onlyDate < today && t.done) return false;
+      return true;
+    });
+    state.standaloneTasks.forEach(t => {
+      if (t.recurrence === 'daily' || t.recurrence === 'weekdays') {
+        t.done = false;
+      }
+    });
+  }
 
   saveState({ notify: false });
 }

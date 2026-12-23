@@ -4,10 +4,21 @@ import { openModal, closeModal, confirmModal } from '../ui.js';
 import {
   BUILTIN_THEMES,
   WALLPAPER_MODES,
+  GEOMETRY_MODES,
+  SURFACE_MODES,
+  getAllThemes,
+  isDeviceDarkMode,
   applyThemePreferences,
   openCustomThemeCreatorModal
 } from './themes.js';
-import { applyWallpaper } from './wallpaper.js';
+import {
+  TOUCH_FX_MODES,
+  TOUCH_FX_COLORS,
+  TOUCH_FX_INTENSITIES,
+  applyTouchFxPreferences,
+  burstTouchFxDemo
+} from './touchFx.js';
+import { applyWallpaper, WALLPAPER_PRESETS } from './wallpaper.js';
 import {
   getNotificationPermission,
   requestNotificationPermission,
@@ -15,7 +26,11 @@ import {
 } from './notifications.js';
 import {
   BUILTIN_SOUND_THEMES,
+  SFX_EVENTS,
   getAllSoundThemes,
+  getCustomEventName,
+  saveCustomSfxFile,
+  deleteCustomSfxFile,
   playSfx,
   openCustomSoundThemeModal
 } from './sound.js';
@@ -311,10 +326,10 @@ function renderSettingsPerfilTab() {
             : `<span class="user-avatar-lg user-avatar-initials">${esc(initials)}</span>`
           }
           <div class="col flex-1" style="gap:6px">
-            <div class="small bold">Foto de Perfil</div>
+            <div class="small bold">Avatar</div>
             <div class="row-wrap">
               <label class="btn btn-xs btn-cyan" style="cursor:pointer">
-                📷 Enviar do aparelho
+                Escolher
                 <input type="file" accept="image/*" class="hidden" data-action="prof-avatar-upload">
               </label>
               ${p.avatarUrl ? `<button type="button" class="btn btn-xs btn-ghost" data-action="prof-avatar-clear">Remover</button>` : ''}
@@ -341,8 +356,8 @@ function renderSettingsPerfilTab() {
           <input class="input" id="cfg-prof-avatar" value="${esc(p.avatarUrl && !p.avatarUrl.startsWith('data:') ? p.avatarUrl : '')}" placeholder="https://... (deixe vazio se enviou do aparelho)">
         </div>
         <div class="row-wrap mt-1">
-          <button type="button" class="btn btn-sm btn-primary" data-action="cfg-save-profile">Salvar Perfil</button>
-          <button type="button" class="btn btn-sm btn-ghost" data-action="cfg-redo-onboarding">Refazer Setup Inicial</button>
+          <button type="button" class="btn btn-sm btn-primary" data-action="cfg-save-profile">Salvar</button>
+          <button type="button" class="btn btn-sm btn-ghost" data-action="cfg-redo-onboarding">Setup</button>
         </div>
       </div>
     </div>
@@ -420,106 +435,261 @@ function renderSettingsSobreTab() {
 }
 
 function renderSettingsAparenciaTab() {
-  const currentThemeId = state.ui.themeId || 'hollowns-aqua';
-  const customThemes = state.ui.customThemes || [];
-  const wp = state.ui.wallpaper || { mode: 'topo', seed: 42, levels: 12, opacity: 0.16, imageUrl: '', dim: 0.72 };
+  const themeMode = state.ui.themeMode || 'manual';
+  const currentThemeId = state.ui.themeId || 'obsidian';
+  const themeDarkId = state.ui.themeDarkId || 'obsidian';
+  const themeLightId = state.ui.themeLightId || 'paper';
+  const allThemes = getAllThemes();
+  const darkThemes = allThemes.filter(t => t.mode !== 'light');
+  const lightThemes = allThemes.filter(t => t.mode === 'light');
+  const deviceNow = isDeviceDarkMode() ? 'Escuro' : 'Claro';
+
+  const geometry = state.ui.geometry || 'sharp';
+  const surface = state.ui.surface || 'solid';
+  const glass = state.ui.glass || { blur: 16, opacity: 0.64, scrim: 0.56, noise: true };
+  const wp = state.ui.wallpaper || { mode: 'topo', preset: 'obsidian-mesh', seed: 42, levels: 12, opacity: 0.16, imageUrl: '', dim: 0.56 };
+  const tfx = state.ui.touchFx || { mode: 'stars', color: 'accent', intensity: 'normal' };
   const animationsOn = state.ui.animations !== false;
 
+  const blurVal = Math.max(4, Math.min(28, Math.round(Number(glass.blur ?? 16))));
+  const opacityPct = Math.max(25, Math.min(90, Math.round(Number(glass.opacity ?? 0.64) * 100)));
+  const scrimPct = Math.max(10, Math.min(92, Math.round(Number(glass.scrim ?? wp.dim ?? 0.56) * 100)));
+  const noiseOn = glass.noise !== false;
+  const showScrimSlider = surface === 'glass' || wp.mode === 'image' || wp.mode === 'preset';
+
+  const geomPreviewRadii = { sharp: '0px', balanced: '5px', rounded: '12px' };
+
+  const renderThemeCard = (thm, selectedId, actionName) => {
+    const active = selectedId === thm.id;
+    const isCustom = !BUILTIN_THEMES.some(b => b.id === thm.id);
+    return `
+      <div class="theme-swatch-card ${active ? 'active' : ''}">
+        <button type="button" class="row flex-1 theme-swatch-btn" data-action="${actionName}" data-tid="${esc(thm.id)}" aria-pressed="${active}">
+          <span class="theme-swatch-dot" style="background:linear-gradient(135deg,${esc(thm.bg)} 50%,${esc(thm.primary)} 50%);border-color:${esc(thm.border || 'var(--border-default)')}"></span>
+          <span class="col" style="gap:1px;min-width:0">
+            <span class="tiny bold">${esc(thm.name)}</span>
+            <span class="tiny dim">${esc(thm.tagline || '')}</span>
+          </span>
+        </button>
+        ${isCustom ? `
+          <button type="button" class="btn btn-icon" data-action="theme-edit" data-tid="${esc(thm.id)}" aria-label="Editar tema">${icon('edit', 12)}</button>
+          <button type="button" class="btn btn-icon danger" data-action="theme-del" data-tid="${esc(thm.id)}" aria-label="Excluir tema">✕</button>
+        ` : ''}
+      </div>
+    `;
+  };
+
   return `
-    <div class="col">
-      <div class="card col">
+    <div class="col" style="gap:12px">
+      <!-- TEMA + MODO AUTOMÁTICO (DISPOSITIVO) -->
+      <div class="settings-section col">
         <div class="between">
-          <div>
-            <div class="small bold">Paleta & Tema</div>
-            <div class="tiny muted">Paleta Hollowns.com, identidade oficial ou tema próprio.</div>
-          </div>
+          <div class="small bold">Tema</div>
           <button type="button" class="btn btn-xs btn-primary" data-action="theme-create">+ Criar Tema</button>
         </div>
 
-        <div class="grid-2">
-          ${[...BUILTIN_THEMES, ...customThemes].map(thm => {
-            const active = currentThemeId === thm.id;
-            const isCustom = !BUILTIN_THEMES.some(b => b.id === thm.id);
-            return `
-              <div class="card between" style="padding:8px 10px;border-color:${active ? 'var(--primary)' : 'var(--border)'}">
-                <button type="button" class="row flex-1" style="background:none;border:none;text-align:left;cursor:pointer;padding:0;gap:8px" data-action="theme-select" data-tid="${esc(thm.id)}">
-                  <span style="width:16px;height:16px;border:1px solid ${esc(thm.border)};background:linear-gradient(135deg,${esc(thm.bg)} 55%,${esc(thm.primary)} 55%);display:inline-block;flex-shrink:0"></span>
-                  <div>
-                    <div class="tiny bold">${esc(thm.name)}</div>
-                    <div class="tiny dim">${esc(thm.tagline || '')}</div>
-                  </div>
-                </button>
-                ${isCustom ? `<button type="button" class="btn btn-icon danger" style="width:20px;height:20px" data-action="theme-del" data-tid="${esc(thm.id)}">✕</button>` : ''}
+        <div class="seg-control" role="radiogroup" aria-label="Modo do tema">
+          <button type="button" class="seg-option ${themeMode === 'manual' ? 'active' : ''}" data-action="theme-mode" data-mode="manual">Manual</button>
+          <button type="button" class="seg-option ${themeMode === 'auto' ? 'active' : ''}" data-action="theme-mode" data-mode="auto">Auto (${deviceNow})</button>
+        </div>
+
+        ${themeMode === 'auto' ? `
+          <div class="col" style="gap:10px">
+            <div class="tiny muted">Troca sozinho quando o seu aparelho alternar entre Claro e Escuro.</div>
+            <div>
+              <div class="label">No Modo Escuro</div>
+              <div class="grid-2">${darkThemes.map(t => renderThemeCard(t, themeDarkId, 'theme-select-dark')).join('')}</div>
+            </div>
+            <div>
+              <div class="label">No Modo Claro</div>
+              <div class="grid-2">${lightThemes.map(t => renderThemeCard(t, themeLightId, 'theme-select-light')).join('')}</div>
+            </div>
+          </div>
+        ` : `
+          <div class="col" style="gap:8px">
+            <div class="label mb-0">Escuros</div>
+            <div class="grid-2">${darkThemes.map(t => renderThemeCard(t, currentThemeId, 'theme-select')).join('')}</div>
+            <div class="label mb-0 mt-1">Claros</div>
+            <div class="grid-2">${lightThemes.map(t => renderThemeCard(t, currentThemeId, 'theme-select')).join('')}</div>
+          </div>
+        `}
+      </div>
+
+      <!-- EFEITO AO PASSAR O DEDO NA TELA -->
+      <div class="settings-section col">
+        <div class="between">
+          <div class="small bold">Efeito ao Tocar</div>
+          <span class="tiny dim mono">Arraste na tela</span>
+        </div>
+        <div class="seg-scroll" role="radiogroup" aria-label="Efeito de toque">
+          ${TOUCH_FX_MODES.map(m => `
+            <button type="button" class="seg-chip ${tfx.mode === m.id ? 'active' : ''}" data-action="touchfx-mode" data-mode="${m.id}">${m.label}</button>
+          `).join('')}
+        </div>
+        ${tfx.mode !== 'off' ? `
+          <div class="col" style="gap:6px;margin-top:4px">
+            <div class="between" style="gap:6px">
+              <span class="tiny muted">Cor</span>
+              <div class="row" style="gap:4px">
+                ${TOUCH_FX_COLORS.map(c => `
+                  <button type="button" class="btn btn-xs ${tfx.color === c.id ? 'btn-cyan' : 'btn-ghost'}" data-action="touchfx-color" data-color="${c.id}">${c.label}</button>
+                `).join('')}
               </div>
+            </div>
+            <div class="between" style="gap:6px">
+              <span class="tiny muted">Intensidade</span>
+              <div class="row" style="gap:4px">
+                ${TOUCH_FX_INTENSITIES.map(i => `
+                  <button type="button" class="btn btn-xs ${tfx.intensity === i.id ? 'btn-cyan' : 'btn-ghost'}" data-action="touchfx-intensity" data-val="${i.id}">${i.label}</button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        ` : ''}
+      </div>
+
+      <!-- CANTOS / GEOMETRIA -->
+      <div class="settings-section col">
+        <div class="small bold">Cantos</div>
+        <div class="geom-grid" role="radiogroup" aria-label="Estilo de cantos">
+          ${GEOMETRY_MODES.map(g => {
+            const active = geometry === g.id;
+            return `
+              <button type="button" class="geom-card ${active ? 'active' : ''}" data-action="ui-geometry" data-geom="${g.id}" aria-pressed="${active}">
+                <span class="geom-preview" style="border-radius:${geomPreviewRadii[g.id]}" aria-hidden="true"></span>
+                <span class="tiny bold">${g.label}</span>
+                <span class="tiny dim" style="font-size:10px">${g.desc}</span>
+              </button>
             `;
           }).join('')}
         </div>
       </div>
 
-      <div class="card col">
-        <div class="small bold">Fundo / Wallpaper</div>
-        <div class="row-wrap">
+      <!-- SUPERFÍCIE -->
+      <div class="settings-section col">
+        <div class="small bold">Superfície</div>
+        <div class="seg-control" role="radiogroup" aria-label="Modo de superfície">
+          ${SURFACE_MODES.map(s => {
+            const active = surface === s.id;
+            return `
+              <button type="button" class="seg-option ${active ? 'active' : ''}" data-action="ui-surface" data-surface="${s.id}" aria-pressed="${active}">
+                <span class="bold">${s.label}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        ${surface === 'glass' ? `
+          <div class="col glass-controls-box">
+            <div class="slider-row">
+              <div class="between">
+                <label class="tiny muted" for="cfg-glass-blur">Desfoque</label>
+                <span class="tiny mono primary" id="cfg-glass-blur-lbl">${blurVal}px</span>
+              </div>
+              <input id="cfg-glass-blur" class="range-input" type="range" min="4" max="28" step="1" value="${blurVal}" data-action="glass-blur">
+            </div>
+
+            <div class="slider-row">
+              <div class="between">
+                <label class="tiny muted" for="cfg-glass-op">Opacidade</label>
+                <span class="tiny mono primary" id="cfg-glass-op-lbl">${opacityPct}%</span>
+              </div>
+              <input id="cfg-glass-op" class="range-input" type="range" min="25" max="90" step="1" value="${opacityPct}" data-action="glass-opacity">
+            </div>
+
+            <div class="between" style="padding-top:4px">
+              <span class="tiny muted">Granulado</span>
+              <button type="button" class="btn btn-xs ${noiseOn ? 'btn-cyan' : 'btn-ghost'}" data-action="glass-noise" aria-pressed="${noiseOn}">${noiseOn ? 'ON' : 'OFF'}</button>
+            </div>
+          </div>
+        ` : ''}
+      </div>
+
+      <!-- FUNDO / WALLPAPER -->
+      <div class="settings-section col">
+        <div class="small bold">Fundo</div>
+
+        <div class="seg-scroll" role="tablist" aria-label="Tipo de fundo">
           ${WALLPAPER_MODES.map(m => `
-            <button type="button" class="btn btn-xs ${wp.mode === m.id ? 'btn-primary' : 'btn-ghost'}" data-action="wp-mode" data-mode="${m.id}">${m.label}</button>
+            <button type="button" class="seg-chip ${wp.mode === m.id ? 'active' : ''}" data-action="wp-mode" data-mode="${m.id}" aria-pressed="${wp.mode === m.id}">${m.label}</button>
           `).join('')}
         </div>
 
+        ${wp.mode === 'preset' ? `
+          <div class="wp-preset-grid mt-1">
+            ${WALLPAPER_PRESETS.map(p => {
+              const active = (wp.preset || 'obsidian-mesh') === p.id;
+              return `
+                <button type="button" class="wp-preset-card ${active ? 'active' : ''}" data-action="wp-preset" data-preset="${esc(p.id)}" aria-pressed="${active}">
+                  <span class="wp-preset-thumb" style="background:${p.bg}${p.bgSize ? `;background-size:${p.bgSize}` : ''}" aria-hidden="true"></span>
+                  <span class="tiny bold">${esc(p.name)}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        ` : ''}
+
         ${wp.mode === 'topo' ? `
           <div class="row-wrap mt-1">
-            <button type="button" class="btn btn-xs btn-cyan" data-action="wp-new-seed">↻ Gerar novo relevo</button>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="wp-opacity" data-val="0.09">Sutil</button>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="wp-opacity" data-val="0.16">Médio</button>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="wp-opacity" data-val="0.26">Marcante</button>
+            <button type="button" class="btn btn-xs btn-cyan" data-action="wp-new-seed">↻ Novo</button>
+            <button type="button" class="btn btn-xs ${(wp.opacity ?? 0.16) <= 0.10 ? 'btn-cyan' : 'btn-ghost'}" data-action="wp-opacity" data-val="0.09">Sutil</button>
+            <button type="button" class="btn btn-xs ${(wp.opacity ?? 0.16) > 0.10 && (wp.opacity ?? 0.16) <= 0.20 ? 'btn-cyan' : 'btn-ghost'}" data-action="wp-opacity" data-val="0.16">Médio</button>
+            <button type="button" class="btn btn-xs ${(wp.opacity ?? 0.16) > 0.20 ? 'btn-cyan' : 'btn-ghost'}" data-action="wp-opacity" data-val="0.26">Forte</button>
           </div>
         ` : ''}
 
         ${wp.mode === 'image' ? `
           <div class="col mt-1">
             <div class="row">
-              <input class="input flex-1" id="wp-url-inp" value="${esc(wp.imageUrl || '')}" placeholder="Cole uma URL de imagem (https://...)">
-              <button type="button" class="btn btn-xs btn-primary" data-action="wp-save-url">Aplicar</button>
+              <input class="input flex-1" id="wp-url-inp" value="${esc(wp.imageUrl && !wp.imageUrl.startsWith('data:') ? wp.imageUrl : '')}" placeholder="URL da imagem (https://...)">
+              <button type="button" class="btn btn-xs btn-cyan" data-action="wp-save-url">Aplicar</button>
             </div>
             <div class="between">
               <label class="btn btn-xs btn-cyan" style="cursor:pointer">
-                Enviar foto do aparelho
+                Escolher
                 <input type="file" accept="image/*" class="hidden" data-action="wp-upload">
               </label>
-              <div class="row" style="gap:4px">
-                <span class="tiny dim">Escurecer:</span>
-                <button type="button" class="btn btn-xs btn-ghost" data-action="wp-dim" data-val="0.5">50%</button>
-                <button type="button" class="btn btn-xs btn-ghost" data-action="wp-dim" data-val="0.72">72%</button>
-                <button type="button" class="btn btn-xs btn-ghost" data-action="wp-dim" data-val="0.86">86%</button>
-              </div>
+              ${wp.imageUrl ? `<button type="button" class="btn btn-xs btn-ghost" data-action="wp-clear-img">Remover</button>` : `<span class="tiny dim">Salva no aparelho</span>`}
             </div>
           </div>
         ` : ''}
 
-        <div class="between mt-1" style="padding-top:8px;border-top:1px solid var(--border-soft)">
-          <span class="small muted">Animações da interface</span>
-          <button type="button" class="btn btn-xs ${animationsOn ? 'btn-cyan' : 'btn-ghost'}" data-action="theme-animations">${animationsOn ? 'Ativas' : 'Desativadas'}</button>
+        ${showScrimSlider ? `
+          <div class="slider-row mt-1">
+            <div class="between">
+              <label class="tiny muted" for="cfg-glass-scrim">Escurecer</label>
+              <span class="tiny mono primary" id="cfg-glass-scrim-lbl">${scrimPct}%</span>
+            </div>
+            <input id="cfg-glass-scrim" class="range-input" type="range" min="10" max="92" step="1" value="${scrimPct}" data-action="glass-scrim">
+          </div>
+        ` : ''}
+
+        <div class="between mt-1" style="padding-top:10px;border-top:1px solid var(--border-subtle)">
+          <span class="tiny muted">Animações</span>
+          <button type="button" class="btn btn-xs ${animationsOn ? 'btn-cyan' : 'btn-ghost'}" data-action="theme-animations" aria-pressed="${animationsOn}">${animationsOn ? 'ON' : 'OFF'}</button>
         </div>
       </div>
 
-      <div class="card col">
-        <div class="small bold">Fundo da Tela de Sessão (Modo Foco / Treino)</div>
-        <div class="tiny muted">Escolha um visual imersivo sem distrações ou envie sua própria foto do aparelho.</div>
-        <div class="row-wrap mt-1">
+      <!-- SESSÃO -->
+      <div class="settings-section col">
+        <div class="small bold">Sessão</div>
+        <div class="seg-scroll">
           ${[
-            ['aurora', 'Aurora Escura'],
-            ['theme', 'Tema Limpo'],
-            ['topo', 'Relevo Sutil'],
-            ['image', 'Foto Própria']
+            ['aurora', 'Aurora'],
+            ['theme', 'Limpo'],
+            ['topo', 'Relevo'],
+            ['image', 'Foto']
           ].map(([id, lbl]) => `
-            <button type="button" class="btn btn-xs ${(state.ui.sessionBg?.mode || 'aurora') === id ? 'btn-primary' : 'btn-ghost'}" data-action="swp-mode" data-mode="${id}">${lbl}</button>
+            <button type="button" class="seg-chip ${(state.ui.sessionBg?.mode || 'aurora') === id ? 'active' : ''}" data-action="swp-mode" data-mode="${id}">${lbl}</button>
           `).join('')}
         </div>
         ${(state.ui.sessionBg?.mode || 'aurora') === 'image' ? `
           <div class="row-wrap mt-1">
             <label class="btn btn-xs btn-cyan" style="cursor:pointer">
-              📷 Enviar foto do aparelho
+              Escolher
               <input type="file" accept="image/*" class="hidden" data-action="session-wp-upload">
             </label>
-            ${state.ui.sessionBg?.imageUrl ? `<span class="tiny primary">✓ Foto salva</span>` : `<span class="tiny dim">Nenhuma foto selecionada</span>`}
+            ${state.ui.sessionBg?.imageUrl ? `<span class="tiny primary">✓ Salva</span>` : `<span class="tiny dim">Sem foto</span>`}
           </div>
         ` : ''}
       </div>
@@ -528,58 +698,84 @@ function renderSettingsAparenciaTab() {
 }
 
 function renderSettingsSomTab() {
-  const audio = state.audio || { sfxEnabled: true, sfxVolume: 0.65, soundThemeId: 'hollow-synth', customSoundThemes: [] };
+  const audio = state.audio || { sfxEnabled: true, sfxVolume: 0.65, soundThemeId: 'organic-cc0', customSoundThemes: [] };
   const allThemes = getAllSoundThemes();
   const sfxVolPct = Math.round((audio.sfxVolume ?? 0.65) * 100);
 
   return `
-    <div class="col">
-      <div class="card col">
+    <div class="col" style="gap:12px">
+      <div class="settings-section col">
         <div class="between">
           <div>
-            <div class="small bold">Sons de Interface (Feedback Tátil)</div>
-            <div class="tiny muted">Sons prazerosos ao marcar tarefas, beber água e concluir sessões.</div>
+            <div class="small bold">Efeitos Sonoros</div>
+            <div class="tiny muted">Amostras gratuitas (CC0) + efeitos próprios.</div>
           </div>
           <button type="button" class="btn btn-xs ${audio.sfxEnabled !== false ? 'btn-cyan' : 'btn-ghost'}" data-action="sfx-toggle">${audio.sfxEnabled !== false ? 'Ativo' : 'Mudo'}</button>
         </div>
         <div class="between">
-          <span class="tiny muted">Volume dos efeitos: <strong id="cfg-sfx-vol-lbl">${sfxVolPct}%</strong></span>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="sfx-test">Testar som</button>
+          <span class="tiny muted">Volume: <strong id="cfg-sfx-vol-lbl">${sfxVolPct}%</strong></span>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="sfx-test">▶ Testar</button>
         </div>
-        <input type="range" min="10" max="100" value="${sfxVolPct}" data-action="sfx-volume" aria-label="Volume dos efeitos sonoros" style="width:100%;accent-color:var(--primary)">
+        <input type="range" class="range-input" min="10" max="100" value="${sfxVolPct}" data-action="sfx-volume" aria-label="Volume dos efeitos sonoros">
       </div>
 
-      <div class="card col">
+      <div class="settings-section col">
         <div class="between">
-          <div>
-            <div class="small bold">Temas de Som</div>
-            <div class="tiny muted">Escolha um pacote de timbres ou crie o seu personalizado.</div>
-          </div>
-          <button type="button" class="btn btn-xs btn-primary" data-action="sfx-create">+ Criar Tema de Som</button>
+          <div class="small bold">Pacotes de Som</div>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="sfx-create">+ Sintetizar</button>
         </div>
         <div class="grid-2">
           ${allThemes.map(thm => {
-            const active = (audio.soundThemeId || 'hollow-synth') === thm.id;
+            const active = (audio.soundThemeId || 'organic-cc0') === thm.id;
             const isCustom = !BUILTIN_SOUND_THEMES.some(b => b.id === thm.id);
             return `
-              <div class="card between" style="padding:8px 10px;border-color:${active ? 'var(--primary)' : 'var(--border)'}">
-                <button type="button" class="col flex-1" style="background:none;border:none;text-align:left;cursor:pointer;padding:0;gap:2px" data-action="sfx-select" data-sid="${esc(thm.id)}">
-                  <div class="tiny bold ${active ? 'primary' : ''}">${esc(thm.name)}</div>
-                  <div class="tiny dim">${esc(thm.desc || '')}</div>
+              <div class="theme-swatch-card ${active ? 'active' : ''}">
+                <button type="button" class="col flex-1 theme-swatch-btn" style="align-items:flex-start;gap:2px" data-action="sfx-select" data-sid="${esc(thm.id)}">
+                  <span class="tiny bold ${active ? 'primary' : ''}">${esc(thm.name)}</span>
+                  <span class="tiny dim">${esc(thm.desc || '')}</span>
                 </button>
-                ${isCustom ? `<button type="button" class="btn btn-icon danger" style="width:20px;height:20px" data-action="sfx-del" data-sid="${esc(thm.id)}">✕</button>` : ''}
+                ${isCustom ? `<button type="button" class="btn btn-icon danger" data-action="sfx-del" data-sid="${esc(thm.id)}">✕</button>` : ''}
               </div>
             `;
           }).join('')}
         </div>
       </div>
 
-      <div class="card between">
+      <!-- PERSONALIZAR CADA EVENTO COM ARQUIVO PRÓPRIO -->
+      <div class="settings-section col">
         <div>
-          <div class="small bold">Música de Fundo, Lo-fi & Upload MP3</div>
-          <div class="tiny muted">Ouça rádio Lo-fi/chuva offline, playlists ou suas próprias faixas.</div>
+          <div class="small bold">Seus Próprios Efeitos (por Evento)</div>
+          <div class="tiny muted">Envie qualquer MP3, WAV ou OGG curto para substituir o som de cada ação.</div>
         </div>
-        <button type="button" class="btn btn-xs btn-primary" data-action="open-music-modal">Abrir Player ▶</button>
+        <div class="list-stack">
+          ${SFX_EVENTS.map(ev => {
+            const customName = getCustomEventName(ev.id);
+            return `
+              <div class="card between" style="padding:8px 10px">
+                <div style="min-width:0">
+                  <div class="tiny bold">${esc(ev.label)}</div>
+                  <div class="tiny ${customName ? 'primary' : 'dim'}">${customName ? `♪ ${esc(customName)}` : esc(ev.desc)}</div>
+                </div>
+                <div class="row" style="gap:4px;flex-shrink:0">
+                  <button type="button" class="btn btn-icon" data-action="sfx-play-ev" data-ev="${ev.id}" aria-label="Testar ${esc(ev.label)}">${icon('play', 12)}</button>
+                  <label class="btn btn-xs btn-ghost" style="cursor:pointer">
+                    Áudio
+                    <input type="file" accept="audio/*" class="hidden" data-action="sfx-upload-ev" data-ev="${ev.id}">
+                  </label>
+                  ${customName ? `<button type="button" class="btn btn-icon danger" data-action="sfx-reset-ev" data-ev="${ev.id}" aria-label="Restaurar padrão">↺</button>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+
+      <div class="settings-section between">
+        <div>
+          <div class="small bold">Músicas, Rádios Gratuitas & MP3</div>
+          <div class="tiny muted">Rádios sem anúncios, ambientes offline ou suas faixas.</div>
+        </div>
+        <button type="button" class="btn btn-xs btn-primary" data-action="open-music-modal">Player ▶</button>
       </div>
     </div>
   `;
@@ -588,28 +784,41 @@ function renderSettingsSomTab() {
 function renderSettingsNotificacoesTab() {
   const perm = getNotificationPermission();
   const cfg = state.notifications || { enabled: false, medsEnabled: true, waterEveryHours: 2 };
+  const wakeOn = state.ui.permissions?.keepScreenAwake !== false;
+  const hapticsOn = state.ui.permissions?.haptics !== false;
+  const permLabel = perm === 'granted' ? 'Ativo' : (perm === 'denied' ? 'Bloqueado' : (perm === 'unsupported' ? 'Indisponível' : 'Pendente'));
 
   return `
-    <div class="col">
-      <div class="card col">
+    <div class="col" style="gap:10px">
+      <div class="settings-section col">
         <div class="between">
           <div>
-            <div class="small bold">Notificações do Sistema</div>
-            <div class="tiny muted">Permissão: <span class="mono ${perm === 'granted' ? 'primary' : 'amber'}">${esc(perm)}</span></div>
+            <div class="small bold">Permissões do Sistema</div>
+            <div class="tiny muted">Notificações: <strong class="${perm === 'granted' ? 'primary' : (perm === 'denied' ? 'rose' : 'amber')}">${permLabel}</strong> · Tela Ativa: <strong>${wakeOn ? 'ON' : 'OFF'}</strong> · Vibração: <strong>${hapticsOn ? 'ON' : 'OFF'}</strong></div>
+          </div>
+          <button type="button" class="btn btn-xs btn-cyan" data-action="open-permissions-modal">Gerenciar</button>
+        </div>
+      </div>
+
+      <div class="settings-section col">
+        <div class="between">
+          <div>
+            <div class="small bold">Notificações</div>
+            <div class="tiny muted">Status: <span class="mono ${perm === 'granted' ? 'primary' : 'amber'}">${esc(permLabel)}</span></div>
           </div>
           <div class="row" style="gap:4px">
-            <button type="button" class="btn btn-xs btn-primary" data-action="notif-enable">${cfg.enabled && perm === 'granted' ? 'Ativadas ✓' : 'Ativar'}</button>
+            <button type="button" class="btn btn-xs btn-primary" data-action="notif-enable">${cfg.enabled && perm === 'granted' ? 'Ativas ✓' : 'Ativar'}</button>
             <button type="button" class="btn btn-xs btn-ghost" data-action="notif-test">Testar</button>
           </div>
         </div>
 
-        <div class="between" style="padding-top:8px;border-top:1px solid var(--border-soft)">
-          <span class="small">Lembrar medicação / suplementos (horário)</span>
+        <div class="between" style="padding-top:8px;border-top:1px solid var(--border-subtle)">
+          <span class="small">Medicação e suplementos</span>
           <button type="button" class="btn btn-xs ${cfg.medsEnabled ? 'btn-cyan' : 'btn-ghost'}" data-action="notif-toggle-meds">${cfg.medsEnabled ? 'ON' : 'OFF'}</button>
         </div>
 
         <div class="between">
-          <span class="small">Lembrete de água</span>
+          <span class="small">Água</span>
           <div class="row" style="gap:4px">
             ${[[0, 'OFF'], [1, '1h'], [2, '2h'], [3, '3h']].map(([hrs, lbl]) => `
               <button type="button" class="btn btn-xs ${Number(cfg.waterEveryHours) === hrs ? 'btn-cyan' : 'btn-ghost'}" data-action="notif-water-hrs" data-hrs="${hrs}">${lbl}</button>
@@ -618,13 +827,12 @@ function renderSettingsNotificacoesTab() {
         </div>
       </div>
 
-      <div class="card col">
+      <div class="settings-section col">
         <div class="small bold">Horários das Rotinas</div>
-        <div class="tiny muted">Defina o horário para receber aviso de cada rotina.</div>
         ${state.routines.map(rt => `
-          <div class="between" style="padding:4px 0;border-bottom:1px solid var(--border-soft)">
+          <div class="between" style="padding:4px 0;border-bottom:1px solid var(--border-subtle)">
             <span class="small">${esc(rt.name)}</span>
-            <input type="time" class="input" style="width:120px;padding:4px 8px" value="${esc(rt.reminderTime || '')}" data-action="notif-rt-time" data-rid="${esc(rt.id)}">
+            <input type="time" class="input" style="width:120px;padding:4px 8px;min-height:36px" value="${esc(rt.reminderTime || '')}" data-action="notif-rt-time" data-rid="${esc(rt.id)}">
           </div>
         `).join('')}
       </div>
@@ -651,7 +859,7 @@ function renderSettingsSyncTab() {
         <div class="row">
           <input class="input flex-1" type="password" id="f-gemini" value="${esc(state.geminiApiKey || '')}" placeholder="Cole sua chave AIza...">
           <button type="button" class="btn btn-xs btn-primary" data-action="drive-save-gemini">Salvar</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-test-gemini">Testar IA</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-test-gemini">Testar</button>
         </div>
       </div>
 
@@ -659,10 +867,10 @@ function renderSettingsSyncTab() {
         <div class="small bold">Backup Rápido (1 Clique — Sem Configurar Nada)</div>
         <div class="tiny muted">Salve ou leve seus dados para outro celular/PC instantaneamente.</div>
         <div class="row-wrap">
-          <button type="button" class="btn btn-xs btn-primary" data-action="drive-export">↓ Baixar .json</button>
-          <label class="btn btn-xs btn-cyan" style="cursor:pointer">↑ Restaurar .json<input type="file" accept=".json" class="hidden" data-action="drive-import"></label>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-share-backup">↗ Enviar / Salvar no Drive</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-md">Copiar Resumo</button>
+          <button type="button" class="btn btn-xs btn-primary" data-action="drive-export">↓ Exportar</button>
+          <label class="btn btn-xs btn-cyan" style="cursor:pointer">↑ Importar<input type="file" accept=".json" class="hidden" data-action="drive-import"></label>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-share-backup">↗ Enviar</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-md">Resumo</button>
         </div>
       </div>
 
@@ -677,7 +885,7 @@ function renderSettingsSyncTab() {
           </div>
           ${connected
             ? `<button type="button" class="btn btn-xs btn-ghost" data-action="drive-disconnect">Sair</button>`
-            : `<button type="button" class="btn btn-xs btn-primary" data-action="drive-connect">Entrar com Google</button>`
+            : `<button type="button" class="btn btn-xs btn-primary" data-action="drive-connect">Conectar</button>`
           }
         </div>
         <div class="tiny muted">Por segurança do Google, apps abertos/self-hosted exigem um OAuth Client ID próprio uma única vez (ou use o Backup Rápido acima!).</div>
@@ -728,7 +936,7 @@ export function openDriveModal(render = lastRenderFn) {
         ['aparencia', 'Aparência'],
         ['som', 'Som'],
         ['notificacoes', 'Alertas'],
-        ['sync', 'Sync & IA'],
+        ['sync', 'Sync'],
         ['sobre', 'Sobre']
       ].map(([id, lbl]) => `
         <button type="button" class="sub-tab flex-1 ${tab === id ? 'active' : ''}" data-action="cfg-tab" data-tab="${id}">${lbl}</button>
@@ -805,6 +1013,13 @@ const CLICK_ACTIONS = {
     openDriveModal(render);
   },
   'sfx-create': (_, render) => openCustomSoundThemeModal(() => openDriveModal(render)),
+  'sfx-play-ev': (el) => playSfx(el.dataset.ev || 'check'),
+  'sfx-reset-ev': async (el, render) => {
+    await deleteCustomSfxFile(el.dataset.ev);
+    playSfx(el.dataset.ev || 'click');
+    toast('Som restaurado para o padrão.', '');
+    openDriveModal(render);
+  },
   'sfx-del': (el, render) => {
     state.audio.customSoundThemes = (state.audio.customSoundThemes || []).filter(t => t.id !== el.dataset.sid);
     if (state.audio.soundThemeId === el.dataset.sid) state.audio.soundThemeId = 'hollow-synth';
@@ -870,17 +1085,75 @@ const CLICK_ACTIONS = {
     render();
     toast('Perfil salvo!', 'emerald');
   },
+  'theme-mode': (el, render) => {
+    state.ui.themeMode = el.dataset.mode === 'auto' ? 'auto' : 'manual';
+    if (!state.ui.themeDarkId) state.ui.themeDarkId = 'obsidian';
+    if (!state.ui.themeLightId) state.ui.themeLightId = 'paper';
+    playSfx('click');
+    applyThemePreferences();
+    saveState();
+    openDriveModal(render);
+  },
   'theme-select': (el, render) => {
+    state.ui.themeMode = 'manual';
     state.ui.themeId = el.dataset.tid;
+    playSfx('click');
+    applyThemePreferences();
+    saveState();
+    openDriveModal(render);
+  },
+  'theme-select-dark': (el, render) => {
+    state.ui.themeDarkId = el.dataset.tid;
+    playSfx('click');
+    applyThemePreferences();
+    saveState();
+    openDriveModal(render);
+  },
+  'theme-select-light': (el, render) => {
+    state.ui.themeLightId = el.dataset.tid;
+    playSfx('click');
     applyThemePreferences();
     saveState();
     openDriveModal(render);
   },
   'theme-create': (_, render) => openCustomThemeCreatorModal(null, () => openDriveModal(render)),
+  'theme-edit': (el, render) => {
+    const thm = (state.ui.customThemes || []).find(t => t.id === el.dataset.tid);
+    if (thm) openCustomThemeCreatorModal(thm, () => openDriveModal(render));
+  },
   'theme-del': (el, render) => {
     state.ui.customThemes = (state.ui.customThemes || []).filter(t => t.id !== el.dataset.tid);
-    if (state.ui.themeId === el.dataset.tid) state.ui.themeId = 'hollowns-aqua';
+    if (state.ui.themeId === el.dataset.tid) state.ui.themeId = 'obsidian';
+    if (state.ui.themeDarkId === el.dataset.tid) state.ui.themeDarkId = 'obsidian';
+    if (state.ui.themeLightId === el.dataset.tid) state.ui.themeLightId = 'paper';
     applyThemePreferences();
+    saveState();
+    openDriveModal(render);
+  },
+  'touchfx-mode': (el, render) => {
+    state.ui.touchFx = state.ui.touchFx || { mode: 'stars', color: 'accent', intensity: 'normal' };
+    state.ui.touchFx.mode = el.dataset.mode || 'off';
+    playSfx('click');
+    applyTouchFxPreferences();
+    burstTouchFxDemo();
+    saveState();
+    openDriveModal(render);
+  },
+  'touchfx-color': (el, render) => {
+    state.ui.touchFx = state.ui.touchFx || { mode: 'stars', color: 'accent', intensity: 'normal' };
+    state.ui.touchFx.color = el.dataset.color || 'accent';
+    playSfx('click');
+    applyTouchFxPreferences();
+    burstTouchFxDemo();
+    saveState();
+    openDriveModal(render);
+  },
+  'touchfx-intensity': (el, render) => {
+    state.ui.touchFx = state.ui.touchFx || { mode: 'stars', color: 'accent', intensity: 'normal' };
+    state.ui.touchFx.intensity = el.dataset.val || 'normal';
+    playSfx('click');
+    applyTouchFxPreferences();
+    burstTouchFxDemo();
     saveState();
     openDriveModal(render);
   },
@@ -889,6 +1162,54 @@ const CLICK_ACTIONS = {
     applyThemePreferences();
     saveState();
     openDriveModal(render);
+  },
+  'ui-geometry': (el, render) => {
+    const geom = el.dataset.geom;
+    if (!['sharp', 'balanced', 'rounded'].includes(geom)) return;
+    state.ui.geometry = geom;
+    playSfx('click');
+    applyThemePreferences();
+    saveState();
+    openDriveModal(render);
+  },
+  'ui-surface': (el, render) => {
+    const surf = el.dataset.surface;
+    if (!['solid', 'glass'].includes(surf)) return;
+    state.ui.surface = surf;
+    // Se ativar Glass com fundo sólido puro, aplica um preset para o efeito aparecer imediatamente
+    if (surf === 'glass' && state.ui.wallpaper?.mode === 'solid') {
+      state.ui.wallpaper.mode = 'preset';
+      state.ui.wallpaper.preset = state.ui.wallpaper.preset || 'obsidian-mesh';
+    }
+    playSfx('click');
+    applyThemePreferences();
+    saveState();
+    openDriveModal(render);
+  },
+  'glass-noise': (_, render) => {
+    state.ui.glass = state.ui.glass || { blur: 16, opacity: 0.64, scrim: 0.56, noise: true };
+    state.ui.glass.noise = state.ui.glass.noise === false;
+    playSfx('click');
+    applyThemePreferences();
+    saveState();
+    openDriveModal(render);
+  },
+  'wp-preset': (el, render) => {
+    state.ui.wallpaper = state.ui.wallpaper || {};
+    state.ui.wallpaper.mode = 'preset';
+    state.ui.wallpaper.preset = el.dataset.preset || 'obsidian-mesh';
+    playSfx('click');
+    applyWallpaper();
+    saveState();
+    openDriveModal(render);
+  },
+  'wp-clear-img': (_, render) => {
+    state.ui.wallpaper = state.ui.wallpaper || {};
+    state.ui.wallpaper.imageUrl = '';
+    applyWallpaper();
+    saveState();
+    openDriveModal(render);
+    toast('Imagem de fundo removida.', '');
   },
   'wp-mode': (el, render) => {
     state.ui.wallpaper = state.ui.wallpaper || {};
@@ -912,8 +1233,11 @@ const CLICK_ACTIONS = {
     openDriveModal(render);
   },
   'wp-dim': (el, render) => {
+    const val = Number(el.dataset.val) || 0.56;
     state.ui.wallpaper = state.ui.wallpaper || {};
-    state.ui.wallpaper.dim = Number(el.dataset.val) || 0.72;
+    state.ui.wallpaper.dim = val;
+    state.ui.glass = state.ui.glass || { blur: 16, opacity: 0.64, scrim: 0.56, noise: true };
+    state.ui.glass.scrim = val;
     applyWallpaper();
     saveState();
     openDriveModal(render);
@@ -928,8 +1252,7 @@ const CLICK_ACTIONS = {
     toast('Wallpaper aplicado!', 'emerald');
   },
   'notif-enable': async (_, render) => {
-    await requestNotificationPermission();
-    openDriveModal(render);
+    await requestNotificationPermission(() => openDriveModal(render));
   },
   'notif-test': () => {
     fireSystemNotification('HollowOS', 'Notificação de teste funcionando!');
@@ -1006,10 +1329,60 @@ export function handleDriveInput(act, el) {
     if (lbl) lbl.textContent = `${pct}%`;
     return true;
   }
+
+  if (act === 'glass-blur') {
+    const px = Math.max(4, Math.min(28, Number(el.value) || 16));
+    state.ui.glass = state.ui.glass || { blur: 16, opacity: 0.64, scrim: 0.56, noise: true };
+    state.ui.glass.blur = px;
+    document.documentElement.style.setProperty('--glass-blur', `${px}px`);
+    const lbl = document.getElementById('cfg-glass-blur-lbl');
+    if (lbl) lbl.textContent = `${px}px`;
+    saveState({ notify: false });
+    return true;
+  }
+
+  if (act === 'glass-opacity') {
+    const pct = Math.max(25, Math.min(90, Number(el.value) || 64));
+    const alpha = Number((pct / 100).toFixed(2));
+    const innerAlpha = Math.max(0.14, Math.min(0.65, Number((alpha * 0.54).toFixed(2))));
+    state.ui.glass = state.ui.glass || { blur: 16, opacity: 0.64, scrim: 0.56, noise: true };
+    state.ui.glass.opacity = alpha;
+    document.documentElement.style.setProperty('--glass-alpha', String(alpha));
+    document.documentElement.style.setProperty('--glass-inner-alpha', String(innerAlpha));
+    const lbl = document.getElementById('cfg-glass-op-lbl');
+    if (lbl) lbl.textContent = `${pct}%`;
+    saveState({ notify: false });
+    return true;
+  }
+
+  if (act === 'glass-scrim') {
+    const pct = Math.max(10, Math.min(92, Number(el.value) || 56));
+    const scrim = Number((pct / 100).toFixed(2));
+    state.ui.glass = state.ui.glass || { blur: 16, opacity: 0.64, scrim: 0.56, noise: true };
+    state.ui.glass.scrim = scrim;
+    state.ui.wallpaper = state.ui.wallpaper || {};
+    state.ui.wallpaper.dim = scrim;
+    document.documentElement.style.setProperty('--scrim-opacity', String(scrim));
+    const lbl = document.getElementById('cfg-glass-scrim-lbl');
+    if (lbl) lbl.textContent = `${pct}%`;
+    saveState({ notify: false });
+    return true;
+  }
+
   return false;
 }
 
 export function handleDriveChange(act, el, render) {
+  if (act === 'sfx-upload-ev' && el.files?.[0]) {
+    const evId = el.dataset.ev;
+    saveCustomSfxFile(evId, el.files[0]).then(() => {
+      playSfx(evId);
+      toast('Efeito sonoro personalizado salvo!', 'emerald');
+      openDriveModal(render);
+    }).catch(() => toast('Não foi possível salvar este áudio.', 'rose'));
+    return true;
+  }
+
   if (act === 'notif-rt-time') {
     const rt = state.routines.find(r => r.id === el.dataset.rid);
     if (!rt) return false;

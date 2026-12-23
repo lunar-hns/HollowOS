@@ -1,8 +1,16 @@
 import { state, saveState } from '../state.js';
-import { esc, safeHref, safeImageUrl, extractYouTubeId, todayISO, fmtTimer, toast, dispatchAction } from '../utils.js';
+import { esc, safeHref, safeImageUrl, extractYouTubeId, todayISO, fmtShortDate, fmtTimer, uid, toast, dispatchAction } from '../utils.js';
 import { icon } from '../icons.js';
 import { closeModal } from '../ui.js';
 import { playSfx, playBreathCue } from './sound.js';
+import { acquireWakeLock, releaseWakeLock, haptic } from './permissions.js';
+import {
+  scheduleTimerNotification,
+  cancelTimerNotification,
+  fireSystemNotification,
+  showOngoingSessionNotification,
+  clearOngoingSessionNotification
+} from './notifications.js';
 import { applyTaskSync } from './sync.js';
 import { renderExerciseDemoBlock, preloadExerciseMedia, upgradeExerciseGifInDom } from './exerciseDemos.js';
 import { isMusicPlaying, getMusicTitle, toggleQuickMusic, openMusicModal } from './musicPlayer.js';
@@ -36,7 +44,216 @@ export const MIND_GUIDES_HTML = `
   </div>
 `;
 
-/* -------------------- ESTADO DA SESSÃO ZEN -------------------- */
+/* -------------------- ESTADO DA SESSÃO IMERSIVA (MOTOR DE TIMESTAMP REAL) -------------------- */
+const SESSION_NOTIF_ID = 9001;
+const ACTIVE_SESSION_STORAGE_KEY = 'hollowos_active_session_v1';
+const RING_RADIUS = 96;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS; // ~603.186
+const IMMERSION_IDLE_MS = 3500;
+
+function formatEndHHMM(ms) {
+  if (!ms) return '';
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function persistActiveSession() {
+  try {
+    if (!session.active || session.finished) {
+      localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
+      return;
+    }
+    const safeSteps = (session.steps || []).map(s => {
+      const copy = { ...s };
+      delete copy.demoItem; // evita duplicação pesada no localStorage
+      return copy;
+    });
+    localStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, JSON.stringify({
+      savedAt: Date.now(),
+      mode: session.mode,
+      refId: session.refId,
+      title: session.title,
+      steps: safeSteps,
+      idx: session.idx,
+      secLeft: session.secLeft,
+      secTotal: session.secTotal,
+      endTime: session.endTime,
+      stopwatchSec: session.stopwatchSec,
+      stopwatchStartMs: session.stopwatchStartMs,
+      running: session.running,
+      alertEnabled: session.alertEnabled
+    }));
+  } catch (err) {}
+}
+
+function clearPersistedSession() {
+  try { localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY); } catch (err) {}
+}
+
+function syncMediaSessionAndNotification() {
+  const step = session.steps[session.idx];
+  if (!session.active || session.finished || !step) {
+    clearOngoingSessionNotification();
+    try {
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.playbackState = 'none';
+      }
+    } catch (err) {}
+    return;
+  }
+
+  const posText = `Passo ${session.idx + 1}/${session.steps.length}`;
+  let timeText = '';
+  if (session.running && session.endTime > Date.now()) {
+    timeText = ` · até ${formatEndHHMM(session.endTime)}`;
+  } else if (session.running && step.stopwatch) {
+    timeText = ' · cronômetro ativo';
+  } else if (!session.running && session.secLeft > 0) {
+    timeText = ` · pausado (${fmtTimer(session.secLeft)})`;
+  }
+
+  if (session.running) {
+    showOngoingSessionNotification(
+      `${step.title}`,
+      `${session.title || 'HollowOS'} · ${posText}${timeText}`
+    );
+  } else {
+    clearOngoingSessionNotification();
+  }
+
+  try {
+    if ('mediaSession' in navigator && typeof MediaMetadata !== 'undefined') {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: step.title,
+        artist: `${session.title || 'HollowOS'} · ${posText}`,
+        album: 'HollowOS Foco',
+        artwork: [{ src: './icons/icon-192.png', sizes: '192x192', type: 'image/png' }]
+      });
+      navigator.mediaSession.playbackState = session.running ? 'playing' : 'paused';
+      navigator.mediaSession.setActionHandler('play', () => { if (!session.running) startSessionTimer(); });
+      navigator.mediaSession.setActionHandler('pause', () => { if (session.running) clearSessionTimer(); });
+      navigator.mediaSession.setActionHandler('nexttrack', () => loadSessionStep(session.idx + 1));
+      navigator.mediaSession.setActionHandler('previoustrack', () => { if (session.idx > 0) loadSessionStep(session.idx - 1); });
+    }
+  } catch (err) {}
+}
+
+export function restoreActiveSessionIfAny() {
+  try {
+    const raw = localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY);
+    if (!raw) return false;
+    const snap = JSON.parse(raw);
+    if (!snap || !Array.isArray(snap.steps) || !snap.steps.length) return false;
+    // Ignora snapshots muito antigos (> 6h)
+    if (Date.now() - (Number(snap.savedAt) || 0) > 6 * 3600 * 1000) {
+      clearPersistedSession();
+      return false;
+    }
+    session.active = true;
+    session.mode = snap.mode || 'routine';
+    session.refId = snap.refId || null;
+    session.title = snap.title || 'Sessão';
+    session.steps = snap.steps;
+    session.idx = Math.max(0, Math.min(snap.steps.length - 1, Number(snap.idx) || 0));
+    session.secTotal = Number(snap.secTotal) || 0;
+    session.secLeft = Number(snap.secLeft) || 0;
+    session.stopwatchSec = Number(snap.stopwatchSec) || 0;
+    session.alertEnabled = snap.alertEnabled !== false;
+    session.finished = false;
+    session.stepsDrawerOpen = false;
+    session.checklistOpen = false;
+
+    const step = session.steps[session.idx];
+    if (snap.running) {
+      if (step?.stopwatch && snap.stopwatchStartMs) {
+        session.stopwatchSec = Math.max(0, Math.floor((Date.now() - snap.stopwatchStartMs) / 1000));
+      } else if (snap.endTime) {
+        session.secLeft = Math.max(0, Math.ceil((snap.endTime - Date.now()) / 1000));
+      }
+    }
+
+    bindImmersionListeners();
+    document.body.classList.add('session-open');
+    document.getElementById('session-overlay')?.classList.remove('hidden');
+    renderSessionOverlay();
+    if (snap.running && (step?.stopwatch || session.secLeft > 0)) {
+      startSessionTimer();
+    }
+    return true;
+  } catch (err) {
+    clearPersistedSession();
+    return false;
+  }
+}
+
+let immersionTimer = null;
+let immersionBound = false;
+let suppressImmersionClickUntil = 0;
+
+function clearImmersionTimer() {
+  if (immersionTimer) {
+    clearTimeout(immersionTimer);
+    immersionTimer = null;
+  }
+}
+
+function setImmersed(flag) {
+  const overlay = document.getElementById('session-overlay');
+  if (!overlay) return;
+  overlay.classList.toggle('is-immersed', !!flag);
+}
+
+function scheduleImmersion() {
+  clearImmersionTimer();
+  if (!session.active || !session.running || session.finished || session.stepsDrawerOpen || session.checklistOpen) {
+    setImmersed(false);
+    return;
+  }
+  immersionTimer = setTimeout(() => {
+    if (session.active && session.running && !session.finished && !session.stepsDrawerOpen && !session.checklistOpen) {
+      setImmersed(true);
+    }
+  }, IMMERSION_IDLE_MS);
+}
+
+function wakeSessionHud(fromInteraction = false) {
+  const overlay = document.getElementById('session-overlay');
+  const wasImmersed = !!overlay?.classList.contains('is-immersed');
+  if (wasImmersed) {
+    setImmersed(false);
+    if (fromInteraction) suppressImmersionClickUntil = Date.now() + 260;
+  }
+  scheduleImmersion();
+}
+
+function bindImmersionListeners() {
+  if (immersionBound || typeof document === 'undefined') return;
+  immersionBound = true;
+  const overlay = document.getElementById('session-overlay');
+  if (!overlay) return;
+
+  let lastMove = 0;
+  const onWake = (e) => {
+    if (!session.active) return;
+    if (e.type === 'mousemove') {
+      const now = Date.now();
+      if (now - lastMove < 350) return;
+      lastMove = now;
+    }
+    wakeSessionHud(e.type === 'touchstart' || e.type === 'pointerdown');
+  };
+
+  overlay.addEventListener('touchstart', onWake, { passive: true });
+  overlay.addEventListener('pointerdown', onWake, { passive: true });
+  overlay.addEventListener('mousemove', onWake, { passive: true });
+  overlay.addEventListener('click', (e) => {
+    if (Date.now() < suppressImmersionClickUntil) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+}
+
 export const session = {
   active: false,
   mode: 'routine', // 'routine' | 'workout' | 'study' | 'mind' | 'stretch'
@@ -46,35 +263,57 @@ export const session = {
   idx: 0,
   secLeft: 0,
   secTotal: 0,
+  endTime: 0,
   stopwatchSec: 0,
+  stopwatchStartMs: 0,
   running: false,
   finished: false,
+  alertEnabled: true,
   checklistOpen: false,
   stepsDrawerOpen: false,
   timerId: null,
   breath: {
     phaseIdx: 0,
     phaseSecLeft: 0,
+    phaseEndMs: 0,
     cycle: 1,
     totalCycles: 1,
     phases: []
   }
 };
 
-/* -------------------- CONTROLE DE TIMER & ATUALIZAÇÃO IN-PLACE (ZERO FLICKER/TRAVAMENTO) -------------------- */
+/* -------------------- CONTROLE DE TIMER POR TIMESTAMP (ZERO DRIFT EM BACKGROUND) -------------------- */
 function clearSessionTimer() {
   if (session.timerId) {
     clearInterval(session.timerId);
     session.timerId = null;
   }
+  session.endTime = 0;
+  session.stopwatchStartMs = 0;
+  session.breath.phaseEndMs = 0;
   session.running = false;
+  cancelTimerNotification(SESSION_NOTIF_ID);
+  clearOngoingSessionNotification();
+  clearImmersionTimer();
+  setImmersed(false);
   syncSessionTimerButtonDom();
+  syncMediaSessionAndNotification();
+  persistActiveSession();
 }
 
 function syncSessionTimerButtonDom() {
   const btn = document.getElementById('sess-toggle-btn');
   if (btn) {
-    btn.textContent = session.running ? '⏸ Pausar' : '▶ Iniciar';
+    btn.innerHTML = session.running ? icon('pause', 24) : icon('play', 24);
+    btn.setAttribute('aria-label', session.running ? 'Pausar cronômetro' : 'Iniciar cronômetro');
+    btn.classList.toggle('is-running', session.running);
+  }
+  const stateLbl = document.getElementById('sess-timer-status');
+  if (stateLbl) {
+    const step = session.steps[session.idx];
+    if (session.running) stateLbl.textContent = step?.stopwatch ? 'CONTANDO' : 'EM FOCO';
+    else if (!step?.stopwatch && session.secLeft === 0 && session.secTotal > 0) stateLbl.textContent = 'CONCLUÍDO';
+    else stateLbl.textContent = 'PAUSADO';
   }
 }
 
@@ -85,10 +324,10 @@ function syncSessionMusicDom() {
   const title = getMusicTitle();
   pill.innerHTML = `
     <div class="eq-bars ${playing ? 'playing primary' : 'muted'}" aria-hidden="true"><span></span><span></span><span></span></div>
-    <button type="button" class="btn btn-xs btn-ghost" style="border:none;padding:2px 5px" data-action="session-music-toggle">
-      ${playing ? `■ ${esc(title.slice(0, 14))}` : '▶ Lo-fi'}
+    <button type="button" class="btn btn-xs btn-ghost" style="border:none;padding:2px 6px;min-height:30px" data-action="session-music-toggle">
+      ${playing ? esc(title.slice(0, 12)) : 'Lo-fi'}
     </button>
-    <button type="button" class="btn btn-xs btn-ghost" style="border:none;padding:2px 5px" data-action="session-music-picker" title="Escolher playlist / MP3">♪</button>
+    <button type="button" class="btn btn-xs btn-ghost" style="border:none;padding:2px 6px;min-height:30px" data-action="session-music-picker" title="Escolher playlist / MP3" aria-label="Escolher música">♪</button>
   `;
 }
 
@@ -103,6 +342,7 @@ function initBreathState(pattern) {
   session.breath = {
     phaseIdx: 0,
     phaseSecLeft: phases[0].dur,
+    phaseEndMs: 0,
     cycle: 1,
     totalCycles: Math.max(1, Number(pattern.cycles) || 5),
     phases
@@ -111,11 +351,13 @@ function initBreathState(pattern) {
 
 function updateBreathDom() {
   const phase = session.breath.phases[session.breath.phaseIdx];
+  const stage = document.getElementById('breath-stage');
   const circle = document.getElementById('breath-circle');
   const lbl = document.getElementById('breath-phase-lbl');
   const sec = document.getElementById('breath-phase-sec');
   const cyc = document.getElementById('breath-cycle-lbl');
   if (!phase) return;
+  if (stage) stage.className = `breath-orb-stage ${phase.cls}`;
   if (circle) circle.className = `breath-circle ${phase.cls}`;
   if (lbl) lbl.textContent = phase.label;
   if (sec) sec.textContent = `${session.breath.phaseSecLeft}s`;
@@ -126,19 +368,105 @@ function updateTimerDom() {
   const step = session.steps[session.idx];
   const timerEl = document.getElementById('sess-timer-val');
   const barEl = document.getElementById('sess-timer-bar');
+  const ringEl = document.getElementById('sess-ring-fill');
+  const pctEl = document.getElementById('sess-timer-pct');
 
   if (step?.stopwatch) {
     if (timerEl) timerEl.textContent = fmtTimer(session.stopwatchSec);
     return;
   }
 
+  const isUrgent = session.secLeft <= 10 && session.secLeft > 0;
   if (timerEl) {
     timerEl.textContent = fmtTimer(session.secLeft);
-    timerEl.classList.toggle('urgent', session.secLeft <= 10 && session.secLeft > 0);
+    timerEl.classList.toggle('urgent', isUrgent);
   }
-  if (barEl && session.secTotal > 0) {
-    const pct = Math.round(((session.secTotal - session.secLeft) / session.secTotal) * 100);
+
+  const ratio = session.secTotal > 0
+    ? Math.max(0, Math.min(1, (session.secTotal - session.secLeft) / session.secTotal))
+    : 0;
+  const pct = Math.round(ratio * 100);
+
+  if (barEl) {
     barEl.style.width = `${pct}%`;
+    barEl.classList.toggle('urgent', isUrgent);
+  }
+  if (ringEl) {
+    ringEl.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - ratio));
+    ringEl.classList.toggle('urgent', isUrgent);
+  }
+  if (pctEl) {
+    pctEl.textContent = `${pct}%`;
+  }
+}
+
+function tickSessionNow() {
+  if (!session.active || session.finished || !session.running) return;
+  const step = session.steps[session.idx];
+  if (!step) {
+    clearSessionTimer();
+    return;
+  }
+
+  const now = Date.now();
+
+  if (step.kind === 'breathing') {
+    const remMs = Math.max(0, session.breath.phaseEndMs - now);
+    session.breath.phaseSecLeft = Math.ceil(remMs / 1000);
+    if (remMs <= 0) {
+      session.breath.phaseIdx++;
+      if (session.breath.phaseIdx >= session.breath.phases.length) {
+        session.breath.phaseIdx = 0;
+        session.breath.cycle++;
+        if (session.breath.cycle > session.breath.totalCycles) {
+          clearSessionTimer();
+          if (session.alertEnabled) {
+            playSfx('complete');
+            haptic('success');
+          }
+          toast('Respiração concluída!', 'emerald');
+          return;
+        }
+      }
+      const nextPhase = session.breath.phases[session.breath.phaseIdx];
+      session.breath.phaseSecLeft = nextPhase.dur;
+      session.breath.phaseEndMs = now + nextPhase.dur * 1000;
+      if (session.alertEnabled) {
+        playBreathCue(nextPhase.cls, nextPhase.dur);
+        haptic('light');
+      }
+    }
+    updateBreathDom();
+    return;
+  }
+
+  if (step.stopwatch) {
+    session.stopwatchSec = Math.max(0, Math.floor((now - session.stopwatchStartMs) / 1000));
+    updateTimerDom();
+    return;
+  }
+
+  const remMs = Math.max(0, session.endTime - now);
+  session.secLeft = Math.ceil(remMs / 1000);
+  updateTimerDom();
+
+  if (remMs <= 0) {
+    clearSessionTimer();
+    if (step.kind === 'guided-cue') {
+      if (session.alertEnabled) {
+        playSfx('calm');
+        haptic('light');
+      }
+      if (session.idx + 1 < session.steps.length && session.steps[session.idx + 1].kind === 'guided-cue') {
+        loadSessionStep(session.idx + 1);
+        return;
+      }
+    } else if (session.alertEnabled) {
+      fireSystemNotification(session.title || 'HollowOS', `Etapa concluída: ${step.title}`);
+    } else {
+      haptic('success');
+      toast(`Etapa concluída: ${step.title}`, 'emerald');
+    }
   }
 }
 
@@ -147,80 +475,71 @@ function startSessionTimer() {
   const step = session.steps[session.idx];
   if (!step) return;
 
+  const now = Date.now();
+
   if (step.kind === 'breathing') {
     session.running = true;
-    syncSessionTimerButtonDom();
     const curPhase = session.breath.phases[session.breath.phaseIdx];
-    if (curPhase) playBreathCue(curPhase.cls, curPhase.dur);
-
-    session.timerId = setInterval(() => {
-      if (!session.active || session.finished) {
-        clearSessionTimer();
-        return;
-      }
-      session.breath.phaseSecLeft--;
-      if (session.breath.phaseSecLeft <= 0) {
-        session.breath.phaseIdx++;
-        if (session.breath.phaseIdx >= session.breath.phases.length) {
-          session.breath.phaseIdx = 0;
-          session.breath.cycle++;
-          if (session.breath.cycle > session.breath.totalCycles) {
-            clearSessionTimer();
-            playSfx('complete');
-            toast('Respiração concluída!', 'emerald');
-            return;
-          }
-        }
-        const nextPhase = session.breath.phases[session.breath.phaseIdx];
-        session.breath.phaseSecLeft = nextPhase.dur;
-        playBreathCue(nextPhase.cls, nextPhase.dur);
-      }
-      updateBreathDom();
-    }, 1000);
+    const dur = Math.max(1, session.breath.phaseSecLeft || curPhase?.dur || 4);
+    session.breath.phaseEndMs = now + dur * 1000;
+    syncSessionTimerButtonDom();
+    if (curPhase && session.alertEnabled) playBreathCue(curPhase.cls, curPhase.dur);
+    session.timerId = setInterval(tickSessionNow, 250);
+    syncMediaSessionAndNotification();
+    persistActiveSession();
+    scheduleImmersion();
     return;
   }
 
   if (step.stopwatch) {
     session.running = true;
+    session.stopwatchStartMs = now - session.stopwatchSec * 1000;
     syncSessionTimerButtonDom();
-    session.timerId = setInterval(() => {
-      if (!session.active || session.finished) {
-        clearSessionTimer();
-        return;
-      }
-      session.stopwatchSec++;
-      updateTimerDom();
-    }, 1000);
+    session.timerId = setInterval(tickSessionNow, 250);
+    syncMediaSessionAndNotification();
+    persistActiveSession();
+    scheduleImmersion();
     return;
   }
 
-  if (session.secLeft <= 0) return;
-
-  session.running = true;
-  syncSessionTimerButtonDom();
-  session.timerId = setInterval(() => {
-    if (!session.active || session.finished) {
-      clearSessionTimer();
+  if (session.secLeft <= 0) {
+    if (session.secTotal > 0) {
+      session.secLeft = session.secTotal;
+    } else {
       return;
     }
-    session.secLeft = Math.max(0, session.secLeft - 1);
-    updateTimerDom();
+  }
 
-    if (session.secLeft === 0) {
-      clearSessionTimer();
-      if (step.kind === 'guided-cue') {
-        playSfx('calm');
-        // Em meditação guiada, avança suavemente para a próxima orientação
-        if (session.idx + 1 < session.steps.length && session.steps[session.idx + 1].kind === 'guided-cue') {
-          loadSessionStep(session.idx + 1);
-          return;
-        }
-      } else {
-        playSfx('alarm');
-      }
-      toast('Tempo da etapa concluído!', 'emerald');
+  session.running = true;
+  session.endTime = now + session.secLeft * 1000;
+  syncSessionTimerButtonDom();
+  updateTimerDom();
+
+  if (session.alertEnabled && step.kind !== 'guided-cue') {
+    scheduleTimerNotification(
+      SESSION_NOTIF_ID,
+      session.title || 'HollowOS',
+      `Tempo encerrado: ${step.title}`,
+      session.secLeft * 1000
+    );
+  }
+
+  session.timerId = setInterval(tickSessionNow, 250);
+  syncMediaSessionAndNotification();
+  persistActiveSession();
+  scheduleImmersion();
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (!session.active || session.finished) return;
+    if (document.visibilityState === 'hidden') {
+      persistActiveSession();
+      if (session.running) syncMediaSessionAndNotification();
+    } else if (document.visibilityState === 'visible' && session.running) {
+      tickSessionNow();
     }
-  }, 1000);
+  });
 }
 
 /* -------------------- INÍCIO & EXPANSÃO DE ROTINAS + SESSÕES EMBUTIDAS -------------------- */
@@ -240,6 +559,9 @@ export function startCustomSession({ mode, refId, title, steps }) {
   session.checklistOpen = false;
 
   loadSessionStep(0);
+  acquireWakeLock('session');
+  bindImmersionListeners();
+  document.body.classList.add('session-open');
   document.getElementById('session-overlay').classList.remove('hidden');
 }
 
@@ -343,6 +665,30 @@ function flattenRoutineSteps(routineId, visited = new Set(), prefix = '') {
       continue;
     }
 
+    if (task.syncType === 'session_news') {
+      out.push({
+        id: task.id,
+        routineId: routine.id,
+        kind: 'news-briefing',
+        badge: 'Briefing Diário',
+        title: task.title || 'Briefing de Notícias',
+        durationSec: task.durationSec || 300
+      });
+      continue;
+    }
+
+    if (task.syncType === 'session_journal') {
+      out.push({
+        id: task.id,
+        routineId: routine.id,
+        kind: 'journal-focus',
+        badge: 'Cadernos',
+        title: task.title || 'Escrita nos Cadernos',
+        durationSec: task.durationSec || 600
+      });
+      continue;
+    }
+
     out.push({
       id: task.id,
       routineId: routine.id,
@@ -393,6 +739,19 @@ function flattenRoutineSteps(routineId, visited = new Set(), prefix = '') {
           continue;
         }
       }
+    }
+
+    if (it.kind === 'news') {
+      out.push({
+        id: `routed_${it.itemKey}`,
+        routineId: routine.id,
+        kind: 'news-briefing',
+        routedItem: it,
+        badge: `Notícias · ${it.assignment.scopeLabel}`,
+        title: 'Briefing Diário',
+        durationSec: 300
+      });
+      continue;
     }
 
     out.push({
@@ -451,6 +810,9 @@ export function launchPrepSession() {
 }
 
 function finishSession() {
+  clearSessionTimer();
+  clearPersistedSession();
+  releaseWakeLock('session');
   session.finished = true;
   const today = todayISO();
 
@@ -469,6 +831,7 @@ function finishSession() {
   }
 
   saveState();
+  haptic('success');
   playSfx('complete');
   renderSessionOverlay();
 }
@@ -581,12 +944,15 @@ function renderStepSpecificBody(step) {
     const phase = session.breath.phases[session.breath.phaseIdx] || { label: 'Inspire', cls: 'inhale' };
     return `
       <div class="breath-wrap">
-        <div class="breath-circle ${phase.cls}" id="breath-circle">
-          <div class="mono bold" id="breath-phase-lbl" style="font-size:15px">${esc(phase.label)}</div>
-          <div class="mono primary" id="breath-phase-sec" style="font-size:28px">${session.breath.phaseSecLeft}s</div>
+        <div class="breath-orb-stage ${phase.cls}" id="breath-stage">
+          <div class="breath-halo" aria-hidden="true"></div>
+          <div class="breath-circle ${phase.cls}" id="breath-circle">
+            <div class="mono bold" id="breath-phase-lbl" style="font-size:15px">${esc(phase.label)}</div>
+            <div class="mono primary" id="breath-phase-sec" style="font-size:30px;font-variant-numeric:tabular-nums">${session.breath.phaseSecLeft}s</div>
+          </div>
         </div>
-        <div class="tiny mono muted mt-2" id="breath-cycle-lbl">Ciclo ${session.breath.cycle} de ${session.breath.totalCycles}</div>
-        ${step.note ? `<p class="tiny muted mt-1">${esc(step.note)}</p>` : ''}
+        <div class="tiny mono muted" id="breath-cycle-lbl">Ciclo ${session.breath.cycle} de ${session.breath.totalCycles}</div>
+        ${step.note ? `<p class="tiny muted">${esc(step.note)}</p>` : ''}
       </div>
     `;
   }
@@ -611,6 +977,38 @@ function renderStepSpecificBody(step) {
       <div class="zen-cue-card">
         <p class="small muted mb-2">Esta etapa usa o Modo Cozinha com receitas e múltiplos timers simultâneos.</p>
         <button type="button" class="btn btn-sm btn-primary" data-action="session-open-kitchen">${icon('flame', 13)} Abrir Modo Cozinha</button>
+      </div>
+    `;
+  }
+
+  if (step.kind === 'news-briefing') {
+    const brief = state.news?.todayBrief;
+    const feed = brief?.feedItems || state.news?.feedItems || [];
+    const topItems = feed.slice(0, 6);
+    return `
+      <div class="zen-news-card col" style="width:100%;max-width:520px;text-align:left;gap:10px">
+        <div class="between">
+          <span class="tiny mono primary bold">DESTAQUES DE HOJE</span>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="session-news-refresh">${icon('refresh', 12)} Atualizar</button>
+        </div>
+        ${topItems.length ? `
+          <div class="col" style="gap:6px">
+            ${topItems.map(item => `
+              <a class="zen-news-row" href="${esc(safeHref(item.url || item.link) || '#')}" target="_blank" rel="noopener noreferrer">
+                <div class="tiny mono primary">${esc(item.category || 'Geral')} · ${esc(item.source || '')}</div>
+                <div class="small">${esc(item.title)}</div>
+              </a>
+            `).join('')}
+          </div>
+        ` : `<p class="tiny muted">Nenhum destaque carregado hoje. Toque em Atualizar para puxar o briefing.</p>`}
+      </div>
+    `;
+  }
+
+  if (step.kind === 'journal-focus') {
+    return `
+      <div class="col" style="width:100%;max-width:520px;text-align:left;gap:8px">
+        <textarea class="textarea" id="sess-journal-txt" style="min-height:140px;line-height:1.6" placeholder="Escreva seus pensamentos livremente... Ao concluir o passo, salvamos automaticamente nos Cadernos."></textarea>
       </div>
     `;
   }
@@ -657,15 +1055,23 @@ export function renderSessionOverlay() {
   }
 
   const step = session.steps[session.idx];
+  overlay.dataset.stepKind = step?.kind || '';
   const realItem = getSessionRealItem(step);
   const remainingCount = Math.max(0, session.steps.length - session.idx - 1);
-  const upcomingSteps = session.steps.slice(session.idx + 1, session.idx + 3);
-  const timerPct = session.secTotal > 0 ? Math.round(((session.secTotal - session.secLeft) / session.secTotal) * 100) : 0;
+  const nextStep = session.steps[session.idx + 1] || null;
+  const isLastStep = session.idx >= session.steps.length - 1;
+  const ratio = session.secTotal > 0 ? Math.max(0, Math.min(1, (session.secTotal - session.secLeft) / session.secTotal)) : 0;
+  const timerPct = Math.round(ratio * 100);
+  const ringOffset = RING_CIRCUMFERENCE * (1 - ratio);
   const urgentClass = !step.stopwatch && session.secLeft <= 10 && session.secLeft > 0 ? 'urgent' : '';
   const showStandardTimer = step.kind !== 'breathing' && (session.secTotal > 0 || step.stopwatch);
+  const canAdjustTime = !step.stopwatch && step.kind !== 'breathing';
   const playing = isMusicPlaying();
   const musicTitle = getMusicTitle();
   const curBgMode = state.ui.sessionBg?.mode || 'aurora';
+  const statusText = session.running
+    ? (step.stopwatch ? 'CONTANDO' : 'EM FOCO')
+    : (!step.stopwatch && session.secLeft === 0 && session.secTotal > 0 ? 'CONCLUÍDO' : 'PAUSADO');
 
   const segBars = session.steps.length <= 24
     ? `<div class="zen-seg-track" aria-hidden="true">${session.steps.map((_, i) => `<span class="zen-seg ${i < session.idx ? 'done' : (i === session.idx ? 'now' : '')}"></span>`).join('')}</div>`
@@ -675,36 +1081,46 @@ export function renderSessionOverlay() {
     ${segBars}
 
     <div class="zen-topbar">
-      <button type="button" class="btn btn-xs btn-ghost" data-action="session-toggle-drawer" title="Ver fila completa de etapas">
-        <span class="mono primary">${session.idx + 1}/${session.steps.length}</span>
-        <span class="hide-mob muted">${esc(session.title)}</span>
+      <button type="button" class="btn btn-xs btn-ghost zen-step-pill" data-action="session-toggle-drawer" title="Ver fila de passos">
+        <span class="mono primary bold">Passo ${session.idx + 1} de ${session.steps.length}</span>
+        <span class="hide-mob muted">· ${esc(session.title)}</span>
         <span class="tiny dim">▾</span>
       </button>
 
-      <div class="zen-music-bar" id="zen-music-pill">
-        <div class="eq-bars ${playing ? 'playing primary' : 'muted'}" aria-hidden="true"><span></span><span></span><span></span></div>
-        <button type="button" class="btn btn-xs btn-ghost" style="border:none;padding:2px 5px" data-action="session-music-toggle">
-          ${playing ? `■ ${esc(musicTitle.slice(0, 14))}` : '▶ Lo-fi'}
-        </button>
-        <button type="button" class="btn btn-xs btn-ghost" style="border:none;padding:2px 5px" data-action="session-music-picker" title="Escolher playlist / MP3">♪</button>
-      </div>
+      <div class="row" style="gap:6px">
+        <div class="zen-music-bar" id="zen-music-pill">
+          <div class="eq-bars ${playing ? 'playing primary' : 'muted'}" aria-hidden="true"><span></span><span></span><span></span></div>
+          <button type="button" class="btn btn-xs btn-ghost" style="border:none;padding:2px 6px;min-height:30px" data-action="session-music-toggle">
+            ${playing ? esc(musicTitle.slice(0, 12)) : 'Lo-fi'}
+          </button>
+          <button type="button" class="btn btn-xs btn-ghost" style="border:none;padding:2px 6px;min-height:30px" data-action="session-music-picker" title="Escolher playlist / MP3" aria-label="Escolher música">♪</button>
+        </div>
 
-      <button type="button" class="btn btn-xs btn-ghost" data-action="session-close" aria-label="Sair da sessão">✕</button>
+        <button
+          type="button"
+          class="btn btn-icon zen-top-ico ${session.alertEnabled ? 'primary' : ''}"
+          data-action="session-toggle-alert"
+          aria-label="${session.alertEnabled ? 'Desativar alerta sonoro e vibração' : 'Ativar alerta sonoro e vibração'}"
+          title="${session.alertEnabled ? 'Som e vibração ao encerrar: ON' : 'Som e vibração ao encerrar: OFF'}"
+        >${icon(session.alertEnabled ? 'volume' : 'volumeX', 16)}</button>
+
+        <button type="button" class="btn btn-icon zen-top-ico" data-action="session-close" aria-label="Sair da sessão">✕</button>
+      </div>
     </div>
 
     <div id="zen-steps-drawer" class="zen-steps-drawer ${session.stepsDrawerOpen ? '' : 'hidden'}">
       <div class="between mb-2" style="flex-wrap:wrap;gap:6px">
-        <span class="tiny mono muted">FILA DA SESSÃO · Faltam ${remainingCount}</span>
+        <span class="tiny mono muted">FILA · ${remainingCount === 0 ? 'Último passo' : `Faltam ${remainingCount}`}</span>
         <div class="row" style="gap:4px">
           ${[['aurora', 'Aurora'], ['theme', 'Limpo'], ['topo', 'Relevo']].map(([m, l]) => `
-            <button type="button" class="btn btn-xs ${curBgMode === m ? 'btn-primary' : 'btn-ghost'}" data-action="session-bg-mode" data-mode="${m}">${l}</button>
+            <button type="button" class="btn btn-xs ${curBgMode === m ? 'btn-cyan' : 'btn-ghost'}" data-action="session-bg-mode" data-mode="${m}">${l}</button>
           `).join('')}
           <button type="button" class="btn btn-xs btn-ghost" data-action="session-toggle-auto" id="sess-auto-btn">Auto: ${state.ui.autoTimer ? 'ON' : 'OFF'}</button>
         </div>
       </div>
       <div class="col" style="gap:4px">
         ${session.steps.map((s, i) => `
-          <button type="button" class="sub-row ${i === session.idx ? 'primary bold' : (i < session.idx ? 'muted' : '')}" style="justify-content:space-between;width:100%" data-action="session-jump-step" data-idx="${i}">
+          <button type="button" class="sub-row ${i === session.idx ? 'primary bold' : (i < session.idx ? 'muted' : '')}" style="justify-content:space-between;width:100%;min-height:36px" data-action="session-jump-step" data-idx="${i}">
             <span>${i < session.idx ? '✓' : (i === session.idx ? '▸' : '○')} ${esc(s.title)}</span>
             <span class="tiny dim">${esc(s.sectionName || s.badge || '')}</span>
           </button>
@@ -716,52 +1132,103 @@ export function renderSessionOverlay() {
       ${step.sectionName ? `
         <div class="zen-context-pill">
           <span class="primary bold">${esc(step.sectionName)} (${esc(step.sectionPos || '')})</span>
-          ${step.returnToTitle ? `<span class="dim">→ depois: ${esc(step.returnToTitle)}</span>` : ''}
+          ${step.returnToTitle ? `<span class="dim">→ ${esc(step.returnToTitle)}</span>` : ''}
         </div>
-      ` : ''}
-      ${step.badge ? `<span class="badge badge-cyan">${esc(step.badge)}</span>` : ''}
-      <h1 class="zen-title">${esc(step.title)}</h1>
-      ${step.subtitle ? `<p class="small muted" style="margin-top:-6px">${esc(step.subtitle)}</p>` : ''}
-      ${step.load ? `<span class="badge">Última carga: ${esc(step.load)}</span>` : ''}
+      ` : (step.badge ? `<span class="badge badge-cyan">${esc(step.badge)}</span>` : '')}
+
+      <div class="zen-step-head">
+        <h1 class="zen-title">${esc(step.title)}</h1>
+        ${step.subtitle ? `<p class="small muted">${esc(step.subtitle)}</p>` : ''}
+        ${step.load ? `<span class="badge mt-1">Carga: ${esc(step.load)}</span>` : ''}
+      </div>
 
       ${showStandardTimer ? `
-        <div style="width:100%;max-width:340px">
-          <div class="session-timer ${urgentClass}" id="sess-timer-val" style="margin:2px 0 8px">${fmtTimer(step.stopwatch ? session.stopwatchSec : session.secLeft)}</div>
-          ${!step.stopwatch ? `<div class="prog amber-bar"><i id="sess-timer-bar" style="width:${timerPct}%"></i></div>` : ''}
+        <div class="zen-timer-shell ${step.stopwatch ? 'is-stopwatch' : ''}">
+          <!-- Anel SVG de precisão (modos Arredondado & Equilibrado) -->
+          <div class="zen-ring-wrap">
+            <svg class="zen-ring-svg" viewBox="0 0 220 220" aria-hidden="true">
+              <circle class="zen-ring-track" cx="110" cy="110" r="${RING_RADIUS}" />
+              ${!step.stopwatch ? `
+                <circle
+                  id="sess-ring-fill"
+                  class="zen-ring-fill ${urgentClass}"
+                  cx="110"
+                  cy="110"
+                  r="${RING_RADIUS}"
+                  stroke-dasharray="${RING_CIRCUMFERENCE}"
+                  stroke-dashoffset="${ringOffset}"
+                />
+              ` : ''}
+            </svg>
+            <div class="zen-ring-center">
+              <span class="zen-timer-status" id="sess-timer-status">${statusText}</span>
+              <div class="zen-digits ${urgentClass}" id="sess-timer-val">${fmtTimer(step.stopwatch ? session.stopwatchSec : session.secLeft)}</div>
+              ${!step.stopwatch ? `<span class="zen-timer-pct" id="sess-timer-pct">${timerPct}%</span>` : `<span class="zen-timer-pct">LIVRE</span>`}
+            </div>
+          </div>
+
+          <!-- Barra técnica calibrada (visível no modo Quadrado / Técnico) -->
+          ${!step.stopwatch ? `
+            <div class="zen-tech-meter" aria-hidden="true">
+              <div class="zen-tech-track">
+                <i id="sess-timer-bar" class="zen-tech-fill ${urgentClass}" style="width:${timerPct}%"></i>
+              </div>
+              <div class="zen-tech-ticks">
+                <span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span>
+              </div>
+            </div>
+          ` : ''}
         </div>
       ` : ''}
 
       ${renderStepSpecificBody(step)}
       ${renderChecklistSection(realItem?.preTasks || [], realItem?.subTasks || [])}
+
+      ${nextStep ? `
+        <button type="button" class="zen-next-pill" data-action="session-toggle-drawer" title="Ver próximos passos">
+          <span class="tiny mono dim">PRÓXIMO</span>
+          <span class="small flex-1" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(nextStep.title)}</span>
+          ${nextStep.durationSec ? `<span class="tiny mono muted">${fmtTimer(nextStep.durationSec)}</span>` : ''}
+        </button>
+      ` : `<div class="tiny mono dim" style="letter-spacing:0.08em">ÚLTIMO PASSO</div>`}
+
+      <div class="zen-immersion-hint" aria-hidden="true">Toque na tela para mostrar controles</div>
     </div>
 
-    <div class="zen-bottom-dock">
-      ${upcomingSteps.length ? `
-        <button type="button" class="zen-upnext-bar" data-action="session-toggle-drawer" title="Clique para ver todas as etapas restantes">
-          <span class="tiny mono primary bold">FALTAM ${remainingCount}</span>
-          <span class="tiny muted flex-1" style="text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-            A seguir: <strong>${esc(upcomingSteps[0].title)}</strong>${upcomingSteps[1] ? ` → ${esc(upcomingSteps[1].title)}` : ''}
-          </span>
-          <span class="tiny dim">ver fila ▴</span>
-        </button>
+    <!-- DOCK ERGONÔMICO NA ZONA DO DEDÃO -->
+    <div class="zen-dock">
+      ${(showStandardTimer || step.kind === 'breathing') ? `
+        <div class="zen-transport">
+          ${canAdjustTime ? `
+            <button type="button" class="btn btn-ghost zen-delta-btn" data-action="session-timer-delta" data-delta="-60" aria-label="Remover 1 minuto">−1m</button>
+          ` : `<span class="zen-delta-spacer" aria-hidden="true"></span>`}
+
+          <button
+            type="button"
+            class="zen-play-btn ${session.running ? 'is-running' : ''}"
+            id="sess-toggle-btn"
+            data-action="session-timer-toggle"
+            aria-label="${session.running ? 'Pausar cronômetro' : 'Iniciar cronômetro'}"
+          >${session.running ? icon('pause', 24) : icon('play', 24)}</button>
+
+          ${canAdjustTime ? `
+            <button type="button" class="btn btn-ghost zen-delta-btn" data-action="session-timer-delta" data-delta="60" aria-label="Adicionar 1 minuto">+1m</button>
+          ` : `<span class="zen-delta-spacer" aria-hidden="true"></span>`}
+        </div>
       ` : `
-        <div class="zen-upnext-bar" style="justify-content:center">
-          <span class="tiny mono primary bold">★ ÚLTIMA ETAPA DA SESSÃO</span>
+        <div class="zen-quick-timer-row">
+          <button type="button" class="btn btn-xs btn-ghost" data-action="session-timer-delta" data-delta="60">+ Cronometrar 1m</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="session-timer-delta" data-delta="300">+ 5m</button>
         </div>
       `}
 
-      <div class="zen-footer">
-        ${session.idx > 0 ? `<button type="button" class="btn btn-sm btn-ghost" data-action="session-prev" aria-label="Etapa anterior">←</button>` : ''}
-        ${(showStandardTimer || step.kind === 'breathing') ? `
-          <button type="button" class="btn btn-sm btn-ghost" id="sess-toggle-btn" data-action="session-timer-toggle">
-            ${session.running ? '⏸ Pausar' : '▶ Iniciar'}
-          </button>
-        ` : ''}
-        ${(showStandardTimer && !step.stopwatch) ? `
-          <button type="button" class="btn btn-sm btn-ghost" data-action="session-timer-add">+30s</button>
-        ` : ''}
-        <button type="button" class="btn btn-sm btn-ghost" data-action="session-skip">Pular</button>
-        <button type="button" class="btn btn-sm btn-primary flex-1" data-action="session-done-next">Concluir →</button>
+      <div class="zen-cta-row">
+        <button type="button" class="btn btn-ghost zen-nav-btn" data-action="session-prev" ${session.idx === 0 ? 'disabled' : ''} aria-label="Passo anterior">${icon('chevronLeft', 18)}</button>
+        <button type="button" class="btn btn-ghost zen-skip-btn" data-action="session-skip">Pular</button>
+        <button type="button" class="btn btn-primary zen-done-btn" data-action="session-done-next">
+          ${icon('check', 16)}
+          <span>${isLastStep ? 'Finalizar' : 'Concluir e Avançar'}</span>
+        </button>
       </div>
     </div>
   `;
@@ -773,13 +1240,68 @@ const CLICK_ACTIONS = {
     closeModal();
     launchRoutineSession(el.dataset.id);
   },
+  'session-start-news': () => {
+    closeModal();
+    startCustomSession({
+      mode: 'news',
+      refId: 'briefing',
+      title: 'Briefing Diário',
+      steps: [{
+        id: 'brief_step',
+        kind: 'news-briefing',
+        badge: 'Leitura Rápida · 5m',
+        title: 'Briefing de Notícias',
+        durationSec: 300
+      }]
+    });
+  },
+  'session-start-journal': () => {
+    closeModal();
+    startCustomSession({
+      mode: 'journal',
+      refId: 'journal',
+      title: 'Escrita em Foco',
+      steps: [{
+        id: 'journal_step',
+        kind: 'journal-focus',
+        badge: 'Cadernos · 10m',
+        title: 'Escrita Livre',
+        durationSec: 600
+      }]
+    });
+  },
+  'session-start-task-focus': (el) => {
+    closeModal();
+    const title = el.dataset.title || 'Bloco de Foco';
+    const min = Math.max(5, Number(el.dataset.min) || 25);
+    startCustomSession({
+      mode: 'study',
+      refId: el.dataset.id || 'task',
+      title: 'Foco em Tarefa',
+      steps: [{
+        id: el.dataset.id || 'task_f',
+        kind: 'study-focus',
+        badge: `Foco · ${min}m`,
+        title,
+        subtitle: 'Uma coisa de cada vez. Você pode sair do app que continuamos rodando.',
+        durationSec: min * 60
+      }]
+    });
+  },
+  'session-news-refresh': async () => {
+    const mod = await import('../modules/noticias.js');
+    await mod.runNewsBriefingFetch({ silent: false, render: () => renderSessionOverlay() });
+  },
   'session-start-prep': () => {
     closeModal();
     launchPrepSession();
   },
   'session-close': (_, render) => {
     clearSessionTimer();
+    clearPersistedSession();
+    releaseWakeLock('session');
     session.active = false;
+    document.body.classList.remove('session-open');
     document.getElementById('session-overlay').classList.add('hidden');
     render();
   },
@@ -787,6 +1309,7 @@ const CLICK_ACTIONS = {
     session.stepsDrawerOpen = !session.stepsDrawerOpen;
     const dr = document.getElementById('zen-steps-drawer');
     if (dr) dr.classList.toggle('hidden', !session.stepsDrawerOpen);
+    scheduleImmersion();
   },
   'session-jump-step': (el) => {
     session.stepsDrawerOpen = false;
@@ -801,7 +1324,10 @@ const CLICK_ACTIONS = {
   },
   'session-open-kitchen': () => {
     clearSessionTimer();
+    clearPersistedSession();
+    releaseWakeLock('session');
     session.active = false;
+    document.body.classList.remove('session-open');
     document.getElementById('session-overlay').classList.add('hidden');
     import('./kitchen.js').then(m => m.openKitchenMode());
   },
@@ -819,15 +1345,56 @@ const CLICK_ACTIONS = {
     const btn = document.getElementById('sess-auto-btn');
     if (btn) btn.textContent = `Auto-timer: ${state.ui.autoTimer ? 'ON' : 'OFF'}`;
   },
+  'session-toggle-alert': () => {
+    session.alertEnabled = !session.alertEnabled;
+    if (!session.alertEnabled) cancelTimerNotification(SESSION_NOTIF_ID);
+    else if (session.running && session.secLeft > 0) {
+      const step = session.steps[session.idx];
+      if (step && !step.stopwatch && step.kind !== 'breathing' && step.kind !== 'guided-cue') {
+        scheduleTimerNotification(SESSION_NOTIF_ID, session.title || 'HollowOS', `Tempo encerrado: ${step.title}`, session.secLeft * 1000);
+      }
+    }
+    haptic('light');
+    renderSessionOverlay();
+  },
   'session-timer-toggle': () => {
+    haptic('medium');
     if (session.running) clearSessionTimer();
     else startSessionTimer();
-    // Atualiza APENAS o botão — nunca destrói o GIF ou embed na tela!
     syncSessionTimerButtonDom();
+  },
+  'session-timer-delta': (el) => {
+    const delta = Number(el.dataset.delta) || 60;
+    const wasEmpty = session.secTotal === 0 && session.secLeft === 0;
+    const nextLeft = Math.max(10, session.secLeft + delta);
+    session.secLeft = nextLeft;
+    if (delta > 0) {
+      session.secTotal = Math.max(session.secTotal + delta, nextLeft);
+    } else {
+      session.secTotal = Math.max(session.secTotal, nextLeft);
+    }
+    if (session.running) {
+      session.endTime = Date.now() + session.secLeft * 1000;
+      cancelTimerNotification(SESSION_NOTIF_ID);
+      const step = session.steps[session.idx];
+      if (session.alertEnabled && step && step.kind !== 'guided-cue') {
+        scheduleTimerNotification(SESSION_NOTIF_ID, session.title || 'HollowOS', `Tempo encerrado: ${step.title}`, session.secLeft * 1000);
+      }
+    }
+    haptic('light');
+    playSfx('click');
+    if (wasEmpty) {
+      renderSessionOverlay();
+      startSessionTimer();
+    } else {
+      updateTimerDom();
+    }
   },
   'session-timer-add': () => {
     session.secLeft += 30;
     session.secTotal += 30;
+    if (session.running) session.endTime = Date.now() + session.secLeft * 1000;
+    haptic('light');
     updateTimerDom();
     playSfx('click');
   },
@@ -866,6 +1433,29 @@ const CLICK_ACTIONS = {
       realItem.done = true;
       if (session.mode === 'routine') applyTaskSync(realItem, true);
     }
+    if (curStep?.kind === 'news-briefing') {
+      state.news = state.news || {};
+      state.news.lastReadDate = todayISO();
+    }
+    if (curStep?.kind === 'journal-focus') {
+      const txt = document.getElementById('sess-journal-txt')?.value.trim() || '';
+      if (txt) {
+        const today = todayISO();
+        const firstLine = txt.split('\n')[0].slice(0, 48);
+        state.diary.unshift({
+          id: uid('d'),
+          book: state.diaryBooks?.[0]?.id || 'noite',
+          title: firstLine || `Foco · ${fmtShortDate(today)}`,
+          content: txt,
+          mood: 'Neutro',
+          tags: ['foco'],
+          favorite: false,
+          date: today,
+          updatedAt: today
+        });
+        toast('Texto salvo nos Cadernos!', 'emerald');
+      }
+    }
     // Se for item dinâmico encaixado (saúde, manutenção, refeição, hobby), marca no estado real!
     if (curStep?.kind === 'routed-item' && curStep.routedItem) {
       const r = curStep.routedItem;
@@ -892,6 +1482,7 @@ const CLICK_ACTIONS = {
       }
     }
     saveState();
+    haptic('success');
     playSfx('check');
     loadSessionStep(session.idx + 1);
   },

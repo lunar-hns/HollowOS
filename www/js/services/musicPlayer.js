@@ -4,7 +4,15 @@ import { icon } from '../icons.js';
 import { openModal, closeModal } from '../ui.js';
 import { getAudioCtx, playSfx } from './sound.js';
 
-/* ==================== AMBIENTES OFFLINE (WEB AUDIO) ==================== */
+/* ==================== RÁDIOS GRATUITAS SEM ANÚNCIOS (OPEN / SOMAFM — ÁUDIO REAL) ==================== */
+export const FREE_STREAM_STATIONS = [
+  { id: 'somafm-groovesalad', name: 'Groove Salad', desc: 'Ambient & chill beats (SomaFM · grátis)', url: 'https://ice2.somafm.com/groovesalad-128-mp3' },
+  { id: 'somafm-dronezone', name: 'Drone Zone', desc: 'Atmosfera espacial profunda p/ foco', url: 'https://ice2.somafm.com/dronezone-128-mp3' },
+  { id: 'somafm-vaporwaves', name: 'Vaporwaves', desc: 'Synth & chillwave retrô sem anúncios', url: 'https://ice2.somafm.com/vaporwaves-128-mp3' },
+  { id: 'somafm-deepspace', name: 'Deep Space One', desc: 'Leitura e escrita sem vocais', url: 'https://ice2.somafm.com/deepspaceone-128-mp3' }
+];
+
+/* ==================== AMBIENTES OFFLINE (FALLBACK 100% SEM INTERNET) ==================== */
 export const OFFLINE_STATIONS = [
   { id: 'lofi-synth', name: 'Lo-fi Rhodes (Offline)', desc: 'Acordes quentes gerados ao vivo + vinil suave' },
   { id: 'rain', name: 'Chuva na Janela (Offline)', desc: 'Som suave de chuva contínua para foco' },
@@ -321,6 +329,52 @@ export function setMusicVolume(vol) {
 }
 
 /* ==================== MINI-BARRA FLUTUANTE ==================== */
+export function startStreamStation(stationId) {
+  const st = FREE_STREAM_STATIONS.find(s => s.id === stationId);
+  if (!st) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    toast('Sem internet — use um ambiente offline ou suas músicas locais.', 'amber');
+    return;
+  }
+  stopOfflineEngine();
+  stopTrackElement();
+
+  const audio = new Audio();
+  audio.src = st.url;
+  audio.volume = getMusicVol();
+  audio.crossOrigin = 'anonymous';
+  audio.play().catch(() => {
+    toast('Rádio indisponível no momento — tente outra ou modo offline.', 'amber');
+    stopMusic();
+  });
+
+  player.audioEl = audio;
+  player.playing = true;
+  player.sourceType = 'stream';
+  player.activeId = st.id;
+  player.title = st.name;
+
+  state.audio = state.audio || {};
+  state.audio.lastStation = st.id;
+  saveState({ notify: false });
+  renderMusicMiniBar();
+  toast(`Tocando rádio: ${st.name}`, 'emerald');
+}
+
+export function startAtmosphere(atmoId = 'none') {
+  if (!atmoId || atmoId === 'none') {
+    stopMusic();
+    return;
+  }
+  if (OFFLINE_STATIONS.some(s => s.id === atmoId)) {
+    startOfflineStation(atmoId);
+    return;
+  }
+  if (FREE_STREAM_STATIONS.some(s => s.id === atmoId)) {
+    startStreamStation(atmoId);
+  }
+}
+
 export function renderMusicMiniBar() {
   const bar = document.getElementById('music-mini-bar');
   if (!bar) return;
@@ -379,7 +433,28 @@ export async function openMusicModal(render = () => {}) {
         <input type="range" min="5" max="100" value="${volPct}" data-action="music-volume" aria-label="Volume da música de fundo" style="width:100%;accent-color:var(--primary)">
 
         <div class="card col">
-          <div class="small bold">Rádio Lo-fi & Ambientes (100% Offline)</div>
+          <div class="between">
+            <div class="small bold">Rádios Gratuitas (Áudio Real · Sem Anúncios)</div>
+            <span class="tiny dim mono">SomaFM</span>
+          </div>
+          <div class="grid-2">
+            ${FREE_STREAM_STATIONS.map(st => {
+              const active = player.playing && player.sourceType === 'stream' && player.activeId === st.id;
+              return `
+                <button type="button" class="card between" style="text-align:left;cursor:pointer;padding:8px 10px;border-color:${active ? 'var(--primary)' : 'var(--border)'}" data-action="music-play-stream" data-sid="${st.id}">
+                  <div style="min-width:0">
+                    <div class="tiny bold ${active ? 'primary' : ''}">${esc(st.name)}</div>
+                    <div class="tiny dim">${esc(st.desc)}</div>
+                  </div>
+                  <span class="tiny mono ${active ? 'primary' : 'muted'}">${active ? '● ON' : '▶'}</span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="card col">
+          <div class="small bold">Ambientes 100% Offline</div>
           <div class="grid-2">
             ${OFFLINE_STATIONS.map(st => {
               const active = player.playing && player.sourceType === 'offline' && player.activeId === st.id;
@@ -467,6 +542,10 @@ export async function openMusicModal(render = () => {}) {
 const CLICK_ACTIONS = {
   'open-music-modal': (_, render) => {
     playSfx('click');
+    openMusicModal(render);
+  },
+  'music-play-stream': (el, render) => {
+    startStreamStation(el.dataset.sid);
     openMusicModal(render);
   },
   'music-play-offline': (el, render) => {

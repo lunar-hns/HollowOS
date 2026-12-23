@@ -23,7 +23,7 @@ export function createDefaultState() {
       sfxEnabled: true,
       sfxVolume: 0.65,
       musicVolume: 0.35,
-      soundThemeId: 'hollow-synth',
+      soundThemeId: 'organic-cc0',
       customSoundThemes: [],
       customPlaylists: [],
       activeEmbedUrl: ''
@@ -44,15 +44,31 @@ export function createDefaultState() {
     },
     ui: {
       navOrder: ['01', '02', '03', '04', '05', '06', '07'],
+      navGroupOrder: ['hoje', 'corpo', 'foco', 'cadernos', 'vida'],
+      groupLastTab: { corpo: '04', foco: '03' },
+      routineEditMode: false,
+      showCompletedTasksToday: false,
       shopRange: 'week',
-      themeId: 'hollowns-aqua',
+      themeId: 'dark-default',
+      themeMode: 'auto',
+      themeDarkId: 'dark-default',
+      themeLightId: 'light-default',
+      geometry: 'rounded', // 'sharp' | 'balanced' | 'rounded'
+      surface: 'solid', // 'solid' | 'glass'
+      glass: {
+        blur: 16, // px (4..28)
+        opacity: 0.64, // opacidade dos cards N1 (0.28..0.88)
+        scrim: 0.56, // opacidade da camada scrim sobre wallpaper (0.15..0.90)
+        noise: true // micro-textura de ruído (2%-3%)
+      },
       wallpaper: {
-        mode: 'topo', // 'topo' | 'gradient' | 'solid' | 'image'
+        mode: 'topo', // 'topo' | 'gradient' | 'solid' | 'preset' | 'image'
+        preset: 'obsidian-mesh',
         seed: 42,
         levels: 12,
         opacity: 0.16,
         imageUrl: '',
-        dim: 0.72
+        dim: 0.56
       },
       sessionBg: {
         mode: 'aurora', // 'aurora' | 'theme' | 'topo' | 'image'
@@ -62,6 +78,11 @@ export function createDefaultState() {
       settingsTab: 'perfil',
       onboardingSeen: false,
       animations: true,
+      permissions: {
+        keepScreenAwake: true,
+        haptics: true,
+        promptedOnce: false
+      },
       customThemes: [],
       activeRoutineId: 'rt_manha',
       lowBattery: false,
@@ -817,6 +838,7 @@ export function createDefaultState() {
         ]
       }
     ],
+    standaloneTasks: [],
     inbox: [
       { id: 'in1', text: 'Separar documentos para resolver pendência da semana', tag: 'Pessoal', priority: 'Alta', done: false },
       { id: 'in2', text: 'Pesquisar preço de item para casa', tag: 'Casa', priority: 'Média', done: false }

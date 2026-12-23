@@ -23,63 +23,281 @@
   font-display: swap;
 }
 
-/* ==================== TOKENS HOLLOWNS.COM — COMPACTO & PRECISO ==================== */
+/* ==================== DESIGN TOKENS CENTRAIS — HOLLOWOS ==================== */
 :root {
   color-scheme: dark;
 
-  --bg: #050505;
-  --panel: #0a0a0a;
-  --card: #0f0f0f;
-  --card-hi: #171717;
-  --muted-bg: #1f1f1f;
-  --border: #272727;
-  --border-hi: #383838;
-  --border-soft: rgba(255, 255, 255, 0.06);
-  --topbar-bg: rgba(5, 5, 5, 0.88);
+  /* --- Superfícies (hierarquia por contraste suave, sem "caixa dentro de caixa") --- */
+  --surface-0: #050505;
+  --surface-1: #0c0c0e;
+  --surface-2: #141418;
+  --surface-3: #1c1c22;
 
-  --text: #ebebeb;
-  --muted: #9b9b9b;
-  --dim: #6e6e6e;
+  --surface-0-rgb: 5, 5, 5;
+  --surface-1-rgb: 12, 12, 14;
+  --surface-2-rgb: 20, 20, 24;
 
-  --primary: #40eac4;
-  --primary-fg: #070b0a;
-  --primary-soft: rgba(64, 234, 196, 0.10);
-  --primary-line: rgba(64, 234, 196, 0.36);
+  /* --- Bordas sutis estilo Linear (quase invisíveis no modo sólido) --- */
+  --border-subtle: rgba(255, 255, 255, 0.055);
+  --border-default: rgba(255, 255, 255, 0.095);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --border-width: 1px;
 
+  /* --- Texto --- */
+  --text: #ededef;
+  --muted: #9a9aa3;
+  --dim: #6b6b74;
+
+  /* --- Accent / Cor de Destaque Cirúrgica --- */
+  --accent: #40eac4;
+  --accent-rgb: 64, 234, 196;
+  --accent-fg: #070b0a;
+  --accent-soft: rgba(var(--accent-rgb), 0.12);
+  --accent-soft-hi: rgba(var(--accent-rgb), 0.18);
+  --accent-line: rgba(var(--accent-rgb), 0.34);
+  --accent-glow: rgba(var(--accent-rgb), 0.22);
+
+  /* --- Semânticas de Status --- */
   --danger: #f75c61;
-  --danger-soft: rgba(247, 92, 97, 0.10);
-  --danger-line: rgba(247, 92, 97, 0.38);
+  --danger-rgb: 247, 92, 97;
+  --danger-soft: rgba(247, 92, 97, 0.11);
+  --danger-line: rgba(247, 92, 97, 0.34);
   --warn: #e8c24a;
-  --warn-soft: rgba(232, 194, 74, 0.09);
-  --warn-line: rgba(232, 194, 74, 0.36);
+  --warn-rgb: 232, 194, 74;
+  --warn-soft: rgba(232, 194, 74, 0.10);
+  --warn-line: rgba(232, 194, 74, 0.34);
   --pink: #ff5cb8;
 
-  --cyan: var(--primary);
-  --emerald: var(--primary);
+  /* --- Aliases Legados (preserva 100% da compatibilidade com módulos existentes) --- */
+  --bg: var(--surface-0);
+  --panel: var(--surface-1);
+  --card: var(--surface-2);
+  --card-hi: var(--surface-3);
+  --muted-bg: var(--surface-3);
+  --border: var(--border-default);
+  --border-hi: var(--border-strong);
+  --border-soft: var(--border-subtle);
+  --topbar-bg: rgba(var(--surface-0-rgb), 0.88);
+
+  --primary: var(--accent);
+  --primary-fg: var(--accent-fg);
+  --primary-soft: var(--accent-soft);
+  --primary-line: var(--accent-line);
+
+  --cyan: var(--accent);
+  --emerald: var(--accent);
   --purple: var(--text);
   --amber: var(--warn);
   --rose: var(--danger);
 
-  --radius: 3px;
-  --radius-sm: 3px;
+  /* --- Escala de Espaçamento --- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* --- Ergonomia & Touch Mobile --- */
+  --touch-min: 44px;
+
+  /* --- Geometria Padrão (sharp = técnico/retilíneo) --- */
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 2px;
+  --radius-lg: 4px;
+  --radius-pill: 2px;
+  --radius: var(--radius-md);
+
+  /* --- Tipografia --- */
   --brand-font: "Kogapunk", "Unbounded", system-ui, sans-serif;
   --brand-outline-font: "AlteroOutline", "Unbounded", system-ui, sans-serif;
   --display: "Altero", "Unbounded", "Space Grotesk", system-ui, sans-serif;
   --font: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
+  --text-xs: 10px;
+  --text-sm: 11.5px;
+  --text-base: 13px;
+  --text-md: 14.5px;
+  --text-lg: 17px;
+  --text-xl: 22px;
+
+  /* --- Elevação & Sombras --- */
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.22);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.32);
+  --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.48);
+
+  /* --- Glass & Wallpaper Tokens (ativos em data-surface="glass") --- */
+  --glass-blur: 16px;
+  --glass-saturate: 160%;
+  --glass-alpha: 0.64;
+  --glass-inner-alpha: 0.34;
+  --scrim-opacity: 0.56;
+  --glass-noise-opacity: 0.025;
+  --glass-specular-top: rgba(255, 255, 255, 0.20);
+  --glass-specular-left: rgba(255, 255, 255, 0.14);
+  --glass-specular-bottom: rgba(255, 255, 255, 0.04);
+  --glass-specular-right: rgba(255, 255, 255, 0.05);
+  --glass-surface-1: rgba(var(--surface-1-rgb), var(--glass-alpha));
+  --glass-surface-2: rgba(var(--surface-2-rgb), var(--glass-inner-alpha));
+
+  /* --- Transições --- */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --dur-slow: 260ms;
+
+  /* --- Layout & Safe Areas --- */
   --top-h: 52px;
   --nav-h: 40px;
-  --mob-nav-h: 56px;
+  --mob-nav-h: 60px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-:root[data-mode="light"] {
-  color-scheme: light;
+/* Derivações automáticas de transparência do accent via color-mix() quando suportado */
+@supports (color: color-mix(in srgb, #fff 50%, transparent)) {
+  :root {
+    --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+    --accent-soft-hi: color-mix(in srgb, var(--accent) 18%, transparent);
+    --accent-line: color-mix(in srgb, var(--accent) 34%, transparent);
+    --accent-glow: color-mix(in srgb, var(--accent) 22%, transparent);
+    --danger-soft: color-mix(in srgb, var(--danger) 11%, transparent);
+    --danger-line: color-mix(in srgb, var(--danger) 36%, transparent);
+    --warn-soft: color-mix(in srgb, var(--warn) 10%, transparent);
+    --warn-line: color-mix(in srgb, var(--warn) 36%, transparent);
+  }
 }
 
-/* ==================== RESET BASE & WALLPAPER LAYER ==================== */
+/* ==================== MODO CLARO ==================== */
+:root[data-mode="light"] {
+  color-scheme: light;
+  --border-subtle: rgba(18, 18, 16, 0.06);
+  --border-default: rgba(18, 18, 16, 0.11);
+  --border-strong: rgba(18, 18, 16, 0.20);
+  --shadow-sm: 0 2px 8px rgba(18, 18, 16, 0.06);
+  --shadow-md: 0 8px 24px rgba(18, 18, 16, 0.10);
+  --shadow-lg: 0 18px 44px rgba(18, 18, 16, 0.16);
+  --glass-specular-top: rgba(255, 255, 255, 0.72);
+  --glass-specular-left: rgba(255, 255, 255, 0.50);
+  --glass-specular-bottom: rgba(18, 18, 16, 0.07);
+  --glass-specular-right: rgba(18, 18, 16, 0.08);
+}
+
+/* ==================== SELETOR DE GEOMETRIA (data-geometry) ==================== */
+/* Quadrado / Técnico (industrial, terminal/hardware) */
+:root[data-geometry="sharp"] {
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 2px;
+  --radius-lg: 4px;
+  --radius-pill: 2px;
+  --radius: var(--radius-md);
+  --border-default: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.22);
+}
+
+:root[data-mode="light"][data-geometry="sharp"] {
+  --border-default: rgba(18, 18, 16, 0.16);
+  --border-strong: rgba(18, 18, 16, 0.28);
+}
+
+/* Intermediário / Chanfrado equilibrado */
+:root[data-geometry="balanced"] {
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-pill: 8px;
+  --radius: var(--radius-md);
+}
+
+/* Suave / Moderno (cantos arredondados equilibrados) */
+:root[data-geometry="rounded"] {
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-pill: 999px;
+  --radius: var(--radius-md);
+}
+
+/* ==================== MODO GLASS (data-surface="glass") ==================== */
+/* Regra de ouro: backdrop-filter APENAS em containers de Nível 1.
+   Elementos internos usam fundo translúcido simples sem blur (performance Android + nitidez). */
+:root[data-surface="glass"] {
+  --topbar-bg: rgba(var(--surface-0-rgb), calc(var(--glass-alpha) + 0.08));
+}
+
+:root[data-surface="glass"] .topbar,
+:root[data-surface="glass"] .main-nav,
+:root[data-surface="glass"] .mob-nav,
+:root[data-surface="glass"] .panel,
+:root[data-surface="glass"] .modal-box,
+:root[data-surface="glass"] .music-mini-bar,
+:root[data-surface="glass"] .kpi-strip {
+  background: var(--glass-surface-1);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  border-top: 1px solid var(--glass-specular-top);
+  border-left: 1px solid var(--glass-specular-left);
+  border-bottom: 1px solid var(--glass-specular-bottom);
+  border-right: 1px solid var(--glass-specular-right);
+  box-shadow: var(--shadow-sm);
+}
+
+:root[data-surface="glass"] .topbar {
+  border-top: none;
+  border-left: none;
+  border-right: none;
+  border-bottom: 1px solid var(--glass-specular-top);
+  transform: translateZ(0);
+  contain: layout style;
+}
+
+:root[data-surface="glass"] .mob-nav {
+  border-bottom: none;
+  border-left: none;
+  border-right: none;
+  border-top: 1px solid var(--glass-specular-top);
+  transform: translateZ(0);
+  contain: layout style;
+}
+
+/* Nível 2 dentro de containers Glass: ZERO backdrop-filter (sem vidro sobre vidro) */
+:root[data-surface="glass"] .panel .card,
+:root[data-surface="glass"] .modal-box .card,
+:root[data-surface="glass"] .task-item,
+:root[data-surface="glass"] .focus-chip-wrap,
+:root[data-surface="glass"] .routine-pill,
+:root[data-surface="glass"] .sub-tabs,
+:root[data-surface="glass"] .day-col,
+:root[data-surface="glass"] .ex-list,
+:root[data-surface="glass"] .ex-catalog-row,
+:root[data-surface="glass"] .shelf-card,
+:root[data-surface="glass"] .diary-month-head,
+:root[data-surface="glass"] .seg-bar,
+:root[data-surface="glass"] .tpl-row,
+:root[data-surface="glass"] .session-mode-card,
+:root[data-surface="glass"] .kt-timer-card,
+:root[data-surface="glass"] .news-card,
+:root[data-surface="glass"] .swipe-surface,
+:root[data-surface="glass"] .list-row-2line,
+:root[data-surface="glass"] .btn:not(.btn-primary):not(.btn-emerald-solid) {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: var(--glass-surface-2);
+  border-color: var(--border-subtle);
+}
+
+:root[data-surface="glass"] .panel .card:hover,
+:root[data-surface="glass"] .task-item:hover {
+  border-color: var(--border-default);
+}
+
+/* ==================== RESET BASE & CAMADAS DE WALLPAPER / SCRIM / NOISE ==================== */
 *,
 *::before,
 *::after {
@@ -90,10 +308,10 @@
 
 html,
 body {
-  background: var(--bg);
+  background: var(--surface-0);
   color: var(--text);
   font-family: var(--font);
-  font-size: 13px;
+  font-size: var(--text-base);
   line-height: 1.45;
   min-height: 100vh;
   overflow-x: hidden;
@@ -109,8 +327,8 @@ body {
 
 :root[data-wallpaper="gradient"] body {
   background:
-    radial-gradient(ellipse 75% 45% at 50% 0%, var(--primary-soft), transparent 70%),
-    var(--bg);
+    radial-gradient(ellipse 75% 45% at 50% 0%, var(--accent-soft), transparent 70%),
+    var(--surface-0);
 }
 
 .bg-wallpaper {
@@ -127,14 +345,29 @@ body {
   pointer-events: none;
   background-size: cover;
   background-position: center;
+  background-repeat: no-repeat;
 }
 
-.bg-wallpaper-img::after {
-  content: "";
-  position: absolute;
+/* Camada Scrim obrigatória entre o wallpaper e a UI para garantir contraste WCAG */
+.bg-scrim {
+  position: fixed;
   inset: 0;
-  background: var(--bg);
-  opacity: var(--wp-dim, 0.72);
+  z-index: 0;
+  pointer-events: none;
+  background: var(--surface-0);
+  opacity: var(--scrim-opacity, 0.56);
+  transition: opacity var(--dur-base) ease;
+}
+
+/* Micro-textura de ruído sutil (2%–3% de opacidade) para enriquecer o modo Glass */
+.bg-noise {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: var(--glass-noise-opacity, 0.025);
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
 }
 
 main,
@@ -161,7 +394,7 @@ textarea {
 
 /* ==================== ACESSIBILIDADE & FOCO ==================== */
 :focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -182,15 +415,15 @@ textarea {
   top: -60px;
   left: 12px;
   z-index: 200;
-  background: var(--primary);
-  color: var(--primary-fg);
+  background: var(--accent);
+  color: var(--accent-fg);
   padding: 8px 14px;
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 600;
   text-decoration: none;
-  border-radius: var(--radius);
-  transition: top 0.15s;
+  border-radius: var(--radius-sm);
+  transition: top var(--dur-fast) ease;
 }
 
 .skip-link:focus {
@@ -220,15 +453,26 @@ textarea {
   }
 }
 
+@keyframes hollowSheetUp {
+  from {
+    opacity: 0.72;
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 @keyframes hollowPop {
   0% { transform: scale(1); }
-  45% { transform: scale(1.18); }
+  45% { transform: scale(1.16); }
   100% { transform: scale(1); }
 }
 
 @keyframes hollowPulseRing {
-  0%, 100% { box-shadow: 0 0 0 0 var(--primary-line); }
-  50% { box-shadow: 0 0 0 6px transparent; }
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.82; transform: scale(0.99); }
 }
 
 @keyframes hollowEq {
@@ -237,48 +481,19 @@ textarea {
 }
 
 :root[data-animations="on"] .view-enter {
-  animation: hollowFadeUp 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: hollowFadeUp 0.22s var(--ease-out) both;
 }
 
 :root[data-animations="on"] .modal-box {
-  animation: hollowScaleIn 0.2s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: hollowScaleIn 0.2s var(--ease-out) both;
 }
 
 :root[data-animations="on"] .chk.on {
-  animation: hollowPop 0.22s ease-out;
+  animation: hollowPop 0.2s ease-out;
 }
 
 :root[data-animations="on"] .w-block.on {
-  animation: hollowPop 0.18s ease-out;
-}
-
-:root[data-animations="off"] *,
-:root[data-animations="off"] *::before,
-:root[data-animations="off"] *::after {
-  animation-duration: 0.001ms !important;
-  transition-duration: 0.001ms !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.001ms !important;
-    transition-duration: 0.001ms !important;
-    scroll-behavior: auto !important;
-  }
-}
-
-:focus-visible {
-  outline: 1px solid var(--primary);
-  outline-offset: 2px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-  }
+  animation: hollowPop 0.16s ease-out;
 }
 
 :root[data-animations="off"] *,
@@ -290,24 +505,28 @@ textarea {
   animation-iteration-count: 1 !important;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
 /* ==================== SCROLLBARS ==================== */
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--border); }
-::-webkit-scrollbar-thumb:hover { background: var(--border-hi); }
+::-webkit-scrollbar-thumb { background: var(--border-default); border-radius: var(--radius-pill); }
+::-webkit-scrollbar-thumb:hover { background: var(--border-strong); }
 
 /* ==================== UTILITÁRIAS ==================== */
-.sr-only {
-  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
-}
-
 .mono { font-family: var(--mono); }
 .display { font-family: var(--display); }
 .hidden { display: none !important; }
 .muted { color: var(--muted); }
 .dim { color: var(--dim); }
-.cyan, .emerald, .primary { color: var(--primary); }
+.cyan, .emerald, .primary { color: var(--accent); }
 .purple { color: var(--text); }
 .amber { color: var(--warn); }
 .rose, .danger { color: var(--danger); }
@@ -328,12 +547,21 @@ textarea {
 .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .grid-7 { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 
-.mt-1 { margin-top: 4px; }
-.mt-2 { margin-top: 8px; }
-.mt-3 { margin-top: 10px; }
-.mt-4 { margin-top: 14px; }
+.mt-1 { margin-top: var(--space-1); }
+.mt-2 { margin-top: var(--space-2); }
+.mt-3 { margin-top: var(--space-3); }
+.mt-4 { margin-top: var(--space-4); }
 .mb-0 { margin-bottom: 0 !important; }
-.mb-1 { margin-bottom: 4px; }
-.mb-2 { margin-bottom: 7px; }
-.mb-3 { margin-bottom: 10px; }
-.mb-4 { margin-bottom: 14px; }
+.mb-1 { margin-bottom: var(--space-1); }
+.mb-2 { margin-bottom: var(--space-2); }
+.mb-3 { margin-bottom: var(--space-3); }
+.mb-4 { margin-bottom: var(--space-4); }
+
+.touch-fx-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 125;
+  pointer-events: none;
+}

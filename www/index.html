@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" class="dark" data-mode="dark" data-animations="on">
+<html lang="pt-BR" class="dark" data-mode="dark" data-animations="on" data-geometry="rounded" data-surface="solid">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -20,37 +20,29 @@
 <body>
 <a href="#app-main" class="skip-link">Pular para o conteúdo</a>
 
-<!-- ==================== WALLPAPER PROCEDURAL / PERSONALIZADO ==================== -->
+<!-- ==================== WALLPAPER PROCEDURAL / PERSONALIZADO + SCRIM + NOISE ==================== -->
 <canvas id="bg-wallpaper" class="bg-wallpaper" aria-hidden="true"></canvas>
 <div id="bg-wallpaper-img" class="bg-wallpaper-img hidden" aria-hidden="true"></div>
+<div id="bg-scrim" class="bg-scrim hidden" aria-hidden="true"></div>
+<div id="bg-noise" class="bg-noise hidden" aria-hidden="true"></div>
 
 <!-- ==================== BARRA SUPERIOR FIXA ==================== -->
 <header class="topbar">
   <div class="brand">
     <div class="brand-mark" aria-hidden="true">
-      <svg width="26" height="26" viewBox="0 0 520 520" fill="none">
+      <svg width="24" height="24" viewBox="0 0 520 520" fill="none">
         <path fill="currentColor" d="M443.35,223.13H274.09L221.67,65.93l-52.42,157.2H0l136.93,96.94L84.55,477.13l137.12-97.07L358.8,477.13,306.42,320.07ZM336.76,447.61,221.67,366.13,106.58,447.61l44-131.83L35.45,234.31H177.71l44-131.83,44,131.83H407.89L292.8,315.78Z"/>
         <polygon fill="currentColor" opacity="0.85" points="393.87 507.72 328.25 329.13 326.54 324.46 330.76 321.46 500.1 201.16 503.18 211.59 295.95 202.73 291.17 202.53 289.83 198.14 232.93 12.33 233.08 12.28 302.73 193.69 296.6 189.1 503.74 200.09 520 200.95 506.82 210.52 338.72 332.55 341.22 324.88 393.87 507.72 393.87 507.72"/>
       </svg>
     </div>
-    <div>
+    <div class="brand-stack">
       <div class="brand-title">HOLLOW<span class="brand-outline">OS</span></div>
-      <div class="clock-line">
+      <div class="brand-meta">
         <span class="status-dot" aria-hidden="true"></span>
-        <span id="top-clock">--:--</span>
-        <span id="top-shift" class="hide-mob">--</span>
+        <span id="top-shift">--</span>
         <span id="drive-sync-badge" class="tiny mono hide-mob"></span>
       </div>
     </div>
-  </div>
-
-  <!-- Widget de Água -->
-  <div class="water-widget" title="Hidratação diária (cada bloco = 500ml)">
-    <span class="water-label" id="top-water-label">0.0L</span>
-    <div class="water-blocks" id="top-water-blocks"></div>
-    <button type="button" class="water-quick-btn" id="top-water-quick" data-action="water-quick-inc" aria-label="Adicionar 500ml de água">
-      <span id="top-water-quick-lbl">0.0L</span><span class="wq-plus">+</span>
-    </button>
   </div>
 
   <div class="top-actions" id="top-actions-bar"></div>
@@ -75,6 +67,9 @@
 <!-- ==================== PLAYER FLUTUANTE DE MÚSICA ==================== -->
 <div class="music-mini-bar hidden" id="music-mini-bar" role="region" aria-label="Player de música"></div>
 
+<!-- ==================== BOTÃO FLUTUANTE CONTEXTUAL (+) ==================== -->
+<button type="button" id="app-fab" class="app-fab hidden" aria-label="Adicionar"></button>
+
 <!-- ==================== NAV INFERIOR MOBILE ==================== -->
 <nav class="mob-nav" id="mobile-nav" aria-label="Navegação mobile"></nav>
 
@@ -92,10 +87,18 @@
   <div class="modal-box" id="modal-box"></div>
 </div>
 
+<!-- ==================== SELETOR INTERNO TEMÁTICO (PICKER SHEET) ==================== -->
+<div class="picker-backdrop hidden" id="picker-backdrop" role="dialog" aria-modal="true" aria-label="Selecionar opção">
+  <div class="picker-sheet" id="picker-sheet"></div>
+</div>
+
 <!-- ==================== TOASTS ==================== -->
 <div class="toast-wrap" id="toast-wrap" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./js/app.js?v=6.0.0"></script>
+<!-- ==================== EFEITO DE TOQUE / ARRASTO NA TELA ==================== -->
+<canvas id="touch-fx-canvas" class="touch-fx-canvas" aria-hidden="true"></canvas>
+
+<script type="module" src="./js/app.js?v=6.1.0"></script>
 <script>
 setTimeout(function () {
   var m = document.getElementById('app-main');
