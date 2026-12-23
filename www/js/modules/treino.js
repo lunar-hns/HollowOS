@@ -1,10 +1,17 @@
 import { state, saveState } from '../state.js';
-import { uid, esc, safeHref, todayISO, todayDayPT, fmtTimer, fmtDurationShort, plural, toast, toastUndo, dispatchAction } from '../utils.js';
+import { DAYS_PT, uid, esc, todayISO, todayDayPT, fmtTimer, fmtDurationShort, plural, toast, toastUndo, dispatchAction } from '../utils.js';
 import { openModal, closeModal, confirmModal, openActionSheet } from '../ui.js';
 import { icon } from '../icons.js';
 import { restTimer, startRest, adjustRest, stopRest } from '../services/timer.js';
 import { startCustomSession } from '../services/session.js';
-import { DEMO_KEYS, renderExerciseDemoBlock, renderExerciseThumb, getDemoMeta, upgradeExerciseGifInDom } from '../services/exerciseDemos.js';
+import {
+  DEMO_KEYS,
+  renderExerciseDemoBlock,
+  renderExerciseThumb,
+  getDemoMeta,
+  upgradeExerciseGifInDom,
+  hydrateVisibleExerciseGifs
+} from '../services/exerciseDemos.js';
 import { EXERCISE_POOL, getDefaultPoolEntryForName, searchExerciseMediaOnline } from '../services/exercisePool.js';
 import { hasGeminiKey, callGeminiAPI } from '../services/ai.js';
 import { playSfx } from '../services/sound.js';
@@ -16,78 +23,76 @@ const POOL_GROUPS = [
   'Quadríceps', 'Posterior', 'Panturrilha', 'Core'
 ];
 
-const COVER_THEMES = [
-  {
-    id: 'emerald',
-    bg: 'linear-gradient(135deg, #0b2b26 0%, #10493e 52%, #091d1a 100%)',
-    glow: 'radial-gradient(circle at 82% 18%, rgba(64, 234, 196, 0.38), transparent 58%)',
-    accent: '#40eac4',
-    tag: 'Força'
-  },
-  {
-    id: 'amber',
-    bg: 'linear-gradient(135deg, #2b1c0b 0%, #523210 52%, #1d1208 100%)',
-    glow: 'radial-gradient(circle at 82% 18%, rgba(245, 158, 11, 0.40), transparent 58%)',
-    accent: '#fbbf24',
-    tag: 'Pernas'
-  },
-  {
-    id: 'cyan',
-    bg: 'linear-gradient(135deg, #0a1e33 0%, #123c66 52%, #081322 100%)',
-    glow: 'radial-gradient(circle at 82% 18%, rgba(56, 189, 248, 0.40), transparent 58%)',
-    accent: '#38bdf8',
-    tag: 'Puxar'
-  },
-  {
-    id: 'violet',
-    bg: 'linear-gradient(135deg, #1f1135 0%, #3a1d63 52%, #140b24 100%)',
-    glow: 'radial-gradient(circle at 82% 18%, rgba(192, 132, 252, 0.40), transparent 58%)',
-    accent: '#c084fc',
-    tag: 'Mobilidade'
-  },
-  {
-    id: 'rose',
-    bg: 'linear-gradient(135deg, #2d0f1d 0%, #581c36 52%, #1c0912 100%)',
-    glow: 'radial-gradient(circle at 82% 18%, rgba(251, 113, 133, 0.40), transparent 58%)',
-    accent: '#fb7185',
-    tag: 'Treino'
-  }
+/* Paletas luminosas alinhadas ao visual Calm da aba Mente */
+const GROUP_PALETTES = [
+  { id: 'emerald', label: 'Esmeralda', glow: '#3ee8c0', ring: '#2dd4bf', bg: 'rgba(62, 232, 192, 0.16)' },
+  { id: 'violet', label: 'Violeta', glow: '#c084fc', ring: '#a855f7', bg: 'rgba(192, 132, 252, 0.16)' },
+  { id: 'cyan', label: 'Ciano', glow: '#38bdf8', ring: '#60a5fa', bg: 'rgba(56, 189, 248, 0.16)' },
+  { id: 'amber', label: 'Âmbar', glow: '#fbbf24', ring: '#f59e0b', bg: 'rgba(251, 191, 36, 0.15)' },
+  { id: 'rose', label: 'Rosa', glow: '#fb7185', ring: '#f43f5e', bg: 'rgba(251, 113, 133, 0.15)' }
 ];
 
-function getCoverTheme(split, idx = 0) {
-  if (split?.coverTone) {
-    const exact = COVER_THEMES.find(t => t.id === split.coverTone);
-    if (exact) return exact;
-  }
-  const n = String(split?.name || '').toLowerCase();
-  if (/perna|quadr|glút|infer/.test(n)) return COVER_THEMES[1];
-  if (/costa|bícep|puxar|pull/.test(n)) return COVER_THEMES[2];
-  if (/along|mobil/.test(n)) return COVER_THEMES[3];
-  if (/core|cardio|circuito/.test(n)) return COVER_THEMES[4];
-  return COVER_THEMES[idx % COVER_THEMES.length];
+const DEFAULT_GROUP_META = {
+  academia: { label: 'Academia', subtitle: 'Hipertrofia & força · ABC 3×1', ico: 'dumbbell', tone: 'emerald' },
+  casa: { label: 'Casa', subtitle: 'Sem equipamentos · Peso corporal', ico: 'home', tone: 'violet' },
+  praca: { label: 'Praça', subtitle: 'Calistenia · Barras e paralelas', ico: 'trees', tone: 'cyan' }
+};
+
+function getPaletteByTone(tone, idx = 0) {
+  const exact = GROUP_PALETTES.find(p => p.id === tone);
+  if (exact) return exact;
+  return GROUP_PALETTES[idx % GROUP_PALETTES.length];
 }
 
-function getAllWorkoutCards() {
-  const cards = [];
+function getWorkoutGroups() {
   const locs = state.workout?.locations || {};
-  const primaryLocs = ['academia'];
-  // Inclui outras modalidades só se o usuário adicionou ou se tiver no agendamento de hoje
-  const todaySched = getTodayScheduledWorkout();
-  if (todaySched?.loc && todaySched.loc !== 'off' && !primaryLocs.includes(todaySched.loc) && locs[todaySched.loc]) {
-    primaryLocs.push(todaySched.loc);
-  }
-  Object.keys(locs).forEach(k => {
-    if (!['academia', 'casa', 'praca'].includes(k) && !primaryLocs.includes(k)) {
-      primaryLocs.push(k);
-    }
-  });
+  const orderedKeys = ['academia', 'casa', 'praca', ...Object.keys(locs).filter(k => !['academia', 'casa', 'praca'].includes(k))];
+  const groups = [];
 
-  primaryLocs.forEach(locKey => {
-    (locs[locKey]?.splits || []).forEach(split => {
-      cards.push({ locKey, split });
+  orderedKeys.forEach((locKey, idx) => {
+    const loc = locs[locKey];
+    if (!loc) return;
+    const def = DEFAULT_GROUP_META[locKey];
+    const splits = Array.isArray(loc.splits) ? loc.splits : [];
+    const totalExercises = splits.reduce((sum, s) => sum + (s.exercises?.length || 0), 0);
+    groups.push({
+      id: locKey,
+      kind: 'location',
+      label: loc.label || def?.label || locKey,
+      subtitle: loc.subtitle || def?.subtitle || `${plural(splits.length, 'treino', 'treinos')}`,
+      ico: loc.icon || def?.ico || 'dumbbell',
+      palette: getPaletteByTone(loc.coverTone || def?.tone, idx),
+      splitsCount: splits.length,
+      totalExercises,
+      isBuiltIn: ['academia', 'casa', 'praca'].includes(locKey)
     });
   });
-  return cards;
+
+  const stretchRoutines = state.workout?.stretching?.routines || [];
+  const stretchMoves = stretchRoutines.reduce((sum, r) => sum + (r.items?.length || 0), 0);
+  groups.push({
+    id: 'alongamento',
+    kind: 'stretch',
+    label: 'Alongamentos',
+    subtitle: 'Mobilidade pré-treino & relaxamento',
+    ico: 'activity',
+    palette: getPaletteByTone('amber', 3),
+    splitsCount: stretchRoutines.length,
+    totalExercises: stretchMoves,
+    isBuiltIn: true
+  });
+
+  return groups;
+}
+
+function getSplitPalette(split, idx = 0) {
+  if (split?.coverTone) return getPaletteByTone(split.coverTone, idx);
+  const n = String(split?.name || '').toLowerCase();
+  if (/perna|quadr|glút|infer/.test(n)) return getPaletteByTone('amber', idx);
+  if (/costa|bícep|puxar|pull/.test(n)) return getPaletteByTone('cyan', idx);
+  if (/core|cardio|circuito/.test(n)) return getPaletteByTone('rose', idx);
+  if (/ombro|braç|mobil/.test(n)) return getPaletteByTone('violet', idx);
+  return GROUP_PALETTES[idx % GROUP_PALETTES.length];
 }
 
 function getSplitByLocAndId(locKey, splitId) {
@@ -98,10 +103,17 @@ function getSplitByLocAndId(locKey, splitId) {
 function getOpenWorkoutContext() {
   const openLoc = state.ui.openWorkoutLoc || '';
   const openSplitId = state.ui.openWorkoutSplitId || '';
-  if (!openLoc || !openSplitId) return null;
-  if (openLoc === 'alongamento') return { locKey: 'alongamento', split: null };
-  const split = getSplitByLocAndId(openLoc, openSplitId);
-  return split ? { locKey: openLoc, split } : null;
+  if (openLoc === 'alongamento') return { view: 'stretch', locKey: 'alongamento', split: null };
+  if (openLoc && openSplitId) {
+    const split = getSplitByLocAndId(openLoc, openSplitId);
+    if (split) return { view: 'split', locKey: openLoc, split };
+  }
+  const openGroup = state.ui.openWorkoutGroupId || '';
+  if (openGroup === 'alongamento') return { view: 'stretch', locKey: 'alongamento', split: null };
+  if (openGroup && state.workout?.locations?.[openGroup]) {
+    return { view: 'group', locKey: openGroup, split: null };
+  }
+  return { view: 'hub', locKey: '', split: null };
 }
 
 function resolvePoolItem(poolItem) {
@@ -118,7 +130,9 @@ function resolveNameEn(item) {
 function resolveAltNames(item) {
   const pool = getDefaultPoolEntryForName(item?.name, item?.fdbId);
   const en = item?.nameEn || pool?.nameEn || '';
-  const aliases = (pool?.aliases || []).filter(a => a.toLowerCase() !== String(item?.name || '').toLowerCase() && a.toLowerCase() !== en.toLowerCase());
+  const aliases = (pool?.aliases || []).filter(
+    a => a.toLowerCase() !== String(item?.name || '').toLowerCase() && a.toLowerCase() !== en.toLowerCase()
+  );
   return [en, ...aliases.slice(0, 1)].filter(Boolean).join(' · ');
 }
 
@@ -198,19 +212,19 @@ function launchDirectSplit(locKey, split) {
   });
 }
 
-/* -------------------- MODAL: REBUSCAR OUTRA IMAGEM / GIF ONLINE -------------------- */
+/* -------------------- MODAL: REBUSCAR OUTRO GIF FLUIDO ONLINE -------------------- */
 export function openRefetchMediaModal(itemLabel, currentQuery, onSelectUrl) {
   openModal(
-    `Trocar imagem/GIF — ${itemLabel}`,
+    `Trocar GIF — ${itemLabel}`,
     `
       <div class="col">
-        <p class="tiny muted">Busca fotos passo-a-passo (Free Exercise DB) e GIFs animados (ExerciseDB).</p>
+        <p class="tiny muted">Busca GIFs animados fluidos (ExerciseDB) e fotos de apoio.</p>
         <div class="row">
           <input class="input flex-1" id="rfm-q" value="${esc(currentQuery || itemLabel)}" placeholder="Ex: bench press, squat, lat pulldown">
           <button type="button" class="btn btn-sm btn-primary" id="rfm-go">Buscar</button>
         </div>
         <div id="rfm-list" class="grid-2 mt-2">
-          <p class="tiny muted">Buscando opções gratuitas...</p>
+          <p class="tiny muted">Buscando GIFs fluidos...</p>
         </div>
       </div>
     `,
@@ -227,18 +241,18 @@ export function openRefetchMediaModal(itemLabel, currentQuery, onSelectUrl) {
     if (!document.getElementById('rfm-list')) return;
 
     if (!candidates.length) {
-      listEl.innerHTML = `<p class="tiny amber">Nenhuma imagem encontrada para "${esc(q)}". Tente um termo em inglês (ex: "bench press", "squat", "lat pulldown").</p>`;
+      listEl.innerHTML = `<p class="tiny amber">Nenhum GIF encontrado para "${esc(q)}". Tente um termo em inglês (ex: "bench press", "squat", "lat pulldown").</p>`;
       return;
     }
 
     listEl.innerHTML = candidates.map((cand, idx) => `
       <div class="card col" style="gap:6px;padding:8px">
-        <div class="demo-frame compact" style="min-height:84px">
-          <img src="${esc(cand.url)}" alt="${esc(cand.title)}" class="demo-img" style="max-height:100px" loading="lazy" onerror="this.style.opacity='0.2'">
+        <div class="demo-frame compact ${cand.isGif ? 'is-fluid-gif' : ''}" style="min-height:92px">
+          <img src="${esc(cand.url)}" alt="${esc(cand.title)}" class="demo-img" style="max-height:110px" loading="lazy" onerror="this.style.opacity='0.2'">
         </div>
         <div class="tiny bold trunc-1" style="text-transform:capitalize">${esc(cand.title)}</div>
         <div class="between">
-          <span class="tiny dim mono">${esc(cand.source)}</span>
+          <span class="tiny mono ${cand.isGif ? 'primary' : 'dim'}">${esc(cand.source)}</span>
           <button type="button" class="btn btn-xs btn-primary" data-pick-media="${idx}">Usar</button>
         </div>
       </div>
@@ -250,7 +264,7 @@ export function openRefetchMediaModal(itemLabel, currentQuery, onSelectUrl) {
         if (!chosen) return;
         onSelectUrl(chosen.url);
         closeModal();
-        toast('Imagem/GIF atualizada!', 'emerald');
+        toast('GIF atualizado!', 'emerald');
       };
     });
   };
@@ -316,11 +330,11 @@ async function autoCreateExerciseInSplit(name, split, locKey, render) {
   state.ui.poolSearch = '';
   saveState();
   render();
-  toast(mediaUrl ? `"${cleanName}" criado com demonstração!` : `"${cleanName}" criado!`, 'emerald');
+  toast(mediaUrl ? `"${cleanName}" criado com GIF fluido!` : `"${cleanName}" criado!`, 'emerald');
 }
 
-/* -------------------- RENDER: CARD MODERNO DE EXERCÍCIO (GIF SEMPRE À MOSTRA + PT/EN) -------------------- */
-function renderVisualExerciseCard(ex, idx, total, locKey, splitId) {
+/* -------------------- RENDER: CARD DE EXERCÍCIO (GIF FLUIDO SEMPRE À MOSTRA + PT/EN) -------------------- */
+function renderVisualExerciseCard(ex, idx, total) {
   const done = isExerciseDoneToday(ex.id);
   const altLabel = resolveAltNames(ex);
   const shortGrp = shortGroupLabel(ex.group);
@@ -384,135 +398,233 @@ function renderVisualExerciseCard(ex, idx, total, locKey, splitId) {
   `;
 }
 
-/* -------------------- RENDER: HUB PRINCIPAL (TREINO DE HOJE LIMPO + CARDS COM CAPAS) -------------------- */
+/* ==================== NÍVEL 1: HUB DE TREINO (ESTILO CALM DA ABA MENTE — CARDS DE GRUPOS DE TREINO) ==================== */
 function renderWorkoutHub() {
   const today = todayISO();
   const workoutDone = state.tracker.workoutDoneDate === today;
   const sched = getTodayScheduledWorkout();
-  const allCards = getAllWorkoutCards();
+  const groups = getWorkoutGroups();
   const todayExercises = !sched.isOff && sched.split ? sched.split.exercises : [];
-  const todayTotalSets = todayExercises.reduce((sum, ex) => sum + (Number(ex.sets) || 0), 0);
-  const todayTheme = !sched.isOff && sched.split ? getCoverTheme(sched.split, 0) : COVER_THEMES[3];
-  const stretchCount = (state.workout?.stretching?.routines || []).reduce((s, r) => s + (r.items?.length || 0), 0);
+  const todayPal = !sched.isOff && sched.split ? getSplitPalette(sched.split, 0) : GROUP_PALETTES[3];
 
   return `
-    <!-- HERO: TREINO DE HOJE (LIMPO, SEM OPÇÕES POLUINDO) -->
-    <section
-      class="workout-today-hero mb-3"
-      style="background:${todayTheme.glow}, ${todayTheme.bg};border-color:color-mix(in srgb, ${todayTheme.accent} 34%, var(--border-subtle))"
-    >
-      <div class="workout-hero-top">
-        <span class="workout-hero-pill" style="color:${todayTheme.accent};border-color:color-mix(in srgb, ${todayTheme.accent} 40%, transparent)">
-          ${esc(sched.day)} · ${sched.isOff ? 'DESCANSO' : 'TREINO DE HOJE'}
-        </span>
-        ${workoutDone ? `<span class="badge badge-cyan">Concluído ✓</span>` : ''}
-      </div>
-
-      ${!sched.isOff && sched.split ? `
-        <h2 class="workout-hero-title">${esc(sched.split.name)}</h2>
-        <div class="workout-hero-sub">
-          ${plural(todayExercises.length, 'exercício', 'exercícios')} · ${todayTotalSets} séries
-        </div>
-        <div class="workout-hero-actions">
-          <button type="button" class="btn btn-primary workout-start-cta" data-action="workout-start-today">
-            ${icon('play', 14)} Começar Treino
-          </button>
-          <button type="button" class="btn btn-ghost workout-open-list-btn" data-action="workout-open-card" data-loc="${esc(sched.loc)}" data-sid="${esc(sched.split.id)}">
-            Ver exercícios
-          </button>
-        </div>
-      ` : `
-        <h2 class="workout-hero-title">Dia de Descanso</h2>
-        <div class="workout-hero-sub">Recuperação ativa — ou escolha qualquer treino abaixo.</div>
-        <div class="workout-hero-actions">
-          <button type="button" class="btn btn-primary workout-start-cta" data-action="workout-open-stretch">
-            ${icon('play', 14)} Fazer Alongamento
-          </button>
-        </div>
-      `}
-    </section>
-
-    <!-- TREINOS EM CARDS COM CAPAS -->
-    <section class="panel page-workout-panel">
+    <section class="panel panel-hero page-mind-calm page-workout-calm">
       <div class="between mb-3">
         <div>
-          <div class="sec-kicker">Biblioteca de Treinos</div>
-          <div class="sec-title">Seus Treinos</div>
+          <div class="sec-kicker">Escolha seu grupo de treino</div>
+          <div class="sec-title">Treino</div>
         </div>
-        <button type="button" class="btn btn-xs btn-cyan" data-action="split-add">+ Novo</button>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="workout-group-add">+ Grupo</button>
       </div>
 
-      <div class="workout-cover-grid">
-        ${allCards.map(({ locKey, split }, idx) => {
-          const theme = getCoverTheme(split, idx);
-          const isToday = !sched.isOff && sched.loc === locKey && sched.split?.id === split.id;
-          const parts = String(split.name || '').split('—');
-          const shortTitle = parts[0].trim();
-          const focusTitle = parts[1] ? parts[1].trim() : Array.from(new Set((split.exercises || []).map(e => shortGroupLabel(e.group)).filter(Boolean))).slice(0, 3).join(', ');
-          const doneToday = (split.exercises || []).filter(ex => isExerciseDoneToday(ex.id)).length;
-          const totalEx = (split.exercises || []).length;
+      <!-- Card compacto do Treino de Hoje (estética luminosa Calm, sem excesso) -->
+      <div
+        class="workout-calm-today mb-3"
+        style="--orb-glow:${todayPal.glow};--orb-ring:${todayPal.ring};--orb-bg:${todayPal.bg}"
+      >
+        <div class="workout-calm-today-left">
+          <span class="workout-calm-pill">${esc(sched.day)} · ${sched.isOff ? 'DESCANSO' : (workoutDone ? 'FEITO ✓' : 'HOJE')}</span>
+          ${!sched.isOff && sched.split ? `
+            <strong class="workout-calm-today-title trunc-1">${esc(sched.split.name)}</strong>
+            <span class="tiny muted">${plural(todayExercises.length, 'exercício', 'exercícios')}</span>
+          ` : `
+            <strong class="workout-calm-today-title">Recuperação ativa</strong>
+            <span class="tiny muted">Dia de descanso ou mobilidade leve</span>
+          `}
+        </div>
+        <div class="row" style="gap:6px;flex-shrink:0">
+          ${!sched.isOff && sched.split ? `
+            <button type="button" class="btn btn-xs btn-ghost" data-action="workout-open-card" data-loc="${esc(sched.loc)}" data-sid="${esc(sched.split.id)}">Ver</button>
+            <button type="button" class="calm-orb-cta" style="margin:0;padding:7px 14px" data-action="workout-start-today">${icon('play', 11)} Treinar</button>
+          ` : `
+            <button type="button" class="calm-orb-cta" style="margin:0;padding:7px 14px" data-action="workout-open-group" data-group="alongamento">${icon('activity', 11)} Mobilidade</button>
+          `}
+        </div>
+      </div>
+
+      <!-- Carrossel estilo Mente (Calm): Cards de GRUPOS DE TREINOS (entra no card -> vê os treinos dentro!) -->
+      <div class="calm-carousel workout-group-carousel" role="region" aria-label="Grupos de treinos">
+        ${groups.map(grp => {
+          const isTodayGroup = !sched.isOff && sched.loc === grp.id;
+          const countLbl = grp.kind === 'stretch'
+            ? plural(grp.splitsCount, 'rotina', 'rotinas')
+            : plural(grp.splitsCount, 'treino', 'treinos');
 
           return `
-            <button
-              type="button"
-              class="workout-cover-card ${isToday ? 'is-today' : ''}"
-              data-action="workout-open-card"
-              data-loc="${esc(locKey)}"
-              data-sid="${esc(split.id)}"
-            >
-              <div class="workout-cover-art" style="background:${theme.glow}, ${theme.bg}">
-                <span class="workout-cover-ico" style="color:${theme.accent}">${icon('dumbbell', 22)}</span>
-                <span class="workout-cover-badge" style="color:${theme.accent}">${isToday ? 'HOJE' : esc(theme.tag)}</span>
+            <div class="calm-slide">
+              <div class="calm-orb-wrap">
+                <button
+                  type="button"
+                  class="calm-orb-card ${isTodayGroup ? 'is-today-orb' : ''}"
+                  style="--orb-glow:${grp.palette.glow};--orb-ring:${grp.palette.ring};--orb-bg:${grp.palette.bg}"
+                  data-action="workout-open-group"
+                  data-group="${esc(grp.id)}"
+                >
+                  ${isTodayGroup ? `<span class="workout-orb-today-tag">HOJE</span>` : ''}
+                  <div class="calm-orb-visual" aria-hidden="true">
+                    <span class="calm-orb-ring outer"></span>
+                    <span class="calm-orb-ring inner"></span>
+                    <span class="calm-orb-core">
+                      <span style="color:${grp.palette.ring}">${icon(grp.ico, 22)}</span>
+                      <span class="tiny mono bold" style="margin-top:2px">${esc(countLbl)}</span>
+                    </span>
+                  </div>
+                  <div class="calm-orb-name">${esc(grp.label)}</div>
+                  <div class="calm-orb-desc">${esc(grp.subtitle)}</div>
+                  <span class="calm-orb-cta">Entrar ${icon('chevronRight', 12)}</span>
+                </button>
+                ${!grp.isBuiltIn ? `
+                  <div class="calm-orb-tools">
+                    <button type="button" class="btn btn-icon" data-action="workout-group-edit" data-group="${esc(grp.id)}" aria-label="Editar grupo">${icon('edit', 13)}</button>
+                    <button type="button" class="btn btn-icon danger" data-action="workout-group-del" data-group="${esc(grp.id)}" aria-label="Apagar grupo">${icon('trash', 13)}</button>
+                  </div>
+                ` : ''}
               </div>
-              <div class="workout-cover-body">
-                <div class="workout-cover-title">${esc(shortTitle)}</div>
-                <div class="workout-cover-focus">${esc(focusTitle || 'Treino livre')}</div>
-                <div class="workout-cover-meta">
-                  <span>${plural(totalEx, 'exercício', 'exercícios')}</span>
-                  ${doneToday > 0 ? `<span class="primary">${doneToday}/${totalEx}</span>` : ''}
-                </div>
-              </div>
-            </button>
+            </div>
           `;
         }).join('')}
+      </div>
 
-        <!-- CARD COM CAPA: ALONGAMENTOS & MOBILIDADE -->
-        <button
-          type="button"
-          class="workout-cover-card"
-          data-action="workout-open-stretch"
-        >
-          <div class="workout-cover-art" style="background:${COVER_THEMES[3].glow}, ${COVER_THEMES[3].bg}">
-            <span class="workout-cover-ico" style="color:${COVER_THEMES[3].accent}">${icon('activity', 22)}</span>
-            <span class="workout-cover-badge" style="color:${COVER_THEMES[3].accent}">MOBILIDADE</span>
+      <!-- Hub de Atalhos (igual à aba Mente) -->
+      <div class="hub-grid mt-3">
+        <button type="button" class="hub-tile" data-action="workout-open-schedule">
+          <span class="hub-tile-ico">${icon('calendar', 16)}</span>
+          <div class="hub-tile-body">
+            <span class="hub-tile-title">Agenda Semanal</span>
+            <span class="hub-tile-sub">Definir treino de cada dia</span>
           </div>
-          <div class="workout-cover-body">
-            <div class="workout-cover-title">Alongamentos</div>
-            <div class="workout-cover-focus">Pré-treino & Relaxamento</div>
-            <div class="workout-cover-meta">
-              <span>${plural(stretchCount, 'movimento', 'movimentos')}</span>
-            </div>
+          <span class="dim">${icon('chevronRight', 15)}</span>
+        </button>
+
+        <button type="button" class="hub-tile" data-action="open-music-modal">
+          <span class="hub-tile-ico">${icon('music', 16)}</span>
+          <div class="hub-tile-body">
+            <span class="hub-tile-title">Som & Música</span>
+            <span class="hub-tile-sub">Ritmo para o treino</span>
           </div>
+          <span class="dim">${icon('chevronRight', 15)}</span>
         </button>
       </div>
     </section>
   `;
 }
 
-/* -------------------- RENDER: TELA INTERNA DE UM TREINO (MENU DE EXERCÍCIOS COM GIFS VISÍVEIS) -------------------- */
+/* ==================== NÍVEL 2: DENTRO DE UM GRUPO -> SEUS TREINOS ==================== */
+function renderGroupDetailView(locKey) {
+  const loc = state.workout?.locations?.[locKey];
+  if (!loc) return renderWorkoutHub();
+
+  const def = DEFAULT_GROUP_META[locKey];
+  const groupLabel = loc.label || def?.label || locKey;
+  const groupSub = loc.subtitle || def?.subtitle || 'Escolha um treino para ver os exercícios';
+  const splits = Array.isArray(loc.splits) ? loc.splits : [];
+  const sched = getTodayScheduledWorkout();
+
+  return `
+    <section class="panel panel-hero page-mind-calm page-workout-calm">
+      <div class="between mb-3" style="gap:8px">
+        <div class="row flex-1" style="gap:8px;min-width:0">
+          <button type="button" class="btn btn-icon" data-action="workout-close-group" aria-label="Voltar para grupos">${icon('chevronLeft', 18)}</button>
+          <div style="min-width:0">
+            <div class="sec-kicker">Grupo de Treino · ${plural(splits.length, 'treino', 'treinos')}</div>
+            <div class="sec-title trunc-1">${esc(groupLabel)}</div>
+          </div>
+        </div>
+        <div class="row" style="gap:5px;flex-shrink:0">
+          <button type="button" class="btn btn-xs btn-cyan" data-action="split-add" data-loc="${esc(locKey)}">+ Treino</button>
+          <button type="button" class="btn btn-icon" data-action="workout-group-edit" data-group="${esc(locKey)}" aria-label="Editar grupo">${icon('edit', 14)}</button>
+        </div>
+      </div>
+
+      ${groupSub ? `<p class="tiny muted mb-3">${esc(groupSub)}</p>` : ''}
+
+      <div class="workout-split-list">
+        ${splits.map((split, idx) => {
+          const pal = getSplitPalette(split, idx);
+          const isToday = !sched.isOff && sched.loc === locKey && sched.split?.id === split.id;
+          const parts = String(split.name || '').split('—');
+          const shortTitle = parts[0].trim();
+          const focusTitle = parts[1]
+            ? parts[1].trim()
+            : Array.from(new Set((split.exercises || []).map(e => shortGroupLabel(e.group)).filter(Boolean))).slice(0, 3).join(', ');
+          const totalEx = (split.exercises || []).length;
+          const doneToday = (split.exercises || []).filter(ex => isExerciseDoneToday(ex.id)).length;
+          const totalSets = (split.exercises || []).reduce((s, e) => s + (Number(e.sets) || 0), 0);
+
+          return `
+            <div
+              class="workout-split-orb-card ${isToday ? 'is-today' : ''}"
+              style="--orb-glow:${pal.glow};--orb-ring:${pal.ring};--orb-bg:${pal.bg}"
+            >
+              <button
+                type="button"
+                class="workout-split-hit"
+                data-action="workout-open-card"
+                data-loc="${esc(locKey)}"
+                data-sid="${esc(split.id)}"
+              >
+                <div class="workout-split-orb-mini" aria-hidden="true">
+                  <span class="workout-split-orb-ring"></span>
+                  <span class="workout-split-orb-core" style="color:${pal.ring}">${icon('dumbbell', 18)}</span>
+                </div>
+                <div class="workout-split-info">
+                  <div class="row" style="gap:6px;min-width:0">
+                    <strong class="workout-split-title trunc-1">${esc(shortTitle)}</strong>
+                    ${isToday ? `<span class="badge badge-cyan">HOJE</span>` : ''}
+                  </div>
+                  <div class="tiny muted trunc-1">${esc(focusTitle || 'Treino personalizado')}</div>
+                  <div class="tiny mono dim" style="margin-top:2px">
+                    ${plural(totalEx, 'exercício', 'exercícios')} · ${totalSets} séries${doneToday > 0 ? ` · <span class="primary">${doneToday}/${totalEx} feitos</span>` : ''}
+                  </div>
+                </div>
+              </button>
+              <div class="workout-split-actions">
+                <button
+                  type="button"
+                  class="btn btn-icon workout-split-play"
+                  data-action="workout-start-split"
+                  data-loc="${esc(locKey)}"
+                  data-sid="${esc(split.id)}"
+                  aria-label="Começar ${esc(shortTitle)}"
+                  title="Começar treino"
+                >${icon('play', 14)}</button>
+                <button
+                  type="button"
+                  class="btn btn-icon"
+                  data-action="split-menu"
+                  data-loc="${esc(locKey)}"
+                  data-id="${esc(split.id)}"
+                  aria-label="Opções do treino"
+                >${icon('moreVert', 15)}</button>
+              </div>
+            </div>
+          `;
+        }).join('') || `
+          <div class="empty-state-box">
+            <div class="empty-state-title">Nenhum treino neste grupo</div>
+            <div class="empty-state-desc">Adicione o primeiro treino (ex: Treino A, Push, Full Body) para montar seus exercícios.</div>
+            <button type="button" class="btn btn-sm btn-primary mt-2" data-action="split-add" data-loc="${esc(locKey)}">+ Novo Treino</button>
+          </div>
+        `}
+      </div>
+    </section>
+  `;
+}
+
+/* ==================== NÍVEL 3: DENTRO DE UM TREINO -> EXERCÍCIOS COM GIFS FLUIDOS ==================== */
 function renderSplitDetailView(locKey, split) {
   const today = todayISO();
   const workoutDone = state.tracker.workoutDoneDate === today;
   const restActive = restTimer.sec > 0 || !!restTimer.id;
   const exercises = split.exercises || [];
   const exDoneCount = exercises.filter(ex => isExerciseDoneToday(ex.id)).length;
-  const theme = getCoverTheme(split, 0);
+  const pal = getSplitPalette(split, 0);
 
   return `
-    <section class="panel page-workout-panel">
+    <section class="panel panel-hero page-mind-calm page-workout-panel">
       <div class="between mb-3" style="gap:8px">
         <div class="row flex-1" style="gap:8px;min-width:0">
-          <button type="button" class="btn btn-icon" data-action="workout-close-card" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+          <button type="button" class="btn btn-icon" data-action="workout-close-card" aria-label="Voltar para o grupo">${icon('chevronLeft', 18)}</button>
           <div style="min-width:0">
             <div class="sec-kicker" id="workout-done-count">${exDoneCount}/${exercises.length} feitos</div>
             <div class="sec-title trunc-1">${esc(split.name)}</div>
@@ -520,13 +632,13 @@ function renderSplitDetailView(locKey, split) {
         </div>
         <div class="row" style="gap:4px;flex-shrink:0">
           <button type="button" class="btn btn-xs btn-cyan" data-action="open-ex-library">+ Exercício</button>
-          <button type="button" class="btn btn-xs btn-primary" data-action="workout-start-open">${icon('play', 11)} Começar</button>
+          <button type="button" class="btn btn-xs btn-primary" data-action="workout-start-open">${icon('play', 11)} Treinar</button>
           <button type="button" class="btn btn-icon" data-action="split-menu" data-loc="${esc(locKey)}" data-id="${esc(split.id)}" aria-label="Opções do treino">${icon('moreVert', 16)}</button>
         </div>
       </div>
 
       <!-- BARRA COMPACTA DE DESCANSO + CONCLUIR -->
-      <div class="workout-rest-unified mb-3 ${restActive ? 'active' : ''}" style="border-color:color-mix(in srgb, ${theme.accent} 24%, var(--border-subtle))">
+      <div class="workout-rest-unified mb-3 ${restActive ? 'active' : ''}" style="border-color:color-mix(in srgb, ${pal.ring} 28%, var(--border-subtle))">
         <div class="row" style="gap:8px">
           <span class="tiny mono dim">DESCANSO</span>
           <strong class="workout-rest-clock ${restActive ? 'primary' : ''}" id="rest-val">${fmtTimer(restTimer.sec)}</strong>
@@ -545,12 +657,12 @@ function renderSplitDetailView(locKey, split) {
         </div>
       </div>
 
-      <!-- LISTA DE EXERCÍCIOS COM GIF/DEMO SEMPRE VISÍVEL + PT/EN -->
+      <!-- LISTA DE EXERCÍCIOS COM GIF FLUIDO SEMPRE VISÍVEL + PT/EN -->
       <div class="ex-visual-list">
-        ${exercises.map((ex, idx) => renderVisualExerciseCard(ex, idx, exercises.length, locKey, split.id)).join('') || `
+        ${exercises.map((ex, idx) => renderVisualExerciseCard(ex, idx, exercises.length)).join('') || `
           <div class="empty-state-box">
             <div class="empty-state-title">Treino vazio</div>
-            <div class="empty-state-desc">Adicione exercícios da biblioteca com demonstrações em PT e EN.</div>
+            <div class="empty-state-desc">Adicione exercícios da biblioteca com GIFs animados em PT e EN.</div>
             <button type="button" class="btn btn-sm btn-primary mt-2" data-action="open-ex-library">+ Abrir Biblioteca</button>
           </div>
         `}
@@ -559,16 +671,16 @@ function renderSplitDetailView(locKey, split) {
   `;
 }
 
-/* -------------------- RENDER: ALONGAMENTOS COM DEMOS SEMPRE VISÍVEIS + PT/EN -------------------- */
+/* -------------------- RENDER: GRUPO ALONGAMENTOS -------------------- */
 function renderAlongamentoSubTab() {
   const stretch = state.workout.stretching;
   const stretchPool = EXERCISE_POOL.filter(p => p.env === 'alongamento');
 
   return `
-    <section class="panel page-workout-panel">
+    <section class="panel panel-hero page-mind-calm page-workout-panel">
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
-          <button type="button" class="btn btn-icon" data-action="workout-close-card" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+          <button type="button" class="btn btn-icon" data-action="workout-close-group" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
           <div style="min-width:0">
             <div class="sec-kicker">Mobilidade</div>
             <div class="sec-title">Alongamentos</div>
@@ -652,12 +764,156 @@ function renderAlongamentoSubTab() {
 
 export function renderTreino() {
   const ctx = getOpenWorkoutContext();
-  if (ctx?.locKey === 'alongamento') return renderAlongamentoSubTab();
-  if (ctx?.split) return renderSplitDetailView(ctx.locKey, ctx.split);
+  if (ctx.view === 'stretch') return renderAlongamentoSubTab();
+  if (ctx.view === 'split' && ctx.split) return renderSplitDetailView(ctx.locKey, ctx.split);
+  if (ctx.view === 'group' && ctx.locKey) return renderGroupDetailView(ctx.locKey);
   return renderWorkoutHub();
 }
 
-/* -------------------- BIBLIOTECA DE EXERCÍCIOS (COM GIFS SEMPRE VISÍVEIS + PT/EN) -------------------- */
+/* -------------------- MODAL: AGENDA SEMANAL DE TREINOS -------------------- */
+function openWorkoutScheduleModal(render) {
+  const locs = state.workout?.locations || {};
+  const todayDay = todayDayPT();
+  const buildOpts = (curVal) => {
+    const out = [`<option value="off" ${curVal === 'off' ? 'selected' : ''}>Descanso (Off)</option>`];
+    Object.entries(locs).forEach(([locKey, loc]) => {
+      const lbl = loc.label || DEFAULT_GROUP_META[locKey]?.label || locKey;
+      (loc.splits || []).forEach(sp => {
+        const val = `${locKey}::${sp.id}`;
+        out.push(`<option value="${esc(val)}" ${curVal === val ? 'selected' : ''}>${esc(lbl)} · ${esc(sp.name)}</option>`);
+      });
+    });
+    return out.join('');
+  };
+
+  openModal(
+    'Agenda Semanal de Treinos',
+    `
+      <div class="col" style="gap:8px">
+        <p class="tiny muted">Defina qual treino aparece automaticamente em cada dia da semana.</p>
+        ${DAYS_PT.map(day => {
+          const entry = state.workout?.weekSchedule?.[day] || { loc: 'off', splitId: '' };
+          const curVal = (!entry.loc || entry.loc === 'off') ? 'off' : `${entry.loc}::${entry.splitId || ''}`;
+          return `
+            <div class="field mb-0">
+              <label class="label ${day === todayDay ? 'primary' : ''}">${day}${day === todayDay ? ' · Hoje' : ''}</label>
+              <select class="select" data-action="workout-sched-day" data-day="${day}">
+                ${buildOpts(curVal)}
+              </select>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    `,
+    `<button type="button" class="btn btn-primary" data-action="close-modal">Concluir</button>`,
+    { noAutoFocus: true }
+  );
+}
+
+/* -------------------- MODAL: CRIAR / EDITAR GRUPO DE TREINO -------------------- */
+function openGroupModal(locKey, render) {
+  const existing = locKey ? state.workout?.locations?.[locKey] : null;
+  const def = locKey ? DEFAULT_GROUP_META[locKey] : null;
+  const curTone = existing?.coverTone || def?.tone || 'emerald';
+  const curIco = existing?.icon || def?.ico || 'dumbbell';
+  const iconsList = [
+    ['dumbbell', 'Halter'],
+    ['home', 'Casa'],
+    ['trees', 'Ar livre'],
+    ['activity', 'Cardio'],
+    ['flame', 'Intenso'],
+    ['target', 'Foco']
+  ];
+
+  openModal(
+    existing ? 'Editar Grupo de Treino' : 'Novo Grupo de Treino',
+    `
+      <div class="field">
+        <label class="label">Nome do Grupo</label>
+        <input class="input" id="fgrp-n" value="${esc(existing?.label || def?.label || '')}" placeholder="Ex: Academia, Calistenia, Push/Pull/Legs, Corrida">
+      </div>
+      <div class="field">
+        <label class="label">Subtítulo / Descrição</label>
+        <input class="input" id="fgrp-sub" value="${esc(existing?.subtitle || def?.subtitle || '')}" placeholder="Ex: Foco em hipertrofia 4×/semana">
+      </div>
+      <div class="field">
+        <label class="label">Ícone</label>
+        <div class="row-wrap" style="gap:6px">
+          ${iconsList.map(([id, lbl]) => `
+            <button type="button" class="btn btn-xs ${curIco === id ? 'btn-cyan' : 'btn-ghost'}" data-fgrp-ico="${id}">${icon(id, 13)} ${lbl}</button>
+          `).join('')}
+        </div>
+        <input type="hidden" id="fgrp-ico" value="${esc(curIco)}">
+      </div>
+      <div class="field mb-0">
+        <label class="label">Cor da Aura</label>
+        <div class="row-wrap" style="gap:6px">
+          ${GROUP_PALETTES.map(p => `
+            <button type="button" class="btn btn-xs ${curTone === p.id ? 'btn-primary' : 'btn-ghost'}" data-fgrp-tone="${p.id}" style="gap:6px">
+              <span style="width:10px;height:10px;border-radius:50%;background:${p.ring};display:inline-block"></span>
+              ${p.label}
+            </button>
+          `).join('')}
+        </div>
+        <input type="hidden" id="fgrp-tone" value="${esc(curTone)}">
+      </div>
+    `,
+    `<button type="button" class="btn btn-primary" id="fgrp-save">Salvar Grupo</button>`
+  );
+
+  document.querySelectorAll('[data-fgrp-ico]').forEach(btn => {
+    btn.onclick = () => {
+      document.getElementById('fgrp-ico').value = btn.dataset.fgrpIco;
+      document.querySelectorAll('[data-fgrp-ico]').forEach(b => {
+        b.classList.toggle('btn-cyan', b === btn);
+        b.classList.toggle('btn-ghost', b !== btn);
+      });
+    };
+  });
+
+  document.querySelectorAll('[data-fgrp-tone]').forEach(btn => {
+    btn.onclick = () => {
+      document.getElementById('fgrp-tone').value = btn.dataset.fgrpTone;
+      document.querySelectorAll('[data-fgrp-tone]').forEach(b => {
+        b.classList.toggle('btn-primary', b === btn);
+        b.classList.toggle('btn-ghost', b !== btn);
+      });
+    };
+  });
+
+  document.getElementById('fgrp-save').onclick = () => {
+    const label = document.getElementById('fgrp-n').value.trim();
+    if (!label) return toast('Informe o nome do grupo.', 'amber');
+    const subtitle = document.getElementById('fgrp-sub').value.trim();
+    const coverTone = document.getElementById('fgrp-tone').value || 'emerald';
+    const icoVal = document.getElementById('fgrp-ico').value || 'dumbbell';
+
+    state.workout.locations = state.workout.locations || {};
+    if (existing && locKey) {
+      existing.label = label;
+      existing.subtitle = subtitle;
+      existing.coverTone = coverTone;
+      existing.icon = icoVal;
+    } else {
+      const id = uid('grp');
+      state.workout.locations[id] = {
+        label,
+        subtitle,
+        rules: '',
+        coverTone,
+        icon: icoVal,
+        splits: []
+      };
+      state.ui.openWorkoutGroupId = id;
+    }
+    saveState();
+    closeModal();
+    render();
+    toast(existing ? 'Grupo atualizado!' : 'Grupo criado!', 'emerald');
+  };
+}
+
+/* -------------------- BIBLIOTECA DE EXERCÍCIOS (COM GIFS FLUIDOS + PT/EN) -------------------- */
 function renderInlineCatalogItemsHtml() {
   const groupFilter = state.ui.poolGroupFilter || 'Todos';
   const query = (state.ui.poolSearch || '').trim().toLowerCase();
@@ -673,7 +929,7 @@ function renderInlineCatalogItemsHtml() {
       <div class="card between" style="padding:9px 12px;border-color:var(--primary-line)">
         <div style="min-width:0">
           <div class="small bold primary trunc-1">Criar "${esc(state.ui.poolSearch.trim())}"</div>
-          <div class="tiny muted">Busca demonstração online automaticamente.</div>
+          <div class="tiny muted">Busca GIF animado automaticamente.</div>
         </div>
         <button type="button" class="btn btn-xs btn-primary" data-action="ex-auto-create">${icon('sparkles', 12)} Criar</button>
       </div>
@@ -734,7 +990,7 @@ function openExerciseLibraryModal(render) {
           `).join('')}
         </div>
 
-        <div class="col" id="pool-inline-list" style="gap:7px;max-height:54vh;overflow-y:auto">
+        <div class="col" id="pool-inline-list" style="gap:7px;max-height:52dvh;overflow-y:auto">
           ${renderInlineCatalogItemsHtml()}
         </div>
       </div>
@@ -745,6 +1001,8 @@ function openExerciseLibraryModal(render) {
     `,
     { noAutoFocus: true, preserveScroll: true }
   );
+
+  hydrateVisibleExerciseGifs(document.getElementById('pool-inline-list'));
 }
 
 /* -------------------- MODAIS -------------------- */
@@ -769,21 +1027,22 @@ function openDemoModalWithRefetch(item, onUpdateUrl) {
 }
 
 function openSplitModal(locKey, split, render) {
+  const targetLoc = locKey || state.ui.openWorkoutGroupId || 'academia';
   const curTone = split?.coverTone || 'emerald';
   openModal(
     split ? 'Editar Treino' : 'Novo Treino',
     `
       <div class="field">
         <label class="label">Nome do Treino</label>
-        <input class="input" id="fsp-n" value="${esc(split ? split.name : '')}" placeholder="Ex: Treino D — Braços e Ombros">
+        <input class="input" id="fsp-n" value="${esc(split ? split.name : '')}" placeholder="Ex: Treino A — Peito, Ombro e Tríceps">
       </div>
       <div class="field mb-0">
-        <label class="label">Cor da Capa</label>
-        <div class="row-wrap" style="gap:8px">
-          ${COVER_THEMES.map(t => `
-            <button type="button" class="btn btn-xs ${curTone === t.id ? 'btn-primary' : 'btn-ghost'}" data-fsp-tone="${t.id}" style="gap:6px">
-              <span style="width:10px;height:10px;border-radius:50%;background:${t.accent};display:inline-block"></span>
-              ${t.tag}
+        <label class="label">Cor da Aura</label>
+        <div class="row-wrap" style="gap:6px">
+          ${GROUP_PALETTES.map(p => `
+            <button type="button" class="btn btn-xs ${curTone === p.id ? 'btn-primary' : 'btn-ghost'}" data-fsp-tone="${p.id}" style="gap:6px">
+              <span style="width:10px;height:10px;border-radius:50%;background:${p.ring};display:inline-block"></span>
+              ${p.label}
             </button>
           `).join('')}
         </div>
@@ -811,10 +1070,10 @@ function openSplitModal(locKey, split, render) {
       split.name = name;
       split.coverTone = coverTone;
     } else {
-      const targetLoc = locKey || 'academia';
-      state.workout.locations[targetLoc] = state.workout.locations[targetLoc] || { rules: '', splits: [] };
+      state.workout.locations[targetLoc] = state.workout.locations[targetLoc] || { label: targetLoc, rules: '', splits: [] };
       const id = uid('sp');
       state.workout.locations[targetLoc].splits.push({ id, name, coverTone, exercises: [] });
+      state.ui.openWorkoutGroupId = targetLoc;
       state.ui.openWorkoutLoc = targetLoc;
       state.ui.openWorkoutSplitId = id;
     }
@@ -850,10 +1109,10 @@ function openExerciseModal(split, exercise, render) {
       </div>
       <div class="field"><label class="label">Nota técnica</label><input class="input" id="fex-no" value="${esc(exercise ? exercise.note : '')}"></div>
       <div class="field mb-0">
-        <label class="label">URL de GIF / Imagem</label>
+        <label class="label">URL de GIF Animado</label>
         <div class="row">
           <input class="input flex-1" id="fex-mu" value="${esc(exercise ? exercise.mediaUrl : '')}" placeholder="https://...gif">
-          <button type="button" class="btn btn-xs btn-cyan" id="fex-refetch">Buscar</button>
+          <button type="button" class="btn btn-xs btn-cyan" id="fex-refetch">Buscar GIF</button>
         </div>
       </div>
     `,
@@ -945,7 +1204,7 @@ function openStretchItemModal(rt, item, render) {
       </div>
       <div class="grid-2">
         <div class="field"><label class="label">Duração (s)</label><input class="input" type="number" min="5" id="fsi-s" value="${esc(item ? item.durationSec : 45)}"></div>
-        <div class="field"><label class="label">URL GIF / Imagem</label><input class="input" id="fsi-m" value="${esc(item ? item.mediaUrl : '')}"></div>
+        <div class="field"><label class="label">URL GIF</label><input class="input" id="fsi-m" value="${esc(item ? item.mediaUrl : '')}"></div>
       </div>
       <div class="field mb-0"><label class="label">Instrução</label><input class="input" id="fsi-no" value="${esc(item ? item.note : '')}"></div>
     `,
@@ -972,23 +1231,70 @@ function openStretchItemModal(rt, item, render) {
 
 /* -------------------- EVENTOS -------------------- */
 const CLICK_ACTIONS = {
-  'workout-open-card': (el, render) => {
-    state.ui.openWorkoutLoc = el.dataset.loc || 'academia';
-    state.ui.openWorkoutSplitId = el.dataset.sid || '';
+  'workout-open-group': (el, render) => {
+    const grp = el.dataset.group || 'academia';
+    state.ui.openWorkoutGroupId = grp;
+    state.ui.openWorkoutLoc = grp === 'alongamento' ? 'alongamento' : '';
+    state.ui.openWorkoutSplitId = '';
+    haptic('light');
     playSfx('click');
     render();
   },
-  'workout-open-stretch': (_, render) => {
-    state.ui.openWorkoutLoc = 'alongamento';
-    state.ui.openWorkoutSplitId = 'alongamento';
-    playSfx('click');
-    render();
-  },
-  'workout-close-card': (_, render) => {
+  'workout-close-group': (_, render) => {
+    state.ui.openWorkoutGroupId = '';
     state.ui.openWorkoutLoc = '';
     state.ui.openWorkoutSplitId = '';
     playSfx('click');
     render();
+  },
+  'workout-group-add': (_, render) => openGroupModal(null, render),
+  'workout-group-edit': (el, render) => openGroupModal(el.dataset.group, render),
+  'workout-group-del': (el, render) => {
+    const grp = el.dataset.group;
+    if (!grp || ['academia', 'casa', 'praca', 'alongamento'].includes(grp)) return;
+    confirmModal('Excluir Grupo', 'Remover este grupo e todos os seus treinos?', () => {
+      delete state.workout.locations[grp];
+      if (state.ui.openWorkoutGroupId === grp) state.ui.openWorkoutGroupId = '';
+      if (state.ui.openWorkoutLoc === grp) {
+        state.ui.openWorkoutLoc = '';
+        state.ui.openWorkoutSplitId = '';
+      }
+      saveState();
+      render();
+      toast('Grupo removido.', '');
+    });
+  },
+  'workout-open-schedule': (_, render) => openWorkoutScheduleModal(render),
+  'workout-open-card': (el, render) => {
+    const loc = el.dataset.loc || state.ui.openWorkoutGroupId || 'academia';
+    state.ui.openWorkoutGroupId = loc;
+    state.ui.openWorkoutLoc = loc;
+    state.ui.openWorkoutSplitId = el.dataset.sid || '';
+    haptic('light');
+    playSfx('click');
+    render();
+  },
+  'workout-open-stretch': (_, render) => {
+    state.ui.openWorkoutGroupId = 'alongamento';
+    state.ui.openWorkoutLoc = 'alongamento';
+    state.ui.openWorkoutSplitId = '';
+    playSfx('click');
+    render();
+  },
+  'workout-close-card': (_, render) => {
+    // Volta do treino para o grupo de treinos!
+    if (state.ui.openWorkoutLoc && state.ui.openWorkoutLoc !== 'alongamento') {
+      state.ui.openWorkoutGroupId = state.ui.openWorkoutLoc;
+    }
+    state.ui.openWorkoutLoc = '';
+    state.ui.openWorkoutSplitId = '';
+    playSfx('click');
+    render();
+  },
+  'workout-start-split': (el) => {
+    const locKey = el.dataset.loc || state.ui.openWorkoutGroupId || 'academia';
+    const split = getSplitByLocAndId(locKey, el.dataset.sid);
+    if (split) launchDirectSplit(locKey, split);
   },
   'workout-start-today': () => {
     const sched = getTodayScheduledWorkout();
@@ -1019,7 +1325,7 @@ const CLICK_ACTIONS = {
     render();
   },
   'split-menu': (el, render) => {
-    const locKey = el.dataset.loc || 'academia';
+    const locKey = el.dataset.loc || state.ui.openWorkoutGroupId || 'academia';
     const split = getSplitByLocAndId(locKey, el.dataset.id);
     if (!split) return;
     openActionSheet({
@@ -1038,7 +1344,7 @@ const CLICK_ACTIONS = {
             toast(`Definido para ${todayDay}!`, 'emerald');
           }
         },
-        { label: 'Editar nome e capa', iconHtml: icon('edit', 15), onClick: () => openSplitModal(locKey, split, render) },
+        { label: 'Editar nome e cor', iconHtml: icon('edit', 15), onClick: () => openSplitModal(locKey, split, render) },
         { label: 'Novo exercício manual', iconHtml: icon('plus', 15), onClick: () => openExerciseModal(split, null, render) },
         {
           label: 'Excluir treino',
@@ -1058,7 +1364,7 @@ const CLICK_ACTIONS = {
       ]
     });
   },
-  'split-add': (_, render) => openSplitModal('academia', null, render),
+  'split-add': (el, render) => openSplitModal(el?.dataset?.loc || state.ui.openWorkoutGroupId || 'academia', null, render),
   'open-ex-library': (_, render) => openExerciseLibraryModal(render),
   'pool-group': (el, render) => {
     state.ui.poolGroupFilter = el.dataset.group;
@@ -1152,7 +1458,7 @@ const CLICK_ACTIONS = {
     openActionSheet({
       title: ex.name,
       actions: [
-        { label: 'Trocar GIF / Imagem', iconHtml: icon('refresh', 15), tone: 'accent', onClick: () => openRefetchMediaModal(ex.name, resolveNameEn(ex) || ex.name, (url) => { ex.mediaUrl = url; saveState(); render(); }) },
+        { label: 'Trocar GIF animado', iconHtml: icon('refresh', 15), tone: 'accent', onClick: () => openRefetchMediaModal(ex.name, resolveNameEn(ex) || ex.name, (url) => { ex.mediaUrl = url; saveState(); render(); }) },
         { label: 'Editar exercício', iconHtml: icon('edit', 15), onClick: () => openExerciseModal(split, ex, render) },
         { label: 'Registrar carga', iconHtml: icon('dumbbell', 15), onClick: () => openLoadLogModal(ex, render) },
         ...(idx > 0 ? [{ label: 'Subir na lista', iconHtml: icon('chevronLeft', 15), onClick: () => CLICK_ACTIONS['ex-move']({ dataset: { id: ex.id, dir: '-1' } }, render) }] : []),
@@ -1270,6 +1576,9 @@ export function handleTreinoInput(act, el) {
   if (act !== 'pool-search') return false;
   state.ui.poolSearch = el.value;
   const list = document.getElementById('pool-inline-list');
-  if (list) list.innerHTML = renderInlineCatalogItemsHtml();
+  if (list) {
+    list.innerHTML = renderInlineCatalogItemsHtml();
+    hydrateVisibleExerciseGifs(list);
+  }
   return true;
 }

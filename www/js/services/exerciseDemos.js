@@ -1,14 +1,50 @@
 import { esc, safeHref, extractYouTubeId } from '../utils.js';
-import { fdbFrames, getDefaultPoolEntryForName, searchExerciseMediaOnline } from './exercisePool.js';
+import { fdbFrames, getDefaultPoolEntryForName, findBestFluidGifUrl } from './exercisePool.js';
 import { state, saveState } from '../state.js';
 
-const gifLookupCache = new Map();
+const gifInFlight = new Map();
+const gifSessionMiss = new Set();
+
+function ensureGifCache() {
+  if (!state.workout) return {};
+  if (!state.workout.gifCache || typeof state.workout.gifCache !== 'object') {
+    state.workout.gifCache = {};
+  }
+  return state.workout.gifCache;
+}
+
+function getCacheKeyForItem(item) {
+  const poolEntry = getDefaultPoolEntryForName(item?.name, item?.fdbId);
+  if (poolEntry?.id) return poolEntry.id;
+  const q = String(item?.gifQuery || item?.nameEn || item?.enQuery || item?.name || '').toLowerCase().trim();
+  return q ? `q:${q}` : '';
+}
+
+function getCachedFluidGif(item) {
+  const cache = ensureGifCache();
+  const key = getCacheKeyForItem(item);
+  if (key && cache[key] && /\.gif(\?|$)/i.test(cache[key])) {
+    return cache[key];
+  }
+  return '';
+}
+
+function setCachedFluidGif(item, url) {
+  if (!url || !/\.gif(\?|$)/i.test(url)) return;
+  const cache = ensureGifCache();
+  const key = getCacheKeyForItem(item);
+  if (key) {
+    cache[key] = url;
+    saveState({ notify: false });
+  }
+}
 
 /**
- * Demonstrações visuais híbridas:
- * 1) GIF/imagem salva pelo usuário (mediaUrl)
- * 2) Fotos reais animadas (0.jpg <-> 1.jpg) do free-exercise-db (fdbId)
- * 3) Fallback automático 100% offline em SVG biomecânico animado caso a imagem falhe ou esteja offline!
+ * Demonstrações visuais híbridas com prioridade total a GIFs animados fluidos:
+ * 1) GIF/imagem salva pelo usuário (mediaUrl) ou override
+ * 2) GIF fluido multi-frame em cache (ExerciseDB v1 OSS — static.exercisedb.dev/media/*.gif)
+ * 3) Auto-hidratação em background para GIF fluido real assim que o card/modal entra na tela
+ * 4) Fallback offline garantido (fotos free-exercise-db ou SVG biomecânico animado)
  */
 const DEMO_META = {
   push: {
@@ -206,35 +242,72 @@ export function getDemoMeta(key, name = '') {
 export function resolveExerciseImages(item) {
   const poolEntry = getDefaultPoolEntryForName(item?.name, item?.fdbId);
   const cachedOverride = poolEntry?.id ? state.workout?.poolMediaOverrides?.[poolEntry.id] : '';
-  const href = safeHref(item?.mediaUrl || cachedOverride || '');
+  const cachedGif = getCachedFluidGif(item);
+  const href = safeHref(item?.mediaUrl || cachedOverride || cachedGif || '');
   const ytId = extractYouTubeId(href);
-  if (href && ytId) return { kind: 'youtube', ytId, href };
+  if (href && ytId) return { kind: 'youtube', ytId, href, isFluidGif: false };
   if (href) {
     if (/\/0\.jpg(\?|$)/i.test(href)) {
-      return { kind: 'frames', frames: [href, href.replace(/\/0\.jpg/i, '/1.jpg')], href };
+      return { kind: 'frames', frames: [href, href.replace(/\/0\.jpg/i, '/1.jpg')], href, isFluidGif: false };
     }
-    return { kind: 'image', url: href, href };
+    return { kind: 'image', url: href, href, isFluidGif: /\.gif(\?|$)/i.test(href) };
   }
 
   const fdbId = item?.fdbId || poolEntry?.fdbId || '';
   if (fdbId) {
     const frames = fdbFrames(fdbId);
-    return { kind: 'frames', frames, href: frames[0] };
+    return { kind: 'frames', frames, href: frames[0], isFluidGif: false };
   }
-  return { kind: 'svg', href: '' };
+  return { kind: 'svg', href: '', isFluidGif: false };
+}
+
+async function resolveFluidGifWithDedup(item) {
+  const existing = getCachedFluidGif(item);
+  if (existing) return existing;
+
+  const key = getCacheKeyForItem(item);
+  if (!key || gifSessionMiss.has(key)) return '';
+
+  if (gifInFlight.has(key)) {
+    return gifInFlight.get(key);
+  }
+
+  const promise = findBestFluidGifUrl(item)
+    .then(url => {
+      gifInFlight.delete(key);
+      if (url) {
+        setCachedFluidGif(item, url);
+      } else {
+        gifSessionMiss.add(key);
+      }
+      return url || '';
+    })
+    .catch(() => {
+      gifInFlight.delete(key);
+      return '';
+    });
+
+  gifInFlight.set(key, promise);
+  return promise;
 }
 
 /**
- * Thumbnail moderno sempre visível nos cards de exercício e na biblioteca.
- * Exibe as 2 fotos animadas do free-exercise-db (ou GIF salvo pelo usuário) com fallback SVG instantâneo.
+ * Thumbnail sempre visível nos cards de exercício e na biblioteca.
+ * Exibe imediatamente o GIF fluido (se já em cache) ou marca data-gif-pending="1"
+ * para hidratar automaticamente em segundo plano para um GIF fluido completo!
  */
 export function renderExerciseThumb(item) {
   const meta = getDemoMeta(item?.demoKey, item?.name);
   const resolved = resolveExerciseImages(item);
+  const poolEntry = getDefaultPoolEntryForName(item?.name, item?.fdbId);
+  const gifQuery = item?.gifQuery || poolEntry?.gifQuery || poolEntry?.enQuery || item?.nameEn || item?.enQuery || item?.name || '';
+  const pendingAttrs = (!resolved.isFluidGif && resolved.kind !== 'youtube' && gifQuery)
+    ? `data-gif-pending="1" data-gif-query="${esc(gifQuery)}" data-gif-name="${esc(item?.name || '')}" data-gif-fdb="${esc(item?.fdbId || poolEntry?.fdbId || '')}"`
+    : '';
 
   if (resolved.kind === 'image') {
     return `
-      <div class="ex-thumb-box">
+      <div class="ex-thumb-box ${resolved.isFluidGif ? 'is-fluid-gif' : ''}" ${pendingAttrs}>
         <img src="${esc(resolved.url)}" alt="" class="ex-thumb-img" loading="lazy" decoding="async" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
         <div class="ex-thumb-fallback" style="display:none">${meta.svg}</div>
       </div>
@@ -242,7 +315,7 @@ export function renderExerciseThumb(item) {
   }
   if (resolved.kind === 'frames' && resolved.frames.length >= 2) {
     return `
-      <div class="ex-thumb-box demo-flipbook">
+      <div class="ex-thumb-box demo-flipbook" ${pendingAttrs}>
         <img src="${esc(resolved.frames[0])}" alt="" class="ex-thumb-img flip-a" loading="lazy" decoding="async" onerror="this.parentElement.classList.add('img-failed')">
         <img src="${esc(resolved.frames[1])}" alt="" class="ex-thumb-img flip-b" loading="lazy" decoding="async" onerror="this.style.display='none'">
         <div class="flip-fallback ex-thumb-fallback">${meta.svg}</div>
@@ -250,64 +323,92 @@ export function renderExerciseThumb(item) {
     `;
   }
   return `
-    <div class="ex-thumb-box ex-thumb-svg-only">
+    <div class="ex-thumb-box ex-thumb-svg-only" ${pendingAttrs}>
       ${meta.svg}
     </div>
   `;
 }
 
 /**
- * Só busca GIF online automaticamente quando o exercício NÃO possui fdbId auditado
- * e exige alta correspondência de palavras-chave para nunca mostrar exercício errado.
+ * Hidrata em paralelo (até 4 por vez) todos os cards de exercício visíveis na tela,
+ * substituindo previews de 2 quadros por GIFs animados fluidos completos do ExerciseDB!
+ */
+export function hydrateVisibleExerciseGifs(root = document) {
+  if (typeof document === 'undefined' || !root) return;
+  const nodes = Array.from(root.querySelectorAll('.ex-thumb-box[data-gif-pending="1"]'));
+  if (!nodes.length) return;
+
+  let cursor = 0;
+  const concurrency = 4;
+
+  const worker = async () => {
+    while (cursor < nodes.length) {
+      const box = nodes[cursor++];
+      if (!box || !box.isConnected || box.dataset.gifPending !== '1') continue;
+      box.dataset.gifPending = 'loading';
+
+      const item = {
+        name: box.dataset.gifName || '',
+        gifQuery: box.dataset.gifQuery || '',
+        fdbId: box.dataset.gifFdb || ''
+      };
+
+      const url = await resolveFluidGifWithDedup(item);
+      if (!url || !box.isConnected) {
+        if (box.isConnected) box.dataset.gifPending = 'done';
+        continue;
+      }
+
+      // Pré-carrega o GIF antes de trocar o DOM para transição instantânea sem flicker
+      const pre = new Image();
+      pre.decoding = 'async';
+      pre.onload = () => {
+        if (!box.isConnected) return;
+        box.classList.remove('demo-flipbook', 'ex-thumb-svg-only', 'img-failed');
+        box.classList.add('is-fluid-gif');
+        box.dataset.gifPending = 'done';
+        const fallback = box.querySelector('.ex-thumb-fallback')?.outerHTML || '';
+        box.innerHTML = `<img src="${esc(url)}" alt="" class="ex-thumb-img" decoding="async" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex'">${fallback}`;
+      };
+      pre.onerror = () => {
+        if (box.isConnected) box.dataset.gifPending = 'done';
+      };
+      pre.src = url;
+    }
+  };
+
+  for (let i = 0; i < Math.min(concurrency, nodes.length); i++) {
+    worker();
+  }
+}
+
+/**
+ * Atualiza a visualização ampliada (Modal de Demo ou Sessão Guiada) para o GIF animado fluido real.
+ * Funciona para TODOS os exercícios — inclusive os que possuem fdbId (substituindo 2 quadros por GIF fluido!).
  */
 export async function upgradeExerciseGifInDom(item, containerId) {
   try {
     if (!item?.name) return;
-    const poolEntry = getDefaultPoolEntryForName(item.name, item.fdbId);
-    // Se já tem fdbId auditado (free-exercise-db), mantém os frames reais sem sobrescrever por busca solta!
-    if (item.fdbId || poolEntry?.fdbId) return;
-
     const current = resolveExerciseImages(item);
-    if (current.kind === 'image' || current.kind === 'youtube') return;
+    if (current.kind === 'youtube' || current.isFluidGif) return;
 
-    const query = item.nameEn || item.enQuery || item.name;
-    const key = String(query).toLowerCase().trim();
-    if (!key) return;
-
-    let matchedUrl = gifLookupCache.get(key);
-    if (matchedUrl === undefined) {
-      const results = await searchExerciseMediaOnline(query);
-      const qWords = key.split(/\s+/).filter(w => w.length > 2);
-      const best = results.find(r => {
-        const title = String(r.title || '').toLowerCase();
-        const hits = qWords.filter(w => title.includes(w)).length;
-        return qWords.length ? hits >= Math.min(2, qWords.length) : false;
-      });
-      matchedUrl = best ? best.url : '';
-      gifLookupCache.set(key, matchedUrl);
-    }
-
-    if (!matchedUrl) return;
-    if (item && typeof item === 'object' && !item.mediaUrl) {
-      item.mediaUrl = matchedUrl;
-    }
-    saveState({ notify: false });
+    const gifUrl = await resolveFluidGifWithDedup(item);
+    if (!gifUrl) return;
 
     const wrap = document.getElementById(containerId);
     if (!wrap) return;
     const frame = wrap.querySelector('.demo-frame');
-    if (frame) {
-      if (/\/0\.jpg(\?|$)/i.test(matchedUrl)) {
-        frame.classList.add('demo-flipbook');
-        frame.innerHTML = `
-          <img src="${esc(matchedUrl)}" alt="" class="demo-img flip-a" decoding="async">
-          <img src="${esc(matchedUrl.replace(/\/0\.jpg/i, '/1.jpg'))}" alt="" class="demo-img flip-b" decoding="async">
-        `;
-      } else {
-        frame.classList.remove('demo-flipbook');
-        frame.innerHTML = `<img src="${esc(matchedUrl)}" alt="Execução — ${esc(item.name)}" class="demo-img" decoding="async">`;
-      }
-    }
+    if (!frame) return;
+
+    const pre = new Image();
+    pre.decoding = 'async';
+    pre.onload = () => {
+      if (!frame.isConnected) return;
+      frame.classList.remove('demo-flipbook', 'img-failed');
+      frame.classList.add('is-fluid-gif');
+      frame.innerHTML = `<img src="${esc(gifUrl)}" alt="Execução — ${esc(item.name)}" class="demo-img" decoding="async">`;
+    };
+    pre.src = gifUrl;
   } catch (err) {}
 }
 
@@ -329,6 +430,9 @@ export function preloadExerciseMedia(item) {
         img.decoding = 'async';
         img.src = src;
       });
+    }
+    if (!resolved.isFluidGif && item?.name) {
+      resolveFluidGifWithDedup(item).catch(() => {});
     }
   } catch (err) {}
 }
@@ -352,7 +456,7 @@ export function renderExerciseDemoBlock(item, { compact = false, showRefetch = f
     `;
   } else if (resolved.kind === 'image') {
     visualHtml = `
-      <div class="demo-frame ${compact ? 'compact' : ''}">
+      <div class="demo-frame ${resolved.isFluidGif ? 'is-fluid-gif' : ''} ${compact ? 'compact' : ''}">
         <img src="${esc(resolved.url)}" alt="Execução de ${esc(item?.name || 'exercício')}" class="demo-img" decoding="async" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
         <div style="display:none;width:100%">${meta.svg}</div>
       </div>
@@ -383,7 +487,7 @@ export function renderExerciseDemoBlock(item, { compact = false, showRefetch = f
       ${visualHtml}
       <div class="tiny muted mt-2">${esc(item?.note || meta.cue)}</div>
       <div class="row-wrap mt-2" style="justify-content:center">
-        ${showRefetch ? `<button type="button" class="btn btn-xs btn-cyan" ${refetchAttrs}>↻ Rebuscar outra imagem/GIF</button>` : ''}
+        ${showRefetch ? `<button type="button" class="btn btn-xs btn-cyan" ${refetchAttrs}>↻ Trocar GIF</button>` : ''}
         <a class="btn btn-xs btn-ghost" href="${esc(ytSearch)}" target="_blank" rel="noopener noreferrer">YouTube ↗</a>
       </div>
     </div>

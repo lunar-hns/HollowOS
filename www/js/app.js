@@ -22,6 +22,7 @@ import { handleSaudeClick } from './modules/saude.js';
 import { renderDieta, handleDietaClick, handleDietaChange, handleDietaInput } from './modules/dieta.js';
 import { renderEstudos, handleEstudosClick, handleEstudosChange } from './modules/estudos.js';
 import { renderTreino, handleTreinoClick, handleTreinoChange, handleTreinoInput } from './modules/treino.js';
+import { hydrateVisibleExerciseGifs } from './services/exerciseDemos.js';
 import { renderMente, handleMenteClick } from './modules/mente.js';
 import { renderDiario, handleDiarioClick, handleDiarioChange, handleDiarioInput } from './modules/diario.js';
 import { renderProjetos, handleProjetosClick } from './modules/projetos.js';
@@ -32,20 +33,21 @@ import { tabGearButton, handleTabConfigClick } from './services/tabConfig.js';
 /* -------------------- MAPA DE ABAS -------------------- */
 function renderRotinaTab() {
   const rawSub = state.subTabs.routine || 'hoje';
-  const sub = ['hoje', 'tarefas', 'noticias'].includes(rawSub) ? rawSub : 'hoje';
-  const pendingTasks = getPendingTasksCount();
+  const sub = ['hoje', 'rotinas', 'habitos', 'noticias'].includes(rawSub) ? rawSub : 'hoje';
   const subNav = `
     <div class="tab-subbar">
       <div class="sub-tabs" role="tablist" aria-label="Visões da aba Início">
         <button type="button" role="tab" aria-selected="${sub === 'hoje'}" class="sub-tab ${sub === 'hoje' ? 'active' : ''}" data-action="routine-sub" data-sub="hoje">Hoje</button>
-        <button type="button" role="tab" aria-selected="${sub === 'tarefas'}" class="sub-tab ${sub === 'tarefas' ? 'active' : ''}" data-action="routine-sub" data-sub="tarefas">Tarefas${pendingTasks > 0 ? ` <span class="sub-tab-badge">${pendingTasks}</span>` : ''}</button>
+        <button type="button" role="tab" aria-selected="${sub === 'rotinas'}" class="sub-tab ${sub === 'rotinas' ? 'active' : ''}" data-action="routine-sub" data-sub="rotinas">Rotinas</button>
+        <button type="button" role="tab" aria-selected="${sub === 'habitos'}" class="sub-tab ${sub === 'habitos' ? 'active' : ''}" data-action="routine-sub" data-sub="habitos">Hábitos</button>
         <button type="button" role="tab" aria-selected="${sub === 'noticias'}" class="sub-tab ${sub === 'noticias' ? 'active' : ''}" data-action="routine-sub" data-sub="noticias">Notícias</button>
       </div>
       ${tabGearButton('01')}
     </div>
   `;
 
-  if (sub === 'tarefas') return subNav + renderTrackerAndRoutines('tarefas');
+  if (sub === 'rotinas') return subNav + renderTrackerAndRoutines('rotinas');
+  if (sub === 'habitos') return subNav + renderTrackerAndRoutines('habitos');
   if (sub === 'noticias') return subNav + renderNoticiasSection(render);
   return subNav + renderTrackerAndRoutines('hoje');
 }
@@ -364,9 +366,10 @@ function getFabActions() {
   }
 
   if (tab === '04') {
+    const openGroup = state.ui.openWorkoutGroupId || '';
     const openLoc = state.ui.openWorkoutLoc || '';
     const openSid = state.ui.openWorkoutSplitId || '';
-    if (openLoc === 'alongamento') {
+    if (openGroup === 'alongamento' || openLoc === 'alongamento') {
       return [
         { action: 'str-routine-add', label: 'Nova rotina', ico: 'activity', tone: 'accent' },
         { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'violet' },
@@ -381,11 +384,18 @@ function getFabActions() {
         { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'violet' }
       ];
     }
+    if (openGroup) {
+      return [
+        { action: 'split-add', label: 'Novo treino neste grupo', ico: 'dumbbell', tone: 'accent', dataset: { loc: openGroup } },
+        { action: 'workout-start-today', label: 'Treino de hoje', ico: 'play', tone: 'amber' },
+        { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'violet' }
+      ];
+    }
     return [
-      { action: 'workout-start-today', label: 'Começar treino', ico: 'play', tone: 'accent' },
-      { action: 'split-add', label: 'Novo treino', ico: 'dumbbell', tone: 'cyan' },
+      { action: 'workout-group-add', label: 'Novo grupo de treino', ico: 'layers', tone: 'accent' },
+      { action: 'workout-start-today', label: 'Começar treino de hoje', ico: 'play', tone: 'amber' },
       { action: 'workout-open-stretch', label: 'Alongamentos', ico: 'activity', tone: 'violet' },
-      { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'amber' }
+      { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'cyan' }
     ];
   }
 
@@ -526,6 +536,7 @@ export function render() {
     const prevScrollY = isSameTab ? window.scrollY : 0;
 
     main.innerHTML = renderGroupSwitcher() + renderTab();
+    hydrateVisibleExerciseGifs(main);
 
     if (!isSameTab) {
       lastRenderedTabKey = tabKey;

@@ -366,41 +366,103 @@ function estimateTargetsFromBio(bio, goal = 'manter') {
   return { kcal, proteinG };
 }
 
-/* ==================== RENDER: PAINEL DE MACROS MINIMALISTA (YAZIO STYLE) ==================== */
+/* ==================== VISUAL DE REFEIÇÕES (ICONE + AURA POR HORÁRIO) ==================== */
+function getMealVisualMeta(meal, idx = 0) {
+  const key = String(meal?.slotKey || '').toLowerCase();
+  const name = String(meal?.name || '').toLowerCase();
+  if (key === 'cafe' || /caf[eé]|manh/.test(name)) {
+    return { ico: 'coffee', color: '#fbbf24', bg: 'rgba(251, 191, 36, 0.15)' };
+  }
+  if (key === 'almoco' || /almo[cç]/.test(name)) {
+    return { ico: 'sun', color: '#3ee8c0', bg: 'rgba(62, 232, 192, 0.15)' };
+  }
+  if (key === 'lanche' || /lanche|tarde|pr[eé]/.test(name)) {
+    return { ico: 'sparkles', color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.15)' };
+  }
+  if (key === 'jantar' || /jantar|noite|ceia/.test(name)) {
+    return { ico: 'moon', color: '#c084fc', bg: 'rgba(192, 132, 252, 0.15)' };
+  }
+  const fallbacks = [
+    { ico: 'utensils', color: '#3ee8c0', bg: 'rgba(62, 232, 192, 0.15)' },
+    { ico: 'flame', color: '#fb7185', bg: 'rgba(251, 113, 133, 0.15)' },
+    { ico: 'coffee', color: '#fbbf24', bg: 'rgba(251, 191, 36, 0.15)' },
+    { ico: 'moon', color: '#c084fc', bg: 'rgba(192, 132, 252, 0.15)' }
+  ];
+  return fallbacks[idx % fallbacks.length];
+}
+
+/* ==================== RENDER: PAINEL LUMINOSO DE CALORIAS & MACROS ==================== */
 function renderNutritionSummaryCard(nut, title = 'Hoje') {
   const t = state.diet.targets || { kcal: 2100, proteinG: 140, carbsG: 220, fatG: 65, fiberG: 28 };
   const pct = (v, goal) => Math.min(100, goal ? Math.round((v / goal) * 100) : 0);
+  const kcalPct = pct(nut.kcal, t.kcal);
+  const remKcal = Math.max(0, (Number(t.kcal) || 0) - nut.kcal);
+  const overKcal = nut.kcal > (Number(t.kcal) || 0) ? nut.kcal - (Number(t.kcal) || 0) : 0;
+  const ringR = 42;
+  const ringCirc = 2 * Math.PI * ringR;
+  const ringOffset = ringCirc * (1 - kcalPct / 100);
 
   return `
-    <div class="macro-header mb-3">
-      <div class="between">
-        <span class="tiny mono muted">${esc(title)}</span>
-        <span class="mono bold primary" style="font-size:14px;font-variant-numeric:tabular-nums">${nut.kcal} <span class="tiny dim">/ ${t.kcal} kcal</span></span>
-      </div>
-      <div class="prog"><i style="width:${pct(nut.kcal, t.kcal)}%"></i></div>
+    <div class="diet-hero-stage mb-3">
+      <div class="diet-hero-grid">
+        <div class="diet-kcal-ring-wrap">
+          <svg class="diet-kcal-svg" viewBox="0 0 104 104" aria-hidden="true">
+            <circle class="diet-ring-track" cx="52" cy="52" r="${ringR}" />
+            <circle
+              class="diet-ring-fill ${overKcal > 0 ? 'over' : ''}"
+              cx="52"
+              cy="52"
+              r="${ringR}"
+              stroke-dasharray="${ringCirc.toFixed(2)}"
+              stroke-dashoffset="${ringOffset.toFixed(2)}"
+            />
+          </svg>
+          <div class="diet-kcal-center">
+            <strong class="diet-kcal-val">${nut.kcal}</strong>
+            <span class="diet-kcal-unit">de ${t.kcal}</span>
+            <span class="diet-kcal-rem ${overKcal > 0 ? 'amber' : 'primary'}">
+              ${overKcal > 0 ? `+${overKcal}` : (remKcal === 0 ? 'Meta ✓' : `-${remKcal}`)}
+            </span>
+          </div>
+        </div>
 
-      <div class="macro-cols">
-        <div class="macro-col">
-          <div class="between"><span class="tiny dim mono">PROT</span><strong class="tiny mono primary">${nut.proteinG}/${t.proteinG}g</strong></div>
-          <div class="prog"><i style="width:${pct(nut.proteinG, t.proteinG)}%"></i></div>
-        </div>
-        <div class="macro-col">
-          <div class="between"><span class="tiny dim mono">CARB</span><strong class="tiny mono">${nut.carbsG}/${t.carbsG}g</strong></div>
-          <div class="prog"><i style="width:${pct(nut.carbsG, t.carbsG)}%"></i></div>
-        </div>
-        <div class="macro-col">
-          <div class="between"><span class="tiny dim mono">GORD</span><strong class="tiny mono">${nut.fatG}/${t.fatG}g</strong></div>
-          <div class="prog amber-bar"><i style="width:${pct(nut.fatG, t.fatG)}%"></i></div>
+        <div class="diet-macros-stack">
+          <div class="diet-macro-row">
+            <div class="between">
+              <span class="diet-macro-lbl"><i style="background:#3ee8c0"></i>Proteína</span>
+              <span class="tiny mono"><strong>${nut.proteinG}</strong><span class="dim">/${t.proteinG}g</span></span>
+            </div>
+            <div class="diet-macro-bar"><i style="width:${pct(nut.proteinG, t.proteinG)}%;background:#3ee8c0"></i></div>
+          </div>
+
+          <div class="diet-macro-row">
+            <div class="between">
+              <span class="diet-macro-lbl"><i style="background:#38bdf8"></i>Carbo</span>
+              <span class="tiny mono"><strong>${nut.carbsG}</strong><span class="dim">/${t.carbsG}g</span></span>
+            </div>
+            <div class="diet-macro-bar"><i style="width:${pct(nut.carbsG, t.carbsG)}%;background:#38bdf8"></i></div>
+          </div>
+
+          <div class="diet-macro-row">
+            <div class="between">
+              <span class="diet-macro-lbl"><i style="background:#fbbf24"></i>Gordura</span>
+              <span class="tiny mono"><strong>${nut.fatG}</strong><span class="dim">/${t.fatG}g</span></span>
+            </div>
+            <div class="diet-macro-bar"><i style="width:${pct(nut.fatG, t.fatG)}%;background:#fbbf24"></i></div>
+          </div>
         </div>
       </div>
 
       <details class="macro-micros">
-        <summary class="tiny mono dim" style="cursor:pointer">Fibras & micros</summary>
+        <summary class="between tiny mono dim" style="cursor:pointer;list-style:none">
+          <span>${esc(title)} · Fibras ${nut.fiberG}/${t.fiberG}g</span>
+          <span class="primary">Micros ▾</span>
+        </summary>
         <div class="row-wrap mt-2" style="gap:6px">
           <span class="badge">Fibras ${nut.fiberG}/${t.fiberG}g</span>
-          <span class="badge">Fe ${nut.ironMg}mg</span>
-          <span class="badge">Ca ${nut.calciumMg}mg</span>
-          <span class="badge">K ${nut.potassiumMg}mg</span>
+          <span class="badge">Ferro ${nut.ironMg}mg</span>
+          <span class="badge">Cálcio ${nut.calciumMg}mg</span>
+          <span class="badge">Potássio ${nut.potassiumMg}mg</span>
           <span class="badge">Vit. C ${nut.vitCMg}mg</span>
         </div>
       </details>
@@ -429,27 +491,25 @@ function renderSubNav(activeSubTab) {
   `;
 }
 
-/* ==================== SUB-ABA 1: HUB PRINCIPAL DE DIETA (BARRAS PREENCHENDO CONFORME COMPLETA) ==================== */
+/* ==================== SUB-ABA 1: HUB PRINCIPAL DE DIETA (VISUAL RICO + BARRAS AO VIVO) ==================== */
 function renderTodaySubTab() {
   const todayDay = todayDayPT();
   const doneMeals = state.diet.meals.filter(m => m.done);
   const doneCount = doneMeals.length;
   const consumedNut = sumNutrition(doneMeals.map(estimateMealNutrition));
-  const plannedNut = sumNutrition(state.diet.meals.map(estimateMealNutrition));
-  const titleLabel = plannedNut.kcal > 0
-    ? `Consumido hoje · meta ${state.diet.targets?.kcal || 2100}`
-    : `Consumido hoje · ${todayDay}`;
+  const titleLabel = `${todayDay} · ${doneCount}/${state.diet.meals.length} feitas`;
 
   return `
-    <section class="panel panel-hero page-diet-panel">
-      <div class="between mb-2">
+    <section class="panel panel-hero page-diet-panel page-diet-luminous">
+      <div class="between mb-3" style="gap:8px">
         <div>
           <div class="sec-kicker" id="diet-done-kicker">${todayDay} · ${doneCount}/${state.diet.meals.length} feitas</div>
           <div class="sec-title">Dieta</div>
         </div>
-        <div class="row" style="gap:5px">
+        <div class="row" style="gap:5px;flex-shrink:0">
           <button type="button" class="btn btn-xs btn-cyan" data-action="diet-quick-food-open">+ Alimento</button>
-          <button type="button" class="btn btn-sm btn-primary" data-action="open-kitchen-mode">${icon('flame', 13)} Cozinha</button>
+          <button type="button" class="btn btn-xs btn-primary" data-action="open-kitchen-mode">${icon('flame', 12)} Cozinha</button>
+          ${tabGearButton('02')}
         </div>
       </div>
 
@@ -457,55 +517,79 @@ function renderTodaySubTab() {
         ${renderNutritionSummaryCard(consumedNut, titleLabel)}
       </div>
 
-      <div class="list-stack">
-        ${state.diet.meals.map(meal => {
+      <div class="between mb-2">
+        <span class="label mb-0">Refeições de Hoje</span>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="meal-add">+ Refeição</button>
+      </div>
+
+      <div class="diet-meal-list">
+        ${state.diet.meals.map((meal, idx) => {
           const plannedCombo = meal.slotKey ? getComboForTodaySlot(meal.slotKey) : null;
           const todayFoods = getMealTodayFoods(meal);
           const nut = estimateMealNutrition(meal);
           const hasNut = nut.kcal > 0;
           const summaryName = getMealSummaryLabel(meal);
+          const vis = getMealVisualMeta(meal, idx);
 
-          const metaParts = [
-            `<span>${esc(meal.time)}</span>`,
-            hasNut ? `<span class="primary">${nut.kcal} kcal · ${nut.proteinG}g P</span>` : '',
-            `<span class="dim">${esc(summaryName)}</span>`
-          ].filter(Boolean).join('<span class="meta-sep">·</span>');
+          return `
+            <article
+              class="diet-meal-card ${meal.done ? 'is-done' : ''}"
+              style="--meal-color:${vis.color};--meal-bg:${vis.bg}"
+            >
+              <button
+                type="button"
+                class="diet-meal-check-wrap"
+                data-action="meal-toggle"
+                data-id="${esc(meal.id)}"
+                aria-label="Marcar ${esc(meal.name)}"
+                aria-pressed="${meal.done}"
+              >
+                <span class="diet-meal-orb">${meal.done ? icon('check', 16) : icon(vis.ico, 16)}</span>
+              </button>
 
-          const leftActions = [
-            { label: 'Montar', ico: 'utensils', tone: 'accent', action: 'meal-swap-sheet', attrs: { id: meal.id } },
-            { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'meal-edit', attrs: { id: meal.id } },
-            { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'meal-del', attrs: { id: meal.id } }
-          ];
+              <button
+                type="button"
+                class="diet-meal-main"
+                data-action="meal-swap-sheet"
+                data-id="${esc(meal.id)}"
+              >
+                <div class="diet-meal-top">
+                  <strong class="diet-meal-title trunc-1">${esc(meal.name)}</strong>
+                  <span class="diet-meal-time">${esc(meal.time)}</span>
+                </div>
+                <div class="diet-meal-summary trunc-1">${esc(summaryName)}</div>
+                <div class="diet-meal-macros">
+                  ${hasNut
+                    ? `<span class="diet-kcal-chip">${nut.kcal} kcal</span><span class="diet-prot-chip">${nut.proteinG}g P</span>${nut.carbsG ? `<span class="tiny mono dim">${nut.carbsG}g C</span>` : ''}`
+                    : `<span class="tiny primary">Toque para montar +</span>`}
+                </div>
+              </button>
 
-          return renderSwipeRow({
-            id: meal.id,
-            cls: meal.done ? 'is-done' : '',
-            surfaceAttrs: `data-action="meal-swap-sheet" data-id="${esc(meal.id)}" role="button" tabindex="0"`,
-            leadingHtml: `<button type="button" class="chk ${meal.done ? 'on' : ''}" data-action="meal-toggle" data-id="${esc(meal.id)}" aria-label="Marcar ${esc(meal.name)}" aria-pressed="${meal.done}">${meal.done ? '✓' : ''}</button>`,
-            titleHtml: esc(meal.name),
-            metaHtml: metaParts,
-            trailingHtml: (!todayFoods.length && plannedCombo)
-              ? `<button type="button" class="btn btn-icon" data-action="open-kitchen-mode" data-id="${esc(plannedCombo.id)}" aria-label="Cozinhar" title="Abrir na Cozinha">${icon('flame', 14)}</button>`
-              : `<span class="dim">${icon('chevronRight', 14)}</span>`,
-            rightSwipe: {
-              label: meal.done ? 'Desfazer' : 'Feito',
-              ico: 'check',
-              tone: 'accent',
-              action: 'meal-toggle',
-              attrs: { id: meal.id }
-            },
-            leftActions
-          });
+              <div class="diet-meal-side">
+                ${(!todayFoods.length && plannedCombo)
+                  ? `<button type="button" class="btn btn-icon" data-action="open-kitchen-mode" data-id="${esc(plannedCombo.id)}" aria-label="Cozinhar" title="Abrir na Cozinha">${icon('flame', 14)}</button>`
+                  : `<button type="button" class="btn btn-icon" data-action="meal-swap-sheet" data-id="${esc(meal.id)}" aria-label="Editar alimentos">${icon('plus', 14)}</button>`}
+              </div>
+            </article>
+          `;
         }).join('')}
       </div>
 
-      <!-- ATALHOS EM GRID 2x2 COMPACTO -->
+      <!-- ATALHOS EM GRID 2x2 -->
       <div class="hub-grid mt-3">
         <button type="button" class="hub-tile" data-action="diet-sub" data-sub="cardapio">
           <span class="hub-tile-ico">${icon('utensils', 15)}</span>
           <span class="hub-tile-body">
             <span class="hub-tile-title">Pratos</span>
             <span class="hub-tile-sub">${plural(state.diet.combos.length, 'salvo', 'salvos')} · ${RECIPE_POOL.length} rec.</span>
+          </span>
+        </button>
+
+        <button type="button" class="hub-tile" data-action="diet-sub" data-sub="plan">
+          <span class="hub-tile-ico">${icon('calendar', 15)}</span>
+          <span class="hub-tile-body">
+            <span class="hub-tile-title">Semana</span>
+            <span class="hub-tile-sub">Cardápio Seg–Dom</span>
           </span>
         </button>
 
@@ -521,15 +605,7 @@ function renderTodaySubTab() {
           <span class="hub-tile-ico">${icon('sparkles', 15)}</span>
           <span class="hub-tile-body">
             <span class="hub-tile-title">Gerar Plano</span>
-            <span class="hub-tile-sub">Cardápio</span>
-          </span>
-        </button>
-
-        <button type="button" class="hub-tile" data-action="open-kitchen-mode">
-          <span class="hub-tile-ico">${icon('flame', 15)}</span>
-          <span class="hub-tile-body">
-            <span class="hub-tile-title">Cozinha</span>
-            <span class="hub-tile-sub">Receitas + timers</span>
+            <span class="hub-tile-sub">IA + Offline</span>
           </span>
         </button>
       </div>
@@ -558,10 +634,13 @@ function renderPlanSubTab(subNav) {
   return `
     ${subNav}
     <section class="panel page-diet-panel">
-      <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Planejamento</div>
-          <div class="sec-title">Cardápio da Semana</div>
+      <div class="between mb-3" style="gap:8px">
+        <div class="row" style="gap:8px">
+          <button type="button" class="btn btn-icon" data-action="diet-sub" data-sub="today" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+          <div>
+            <div class="sec-kicker">Planejamento</div>
+            <div class="sec-title">Cardápio da Semana</div>
+          </div>
         </div>
         <div class="row" style="gap:4px">
           <button type="button" class="btn btn-xs btn-cyan" data-action="diet-autofill" data-mode="weekdays">Seg–Sex</button>
@@ -909,6 +988,7 @@ export function renderBioimpedancePanel() {
 export function renderDieta() {
   const rawSub = state.subTabs.diet || 'today';
   if (rawSub === 'cardapio' || rawSub === 'recipes') return renderCardapioSubTab('');
+  if (rawSub === 'plan' || rawSub === 'week') return renderPlanSubTab('');
   if (rawSub === 'prep') return renderPrepSubTab('');
   return renderTodaySubTab();
 }
@@ -1772,23 +1852,25 @@ const CLICK_ACTIONS = {
     saveState();
 
     const kicker = document.getElementById('diet-done-kicker');
-    const row = el.closest('.swipe-row');
+    const card = el.closest('.diet-meal-card') || el.closest('.swipe-row');
     const macroWrap = document.getElementById('diet-macro-wrap');
-    if (kicker && row) {
-      const chk = el.classList.contains('chk') ? el : row.querySelector('.chk');
-      if (chk) {
-        chk.classList.toggle('on', meal.done);
-        chk.setAttribute('aria-pressed', String(meal.done));
-        chk.textContent = meal.done ? '✓' : '';
+    if (kicker && card) {
+      card.classList.toggle('is-done', meal.done);
+      const orb = card.querySelector('.diet-meal-orb');
+      if (orb) {
+        const idx = state.diet.meals.findIndex(m => m.id === meal.id);
+        const vis = getMealVisualMeta(meal, Math.max(0, idx));
+        orb.innerHTML = meal.done ? icon('check', 16) : icon(vis.ico, 16);
       }
-      row.classList.toggle('is-done', meal.done);
+      const btn = card.querySelector('.diet-meal-check-wrap') || el;
+      btn?.setAttribute('aria-pressed', String(meal.done));
       const doneMeals = state.diet.meals.filter(m => m.done);
       kicker.textContent = `${todayDayPT()} · ${doneMeals.length}/${state.diet.meals.length} feitas`;
       if (macroWrap) {
         const consumedNut = sumNutrition(doneMeals.map(estimateMealNutrition));
         macroWrap.innerHTML = renderNutritionSummaryCard(
           consumedNut,
-          `Consumido hoje · meta ${state.diet.targets?.kcal || 2100}`
+          `${todayDayPT()} · ${doneMeals.length}/${state.diet.meals.length} feitas`
         );
       }
       return;

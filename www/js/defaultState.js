@@ -85,10 +85,13 @@ export function createDefaultState() {
       },
       customThemes: [],
       activeRoutineId: 'rt_manha',
+      hojeRoutineExpanded: false,
+      hojeHabitsExpanded: false,
       lowBattery: false,
       autoTimer: true,
       radarFilter: 'Todos',
       activeWorkoutLoc: 'academia',
+      openWorkoutGroupId: '',
       activeSplitIds: {
         academia: 'sp_ac_a',
         casa: 'sp_ca_a',

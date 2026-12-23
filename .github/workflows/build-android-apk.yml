@@ -39,9 +39,7 @@ jobs:
           java-version: '21'
 
       - name: Instalar dependências Capacitor
-        run: |
-          npm install
-          npm install --no-save @capacitor/local-notifications@^8.0.0 @capacitor/geolocation@^8.0.0 @capacitor/camera@^8.0.0 || true
+        run: npm install
 
       - name: Criar projeto Android (se ainda não existir)
         run: |

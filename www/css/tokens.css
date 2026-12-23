@@ -150,9 +150,9 @@
   --dur-slow: 260ms;
 
   /* --- Layout & Safe Areas --- */
-  --top-h: 52px;
-  --nav-h: 40px;
-  --mob-nav-h: 60px;
+  --top-h: 50px;
+  --nav-h: 38px;
+  --mob-nav-h: 58px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
@@ -363,9 +363,13 @@
 :root[data-mode="light"][data-surface="glass"] .settings-section,
 :root[data-mode="light"][data-surface="glass"] .ex-visual-card,
 :root[data-mode="light"][data-surface="glass"] .workout-cover-card,
+:root[data-mode="light"][data-surface="glass"] .workout-split-orb-card,
+:root[data-mode="light"][data-surface="glass"] .diet-meal-card,
+:root[data-mode="light"][data-surface="glass"] .diet-hero-stage,
 :root[data-mode="light"][data-surface="glass"] .mantra-banner,
-:root[data-mode="light"][data-surface="glass"] .routine-active-banner {
-  background: rgba(244, 247, 251, 0.74);
+:root[data-mode="light"][data-surface="glass"] .routine-active-banner,
+:root[data-mode="light"][data-surface="glass"] .routine-compact-bar {
+  background: rgba(244, 247, 251, 0.78);
   border-color: rgba(15, 23, 42, 0.085);
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.82);
 }
@@ -417,6 +421,7 @@ body {
   font-size: var(--text-base);
   line-height: 1.45;
   min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;

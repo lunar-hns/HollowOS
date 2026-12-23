@@ -2669,23 +2669,23 @@ html[data-animations="off"] *::after {
 
 @media (max-width: 720px) {
   :root {
-    --top-h: 54px;
+    --top-h: 48px;
     --nav-h: 0px;
-    --mob-nav-h: 62px;
+    --mob-nav-h: 58px;
   }
 
   body {
     padding-top: calc(var(--top-h) + var(--safe-top));
-    padding-bottom: calc(var(--mob-nav-h) + var(--safe-bottom));
+    padding-bottom: 0;
   }
 
   .container {
-    padding: 10px 10px calc(96px + env(safe-area-inset-bottom, 0px));
+    padding: 8px 11px calc(var(--mob-nav-h) + var(--safe-bottom) + 70px);
   }
 
   .panel {
-    padding: 11px 12px;
-    margin-bottom: 10px;
+    padding: 12px 12px;
+    margin-bottom: 9px;
   }
 
   .topbar {
@@ -2694,42 +2694,43 @@ html[data-animations="off"] *::after {
   }
 
   .brand-title {
-    font-size: 14px;
+    font-size: 13.5px;
     letter-spacing: 0.05em;
   }
 
   .brand-mark {
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
   }
 
   .top-act-btn {
-    min-width: var(--touch-min);
-    min-height: var(--touch-min);
+    min-width: 38px;
+    min-height: 38px;
     padding: 0;
   }
 
   .btn-sm {
-    min-height: 40px;
+    min-height: 38px;
   }
 
   .btn-icon {
-    min-width: 40px;
-    min-height: 40px;
-    width: 40px;
-    height: 40px;
+    min-width: 36px;
+    min-height: 36px;
+    width: 36px;
+    height: 36px;
   }
 
   .tab-gear-btn {
-    min-width: var(--touch-min);
-    min-height: var(--touch-min);
-    width: var(--touch-min);
-    height: var(--touch-min);
+    min-width: 38px;
+    min-height: 38px;
+    width: 38px;
+    height: 38px;
   }
 
   .sub-tab {
-    min-height: 38px;
-    padding: 8px 11px;
+    min-height: 34px;
+    padding: 6px 10px;
+    font-size: 10px;
   }
 
   /* Evita zoom acidental em inputs no mobile WebView/iOS */
@@ -2765,17 +2766,30 @@ html[data-animations="off"] *::after {
   }
 
   .kpi-card {
-    padding: 10px 10px;
-    min-height: 76px;
+    padding: 8px 10px;
+    min-height: 60px;
+    gap: 4px;
   }
 
   .kpi-val {
-    font-size: 13.5px;
+    font-size: 14px;
   }
 
   .kpi-pill {
     font-size: 9px;
     padding: 2px 5px;
+  }
+
+  .tracker-table th,
+  .tracker-table td {
+    padding: 6px 2px;
+    font-size: 10px;
+  }
+
+  .t-dot {
+    width: 24px;
+    height: 24px;
+    font-size: 10px;
   }
 
   .hide-mob {
@@ -3130,14 +3144,14 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
 
 @media (max-width: 720px) {
   .app-fab {
-    right: 16px;
-    bottom: calc(var(--mob-nav-h) + var(--safe-bottom) + 14px);
-    width: 56px;
-    height: 56px;
+    right: 14px;
+    bottom: calc(var(--mob-nav-h) + var(--safe-bottom) + 12px);
+    width: 50px;
+    height: 50px;
   }
 
   body:has(#music-mini-bar:not(.hidden)) .app-fab {
-    bottom: calc(var(--mob-nav-h) + var(--safe-bottom) + 76px);
+    bottom: calc(var(--mob-nav-h) + var(--safe-bottom) + 72px);
   }
 }
 
@@ -5542,5 +5556,649 @@ body:has(.kitchen-overlay:not(.hidden)) .fab-backdrop {
     width: 76px;
     height: 76px;
     min-height: 76px !important;
+  }
+}
+
+/* ==================== V6.6: HOJE COMPACTO (ROTINA + HÁBITOS), TREINO CALM, DIETA LUMINOSA & GIFS FLUIDOS ==================== */
+
+/* 1. Cards compactos e minimizáveis na página Hoje */
+.compact-module-card {
+  padding: 11px 12px;
+}
+
+.compact-mod-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.compact-mod-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  background: none;
+  border: none;
+  padding: 2px 0;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.compact-mod-ico {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.compact-mod-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.compact-mod-chev {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+.compact-play-ico {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  border-radius: 50% !important;
+  background: var(--accent-soft) !important;
+  border: 1px solid var(--accent-line) !important;
+  color: var(--accent) !important;
+}
+
+.compact-next-pill {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+
+.compact-next-pill:hover {
+  border-color: var(--accent-line);
+}
+
+.routine-compact-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--accent);
+}
+
+/* Strip compacta de hábitos de hoje */
+.habit-quick-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.habit-quick-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.habit-quick-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
+}
+
+.habit-quick-pill:active {
+  transform: scale(0.95);
+}
+
+.habit-quick-pill.on {
+  background: var(--accent-soft-hi);
+  border-color: var(--accent-line);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.habit-quick-pill.part {
+  border-color: var(--accent-line);
+  color: var(--text);
+}
+
+.habit-quick-dot {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.habit-quick-pill.on .habit-quick-dot {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+/* 2. Treino com estética Calm (igual à aba Mente) + Grupos -> Treinos */
+.workout-calm-today {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in srgb, var(--orb-ring, var(--accent)) 36%, var(--border-subtle));
+  background: radial-gradient(circle at 12% 50%, var(--orb-bg, var(--accent-soft)), var(--surface-2) 72%);
+}
+
+.workout-calm-today-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.workout-calm-pill {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--orb-ring, var(--accent));
+  text-transform: uppercase;
+}
+
+.workout-calm-today-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.workout-orb-today-tag {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--orb-ring, var(--accent));
+  color: #070b0a;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.calm-orb-card {
+  position: relative;
+}
+
+.calm-orb-card.is-today-orb {
+  border-color: var(--orb-ring, var(--accent));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--orb-ring, var(--accent)) 35%, transparent);
+}
+
+.workout-split-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.workout-split-orb-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in srgb, var(--orb-ring, var(--accent)) 28%, var(--border-subtle));
+  background: radial-gradient(circle at 8% 50%, var(--orb-bg, var(--accent-soft)), var(--surface-2) 64%);
+  transition: border-color 0.16s ease, transform 0.15s var(--ease-out);
+}
+
+.workout-split-orb-card:hover {
+  border-color: var(--orb-ring, var(--accent));
+}
+
+.workout-split-orb-card.is-today {
+  border-color: var(--orb-ring, var(--accent));
+}
+
+.workout-split-hit {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.workout-split-orb-mini {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.workout-split-orb-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--orb-glow, var(--accent)) 24%, transparent), transparent 72%);
+  border: 1px solid color-mix(in srgb, var(--orb-ring, var(--accent)) 45%, transparent);
+}
+
+.workout-split-orb-core {
+  position: relative;
+  z-index: 1;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--orb-glow, var(--accent)) 18%, var(--surface-1));
+  border: 1px solid var(--orb-ring, var(--accent));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.workout-split-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.workout-split-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.workout-split-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.workout-split-play {
+  background: color-mix(in srgb, var(--orb-ring, var(--accent)) 18%, transparent) !important;
+  color: var(--orb-ring, var(--accent)) !important;
+  border: 1px solid color-mix(in srgb, var(--orb-ring, var(--accent)) 40%, transparent) !important;
+  border-radius: 50% !important;
+}
+
+/* 3. Dieta Luminosa (Anel de Calorias + Macros Coloridos + Cards de Refeições) */
+.diet-hero-stage {
+  padding: 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border-subtle));
+  background:
+    radial-gradient(circle at 18% 35%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 62%),
+    radial-gradient(circle at 92% 85%, rgba(56, 189, 248, 0.10), transparent 55%),
+    var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.diet-hero-grid {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.diet-kcal-ring-wrap {
+  position: relative;
+  width: 102px;
+  height: 102px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.diet-kcal-svg {
+  width: 102px;
+  height: 102px;
+  transform: rotate(-90deg);
+}
+
+.diet-ring-track {
+  fill: none;
+  stroke: var(--surface-3);
+  stroke-width: 8;
+}
+
+.diet-ring-fill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 8;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 6px var(--accent-glow));
+  transition: stroke-dashoffset 0.45s var(--ease-out);
+}
+
+.diet-ring-fill.over {
+  stroke: var(--warn);
+  filter: none;
+}
+
+.diet-kcal-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.1;
+}
+
+.diet-kcal-val {
+  font-family: var(--mono);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.diet-kcal-unit {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  color: var(--dim);
+  margin-top: 1px;
+}
+
+.diet-kcal-rem {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.diet-macros-stack {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.diet-macro-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.diet-macro-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.diet-macro-lbl > i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.diet-macro-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.diet-macro-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  transition: width 0.35s var(--ease-out);
+}
+
+.diet-meal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.diet-meal-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in srgb, var(--meal-color, var(--accent)) 24%, var(--border-subtle));
+  background: radial-gradient(circle at 6% 50%, var(--meal-bg, var(--accent-soft)), var(--surface-2) 55%);
+  transition: border-color 0.16s ease, opacity 0.18s ease, transform 0.14s ease;
+}
+
+.diet-meal-card:hover {
+  border-color: color-mix(in srgb, var(--meal-color, var(--accent)) 55%, var(--border-default));
+}
+
+.diet-meal-card.is-done {
+  opacity: 0.76;
+  border-color: var(--accent-line);
+}
+
+.diet-meal-card.is-done .diet-meal-title {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.diet-meal-check-wrap {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.diet-meal-orb {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--meal-color, var(--accent)) 18%, var(--surface-1));
+  border: 1.5px solid color-mix(in srgb, var(--meal-color, var(--accent)) 55%, transparent);
+  color: var(--meal-color, var(--accent));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.18s ease, color 0.18s ease, transform 0.14s ease;
+}
+
+.diet-meal-card.is-done .diet-meal-orb {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.diet-meal-check-wrap:active .diet-meal-orb {
+  transform: scale(0.9);
+}
+
+.diet-meal-main {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text);
+}
+
+.diet-meal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.diet-meal-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.diet-meal-time {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--dim);
+  flex-shrink: 0;
+}
+
+.diet-meal-summary {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.diet-meal-macros {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.diet-kcal-chip {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--meal-color, var(--accent)) 18%, transparent);
+  color: var(--meal-color, var(--accent));
+}
+
+.diet-prot-chip {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.diet-meal-side {
+  flex-shrink: 0;
+}
+
+/* 4. GIFs fluidos (ExerciseDB em fundo limpo sem cortar membros) */
+.ex-thumb-box.is-fluid-gif,
+.demo-frame.is-fluid-gif {
+  background: #ffffff;
+  border-color: var(--border-default);
+}
+
+.ex-thumb-box.is-fluid-gif .ex-thumb-img {
+  object-fit: contain;
+  padding: 2px;
+}
+
+.demo-frame.is-fluid-gif .demo-img {
+  object-fit: contain;
+  max-height: 240px;
+  width: 100%;
+}
+
+/* 5. Proporções equilibradas do carrossel Calm (Mente & Treino) no mobile */
+@media (max-width: 720px) {
+  .calm-slide {
+    flex: 0 0 74%;
+    max-width: 256px;
+  }
+
+  .calm-orb-card {
+    padding: 18px 14px 15px;
+    gap: 7px;
+  }
+
+  .calm-orb-visual {
+    width: 110px;
+    height: 110px;
+    margin: 2px 0 4px;
+  }
+
+  .calm-orb-ring.inner {
+    inset: 11px;
+  }
+
+  .calm-orb-core {
+    width: 72px;
+    height: 72px;
+  }
+
+  .calm-orb-name {
+    font-size: 15px;
+  }
+
+  .calm-orb-desc {
+    font-size: 11.5px;
+    min-height: 28px;
+  }
+
+  .diet-kcal-ring-wrap,
+  .diet-kcal-svg {
+    width: 92px;
+    height: 92px;
+  }
+
+  .diet-kcal-val {
+    font-size: 16px;
   }
 }

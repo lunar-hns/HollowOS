@@ -7,12 +7,42 @@ import { playSfx } from './sound.js';
 /**
  * Gerenciador Central de Permissões, WakeLock e Feedback Tátil (Android Capacitor + Web PWA).
  * Cobre Notificações, Localização (GPS), Imagens/Câmera, WakeLock e Vibração.
+ *
+ * No Android APK, usa:
+ * 1) Plugins oficiais Capacitor (@capacitor/local-notifications, @capacitor/geolocation, @capacitor/camera)
+ * 2) Fallback nativo direto na MainActivity (window.HollowAndroidPerms via ActivityCompat.requestPermissions)
+ * Nunca exibe mensagens de "navegador não suportado" dentro do app Android.
  */
 
 /* -------------------- DETECÇÃO DE AMBIENTE & PLUGINS -------------------- */
+const pluginCache = new Map();
+
+function getCapPlugin(name) {
+  try {
+    if (window.Capacitor?.Plugins?.[name]) return window.Capacitor.Plugins[name];
+    if (pluginCache.has(name)) return pluginCache.get(name);
+    if (typeof window.Capacitor?.registerPlugin === 'function' && window.Capacitor?.isPluginAvailable?.(name)) {
+      const p = window.Capacitor.registerPlugin(name);
+      pluginCache.set(name, p);
+      return p;
+    }
+    return null;
+  } catch (err) {
+    return null;
+  }
+}
+
+export function getAndroidNativeBridge() {
+  try {
+    return window.HollowAndroidPerms || null;
+  } catch (err) {
+    return null;
+  }
+}
+
 export function isNativePlatform() {
   try {
-    return !!window.Capacitor?.isNativePlatform?.();
+    return !!window.Capacitor?.isNativePlatform?.() || !!getAndroidNativeBridge();
   } catch (err) {
     return false;
   }
@@ -20,42 +50,29 @@ export function isNativePlatform() {
 
 export function isNativeAndroid() {
   try {
-    return isNativePlatform() && window.Capacitor?.getPlatform?.() === 'android';
+    if (getAndroidNativeBridge()) return true;
+    if (window.Capacitor?.isNativePlatform?.() && window.Capacitor?.getPlatform?.() === 'android') return true;
+    if (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent || '') && window.Capacitor) return true;
+    return false;
   } catch (err) {
     return false;
   }
 }
 
 export function getNativeLocalNotifications() {
-  try {
-    return window.Capacitor?.Plugins?.LocalNotifications || null;
-  } catch (err) {
-    return null;
-  }
+  return getCapPlugin('LocalNotifications');
 }
 
 export function getNativeGeolocation() {
-  try {
-    return window.Capacitor?.Plugins?.Geolocation || null;
-  } catch (err) {
-    return null;
-  }
+  return getCapPlugin('Geolocation');
 }
 
 export function getNativeCamera() {
-  try {
-    return window.Capacitor?.Plugins?.Camera || null;
-  } catch (err) {
-    return null;
-  }
+  return getCapPlugin('Camera');
 }
 
 function getNativeKeepAwake() {
-  try {
-    return window.Capacitor?.Plugins?.KeepAwake || null;
-  } catch (err) {
-    return null;
-  }
+  return getCapPlugin('KeepAwake');
 }
 
 function ensurePermState() {
@@ -70,10 +87,25 @@ function ensurePermState() {
   return state.ui.permissions;
 }
 
+function waitForNativePermEvent(timeoutMs = 3500) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      window.removeEventListener('hollow-android-perms-updated', finish);
+      resolve();
+    };
+    window.addEventListener('hollow-android-perms-updated', finish, { once: true });
+    setTimeout(finish, timeoutMs);
+  });
+}
+
 /* -------------------- FEEDBACK TÁTIL (VIBRATE) -------------------- */
 const HAPTIC_PATTERNS = {
   light: 12,
   medium: 24,
+  warning: [18, 30, 18],
   success: [16, 40, 22],
   alarm: [120, 80, 120, 80, 180]
 };
@@ -185,8 +217,9 @@ function normalizePermValue(val) {
 
 /* -------------------- 1. NOTIFICAÇÕES -------------------- */
 export function getCachedNotificationStatus() {
-  const nativeLN = getNativeLocalNotifications();
-  if (nativeLN) return cachedNotifStatus;
+  if (getNativeLocalNotifications() || getAndroidNativeBridge() || isNativeAndroid()) {
+    return cachedNotifStatus === 'unsupported' ? 'default' : cachedNotifStatus;
+  }
   if (typeof Notification === 'undefined') return 'unsupported';
   return normalizePermValue(Notification.permission);
 }
@@ -199,6 +232,19 @@ export async function checkNotificationPermission() {
       cachedNotifStatus = normalizePermValue(res?.display);
       return cachedNotifStatus;
     } catch (err) {}
+  }
+
+  const bridge = getAndroidNativeBridge();
+  if (bridge?.checkGroup) {
+    try {
+      cachedNotifStatus = normalizePermValue(bridge.checkGroup('notifications'));
+      return cachedNotifStatus;
+    } catch (err) {}
+  }
+
+  if (isNativeAndroid()) {
+    cachedNotifStatus = cachedNotifStatus === 'granted' ? 'granted' : 'default';
+    return cachedNotifStatus;
   }
 
   if (typeof Notification === 'undefined') {
@@ -231,9 +277,39 @@ export async function requestNotificationPermissionDirect({ silent = false } = {
     } catch (err) {}
   }
 
+  const bridge = getAndroidNativeBridge();
+  if (bridge?.requestGroup) {
+    try {
+      const waitP = waitForNativePermEvent(4000);
+      bridge.requestGroup('notifications');
+      await waitP;
+      const status = normalizePermValue(bridge.checkGroup('notifications'));
+      cachedNotifStatus = status;
+      if (status === 'granted') {
+        state.notifications = state.notifications || { enabled: true, medsEnabled: true, waterEveryHours: 2 };
+        state.notifications.enabled = true;
+        saveState({ notify: false });
+        if (!silent) {
+          haptic('success');
+          toast('Notificações ativadas!', 'emerald');
+        }
+      } else if (!silent) {
+        toast('Libere Notificações em Ajustes do Android → Apps → HollowOS.', 'amber');
+      }
+      return status;
+    } catch (err) {}
+  }
+
+  if (isNativeAndroid()) {
+    if (!silent) {
+      toast('Abra Ajustes do Android → Apps → HollowOS → Permissões para ativar notificações.', 'amber');
+    }
+    return cachedNotifStatus === 'granted' ? 'granted' : 'default';
+  }
+
   if (typeof Notification === 'undefined') {
     cachedNotifStatus = 'unsupported';
-    if (!silent) toast('Notificações não suportadas neste navegador.', 'amber');
+    if (!silent) toast('Notificações indisponíveis neste navegador.', 'amber');
     return 'unsupported';
   }
 
@@ -276,9 +352,17 @@ export async function checkLocationPermission() {
     } catch (err) {}
   }
 
+  const bridge = getAndroidNativeBridge();
+  if (bridge?.checkGroup) {
+    try {
+      cachedLocationStatus = normalizePermValue(bridge.checkGroup('location'));
+      return cachedLocationStatus;
+    } catch (err) {}
+  }
+
   if (typeof navigator === 'undefined' || !navigator.geolocation) {
-    cachedLocationStatus = 'unsupported';
-    return 'unsupported';
+    cachedLocationStatus = isNativeAndroid() ? 'default' : 'unsupported';
+    return cachedLocationStatus;
   }
 
   if (navigator.permissions?.query) {
@@ -311,10 +395,30 @@ export async function requestLocationPermission({ silent = false } = {}) {
     } catch (err) {}
   }
 
+  const bridge = getAndroidNativeBridge();
+  if (bridge?.requestGroup) {
+    try {
+      const waitP = waitForNativePermEvent(4000);
+      bridge.requestGroup('location');
+      await waitP;
+      const status = normalizePermValue(bridge.checkGroup('location'));
+      cachedLocationStatus = status;
+      if (!silent) {
+        if (status === 'granted') {
+          haptic('success');
+          toast('Localização liberada!', 'emerald');
+        } else {
+          toast('Libere Localização nos Ajustes do Android.', 'amber');
+        }
+      }
+      return status;
+    } catch (err) {}
+  }
+
   if (typeof navigator === 'undefined' || !navigator.geolocation) {
-    cachedLocationStatus = 'unsupported';
+    cachedLocationStatus = isNativeAndroid() ? 'default' : 'unsupported';
     if (!silent) toast('Geolocalização indisponível neste dispositivo.', 'amber');
-    return 'unsupported';
+    return cachedLocationStatus;
   }
 
   return new Promise((resolve) => {
@@ -356,6 +460,15 @@ export async function checkPhotosPermission() {
       return cachedPhotosStatus;
     } catch (err) {}
   }
+
+  const bridge = getAndroidNativeBridge();
+  if (bridge?.checkGroup) {
+    try {
+      cachedPhotosStatus = normalizePermValue(bridge.checkGroup('photos'));
+      return cachedPhotosStatus;
+    } catch (err) {}
+  }
+
   cachedPhotosStatus = isNativeAndroid() ? 'default' : 'ready';
   return cachedPhotosStatus;
 }
@@ -383,7 +496,26 @@ export async function requestPhotosPermission({ silent = false } = {}) {
     } catch (err) {}
   }
 
-  // Fallback web/PWA: tenta câmera se disponível ou confirma seletor de arquivos
+  const bridge = getAndroidNativeBridge();
+  if (bridge?.requestGroup) {
+    try {
+      const waitP = waitForNativePermEvent(4000);
+      bridge.requestGroup('photos');
+      await waitP;
+      const status = normalizePermValue(bridge.checkGroup('photos'));
+      cachedPhotosStatus = status;
+      if (!silent) {
+        if (status === 'granted') {
+          haptic('success');
+          toast('Acesso a imagens e câmera liberado!', 'emerald');
+        } else {
+          toast('Libere Fotos e Câmera nos Ajustes do Android.', 'amber');
+        }
+      }
+      return status;
+    } catch (err) {}
+  }
+
   if (!isNativeAndroid()) {
     cachedPhotosStatus = 'ready';
     if (!silent) toast('Seletor de imagens pronto para uso.', 'emerald');
@@ -402,6 +534,34 @@ export async function requestInitialMobilePermissions() {
   if (cfg.initialPromptDone) return;
   cfg.initialPromptDone = true;
   saveState({ notify: false });
+
+  // Se a MainActivity nativa já expõe HollowAndroidPerms, ela dispara o diálogo unificado no onCreate.
+  // Aqui sincronizamos o estado ou disparamos via Capacitor Plugins caso o bridge nativo não esteja presente.
+  const bridge = getAndroidNativeBridge();
+  if (bridge?.requestGroup) {
+    try {
+      const [n, p, l] = await Promise.all([
+        checkNotificationPermission(),
+        checkPhotosPermission(),
+        checkLocationPermission()
+      ]);
+      if (n !== 'granted' || p !== 'granted' || l !== 'granted') {
+        bridge.requestGroup('all');
+        await waitForNativePermEvent(3500);
+      }
+      await Promise.all([
+        checkNotificationPermission(),
+        checkPhotosPermission(),
+        checkLocationPermission()
+      ]);
+      if (cachedNotifStatus === 'granted') {
+        state.notifications = state.notifications || { enabled: true, medsEnabled: true, waterEveryHours: 2 };
+        state.notifications.enabled = true;
+        saveState({ notify: false });
+      }
+      return;
+    } catch (err) {}
+  }
 
   try {
     const nStatus = await checkNotificationPermission();
@@ -458,16 +618,18 @@ export async function openPermissionsModal(render = lastPermRenderFn, { preserve
   const hapticsOn = cfg.haptics !== false;
   const hasVibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
   const envLabel = isNativeAndroid() ? 'Android APK' : 'Web / PWA';
+  const hasNativeSettings = !!getAndroidNativeBridge()?.openAppSettings;
 
   const anyDenied = notifStatus === 'denied' || locStatus === 'denied' || photosStatus === 'denied';
   const deniedHelpHtml = anyDenied ? `
-    <div class="card late-card col" style="gap:4px;padding:9px 11px">
+    <div class="card late-card col" style="gap:6px;padding:9px 11px">
       <div class="tiny bold rose">Alguma permissão foi bloqueada</div>
       <div class="tiny muted">
         ${isNativeAndroid()
           ? 'Abra Ajustes do Android → Apps → HollowOS → Permissões para liberar.'
           : 'Clique no ícone de cadeado na barra do navegador para liberar as permissões.'}
       </div>
+      ${hasNativeSettings ? `<button type="button" class="btn btn-xs btn-rose" style="align-self:flex-start" data-action="perm-open-android-settings">Abrir Ajustes do Android</button>` : ''}
     </div>
   ` : '';
 
@@ -477,7 +639,10 @@ export async function openPermissionsModal(render = lastPermRenderFn, { preserve
       <div class="col" style="gap:8px">
         <div class="between" style="padding:0 2px">
           <span class="tiny muted">Ambiente</span>
-          <span class="badge">${esc(envLabel)}</span>
+          <div class="row" style="gap:6px">
+            <span class="badge">${esc(envLabel)}</span>
+            ${hasNativeSettings ? `<button type="button" class="btn btn-xs btn-ghost" data-action="perm-open-android-settings">Ajustes</button>` : ''}
+          </div>
         </div>
 
         ${deniedHelpHtml}
@@ -573,6 +738,11 @@ const CLICK_ACTIONS = {
     playSfx('click');
     openPermissionsModal(render, { preserveScroll: false });
   },
+  'perm-open-android-settings': () => {
+    try {
+      getAndroidNativeBridge()?.openAppSettings?.();
+    } catch (err) {}
+  },
   'perm-req-notif': async (_, render) => {
     await requestNotificationPermissionDirect();
     openPermissionsModal(render, { preserveScroll: true });
@@ -628,7 +798,11 @@ export function handlePermissionsClick(act, el, render) {
 }
 
 if (typeof window !== 'undefined') {
-  checkNotificationPermission().catch(() => {});
-  checkLocationPermission().catch(() => {});
-  checkPhotosPermission().catch(() => {});
+  const refreshAll = () => {
+    checkNotificationPermission().catch(() => {});
+    checkLocationPermission().catch(() => {});
+    checkPhotosPermission().catch(() => {});
+  };
+  refreshAll();
+  window.addEventListener('hollow-android-perms-updated', refreshAll);
 }

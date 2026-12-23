@@ -239,9 +239,25 @@ export function normalizeState(parsed) {
       : defaults.workout.mind.breathingPatterns
   };
 
+  const customLocations = {};
+  if (migrated.workout?.locations && typeof migrated.workout.locations === 'object') {
+    Object.entries(migrated.workout.locations).forEach(([k, v]) => {
+      if (!['academia', 'casa', 'praca'].includes(k) && v && typeof v === 'object') {
+        customLocations[k] = {
+          label: v.label || k,
+          subtitle: v.subtitle || '',
+          rules: v.rules || '',
+          coverTone: v.coverTone || 'emerald',
+          splits: Array.isArray(v.splits) ? v.splits : []
+        };
+      }
+    });
+  }
+
   const workout = {
     poolMediaOverrides: migrated.workout?.poolMediaOverrides || {},
-    mediaMigratedV2: !!migrated.workout?.mediaMigratedV2,
+    gifCache: migrated.workout?.gifCache || {},
+    mediaMigratedV3: !!migrated.workout?.mediaMigratedV3,
     weekSchedule: {
       ...defaults.workout.weekSchedule,
       ...(migrated.workout?.weekSchedule || {})
@@ -266,33 +282,22 @@ export function normalizeState(parsed) {
       praca: {
         ...defaults.workout.locations.praca,
         ...(migrated.workout?.locations?.praca || {})
-      }
+      },
+      ...customLocations
     }
   };
 
-  // Migração única: limpa GIFs errados salvos automaticamente pelo antigo auto-upgrade do ExerciseDB
-  // e garante fdbId auditado + nome em inglês (nameEn) em todos os exercícios e alongamentos.
+  // Garante fdbId auditado + nome em inglês (nameEn) sem apagar GIFs fluidos do ExerciseDB
   const FDB_FIX_MAP = {
     World_s_Greatest_Stretch: 'Worlds_Greatest_Stretch',
     Split_Squats: 'One_Leg_Barbell_Squat',
     All_Fours_Quad_Stretch: 'Quad_Stretch',
     Dynamic_Chest_Stretch: 'Chest_And_Front_Of_Shoulder_Stretch'
   };
-  if (!workout.mediaMigratedV2) {
-    Object.keys(workout.poolMediaOverrides).forEach(k => {
-      const url = String(workout.poolMediaOverrides[k] || '');
-      if (/exercisedb|v2\.exercisedb|cdn\.exercisedb/i.test(url)) {
-        delete workout.poolMediaOverrides[k];
-      }
-    });
-  }
   Object.values(workout.locations).forEach(loc => {
     (loc?.splits || []).forEach(sp => {
       (sp?.exercises || []).forEach(ex => {
         if (ex.fdbId && FDB_FIX_MAP[ex.fdbId]) ex.fdbId = FDB_FIX_MAP[ex.fdbId];
-        if (!workout.mediaMigratedV2 && /exercisedb|v2\.exercisedb|cdn\.exercisedb/i.test(String(ex.mediaUrl || ''))) {
-          ex.mediaUrl = '';
-        }
         const pool = getDefaultPoolEntryForName(ex.name, ex.fdbId);
         if (pool) {
           if (!ex.nameEn) ex.nameEn = pool.nameEn;
@@ -304,9 +309,6 @@ export function normalizeState(parsed) {
   (workout.stretching?.routines || []).forEach(rt => {
     (rt?.items || []).forEach(item => {
       if (item.fdbId && FDB_FIX_MAP[item.fdbId]) item.fdbId = FDB_FIX_MAP[item.fdbId];
-      if (!workout.mediaMigratedV2 && /exercisedb|v2\.exercisedb|cdn\.exercisedb/i.test(String(item.mediaUrl || ''))) {
-        item.mediaUrl = '';
-      }
       const pool = getDefaultPoolEntryForName(item.name, item.fdbId);
       if (pool) {
         if (!item.nameEn) item.nameEn = pool.nameEn;
@@ -314,7 +316,7 @@ export function normalizeState(parsed) {
       }
     });
   });
-  workout.mediaMigratedV2 = true;
+  workout.mediaMigratedV3 = true;
 
   return {
     ...defaults,
