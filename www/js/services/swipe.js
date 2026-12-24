@@ -2,6 +2,7 @@ import { esc } from '../utils.js';
 import { icon } from '../icons.js';
 import { openActionSheet } from '../ui.js';
 import { haptic } from './permissions.js';
+import { playSfx } from './sound.js';
 
 /**
  * Motor leve de Swipe-to-Complete + Progressive Disclosure (⋮ Action Sheet).
@@ -77,6 +78,7 @@ function openSwipeTo(row, side) {
   row.classList.add(side === 'left' ? 'swipe-open-left' : 'swipe-open-right');
   openRow = row;
   openSide = side;
+  playSfx('swipe');
   haptic('light');
 }
 
@@ -227,6 +229,7 @@ export function initSwipeEngine() {
 
     const instantBtn = row.querySelector(':scope > .swipe-tray-left [data-swipe-instant="1"]');
     if (hasLeftTray && instantBtn && currentX >= INSTANT_TRIGGER_PX) {
+      playSfx('swipe');
       closeSwipeRow(row, true);
       setTimeout(() => instantBtn.click(), 60);
       return;

@@ -19,16 +19,14 @@ import {
   fireSystemNotification
 } from './notifications.js';
 import {
-  BUILTIN_SOUND_THEMES,
   SFX_EVENTS,
-  getAllSoundThemes,
   getCustomEventName,
   saveCustomSfxFile,
   deleteCustomSfxFile,
-  playSfx,
-  openCustomSoundThemeModal
+  playSfx
 } from './sound.js';
-import { openMusicModal } from './musicPlayer.js';
+import { audioManager } from './audioManager.js';
+import { openMusicModal, stopMusic } from './musicPlayer.js';
 import { callGeminiAPI, hasGeminiKey } from './ai.js';
 import { detectCurrentCity } from './weather.js';
 import { icon } from '../icons.js';
@@ -356,6 +354,23 @@ function renderSettingsPerfilTab() {
           <button type="button" class="btn btn-sm btn-primary" data-action="cfg-save-profile">Salvar</button>
         </div>
       </div>
+
+      <div class="card col">
+        <div class="between">
+          <div class="small bold">Modo Lite</div>
+          <button type="button" class="btn btn-xs ${state.ui.lowBattery ? 'btn-amber' : 'btn-ghost'}" data-action="cfg-toggle-lite">${state.ui.lowBattery ? 'ON' : 'OFF'}</button>
+        </div>
+        <div class="between">
+          <div class="small bold">Auto-timer nas sessões</div>
+          <button type="button" class="btn btn-xs ${state.ui.autoTimer ? 'btn-cyan' : 'btn-ghost'}" data-action="cfg-toggle-autotimer">${state.ui.autoTimer ? 'ON' : 'OFF'}</button>
+        </div>
+        ${(Array.isArray(state.ui.navGroupOrder) && state.ui.navGroupOrder.length > 0) || (Array.isArray(state.ui.navOrder) && state.ui.navOrder.length > 0) ? `
+          <div class="between">
+            <div class="small bold">Ordem das abas</div>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="cfg-reset-nav">Restaurar</button>
+          </div>
+        ` : ''}
+      </div>
     </div>
   `;
 }
@@ -387,13 +402,11 @@ function renderSettingsSobreTab() {
       <div class="grid-2">
         <div class="card col">
           <div class="small bold">${icon('globe', 14)} Conheça meu trabalho</div>
-          <p class="tiny muted">Outros projetos, artes e estantes pessoais.</p>
-          <a class="btn btn-xs btn-cyan mt-1" href="${SITE_URL}" target="_blank" rel="noopener noreferrer">Visitar hollowns.com ↗</a>
+          <a class="btn btn-xs btn-cyan mt-1" href="${SITE_URL}" target="_blank" rel="noopener noreferrer">hollowns.com ↗</a>
         </div>
 
         <div class="card col">
           <div class="small bold">${icon('code', 14)} Código Aberto (GitHub)</div>
-          <p class="tiny muted">Atualizações, APK Android nas Releases e Issues.</p>
           <div class="row-wrap mt-1">
             <a class="btn btn-xs btn-primary" href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">Repo ↗</a>
             <a class="btn btn-xs btn-ghost" href="${GITHUB_URL}/releases" target="_blank" rel="noopener noreferrer">APK ↗</a>
@@ -403,10 +416,7 @@ function renderSettingsSobreTab() {
       </div>
 
       <div class="card between" style="border-style:dashed;opacity:0.9">
-        <div>
-          <div class="small bold">${icon('heart', 14)} Apoiar o Projeto (Doação)</div>
-          <div class="tiny muted">Em breve link para quem quiser apoiar o desenvolvimento.</div>
-        </div>
+        <div class="small bold">${icon('heart', 14)} Apoiar o Projeto</div>
         <span class="badge badge-amber">Em breve</span>
       </div>
 
@@ -512,7 +522,6 @@ function renderSettingsAparenciaTab() {
               <button type="button" class="geom-card ${active ? 'active' : ''}" data-action="ui-geometry" data-geom="${g.id}" aria-pressed="${active}">
                 <span class="geom-preview" style="border-radius:${geomPreviewRadii[g.id]}" aria-hidden="true"></span>
                 <span class="tiny bold">${g.label}</span>
-                <span class="tiny dim" style="font-size:10px">${g.desc}</span>
               </button>
             `;
           }).join('')}
@@ -652,55 +661,44 @@ function renderSettingsAparenciaTab() {
 }
 
 function renderSettingsSomTab() {
-  const audio = state.audio || { sfxEnabled: true, sfxVolume: 0.65, soundThemeId: 'organic-cc0', customSoundThemes: [] };
-  const allThemes = getAllSoundThemes();
-  const sfxVolPct = Math.round((audio.sfxVolume ?? 0.65) * 100);
+  const sfxOn = audioManager.isSfxEnabled();
+  const sfxVolPct = Math.round(audioManager.getSfxVolume() * 100);
+  const musicOn = audioManager.isMusicEnabled();
+  const musicVolPct = Math.round(audioManager.getMusicVolume() * 100);
 
   return `
     <div class="col" style="gap:12px">
+      <!-- CONTROLE INDEPENDENTE: EFEITOS SONOROS (SFX) -->
       <div class="settings-section col">
         <div class="between">
-          <div>
-            <div class="small bold">Efeitos Sonoros</div>
-            <div class="tiny muted">Amostras gratuitas (CC0) + efeitos próprios.</div>
-          </div>
-          <button type="button" class="btn btn-xs ${audio.sfxEnabled !== false ? 'btn-cyan' : 'btn-ghost'}" data-action="sfx-toggle">${audio.sfxEnabled !== false ? 'Ativo' : 'Mudo'}</button>
+          <div class="small bold">Efeitos Sonoros (SFX)</div>
+          <button type="button" class="btn btn-xs ${sfxOn ? 'btn-cyan' : 'btn-ghost'}" data-action="sfx-toggle" aria-pressed="${sfxOn}">${sfxOn ? 'Ativo' : 'Mudo'}</button>
         </div>
         <div class="between">
-          <span class="tiny muted">Volume: <strong id="cfg-sfx-vol-lbl">${sfxVolPct}%</strong></span>
+          <span class="tiny muted">Volume SFX: <strong id="cfg-sfx-vol-lbl">${sfxVolPct}%</strong></span>
           <button type="button" class="btn btn-xs btn-ghost" data-action="sfx-test">▶ Testar</button>
         </div>
-        <input type="range" class="range-input" min="10" max="100" value="${sfxVolPct}" data-action="sfx-volume" aria-label="Volume dos efeitos sonoros">
+        <input type="range" class="range-input" min="5" max="100" value="${sfxVolPct}" data-action="sfx-volume" aria-label="Volume dos efeitos sonoros">
       </div>
 
+      <!-- CONTROLE INDEPENDENTE: MÚSICA & AMBIENTE -->
       <div class="settings-section col">
         <div class="between">
-          <div class="small bold">Pacotes de Som</div>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="sfx-create">+ Sintetizar</button>
+          <div class="small bold">Música & Ambiente</div>
+          <div class="row" style="gap:6px">
+            <button type="button" class="btn btn-xs ${musicOn ? 'btn-cyan' : 'btn-ghost'}" data-action="music-cfg-toggle" aria-pressed="${musicOn}">${musicOn ? 'Ativo' : 'Mudo'}</button>
+            <button type="button" class="btn btn-xs btn-primary" data-action="open-music-modal">Player ▶</button>
+          </div>
         </div>
-        <div class="grid-2">
-          ${allThemes.map(thm => {
-            const active = (audio.soundThemeId || 'organic-cc0') === thm.id;
-            const isCustom = !BUILTIN_SOUND_THEMES.some(b => b.id === thm.id);
-            return `
-              <div class="theme-swatch-card ${active ? 'active' : ''}">
-                <button type="button" class="col flex-1 theme-swatch-btn" style="align-items:flex-start;gap:2px" data-action="sfx-select" data-sid="${esc(thm.id)}">
-                  <span class="tiny bold ${active ? 'primary' : ''}">${esc(thm.name)}</span>
-                  <span class="tiny dim">${esc(thm.desc || '')}</span>
-                </button>
-                ${isCustom ? `<button type="button" class="btn btn-icon danger" data-action="sfx-del" data-sid="${esc(thm.id)}">✕</button>` : ''}
-              </div>
-            `;
-          }).join('')}
+        <div class="between">
+          <span class="tiny muted">Volume Música: <strong id="cfg-music-vol-lbl">${musicVolPct}%</strong></span>
         </div>
+        <input type="range" class="range-input" min="2" max="100" value="${musicVolPct}" data-action="music-cfg-volume" aria-label="Volume da música e ambiente">
       </div>
 
       <!-- PERSONALIZAR CADA EVENTO COM ARQUIVO PRÓPRIO -->
       <div class="settings-section col">
-        <div>
-          <div class="small bold">Seus Próprios Efeitos (por Evento)</div>
-          <div class="tiny muted">Envie qualquer MP3, WAV ou OGG curto para substituir o som de cada ação.</div>
-        </div>
+        <div class="small bold">Efeitos por Evento</div>
         <div class="list-stack">
           ${SFX_EVENTS.map(ev => {
             const customName = getCustomEventName(ev.id);
@@ -708,7 +706,7 @@ function renderSettingsSomTab() {
               <div class="card between" style="padding:8px 10px">
                 <div style="min-width:0">
                   <div class="tiny bold">${esc(ev.label)}</div>
-                  <div class="tiny ${customName ? 'primary' : 'dim'}">${customName ? `♪ ${esc(customName)}` : esc(ev.desc)}</div>
+                  ${customName ? `<div class="tiny primary">♪ ${esc(customName)}</div>` : ''}
                 </div>
                 <div class="row" style="gap:4px;flex-shrink:0">
                   <button type="button" class="btn btn-icon" data-action="sfx-play-ev" data-ev="${ev.id}" aria-label="Testar ${esc(ev.label)}">${icon('play', 12)}</button>
@@ -722,14 +720,6 @@ function renderSettingsSomTab() {
             `;
           }).join('')}
         </div>
-      </div>
-
-      <div class="settings-section between">
-        <div>
-          <div class="small bold">Músicas, Rádios Gratuitas & MP3</div>
-          <div class="tiny muted">Rádios sem anúncios, ambientes offline ou suas faixas.</div>
-        </div>
-        <button type="button" class="btn btn-xs btn-primary" data-action="open-music-modal">Player ▶</button>
       </div>
     </div>
   `;
@@ -804,11 +794,8 @@ function renderSettingsSyncTab() {
     <div class="col">
       <div class="card col">
         <div class="between">
-          <div>
-            <div class="small bold">Chave Gemini IA (Gratuita)</div>
-            <div class="tiny muted">Ativa resumo de notícias com IA, gerador de dieta, roteiros e quebra de tarefas.</div>
-          </div>
-          <a class="btn btn-xs btn-cyan" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Pegar chave grátis ↗</a>
+          <div class="small bold">Chave Gemini IA</div>
+          <a class="btn btn-xs btn-cyan" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Pegar chave ↗</a>
         </div>
         <div class="row">
           <input class="input flex-1" type="password" id="f-gemini" value="${esc(state.geminiApiKey || '')}" placeholder="Cole sua chave AIza...">
@@ -818,8 +805,7 @@ function renderSettingsSyncTab() {
       </div>
 
       <div class="card col">
-        <div class="small bold">Backup Rápido (1 Clique — Sem Configurar Nada)</div>
-        <div class="tiny muted">Salve ou leve seus dados para outro celular/PC instantaneamente.</div>
+        <div class="small bold">Backup Rápido</div>
         <div class="row-wrap">
           <button type="button" class="btn btn-xs btn-primary" data-action="drive-export">↓ Exportar</button>
           <label class="btn btn-xs btn-cyan" style="cursor:pointer">↑ Importar<input type="file" accept=".json" class="hidden" data-action="drive-import"></label>
@@ -831,7 +817,7 @@ function renderSettingsSyncTab() {
       <div class="card col">
         <div class="between">
           <div>
-            <div class="small bold">Google Drive Automático (Opcional)</div>
+            <div class="small bold">Google Drive</div>
             <div class="tiny muted">
               <span class="${connected ? 'primary' : 'muted'} mono">${esc(connected ? driveSession.statusText : 'Desconectado')}</span>
               ${state.driveLastSync ? ` · ${esc(state.driveLastSync)}` : ''}
@@ -842,7 +828,6 @@ function renderSettingsSyncTab() {
             : `<button type="button" class="btn btn-xs btn-primary" data-action="drive-connect">Conectar</button>`
           }
         </div>
-        <div class="tiny muted">Por segurança do Google, apps abertos/self-hosted exigem um OAuth Client ID próprio uma única vez (ou use o Backup Rápido acima!).</div>
         <div class="row">
           <input class="input flex-1" id="f-cid" value="${esc(state.driveClientId || '')}" placeholder="OAuth Client ID (.apps.googleusercontent.com)">
           <button type="button" class="btn btn-xs btn-ghost" data-action="drive-save-cid">Salvar</button>
@@ -951,34 +936,47 @@ const CLICK_ACTIONS = {
     playSfx('click');
     openDriveModal(render, { resetScroll: true });
   },
+  'cfg-toggle-lite': (_, render) => {
+    state.ui.lowBattery = !state.ui.lowBattery;
+    playSfx('click');
+    saveState();
+    render();
+    openDriveModal(render);
+  },
+  'cfg-toggle-autotimer': (_, render) => {
+    state.ui.autoTimer = !state.ui.autoTimer;
+    playSfx('click');
+    saveState();
+    openDriveModal(render);
+  },
+  'cfg-reset-nav': (_, render) => {
+    state.ui.navOrder = [];
+    state.ui.navGroupOrder = [];
+    playSfx('click');
+    saveState();
+    render();
+    openDriveModal(render);
+    toast('Ordem padrão restaurada!', 'emerald');
+  },
   'sfx-toggle': (_, render) => {
-    state.audio = state.audio || {};
-    state.audio.sfxEnabled = state.audio.sfxEnabled === false;
-    saveState();
-    if (state.audio.sfxEnabled) playSfx('check');
+    const next = !audioManager.isSfxEnabled();
+    audioManager.setSfxEnabled(next);
+    if (next) audioManager.playSfx('toggle_on', { ignoreCooldown: true });
     openDriveModal(render);
   },
-  'sfx-test': () => playSfx('complete'),
-  'sfx-select': (el, render) => {
-    state.audio = state.audio || {};
-    state.audio.soundThemeId = el.dataset.sid;
-    state.audio.sfxEnabled = el.dataset.sid !== 'mute';
-    saveState();
-    playSfx('check');
+  'sfx-test': () => audioManager.playSfx('task_complete', { ignoreCooldown: true }),
+  'music-cfg-toggle': (_, render) => {
+    const next = !audioManager.isMusicEnabled();
+    audioManager.setMusicEnabled(next);
+    if (!next) stopMusic(350);
+    audioManager.playSfx(next ? 'toggle_on' : 'toggle_off');
     openDriveModal(render);
   },
-  'sfx-create': (_, render) => openCustomSoundThemeModal(() => openDriveModal(render)),
-  'sfx-play-ev': (el) => playSfx(el.dataset.ev || 'check'),
+  'sfx-play-ev': (el) => audioManager.playSfx(el.dataset.ev || 'task_complete', { ignoreCooldown: true }),
   'sfx-reset-ev': async (el, render) => {
     await deleteCustomSfxFile(el.dataset.ev);
-    playSfx(el.dataset.ev || 'click');
+    audioManager.playSfx(el.dataset.ev || 'tap_soft', { ignoreCooldown: true });
     toast('Som restaurado para o padrão.', '');
-    openDriveModal(render);
-  },
-  'sfx-del': (el, render) => {
-    state.audio.customSoundThemes = (state.audio.customSoundThemes || []).filter(t => t.id !== el.dataset.sid);
-    if (state.audio.soundThemeId === el.dataset.sid) state.audio.soundThemeId = 'hollow-synth';
-    saveState();
     openDriveModal(render);
   },
   'drive-test-gemini': async () => {
@@ -1268,11 +1266,17 @@ export function handleDriveClick(act, el, render) {
 
 export function handleDriveInput(act, el) {
   if (act === 'sfx-volume') {
-    const pct = Number(el.value) || 65;
-    state.audio = state.audio || {};
-    state.audio.sfxVolume = Math.max(0.05, Math.min(1, pct / 100));
-    saveState({ notify: false });
+    const pct = Math.max(5, Math.min(100, Number(el.value) || 70));
+    audioManager.setSfxVolume(pct / 100);
     const lbl = document.getElementById('cfg-sfx-vol-lbl');
+    if (lbl) lbl.textContent = `${pct}%`;
+    return true;
+  }
+
+  if (act === 'music-cfg-volume') {
+    const pct = Math.max(2, Math.min(100, Number(el.value) || 45));
+    audioManager.setMusicVolume(pct / 100);
+    const lbl = document.getElementById('cfg-music-vol-lbl');
     if (lbl) lbl.textContent = `${pct}%`;
     return true;
   }

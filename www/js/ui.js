@@ -1,5 +1,6 @@
 import { esc } from './utils.js';
 import { haptic } from './services/permissions.js';
+import { playSfx } from './services/sound.js';
 
 let activeCleanup = null;
 let dragCleanup = null;
@@ -173,6 +174,7 @@ export function openModal(title, bodyHtml, footHtml = '', options = {}) {
 
   backdrop.classList.remove('hidden');
   document.body.classList.add('modal-open');
+  if (!alreadyOpen) playSfx('panel_open');
 
   attachSheetDrag(backdrop, box);
 
@@ -194,8 +196,10 @@ export function closeModal() {
     activeCleanup = null;
   }
   const backdrop = document.getElementById('modal-backdrop');
+  const wasOpen = !!backdrop && !backdrop.classList.contains('hidden');
   if (backdrop) backdrop.classList.add('hidden');
   document.body.classList.remove('modal-open');
+  if (wasOpen) playSfx('panel_close');
 }
 
 export function isModalOpen() {

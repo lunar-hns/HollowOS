@@ -21,12 +21,10 @@ export function createDefaultState() {
     },
     audio: {
       sfxEnabled: true,
-      sfxVolume: 0.65,
-      musicVolume: 0.35,
-      soundThemeId: 'organic-cc0',
-      customSoundThemes: [],
-      customPlaylists: [],
-      activeEmbedUrl: ''
+      sfxVolume: 0.7,
+      musicEnabled: true,
+      musicVolume: 0.45,
+      customEventNames: {}
     },
     notifications: {
       enabled: false,
@@ -113,6 +111,10 @@ export function createDefaultState() {
       diaryTagFilter: 'Todas',
       diaryFavOnly: false,
       diarySearch: '',
+      diaryView: 'shelf',
+      openDiaryBookId: '',
+      openDiaryEntryId: '',
+      editingBookId: '',
       shelfTypeFilter: 'Todos',
       shelfStatusFilter: 'Todos',
       eventFilter: 'Todos',
@@ -744,9 +746,9 @@ export function createDefaultState() {
 
     /* -------------------- ABA 05: CADERNOS & NOTAS -------------------- */
     diaryBooks: [
-      { id: 'noite', name: 'Diário', color: '#40eac4' },
-      { id: 'ideias', name: 'Ideias', color: '#ff5cb8' },
-      { id: 'reflexoes', name: 'Reflexões', color: '#f8cd00' }
+      { id: 'noite', name: 'Diário', color: '#40eac4', coverStyle: 'classic', coverBg: 'emerald', coverPattern: 'dots' },
+      { id: 'ideias', name: 'Ideias', color: '#fb7185', coverStyle: 'spiral', coverBg: 'rose', coverPattern: 'grid' },
+      { id: 'reflexoes', name: 'Reflexões', color: '#fbbf24', coverStyle: 'leather', coverBg: 'amber', coverPattern: 'none' }
     ],
     diary: [
       {

@@ -232,23 +232,28 @@ function renderOutOfRoutineRadar(today) {
     >${icon(showDone ? 'eye' : 'eyeOff', 14)}</button>
   ` : '';
 
-  if (!totalItems && !showDone) {
+  const allDone = totalItems === 0;
+
+  if (allDone && !showDone) {
     return `
-      <div class="radar-clear-bar mb-3">
-        <div class="row" style="gap:8px;min-width:0">
-          <span class="status-dot" aria-hidden="true"></span>
-          <span class="small muted">Sem tarefas pendentes</span>
+      <section class="panel compact-module-card is-all-done" id="hoje-tasks-card">
+        <div class="compact-mod-head">
+          <div class="row flex-1" style="gap:9px;min-width:0">
+            <span class="compact-mod-ico">${icon('check', 15)}</span>
+            <strong class="small">Tarefas</strong>
+            <span class="done-pill">Concluído ✓</span>
+          </div>
+          <div class="row" style="gap:4px;flex-shrink:0">
+            ${eyeBtn}
+            <button type="button" class="btn btn-icon" data-action="standalone-task-add" aria-label="Nova tarefa" title="Nova tarefa">${icon('plus', 15)}</button>
+          </div>
         </div>
-        <div class="row" style="gap:4px;flex-shrink:0">
-          ${eyeBtn}
-          <button type="button" class="btn btn-xs btn-cyan" data-action="standalone-task-add">+ Tarefa</button>
-        </div>
-      </div>
+      </section>
     `;
   }
 
   return `
-    <section class="panel compact-module-card" id="hoje-tasks-card">
+    <section class="panel compact-module-card ${allDone ? 'is-all-done' : ''}" id="hoje-tasks-card">
       <div class="compact-mod-head">
         <button
           type="button"
@@ -260,7 +265,7 @@ function renderOutOfRoutineRadar(today) {
           <div class="compact-mod-info">
             <div class="row" style="gap:6px;min-width:0">
               <strong class="small">Tarefas</strong>
-              <span class="badge ${totalItems ? 'badge-cyan' : ''}">${totalItems}</span>
+              ${allDone ? `<span class="done-pill">Concluído ✓</span>` : `<span class="badge badge-cyan">${totalItems}</span>`}
             </div>
           </div>
           <span class="dim compact-mod-chev" aria-hidden="true">${icon(collapsed ? 'chevronDown' : 'chevronUp', 15)}</span>
@@ -323,9 +328,7 @@ function renderOutOfRoutineRadar(today) {
                 }]
               })).join('')}
             </div>
-          ` : `
-            <p class="tiny muted mb-1">Nenhuma tarefa pendente.</p>
-          `}
+          ` : ''}
 
           ${showDone ? `
             <div class="mt-3" style="padding-top:10px;border-top:1px solid var(--border-soft)">
@@ -354,7 +357,7 @@ function renderOutOfRoutineRadar(today) {
                     showDesktopMore: false
                   })).join('')}
                 </div>
-              ` : `<p class="tiny dim">Nenhuma concluída hoje ainda.</p>`}
+              ` : ''}
             </div>
           ` : ''}
         </div>
@@ -552,7 +555,7 @@ function renderTodayStrip(today) {
       >
         <div class="kpi-head">
           <span class="kpi-label">${icon('droplet', 12)} Água</span>
-          <span class="tiny mono ${waterFull ? 'primary' : 'dim'}">${waterFull ? '✓' : '+500'}</span>
+          ${waterFull ? `<span class="done-pill">Concluído ✓</span>` : `<span class="tiny mono dim">+500</span>`}
         </div>
         <span class="kpi-val ${waterFull ? 'primary' : ''}">${(waterBlocks * 0.5).toFixed(1)}L <span class="kpi-sub">/ 3L</span></span>
         <div class="prog"><i style="width:${Math.round((waterBlocks / 6) * 100)}%"></i></div>
@@ -566,6 +569,7 @@ function renderTodayStrip(today) {
       >
         <div class="kpi-head">
           <span class="kpi-label">${icon('moon', 12)} Sono</span>
+          ${sleepOk ? `<span class="done-pill">Concluído ✓</span>` : ''}
         </div>
         <span class="kpi-val ${sleepOk ? 'primary' : (sleepHours > 0 ? '' : 'muted')}">${sleepText} <span class="kpi-sub">/ ${sleepGoal}h</span></span>
         <div class="prog"><i style="width:${sleepPct}%"></i></div>
@@ -580,6 +584,7 @@ function renderTodayStrip(today) {
       >
         <div class="kpi-head">
           <span class="kpi-label">${icon('utensils', 12)} Dieta</span>
+          ${mealsAll ? `<span class="done-pill">Concluído ✓</span>` : ''}
         </div>
         <span class="kpi-val ${mealsAll ? 'primary' : ''}">${doneMeals} <span class="kpi-sub">/ ${totalMeals}</span></span>
         <div class="prog"><i style="width:${mealsPct}%"></i></div>
@@ -590,12 +595,13 @@ function renderTodayStrip(today) {
         class="kpi-card kpi-action ${workoutDone ? 'kpi-done' : ''}"
         data-action="switch-tab"
         data-tab="04"
-        aria-label="Treino: ${workoutDone ? 'Feito' : 'Pendente'}. Toque para abrir Treino"
+        aria-label="Treino: ${workoutDone ? 'Concluído' : 'Pendente'}. Toque para abrir Treino"
       >
         <div class="kpi-head">
           <span class="kpi-label">${icon('dumbbell', 12)} Treino</span>
+          ${workoutDone ? `<span class="done-pill">Concluído ✓</span>` : ''}
         </div>
-        <span class="kpi-val ${workoutDone ? 'primary' : 'muted'}">${workoutDone ? 'Feito ✓' : 'Pendente'}</span>
+        <span class="kpi-val ${workoutDone ? 'primary' : 'muted'}">${workoutDone ? 'Feito' : 'Pendente'}</span>
         <div class="prog"><i style="width:${workoutDone ? 100 : 0}%"></i></div>
       </button>
     </div>
@@ -706,11 +712,7 @@ function renderWeeklyTracker({ embedded = false } = {}) {
   return `
     <section class="panel panel-hero">
       <div class="between mb-3" style="flex-wrap:wrap;gap:8px">
-        <div>
-          <div class="sec-kicker">Últimos 7 dias</div>
-          <div class="sec-title">Hábitos</div>
-          <div class="sec-sub">Toque em qualquer célula para ajustar.</div>
-        </div>
+        <div class="sec-title">Hábitos</div>
         <div class="row" style="gap:6px">
           <span class="badge badge-cyan">${avgScore}%</span>
           <span class="badge">${streak}d</span>
@@ -770,43 +772,34 @@ function renderStatisticsView() {
   return `
     <section class="panel panel-hero">
       <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Últimos 30 dias</div>
-          <div class="sec-title">Dados</div>
-          <div class="sec-sub">Visão clara de constância sem culpa — progresso real ao longo dos dias.</div>
-        </div>
-        <span class="badge badge-cyan">🔥 ${streak} ${streak === 1 ? 'dia ativo' : 'dias ativos'}</span>
+        <div class="sec-title">Dados</div>
+        <span class="badge badge-cyan">🔥 ${streak} ${streak === 1 ? 'dia' : 'dias'}</span>
       </div>
 
       <div class="grid-4 mb-3">
         <div class="card col" style="gap:4px">
-          <span class="tiny mono muted">MÉDIA 7 DIAS</span>
+          <span class="tiny mono muted">MÉDIA 7D</span>
           <strong class="mono primary" style="font-size:22px">${avg7}%</strong>
-          <span class="tiny dim">30 dias: ${avg30}%</span>
+          <span class="tiny dim">30d: ${avg30}%</span>
         </div>
         <div class="card col" style="gap:4px">
           <span class="tiny mono muted">TREINOS (30D)</span>
           <strong class="mono" style="font-size:22px">${workouts30}</strong>
-          <span class="tiny dim">dias treinados</span>
         </div>
         <div class="card col" style="gap:4px">
           <span class="tiny mono muted">ESTUDOS (30D)</span>
           <strong class="mono" style="font-size:22px">${studyDays30}</strong>
-          <span class="tiny dim">dias de foco</span>
         </div>
         <div class="card col" style="gap:4px">
           <span class="tiny mono muted">SONO (7D)</span>
           <strong class="mono primary" style="font-size:22px">${sleepAvgH === '—' ? '—' : `${sleepAvgH}h`}</strong>
-          <span class="tiny dim">água: ${waterAvgL}L/dia</span>
+          <span class="tiny dim">água: ${waterAvgL}L</span>
         </div>
       </div>
 
       <!-- GRÁFICO DE BARRAS DOS ÚLTIMOS 14 DIAS -->
       <div class="card col" style="gap:10px">
-        <div class="between">
-          <span class="tiny mono bold muted">CONSISTÊNCIA DIÁRIA (ÚLTIMOS 14 DIAS)</span>
-          <span class="tiny dim mono">Meta ideal ≥ 70%</span>
-        </div>
+        <span class="tiny mono bold muted">CONSISTÊNCIA (14 DIAS)</span>
         <div class="stat-bars">
           ${scores14.map((item, idx) => `
             <div class="stat-bar-col" title="${fmtShortDate(item.date)} (${item.day}): ${item.score}%">
@@ -822,40 +815,35 @@ function renderStatisticsView() {
 
     <div class="grid-2">
       <section class="panel">
-        <div class="sec-kicker">Evolução</div>
         <div class="sec-title mb-2">Estudos, Hobbies & Projetos</div>
         <div class="col" style="gap:8px">
           <div class="card col" style="gap:5px">
             <div class="between">
               <span class="small bold">Cursos & Aulas</span>
-              <span class="tiny mono primary">${doneLessons}/${totalLessons} aulas</span>
+              <span class="tiny mono primary">${doneLessons}/${totalLessons}</span>
             </div>
             <div class="prog"><i style="width:${totalLessons ? Math.round((doneLessons / totalLessons) * 100) : 0}%"></i></div>
-            <span class="tiny dim">${masteredSubs} matérias dominadas · Hobbies: ${fmtMinutesHours(hobbyMinTotal)} acumulados</span>
+            <span class="tiny dim">${masteredSubs} dominadas · ${fmtMinutesHours(hobbyMinTotal)} hobbies</span>
           </div>
 
           <div class="card col" style="gap:5px">
             <div class="between">
-              <span class="small bold">Projetos Ativos (${activeProjects.length})</span>
+              <span class="small bold">Projetos (${activeProjects.length})</span>
               <span class="tiny mono primary">${pPct}%</span>
             </div>
             <div class="prog"><i style="width:${pPct}%"></i></div>
-            <span class="tiny dim">${pTasksDone}/${pTasksTotal} etapas feitas · ${(state.inbox || []).filter(i => !i.done).length} itens no Inbox</span>
+            <span class="tiny dim">${pTasksDone}/${pTasksTotal} etapas</span>
           </div>
 
           <div class="card between">
-            <div>
-              <div class="small bold">Manutenção em Dia</div>
-              <div class="tiny dim">Casa, Pets, Beleza e cuidados periódicos</div>
-            </div>
+            <div class="small bold">Manutenção</div>
             <span class="badge ${maintOk === maintTotal ? 'badge-emerald' : 'badge-amber'}">${maintOk}/${maintTotal}</span>
           </div>
         </div>
       </section>
 
       <section class="panel">
-        <div class="sec-kicker">Cadernos & Emoções (30 dias)</div>
-        <div class="sec-title mb-2">Distribuição de Humor (${diary30.length} notas)</div>
+        <div class="sec-title mb-2">Humor (${diary30.length})</div>
         <div class="col" style="gap:8px">
           ${Object.entries(moodCounts).map(([mood, count]) => `
             <div class="col" style="gap:3px">
@@ -1065,11 +1053,12 @@ function renderCompactRoutineCard(today) {
 
   const totalShown = visibleTasks.length + routedItems.length;
   const doneShown = visibleTasks.filter(t => t.done).length + routedItems.filter(r => r.done).length;
+  const routineDone = isDone || (totalShown > 0 && doneShown >= totalShown);
   const pct = totalShown ? Math.round((doneShown / totalShown) * 100) : (isDone ? 100 : 0);
   const shiftIco = getRoutineShiftIcon(activeRoutine.name);
 
   return `
-    <section class="panel compact-module-card" id="hoje-routine-card">
+    <section class="panel compact-module-card ${routineDone ? 'is-all-done' : ''}" id="hoje-routine-card">
       <div class="compact-mod-head">
         <button
           type="button"
@@ -1077,11 +1066,13 @@ function renderCompactRoutineCard(today) {
           data-action="compact-routine-toggle"
           aria-expanded="${expanded}"
         >
-          <span class="compact-mod-ico">${icon(shiftIco, 15)}</span>
+          <span class="compact-mod-ico">${icon(routineDone ? 'check' : shiftIco, 15)}</span>
           <div class="compact-mod-info">
             <div class="row" style="gap:6px;min-width:0">
               <strong class="small trunc-1">Rotina · ${esc(activeRoutine.name)}</strong>
-              <span class="badge ${pct === 100 ? 'badge-cyan' : ''}" id="routine-hdr-badge">${doneShown}/${totalShown}</span>
+              ${routineDone
+                ? `<span class="done-pill" id="routine-hdr-badge">Concluído ✓</span>`
+                : `<span class="badge" id="routine-hdr-badge">${doneShown}/${totalShown}</span>`}
             </div>
           </div>
           <span class="dim compact-mod-chev" aria-hidden="true">${icon(expanded ? 'chevronUp' : 'chevronDown', 15)}</span>
@@ -1151,8 +1142,10 @@ function renderCompactHabitsCard(today) {
     { label: 'Estudo', on: !!h.study, part: false }
   ];
 
+  const habitsAllDone = scoreToday >= 100 || dots.every(d => d.on);
+
   return `
-    <section class="panel compact-module-card" id="hoje-habits-card">
+    <section class="panel compact-module-card ${habitsAllDone ? 'is-all-done' : ''}" id="hoje-habits-card">
       <div class="compact-mod-head">
         <button
           type="button"
@@ -1160,11 +1153,13 @@ function renderCompactHabitsCard(today) {
           data-action="compact-habits-toggle"
           aria-expanded="${expanded}"
         >
-          <span class="compact-mod-ico">${icon('barChart', 15)}</span>
+          <span class="compact-mod-ico">${icon(habitsAllDone ? 'check' : 'barChart', 15)}</span>
           <div class="compact-mod-info">
             <div class="row" style="gap:6px;min-width:0">
               <strong class="small">Hábitos</strong>
-              <span class="badge badge-cyan">${scoreToday}%</span>
+              ${habitsAllDone
+                ? `<span class="done-pill">Concluído ✓</span>`
+                : `<span class="badge badge-cyan">${scoreToday}%</span>`}
               ${streak > 0 ? `<span class="tiny mono dim">${streak}d</span>` : ''}
             </div>
           </div>
@@ -1181,6 +1176,27 @@ function renderCompactHabitsCard(today) {
         </div>
       ` : ''}
     </section>
+  `;
+}
+
+function renderHojeNoticiasButton() {
+  const count = (state.news?.todayBrief?.feedItems || []).length;
+  return `
+    <button
+      type="button"
+      class="panel compact-module-card compact-nav-card"
+      data-action="routine-sub"
+      data-sub="noticias"
+    >
+      <div class="compact-mod-head">
+        <div class="row flex-1" style="gap:9px;min-width:0">
+          <span class="compact-mod-ico">${icon('globe', 15)}</span>
+          <strong class="small">Notícias</strong>
+          ${count ? `<span class="badge">${count}</span>` : ''}
+        </div>
+        <span class="dim" aria-hidden="true">${icon('chevronRight', 15)}</span>
+      </div>
+    </button>
   `;
 }
 
@@ -1330,10 +1346,7 @@ function renderUnifiedWeeklySchedule() {
   return `
     <section class="panel">
       <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Seg–Dom</div>
-          <div class="sec-title">Agenda</div>
-        </div>
+        <div class="sec-title">Agenda</div>
         <div class="row-wrap">
           <button type="button" class="btn btn-xs btn-ghost" data-action="goto-tab-sub" data-tab="04" data-mod="workout" data-sub="agenda">Treino ↗</button>
           <button type="button" class="btn btn-xs btn-ghost" data-action="goto-tab-sub" data-tab="03" data-mod="studies" data-sub="agenda">Estudos ↗</button>
@@ -1431,10 +1444,7 @@ function renderRoutineDetailScreen(routine) {
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="routine-close-detail" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div style="min-width:0">
-            <div class="sec-kicker">Configuração da Rotina${routine.reminderTime ? ` · ${esc(routine.reminderTime)}` : ''}</div>
-            <div class="sec-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(routine.name)}</div>
-          </div>
+          <div class="sec-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(routine.name)}</div>
         </div>
         <div class="row" style="gap:6px;flex-shrink:0">
           <button type="button" class="btn btn-icon" data-action="routine-edit" data-id="${esc(routine.id)}" aria-label="Editar nome e horário" title="Nome e horário">${icon('edit', 14)}</button>
@@ -1443,7 +1453,6 @@ function renderRoutineDetailScreen(routine) {
         </div>
       </div>
 
-      <div class="label mb-2">Como esta rotina age em cada dia da semana</div>
       <div class="notes-tags-strip" role="tablist" aria-label="Dias da semana">
         ${['Todos', ...DAYS_PT].map(d => `
           <button
@@ -1460,10 +1469,7 @@ function renderRoutineDetailScreen(routine) {
 
     <section class="panel">
       <div class="between mb-3" style="flex-wrap:wrap;gap:8px">
-        <div>
-          <div class="sec-kicker">${isAll ? 'Todos os dias' : `Regras para ${selDay}`}</div>
-          <div class="sec-title">Passos da Rotina (${routine.tasks.length})</div>
-        </div>
+        <div class="sec-title">Passos (${routine.tasks.length})</div>
         <div class="row" style="gap:6px">
           <button type="button" class="btn btn-xs btn-ghost" data-action="task-add-subroutine" data-rid="${esc(routine.id)}">${icon('layers', 12)} Sessão</button>
           <button type="button" class="btn btn-xs btn-primary" data-action="task-add" data-rid="${esc(routine.id)}">+ Tarefa</button>
@@ -1501,7 +1507,6 @@ function renderRoutineDetailScreen(routine) {
         }).join('') || `
           <div class="empty-state-box">
             <div class="empty-state-title">Sem tarefas nesta rotina</div>
-            <div class="empty-state-desc">Adicione tarefas ou sessões guiadas.</div>
           </div>
         `}
       </div>
@@ -1509,10 +1514,7 @@ function renderRoutineDetailScreen(routine) {
 
     <section class="panel">
       <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Agenda Unificada · ${activeDayKey}${activeDayKey === todayDay ? ' (Hoje)' : ''}</div>
-          <div class="sec-title">O que roda na ${activeDayKey}</div>
-        </div>
+        <div class="sec-title">Agenda · ${activeDayKey}</div>
         <button type="button" class="btn btn-xs btn-ghost" data-action="routine-routing-hub">Encaixes ⇄</button>
       </div>
 
@@ -1599,7 +1601,7 @@ export function renderTrackerAndRoutines(view = 'hoje') {
     if (rt) return renderRoutineDetailScreen(rt);
     state.ui.openRoutineDetailId = '';
   }
-  return renderTodayStrip(today) + renderOutOfRoutineRadar(today) + renderCompactRoutineCard(today) + renderCompactHabitsCard(today);
+  return renderTodayStrip(today) + renderOutOfRoutineRadar(today) + renderCompactRoutineCard(today) + renderCompactHabitsCard(today) + renderHojeNoticiasButton();
 }
 
 /* -------------------- MODAL: ENCAIXAR ITEM EM ROTINA (SEMPRE / DIAS / SÓ HOJE) -------------------- */
@@ -1614,10 +1616,8 @@ function openRouteItemModal(itemKey, label, render) {
     `Encaixar na Rotina — ${label}`,
     `
       <div class="col">
-        <p class="tiny muted">Ao encaixar um item em uma rotina, ele sai dos avisos do topo e entra automaticamente na rotina escolhida (e no modo sessão!).</p>
-
         <div class="field mb-0">
-          <label class="label">Em qual rotina executar?</label>
+          <label class="label">Rotina</label>
           <select class="select" id="rt-pick-routine">
             <option value="none">— Fora da rotina (mostrar aviso no topo) —</option>
             ${routines.map(r => `<option value="${esc(r.id)}" ${current.routineId === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
@@ -1739,7 +1739,6 @@ function openRoutingHubModal(render) {
     'Encaixar Itens do Dia nas Rotinas',
     `
       <div class="col">
-        <p class="tiny muted">Escolha onde cada item aparece hoje (ou sempre / por dia da semana). O que entrar em uma rotina sai dos avisos do topo.</p>
         ${all.map(it => {
           const rName = it.assignment.routineId
             ? (routines.find(r => r.id === it.assignment.routineId)?.name || 'Rotina')
@@ -1995,7 +1994,6 @@ function openAddSubroutineModal(routineId, render) {
   openModal(
     `Inserir Sessão ou Sub-rotina em "${routine.name}"`,
     `
-      <p class="tiny muted mb-3">Integre sessões inteiras no meio de "${esc(routine.name)}". No modo sessão, ela executa o bloco e depois volta automaticamente para o restante da rotina.</p>
       <div class="field mb-0">
         <label class="label">Escolha o que inserir</label>
         <select class="select" id="fsr-target">
@@ -2140,10 +2138,12 @@ const CLICK_ACTIONS = {
     const nextDone = !wasDone;
     task.done = nextDone;
     task.completedDate = nextDone ? today : '';
+    const allClear = nextDone && getPendingTasksCount() === 0;
     haptic(nextDone ? 'success' : 'light');
-    playSfx(nextDone ? 'check' : 'uncheck');
+    playSfx(allClear ? 'complete' : (nextDone ? 'check' : 'uncheck'));
     saveState();
     render();
+    if (allClear) toast('Todas as tarefas concluídas! ✓', 'emerald');
   },
   'standalone-task-del': (el, render) => {
     state.standaloneTasks = state.standaloneTasks || [];
@@ -2326,7 +2326,28 @@ const CLICK_ACTIONS = {
     applyTaskSync(task, task.done);
     haptic(task.done ? 'success' : 'light');
     playSfx(task.done ? 'check' : 'uncheck');
-    saveState();
+    const today = todayISO();
+    const dayKey = todayDayPT();
+    const activeTasks = routine.tasks.filter(t => isTaskActiveToday(t, dayKey, today));
+    const visTasks = state.ui.lowBattery ? activeTasks.filter(t => t.essential) : activeTasks;
+    const routed = getRoutedItemsForRoutine(routine.id, dayKey, today);
+    const total = visTasks.length + routed.length;
+    const done = visTasks.filter(t => t.done).length + routed.filter(r => r.done).length;
+    const pct = total ? Math.round((done / total) * 100) : 0;
+
+    const wasRoutineDone = routine.completedDate === today;
+    const nowRoutineDone = total > 0 && done >= total;
+    if (nowRoutineDone && !wasRoutineDone) {
+      routine.completedDate = today;
+      playSfx('complete');
+      saveState();
+      toast(`${routine.name} concluída! ✓`, 'emerald');
+    } else if (!nowRoutineDone && wasRoutineDone) {
+      routine.completedDate = null;
+      saveState();
+    } else {
+      saveState();
+    }
 
     // Atualiza apenas o elemento e contadores locais (sem re-renderizar a tela inteira via innerHTML)
     const row = el.closest('.swipe-row') || el.closest('.task-item');
@@ -2340,19 +2361,10 @@ const CLICK_ACTIONS = {
       row.classList.toggle('is-done', task.done);
     }
 
-    if (task.syncType || el.closest('#hoje-routine-card')) {
+    if (task.syncType || el.closest('#hoje-routine-card') || nowRoutineDone !== wasRoutineDone) {
       render();
       return;
     }
-
-    const today = todayISO();
-    const dayKey = todayDayPT();
-    const activeTasks = routine.tasks.filter(t => isTaskActiveToday(t, dayKey, today));
-    const visTasks = state.ui.lowBattery ? activeTasks.filter(t => t.essential) : activeTasks;
-    const routed = getRoutedItemsForRoutine(routine.id, dayKey, today);
-    const total = visTasks.length + routed.length;
-    const done = visTasks.filter(t => t.done).length + routed.filter(r => r.done).length;
-    const pct = total ? Math.round((done / total) * 100) : 0;
 
     const hdrBadge = document.getElementById('routine-hdr-badge');
     if (hdrBadge) hdrBadge.textContent = `${dayKey} · ${done}/${total}`;

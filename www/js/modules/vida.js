@@ -21,7 +21,6 @@ import {
 import { fetchWeatherForDate } from '../services/weather.js';
 import { renderSaudeSection, renderTrackerSection } from './saude.js';
 import { renderDadosSection } from './rotina.js';
-import { tabGearButton } from '../services/tabConfig.js';
 import { playSfx } from '../services/sound.js';
 
 const SELF_COLORS = ['#40eac4', '#38bdf8', '#4ade80', '#f59e0b', '#a855f7', '#fb7185'];
@@ -153,108 +152,58 @@ function renderSubNav(sub) {
           <button type="button" role="tab" aria-selected="${norm === id}" class="sub-tab ${norm === id ? 'active' : ''}" data-action="vida-sub" data-sub="${id}">${lbl}</button>
         `).join('')}
       </div>
-      ${tabGearButton('07')}
     </div>
   `;
 }
 
 function renderVidaTodaySubTab() {
-  const today = todayISO();
-  const pendingMeds = state.healthGroups.flatMap(g => g.items.filter(it => !it.taken).map(it => ({ gid: g.id, item: it })));
-  const dueTracker = (state.radar || []).filter(entry => {
-    const last = entry.history?.length ? entry.history[entry.history.length - 1] : null;
-    return last !== today && diffDaysFromToday(last) >= entry.intervalDays;
-  });
-  const upcomingEvents = (state.vida.events || []).filter(ev => ev.status !== 'Feito' && ev.date);
-  const consuming = (state.vida.mediaItems || []).filter(m => m.status === 'Consumindo');
-  const trackedMediaCount = (state.vida.mediaItems || []).filter(m => m.tracked && m.status !== 'Concluído').length;
-  const monthlyTotal = (state.subs || []).filter(s => s.using).reduce((sum, s) => sum + (Number(s.price) || 0), 0);
   const mantra = (state.vida.selfKnowledge || []).find(b => b.kind === 'mantra') || (state.vida.selfKnowledge || [])[0];
-  const careCount = pendingMeds.length + dueTracker.length;
 
   return `
-    <div class="mantra-banner" ${mantra ? `style="border-color:color-mix(in srgb, ${esc(mantra.color || 'var(--primary)')} 40%, var(--border))"` : ''}>
-      <div class="mantra-text">
-        ${mantra
-          ? `“${esc(mantra.content || (mantra.tags || []).join(' · '))}”`
-          : `<strong class="small">Vida & Cuidados</strong>`}
+    ${mantra ? `
+      <div class="mantra-banner" style="border-color:color-mix(in srgb, ${esc(mantra.color || 'var(--primary)')} 40%, var(--border))">
+        <div class="mantra-text">“${esc(mantra.content || (mantra.tags || []).join(' · '))}”</div>
       </div>
-      ${tabGearButton('07')}
-    </div>
+    ` : ''}
 
     <div class="hub-grid mb-3">
       <button type="button" class="hub-tile" data-action="vida-sub" data-sub="cuidados">
         <span class="hub-tile-ico">${icon('heart', 15)}</span>
         <span class="hub-tile-body">
           <span class="hub-tile-title">Cuidados</span>
-          <span class="hub-tile-sub">${plural(careCount, 'pendente', 'pendentes')}</span>
         </span>
       </button>
       <button type="button" class="hub-tile" data-action="vida-sub" data-sub="dados">
         <span class="hub-tile-ico">${icon('barChart', 15)}</span>
         <span class="hub-tile-body">
           <span class="hub-tile-title">Dados</span>
-          <span class="hub-tile-sub">Hábitos · 30d</span>
         </span>
       </button>
       <button type="button" class="hub-tile" data-action="vida-sub" data-sub="estantes">
         <span class="hub-tile-ico">${icon('book', 15)}</span>
         <span class="hub-tile-body">
           <span class="hub-tile-title">Estantes</span>
-          <span class="hub-tile-sub">${plural(consuming.length, 'ativo', 'ativos')}${trackedMediaCount ? ` · ${trackedMediaCount} 🔔` : ''}</span>
         </span>
       </button>
       <button type="button" class="hub-tile" data-action="vida-sub" data-sub="eventos">
         <span class="hub-tile-ico">${icon('calendar', 15)}</span>
         <span class="hub-tile-body">
           <span class="hub-tile-title">Eventos</span>
-          <span class="hub-tile-sub">${plural(upcomingEvents.length, 'plano', 'planos')}</span>
         </span>
       </button>
       <button type="button" class="hub-tile" data-action="vida-sub" data-sub="financas">
         <span class="hub-tile-ico">${icon('shield', 15)}</span>
         <span class="hub-tile-body">
           <span class="hub-tile-title">Finanças</span>
-          <span class="hub-tile-sub">${money(monthlyTotal)}/mês</span>
         </span>
       </button>
       <button type="button" class="hub-tile" data-action="vida-sub" data-sub="autoconhecimento">
         <span class="hub-tile-ico">${icon('sparkles', 15)}</span>
         <span class="hub-tile-body">
           <span class="hub-tile-title">Reflexão</span>
-          <span class="hub-tile-sub">Manual pessoal</span>
         </span>
       </button>
     </div>
-
-    ${careCount ? `
-      <section class="panel">
-        <div class="between mb-2">
-          <div class="sec-title">Cuidados de Hoje</div>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="vida-sub" data-sub="cuidados">Todos →</button>
-        </div>
-        <div class="list-stack">
-          ${pendingMeds.map(({ gid, item }) => renderSwipeRow({
-            id: item.id,
-            surfaceAttrs: `data-action="med-toggle" data-gid="${esc(gid)}" data-id="${esc(item.id)}" role="button" tabindex="0"`,
-            leadingHtml: `<span class="chk" aria-hidden="true"></span>`,
-            titleHtml: esc(item.name),
-            metaHtml: esc(item.timeHint || item.dose || 'Saúde'),
-            rightSwipe: { label: 'Feito', ico: 'check', tone: 'accent', action: 'med-toggle', attrs: { gid, id: item.id } },
-            showDesktopMore: false
-          })).join('')}
-          ${dueTracker.map(entry => renderSwipeRow({
-            id: entry.id,
-            surfaceAttrs: `data-action="radar-toggle" data-id="${esc(entry.id)}" role="button" tabindex="0"`,
-            leadingHtml: `<span class="chk" aria-hidden="true"></span>`,
-            titleHtml: esc(entry.name),
-            metaHtml: `<span class="amber">Manutenção</span><span class="meta-sep">·</span><span>${esc(entry.category)}</span>`,
-            rightSwipe: { label: 'Feito', ico: 'check', tone: 'accent', action: 'radar-toggle', attrs: { id: entry.id } },
-            showDesktopMore: false
-          })).join('')}
-        </div>
-      </section>
-    ` : ''}
   `;
 }
 
@@ -270,10 +219,7 @@ function renderAutoconhecimentoSubTab() {
       <div class="between mb-3" style="flex-wrap:wrap;gap:8px">
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="vida-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div>
-            <div class="sec-kicker">Manual Pessoal</div>
-            <div class="sec-title">Reflexão</div>
-          </div>
+          <div class="sec-title">Reflexão</div>
         </div>
         <div class="row-wrap">
           <button type="button" class="btn btn-sm btn-primary" data-action="sk-add">+ Bloco</button>
@@ -484,7 +430,6 @@ function openSelfPresetsModal(render) {
     'Ideias de Blocos para seu Quadro',
     `
       <div class="col">
-        <p class="tiny muted">Escolha qualquer modelo pronto para adicionar ao seu Quadro de Autoconhecimento e personalizar depois.</p>
         ${SELF_BLOCK_PRESETS.map((p, i) => `
           <div class="card between" style="border-left:3px solid ${esc(p.color)}">
             <div>
@@ -561,10 +506,7 @@ function renderEventosSubTab() {
       <div class="between mb-3">
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="vida-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div>
-            <div class="sec-kicker">Previsto: ${money(plannedBudget)}</div>
-            <div class="sec-title">Eventos</div>
-          </div>
+          <div class="sec-title">Eventos</div>
         </div>
         <div class="row" style="gap:6px">
           <button type="button" class="btn btn-xs btn-ghost" data-action="ev-add">+ Plano</button>
@@ -610,7 +552,6 @@ function renderEventosSubTab() {
         }).join('') || `
           <div class="empty-state-box">
             <div class="empty-state-title">Nenhum plano</div>
-            <div class="empty-state-desc">Toque no + para planejar saídas, viagens ou presentes com previsão do tempo.</div>
           </div>
         `}
       </div>
@@ -638,10 +579,7 @@ function renderEstantesSubTab() {
       <div class="between mb-3">
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="vida-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div>
-            <div class="sec-kicker">${plural(consumingCount, 'ativo', 'ativos')} · ${queueCount} fila · ${plural(doneCount, 'feito', 'feitos')}</div>
-            <div class="sec-title">Estantes</div>
-          </div>
+          <div class="sec-title">Estantes</div>
         </div>
         <div class="row" style="gap:6px">
           <button type="button" class="btn btn-xs btn-ghost" data-action="open-trackers-modal">Sync</button>
@@ -725,7 +663,6 @@ function renderEstantesSubTab() {
         }).join('') || `
           <div class="empty-state-box" style="grid-column:1/-1">
             <div class="empty-state-title">Estante vazia</div>
-            <div class="empty-state-desc">Busque livros, filmes, séries ou animes com capas automáticas.</div>
             <button type="button" class="btn btn-sm btn-primary mt-2" data-action="media-search-add">Buscar</button>
           </div>
         `}
@@ -764,10 +701,7 @@ function openMediaQuickSheet(itemId, render) {
         </div>
 
         <div class="between" style="padding:10px 12px;background:var(--surface-2);border-radius:var(--radius-md)">
-          <div>
-            <div class="small bold">Rastrear em Hoje → Tarefas</div>
-            <div class="tiny muted">Mostra este item nas suas tarefas do dia</div>
-          </div>
+          <div class="small bold">Rastrear em Hoje</div>
           <button type="button" class="btn btn-xs ${item.tracked ? 'btn-cyan' : 'btn-ghost'}" id="ms-track" aria-pressed="${!!item.tracked}">${icon('bell', 13)} ${item.tracked ? 'Ativo' : 'Rastrear'}</button>
         </div>
 
@@ -913,7 +847,6 @@ function renderFinancasSubTab() {
           })).join('') || `
             <div class="empty-state-box">
               <div class="empty-state-title">Sem assinaturas</div>
-              <div class="empty-state-desc">Toque no + para acompanhar seus gastos fixos mensais.</div>
             </div>
           `}
         </div>
@@ -921,9 +854,9 @@ function renderFinancasSubTab() {
 
       <section class="panel">
         <div class="between mb-3">
-          <div>
-            <div class="sec-kicker">Economizado: ${money(totalSaved)}</div>
+          <div class="row" style="gap:8px">
             <div class="sec-title">Freio de Impulso</div>
+            ${totalSaved ? `<span class="badge badge-cyan">${money(totalSaved)}</span>` : ''}
           </div>
           <button type="button" class="btn btn-sm btn-rose" data-action="open-impulse-modal">${icon('shield', 13)} Freio</button>
         </div>
@@ -1173,7 +1106,6 @@ function openEventAiDiscoverModal(render) {
     'Descobrir Lugares, Presentes & Roteiro',
     `
       <div class="col">
-        <p class="tiny muted">Busca lugares reais na sua cidade na hora (mesmo sem chave de IA) e, com Gemini configurado, cria roteiros e Plano B completos.</p>
         <div class="grid-2">
           <div class="field mb-0"><label class="label">Cidade / Bairro</label><input class="input" id="eai-city" value="${esc(state.userCity || '')}" placeholder="Ex: Curitiba, PR"></div>
           <div class="field mb-0"><label class="label">Orçamento aprox. (R$)</label><input class="input" type="number" id="eai-bud" value="150"></div>
@@ -1293,7 +1225,6 @@ function openMediaSearchModal(render) {
     '🔍 Buscar Mídia com Capa Automática',
     `
       <div class="col">
-        <p class="tiny muted">Busca gratuita online em AniList (Animes/Mangás), Open Library (Livros), TVMaze (Séries) e iTunes (Filmes) com capa e total de episódios/páginas.</p>
         <div class="row">
           <select class="select" style="width:120px" id="ms-type">
             <option>Anime</option>
@@ -1782,19 +1713,26 @@ const CLICK_ACTIONS = {
   'sk-answer-prompt': (_, render) => openAnswerPromptModal(render),
   'sk-prompt-to-diary': (_, render) => {
     const prompt = getDailyReflectionPrompt();
+    const newId = uid('d');
+    const bookId = state.diaryBooks[0]?.id || 'noite';
     state.diary.unshift({
-      id: uid('d'),
-      book: state.diaryBooks[0]?.id || 'noite',
+      id: newId,
+      book: bookId,
       title: `Reflexão · ${fmtShortDate(todayISO())}`,
       mood: 'Inspirado',
       tags: ['autoconhecimento'],
       favorite: false,
       content: `${prompt}\n\n`,
+      contentHtml: `<p>${esc(prompt)}</p><p><br></p>`,
+      attachments: [],
+      links: [],
       date: todayISO(),
       updatedAt: todayISO()
     });
     state.activeTab = '05';
-    state.subTabs.diary = 'hoje';
+    state.ui.openDiaryBookId = bookId;
+    state.ui.openDiaryEntryId = newId;
+    state.ui.diaryView = 'editor';
     saveState();
     render();
     toast('Pergunta enviada para Cadernos!', 'emerald');

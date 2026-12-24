@@ -3,7 +3,6 @@ import { uid, esc, safeHref, todayISO, fmtShortDate, money, plural, toast, toast
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { hasGeminiKey, callGeminiAPI, openGeminiWebWithPrompt, buildTaskBreakdownPrompt } from '../services/ai.js';
-import { tabGearButton } from '../services/tabConfig.js';
 import { haptic } from '../services/permissions.js';
 import { renderSwipeRow } from '../services/swipe.js';
 
@@ -47,7 +46,6 @@ function renderSubNav(sub) {
         <button type="button" role="tab" aria-selected="${sub === 'inbox'}" class="sub-tab ${sub === 'inbox' ? 'active' : ''}" data-action="projects-sub" data-sub="inbox">Inbox (${openInbox})</button>
         <button type="button" role="tab" aria-selected="${sub === 'ideias'}" class="sub-tab ${sub === 'ideias' ? 'active' : ''}" data-action="projects-sub" data-sub="ideias">Ideias</button>
       </div>
-      ${tabGearButton('06')}
     </div>
   `;
 }
@@ -84,114 +82,109 @@ function renderInboxRow(item) {
 }
 
 function renderProjectsTodaySubTab() {
-  const activeProjects = (state.projects || []).filter(p => p.status === 'Ativo');
-  const trackedProjects = activeProjects.filter(p => p.tracked);
-  const shownProjects = trackedProjects.length ? trackedProjects : activeProjects;
-  const nextActions = [];
-  shownProjects.forEach(p => {
+  const allProjects = state.projects || [];
+  const activeProjects = allProjects.filter(p => p.status === 'Ativo');
+  const openInboxCount = (state.inbox || []).filter(i => !i.done).length;
+  const ideasCount = (state.ideaBank || []).filter(i => i.stage !== 'Concluído').length;
+
+  let totalTasks = 0;
+  let doneTasks = 0;
+  const projectSummaries = activeProjects.map(p => {
     const st = getProjectStats(p);
-    if (st.nextAction) nextActions.push({ project: p, ...st.nextAction });
+    totalTasks += st.totalTasks;
+    doneTasks += st.doneTasks;
+    return { project: p, stats: st };
   });
-  const openInbox = (state.inbox || []).filter(i => !i.done);
+
+  const overallPct = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
+  const ringCirc = 2 * Math.PI * 38;
+  const ringOffset = (ringCirc * (1 - overallPct / 100)).toFixed(2);
+  const allDone = totalTasks > 0 && doneTasks >= totalTasks;
+
+  const nextDeadlineProject = activeProjects
+    .filter(p => p.deadline)
+    .sort((a, b) => String(a.deadline).localeCompare(String(b.deadline)))[0] || null;
 
   return `
-    <section class="panel panel-hero">
-      <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Organização</div>
-          <div class="sec-title">Projetos & Inbox</div>
-        </div>
-        ${tabGearButton('06')}
+    <section class="panel panel-hero prj-radar-widget">
+      <div class="between" style="gap:8px">
+        <div class="sec-title">Radar de Projetos</div>
+        ${allDone
+          ? `<span class="done-pill">Concluído ✓</span>`
+          : (nextDeadlineProject
+              ? `<span class="badge badge-amber">Prazo ${fmtShortDate(nextDeadlineProject.deadline)}</span>`
+              : `<span class="tiny mono muted">${doneTasks}/${totalTasks} etapas</span>`)}
       </div>
 
-      <div class="quick-capture-bar">
-        <input
-          class="input flex-1"
-          id="inbox-quick-txt"
-          placeholder="Tirar da cabeça... (Enter salva no Inbox)"
-          data-enter-action="inbox-quick-save"
-        >
-        <button type="button" class="btn btn-sm btn-primary" data-action="inbox-quick-save">+</button>
+      <div class="prj-radar-top">
+        <div class="prj-radar-ring-wrap" aria-label="Progresso geral: ${overallPct}%">
+          <svg class="prj-radar-svg" viewBox="0 0 96 96" aria-hidden="true">
+            <circle class="prj-radar-track" cx="48" cy="48" r="38"></circle>
+            <circle
+              class="prj-radar-fill"
+              cx="48"
+              cy="48"
+              r="38"
+              stroke-dasharray="${ringCirc.toFixed(2)}"
+              stroke-dashoffset="${ringOffset}"
+            ></circle>
+          </svg>
+          <div class="prj-radar-pct">${overallPct}%</div>
+        </div>
+
+        <div class="prj-radar-kpis">
+          <button type="button" class="prj-kpi-tile" data-action="projects-sub" data-sub="ativos">
+            <span class="prj-kpi-num primary">${activeProjects.length}</span>
+            <span class="prj-kpi-lbl">Ativos</span>
+          </button>
+          <button type="button" class="prj-kpi-tile" data-action="projects-sub" data-sub="inbox">
+            <span class="prj-kpi-num">${openInboxCount}</span>
+            <span class="prj-kpi-lbl">Inbox</span>
+          </button>
+          <button type="button" class="prj-kpi-tile" data-action="projects-sub" data-sub="ideias">
+            <span class="prj-kpi-num">${ideasCount}</span>
+            <span class="prj-kpi-lbl">Ideias</span>
+          </button>
+        </div>
       </div>
+
+      ${projectSummaries.length ? `
+        <div class="prj-bars-list">
+          ${projectSummaries.slice(0, 4).map(({ project, stats }) => `
+            <button type="button" class="prj-bar-item" data-action="prj-open" data-id="${esc(project.id)}">
+              <div class="between" style="gap:8px;width:100%">
+                <span class="small bold trunc-1">${esc(project.name)}</span>
+                <span class="tiny mono ${stats.pct >= 100 ? 'primary bold' : 'muted'}">${stats.pct}%</span>
+              </div>
+              <div class="prog"><i style="width:${stats.pct}%"></i></div>
+            </button>
+          `).join('')}
+        </div>
+      ` : `
+        <button type="button" class="btn btn-sm btn-primary" data-action="prj-add">+ Novo Projeto</button>
+      `}
     </section>
 
-    <div class="hub-grid mb-3">
+    <div class="hub-grid">
       <button type="button" class="hub-tile" data-action="projects-sub" data-sub="ativos">
         <span class="hub-tile-ico">${icon('folder', 15)}</span>
         <span class="hub-tile-body">
           <span class="hub-tile-title">Projetos</span>
-          <span class="hub-tile-sub">${state.projects.length} total${trackedProjects.length ? ` · ${trackedProjects.length} 🔔` : ''}</span>
         </span>
       </button>
       <button type="button" class="hub-tile" data-action="projects-sub" data-sub="inbox">
         <span class="hub-tile-ico">${icon('check', 15)}</span>
         <span class="hub-tile-body">
           <span class="hub-tile-title">Inbox</span>
-          <span class="hub-tile-sub">${plural(openInbox.length, 'pendente', 'pendentes')}</span>
         </span>
       </button>
       <button type="button" class="hub-tile hub-tile-wide" data-action="projects-sub" data-sub="ideias">
         <span class="hub-tile-ico">${icon('sparkles', 15)}</span>
         <span class="hub-tile-body">
           <span class="hub-tile-title">Ideias</span>
-          <span class="hub-tile-sub">${plural((state.ideaBank || []).length, 'salva', 'salvas')}</span>
         </span>
         <span class="dim" style="flex-shrink:0">${icon('chevronRight', 14)}</span>
       </button>
-    </div>
-
-    <div class="grid-2">
-      <section class="panel">
-        <div class="between mb-3">
-          <div>
-            <div class="sec-kicker">${trackedProjects.length ? 'Rastreados com sino' : 'Projetos ativos'}</div>
-            <div class="sec-title">Próximos Passos</div>
-          </div>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="projects-sub" data-sub="ativos">Todos →</button>
-        </div>
-        <div class="list-stack">
-          ${nextActions.map(na => renderSwipeRow({
-            id: na.task.id,
-            surfaceAttrs: `data-action="prj-open" data-id="${esc(na.project.id)}" role="button" tabindex="0"`,
-            leadingHtml: `<button type="button" class="chk" data-action="ptask-toggle" data-pid="${esc(na.project.id)}" data-mid="${esc(na.milestoneId)}" data-tid="${esc(na.task.id)}" aria-label="Concluir"></button>`,
-            titleHtml: esc(na.task.text),
-            metaHtml: `<span class="primary">${esc(na.project.name)}</span><span class="meta-sep">·</span><span>${esc(na.milestoneTitle)}</span>`,
-            trailingHtml: `<button type="button" class="btn btn-icon ${na.project.tracked ? 'primary' : ''}" data-action="prj-toggle-track" data-id="${esc(na.project.id)}" aria-label="Rastrear em Hoje" title="${na.project.tracked ? 'Rastreando em Hoje' : 'Ativar rastreio em Hoje'}">${icon('bell', 14)}</button>`,
-            rightSwipe: {
-              label: 'Feito',
-              ico: 'check',
-              tone: 'accent',
-              action: 'ptask-toggle',
-              attrs: { pid: na.project.id, mid: na.milestoneId, tid: na.task.id }
-            },
-            leftActions: [
-              { label: 'Focar', ico: 'play', tone: 'accent', action: 'session-start-task-focus', attrs: { id: na.task.id, title: `${na.project.name}: ${na.task.text}`, min: '25' } },
-              { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'ptask-edit', attrs: { pid: na.project.id, mid: na.milestoneId, tid: na.task.id } },
-              { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'ptask-del', attrs: { pid: na.project.id, mid: na.milestoneId, tid: na.task.id } }
-            ]
-          })).join('') || `
-            <div class="empty-state-box" style="padding:18px 12px">
-              <div class="small muted">Tudo em dia nos projetos ativos</div>
-            </div>
-          `}
-        </div>
-      </section>
-
-      ${openInbox.length ? `
-        <section class="panel">
-          <div class="between mb-3">
-            <div>
-              <div class="sec-kicker">Entrada rápida</div>
-              <div class="sec-title">Inbox (${openInbox.length})</div>
-            </div>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="projects-sub" data-sub="inbox">Todos →</button>
-          </div>
-
-          <div class="list-stack">
-            ${openInbox.slice(0, 5).map(renderInboxRow).join('')}
-          </div>
-        </section>
-      ` : ''}
     </div>
   `;
 }
@@ -206,10 +199,7 @@ function renderProjectDetail(project) {
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="prj-back" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div style="min-width:0">
-            <div class="sec-kicker">${esc(project.category || 'Projeto')} · ${esc(project.status)}${project.deadline ? ` · ${fmtShortDate(project.deadline)}` : ''}</div>
-            <div class="sec-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(project.name)}</div>
-          </div>
+          <div class="sec-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(project.name)}</div>
         </div>
         <div class="row" style="gap:4px;flex-shrink:0">
           <button type="button" class="btn btn-xs ${project.tracked ? 'btn-cyan' : 'btn-ghost'}" data-action="prj-toggle-track" data-id="${esc(project.id)}" aria-pressed="${!!project.tracked}" title="${project.tracked ? 'Rastreando em Hoje → Tarefas' : 'Ativar rastreio em Hoje → Tarefas'}">${icon('bell', 13)} ${project.tracked ? 'Rastreando' : 'Rastrear'}</button>
@@ -296,7 +286,6 @@ function renderProjectDetail(project) {
         }).join('') || `
           <div class="empty-state-box">
             <div class="empty-state-title">Sem etapas</div>
-            <div class="empty-state-desc">Crie etapas (ex: Pesquisa, Execução, Entrega) para organizar o projeto.</div>
           </div>
         `}
       </div>
@@ -357,10 +346,7 @@ function renderProjectsList() {
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="projects-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div>
-            <div class="sec-kicker">Toque no sino para rastrear em Hoje</div>
-            <div class="sec-title">Projetos (${state.projects.length})</div>
-          </div>
+          <div class="sec-title">Projetos (${state.projects.length})</div>
         </div>
         <button type="button" class="btn btn-xs btn-primary" data-action="prj-add">+ Projeto</button>
       </div>
@@ -401,7 +387,6 @@ function renderProjectsList() {
         }).join('') || `
           <div class="empty-state-box">
             <div class="empty-state-title">Nenhum projeto</div>
-            <div class="empty-state-desc">Toque no + para criar um novo projeto.</div>
           </div>
         `}
       </div>
@@ -413,25 +398,26 @@ function renderProjectsList() {
 function renderInboxSubTab() {
   const filter = state.ui.inboxFilter || 'Todos';
   const filteredInbox = state.inbox.filter(item => filter === 'Todos' || item.tag === filter);
+  const doneInbox = state.inbox.filter(item => item.done).length;
 
   return `
     <section class="panel">
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="projects-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div>
-            <div class="sec-kicker">Entrada rápida</div>
-            <div class="sec-title">Inbox</div>
-          </div>
+          <div class="sec-title">Inbox</div>
         </div>
-        <button type="button" class="btn btn-xs btn-primary" data-action="inbox-add">+ Tarefa</button>
+        <div class="row" style="gap:4px">
+          ${doneInbox ? `<button type="button" class="btn btn-xs btn-ghost" data-action="tcfg-inbox-clear">Limpar (${doneInbox})</button>` : ''}
+          <button type="button" class="btn btn-xs btn-primary" data-action="inbox-add">+ Tarefa</button>
+        </div>
       </div>
 
       <div class="quick-capture-bar mb-3">
         <input
           class="input flex-1"
           id="inbox-quick-txt"
-          placeholder="Nova tarefa no Inbox... (Enter salva)"
+          placeholder="Nova tarefa..."
           data-enter-action="inbox-quick-save"
         >
         <button type="button" class="btn btn-sm btn-primary" data-action="inbox-quick-save">+</button>
@@ -447,7 +433,6 @@ function renderInboxSubTab() {
         ${filteredInbox.map(renderInboxRow).join('') || `
           <div class="empty-state-box">
             <div class="empty-state-title">Inbox limpo</div>
-            <div class="empty-state-desc">Capture tarefas acima ou toque no botão +.</div>
           </div>
         `}
       </div>
@@ -462,10 +447,7 @@ function renderIdeasSubTab() {
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="projects-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div>
-            <div class="sec-kicker">${(state.ideaBank || []).length} rascunhos</div>
-            <div class="sec-title">Ideias</div>
-          </div>
+          <div class="sec-title">Ideias</div>
         </div>
         <button type="button" class="btn btn-xs btn-primary" data-action="idea-add">+ Ideia</button>
       </div>
@@ -499,7 +481,6 @@ function renderIdeasSubTab() {
         }).join('') || `
           <div class="empty-state-box">
             <div class="empty-state-title">Sem ideias salvas</div>
-            <div class="empty-state-desc">Toque no + para capturar ideias, links e rascunhos.</div>
           </div>
         `}
       </div>

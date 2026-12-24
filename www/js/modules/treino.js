@@ -218,7 +218,6 @@ export function openRefetchMediaModal(itemLabel, currentQuery, onSelectUrl) {
     `Trocar GIF — ${itemLabel}`,
     `
       <div class="col">
-        <p class="tiny muted">Busca GIFs animados fluidos (ExerciseDB) e fotos de apoio.</p>
         <div class="row">
           <input class="input flex-1" id="rfm-q" value="${esc(currentQuery || itemLabel)}" placeholder="Ex: bench press, squat, lat pulldown">
           <button type="button" class="btn btn-sm btn-primary" id="rfm-go">Buscar</button>
@@ -488,18 +487,13 @@ function renderGroupDetailView(locKey) {
       <div class="between mb-3" style="gap:8px">
         <div class="row flex-1" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="workout-close-group" aria-label="Voltar para grupos">${icon('chevronLeft', 18)}</button>
-          <div style="min-width:0">
-            <div class="sec-kicker">Grupo de Treino · ${plural(splits.length, 'treino', 'treinos')}</div>
-            <div class="sec-title trunc-1">${esc(groupLabel)}</div>
-          </div>
+          <div class="sec-title trunc-1">${esc(groupLabel)}</div>
         </div>
         <div class="row" style="gap:5px;flex-shrink:0">
           <button type="button" class="btn btn-xs btn-cyan" data-action="split-add" data-loc="${esc(locKey)}">+ Treino</button>
           <button type="button" class="btn btn-icon" data-action="workout-group-edit" data-group="${esc(locKey)}" aria-label="Editar grupo">${icon('edit', 14)}</button>
         </div>
       </div>
-
-      ${groupSub ? `<p class="tiny muted mb-3">${esc(groupSub)}</p>` : ''}
 
       <div class="workout-split-list">
         ${splits.map((split, idx) => {
@@ -565,7 +559,6 @@ function renderGroupDetailView(locKey) {
         }).join('') || `
           <div class="empty-state-box">
             <div class="empty-state-title">Nenhum treino neste grupo</div>
-            <div class="empty-state-desc">Adicione o primeiro treino (ex: Treino A, Push, Full Body) para montar seus exercícios.</div>
             <button type="button" class="btn btn-sm btn-primary mt-2" data-action="split-add" data-loc="${esc(locKey)}">+ Novo Treino</button>
           </div>
         `}
@@ -588,10 +581,8 @@ function renderSplitDetailView(locKey, split) {
       <div class="between mb-3" style="gap:8px">
         <div class="row flex-1" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="workout-close-card" aria-label="Voltar para o grupo">${icon('chevronLeft', 18)}</button>
-          <div style="min-width:0">
-            <div class="sec-kicker" id="workout-done-count">${exDoneCount}/${exercises.length} feitos</div>
-            <div class="sec-title trunc-1">${esc(split.name)}</div>
-          </div>
+          <div class="sec-title trunc-1">${esc(split.name)}</div>
+          <span class="${exercises.length > 0 && exDoneCount >= exercises.length ? 'done-pill' : 'badge'}" id="workout-done-count">${exercises.length > 0 && exDoneCount >= exercises.length ? 'Concluído ✓' : `${exDoneCount}/${exercises.length}`}</span>
         </div>
         <div class="row" style="gap:4px;flex-shrink:0">
           <button type="button" class="btn btn-xs btn-cyan" data-action="open-ex-library">+ Exercício</button>
@@ -625,7 +616,6 @@ function renderSplitDetailView(locKey, split) {
         ${exercises.map((ex, idx) => renderVisualExerciseCard(ex, idx, exercises.length)).join('') || `
           <div class="empty-state-box">
             <div class="empty-state-title">Treino vazio</div>
-            <div class="empty-state-desc">Adicione exercícios da biblioteca com GIFs animados em PT e EN.</div>
             <button type="button" class="btn btn-sm btn-primary mt-2" data-action="open-ex-library">+ Abrir Biblioteca</button>
           </div>
         `}
@@ -644,10 +634,7 @@ function renderAlongamentoSubTab() {
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="workout-close-group" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div style="min-width:0">
-            <div class="sec-kicker">Mobilidade</div>
-            <div class="sec-title">Alongamentos</div>
-          </div>
+          <div class="sec-title">Alongamentos</div>
         </div>
         <button type="button" class="btn btn-xs btn-cyan" data-action="str-routine-add">+ Rotina</button>
       </div>
@@ -753,7 +740,6 @@ function openWorkoutScheduleModal(render) {
     'Agenda Semanal de Treinos',
     `
       <div class="col" style="gap:8px">
-        <p class="tiny muted">Defina qual treino aparece automaticamente em cada dia da semana.</p>
         ${DAYS_PT.map(day => {
           const entry = state.workout?.weekSchedule?.[day] || { loc: 'off', splitId: '' };
           const curVal = (!entry.loc || entry.loc === 'off') ? 'off' : `${entry.loc}::${entry.splitId || ''}`;
@@ -1410,7 +1396,9 @@ const CLICK_ACTIONS = {
     const cntEl = document.getElementById('workout-done-count');
     if (cntEl && split) {
       const doneCnt = split.exercises.filter(x => isExerciseDoneToday(x.id)).length;
-      cntEl.textContent = `${doneCnt}/${split.exercises.length} feitos`;
+      const allExDone = split.exercises.length > 0 && doneCnt >= split.exercises.length;
+      cntEl.className = allExDone ? 'done-pill' : 'badge';
+      cntEl.textContent = allExDone ? 'Concluído ✓' : `${doneCnt}/${split.exercises.length}`;
     }
   },
   'ex-menu': (el, render) => {

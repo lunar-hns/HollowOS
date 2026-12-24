@@ -4,14 +4,8 @@ import { icon } from '../icons.js';
 import { openModal, closeModal } from '../ui.js';
 import { playSfx } from './sound.js';
 
-export function tabGearButton(tabId) {
-  if (tabId === '04') {
-    return '';
-  }
-  if (tabId === '05') {
-    return `<button type="button" class="btn btn-ghost btn-icon tab-gear-btn" data-action="diary-books-manage" aria-label="Gerenciar cadernos e cores" title="Gerenciar cadernos e cores">${icon('sliders', 15)}</button>`;
-  }
-  return `<button type="button" class="btn btn-ghost btn-icon tab-gear-btn" data-action="open-tab-config" data-tab="${esc(tabId)}" aria-label="Opções desta seção" title="Opções desta seção">${icon('sliders', 15)}</button>`;
+export function tabGearButton() {
+  return '';
 }
 
 export function openTabConfigModal(tabId, render = () => {}) {
@@ -26,22 +20,19 @@ export function openTabConfigModal(tabId, render = () => {}) {
         <div class="col">
           <div class="card between">
             <div>
-              <div class="small bold">Modo Lite (Dias cansados)</div>
-              <div class="tiny muted">Mostra apenas tarefas essenciais nas rotinas e sessões.</div>
+              <div class="small bold">Modo Lite</div>
             </div>
             <button type="button" class="btn btn-xs ${state.ui.lowBattery ? 'btn-amber' : 'btn-ghost'}" data-action="tcfg-toggle-lite">${state.ui.lowBattery ? 'Ativo' : 'OFF'}</button>
           </div>
           <div class="card between">
             <div>
               <div class="small bold">Auto-timer nas sessões</div>
-              <div class="tiny muted">Inicia o cronômetro automaticamente ao abrir cada etapa.</div>
             </div>
             <button type="button" class="btn btn-xs ${state.ui.autoTimer ? 'btn-cyan' : 'btn-ghost'}" data-action="tcfg-toggle-autotimer">${state.ui.autoTimer ? 'ON' : 'OFF'}</button>
           </div>
           <div class="card between">
             <div>
               <div class="small bold">Ordem das Abas</div>
-              <div class="tiny muted">Segure e arraste qualquer aba na barra para mudar a ordem.</div>
             </div>
             <button type="button" class="btn btn-xs btn-ghost" data-action="tcfg-reset-nav" ${!hasCustomOrder ? 'disabled' : ''}>Restaurar padrão</button>
           </div>
@@ -59,8 +50,7 @@ export function openTabConfigModal(tabId, render = () => {}) {
       `
         <div class="col">
           <div class="card col">
-            <div class="small bold">Metas Diárias (Macros & Fibras)</div>
-            <div class="tiny muted">Usadas para calcular seu saldo diário no Cardápio e em Hoje.</div>
+            <div class="small bold">Metas Diárias</div>
             <div class="grid-3 mt-2">
               <div class="field mb-0"><label class="label">Kcal</label><input class="input" type="number" min="800" id="tcfg-kcal" value="${esc(t.kcal)}"></div>
               <div class="field mb-0"><label class="label">Proteína (g)</label><input class="input" type="number" min="20" id="tcfg-prot" value="${esc(t.proteinG)}"></div>
@@ -83,10 +73,7 @@ export function openTabConfigModal(tabId, render = () => {}) {
           </div>
 
           <div class="card between">
-            <div>
-              <div class="small bold">Limpar checks de compras</div>
-              <div class="tiny muted">Desmarca todos os ingredientes da lista atual.</div>
-            </div>
+            <div class="small bold">Limpar checks de compras</div>
             <button type="button" class="btn btn-xs btn-ghost" data-action="shop-reset-checks">Limpar</button>
           </div>
         </div>
@@ -104,7 +91,6 @@ export function openTabConfigModal(tabId, render = () => {}) {
         <div class="col">
           <div class="card col">
             <div class="small bold">Ritmo Padrão de Foco</div>
-            <div class="tiny muted">Define o preset aberto por padrão ao iniciar Foco & Estudos.</div>
             <div class="row-wrap mt-1">
               ${[
                 ['sprint', 'Sprint TDAH (15/5)'],
@@ -130,10 +116,7 @@ export function openTabConfigModal(tabId, render = () => {}) {
       `
         <div class="col">
           <div class="card between">
-            <div>
-              <div class="small bold">Limpar Inbox concluídos (${doneInbox})</div>
-              <div class="tiny muted">Remove apenas itens já marcados como feitos do Inbox.</div>
-            </div>
+            <div class="small bold">Limpar Inbox concluídos (${doneInbox})</div>
             <button type="button" class="btn btn-xs btn-ghost" data-action="tcfg-inbox-clear" ${!doneInbox ? 'disabled' : ''}>Limpar</button>
           </div>
         </div>
@@ -156,10 +139,7 @@ export function openTabConfigModal(tabId, render = () => {}) {
             </div>
           </div>
           <div class="card between">
-            <div>
-              <div class="small bold">Conectar / Importar Estantes</div>
-              <div class="tiny muted">AniList, MyAnimeList, Letterboxd/Goodreads CSV ou links externos.</div>
-            </div>
+            <div class="small bold">Conectar / Importar Estantes</div>
             <button type="button" class="btn btn-xs btn-cyan" data-action="shelf-connect">Conectar</button>
           </div>
         </div>
@@ -214,8 +194,7 @@ const CLICK_ACTIONS = {
     state.inbox = (state.inbox || []).filter(i => !i.done);
     saveState();
     render();
-    openTabConfigModal('06', render);
-    toast('Itens concluídos removidos do Inbox!', 'emerald');
+    toast('Itens concluídos removidos!', 'emerald');
   },
   'tcfg-save-city': (_, render) => {
     state.userCity = document.getElementById('tcfg-vida-city')?.value.trim() || '';

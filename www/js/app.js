@@ -8,6 +8,7 @@ import { startNotificationScheduler } from './services/notifications.js';
 import { handlePermissionsClick, haptic, isNativeAndroid, requestInitialMobilePermissions, requestPhotosPermission } from './services/permissions.js';
 import { initSwipeEngine, closeAllSwipes } from './services/swipe.js';
 import { playSfx } from './services/sound.js';
+import { audioManager } from './services/audioManager.js';
 import {
   renderMusicMiniBar,
   handleMusicClick,
@@ -20,32 +21,21 @@ import { renderTrackerAndRoutines, handleRotinaClick, getPendingTasksCount } fro
 import { renderNoticiasSection, handleNoticiasClick, startDailyNewsScheduler } from './modules/noticias.js';
 import { handleSaudeClick } from './modules/saude.js';
 import { renderDieta, handleDietaClick, handleDietaChange, handleDietaInput } from './modules/dieta.js';
-import { renderEstudos, handleEstudosClick, handleEstudosChange } from './modules/estudos.js';
+import { renderEstudos, hydrateStudyPomodoro, handleEstudosClick, handleEstudosChange } from './modules/estudos.js';
 import { renderTreino, handleTreinoClick, handleTreinoChange, handleTreinoInput } from './modules/treino.js';
 import { hydrateVisibleExerciseGifs } from './services/exerciseDemos.js';
 import { renderMente, handleMenteClick } from './modules/mente.js';
-import { renderDiario, handleDiarioClick, handleDiarioChange, handleDiarioInput } from './modules/diario.js';
+import { renderDiario, hydrateDiaryView, handleDiarioClick, handleDiarioChange, handleDiarioInput } from './modules/diario.js';
 import { renderProjetos, handleProjetosClick } from './modules/projetos.js';
 import { renderVida, handleVidaClick, handleVidaChange } from './modules/vida.js';
 import { handleContatoClick } from './modules/contato.js';
-import { tabGearButton, handleTabConfigClick } from './services/tabConfig.js';
+import { handleTabConfigClick } from './services/tabConfig.js';
 
 /* -------------------- MAPA DE ABAS -------------------- */
 function renderRotinaTab() {
   const rawSub = state.subTabs.routine || 'hoje';
-  const sub = rawSub === 'noticias' ? 'noticias' : 'hoje';
-  const subNav = `
-    <div class="tab-subbar">
-      <div class="sub-tabs" role="tablist" aria-label="Visões da aba Início">
-        <button type="button" role="tab" aria-selected="${sub === 'hoje'}" class="sub-tab ${sub === 'hoje' ? 'active' : ''}" data-action="routine-sub" data-sub="hoje">Hoje</button>
-        <button type="button" role="tab" aria-selected="${sub === 'noticias'}" class="sub-tab ${sub === 'noticias' ? 'active' : ''}" data-action="routine-sub" data-sub="noticias">Notícias</button>
-      </div>
-      ${tabGearButton('01')}
-    </div>
-  `;
-
-  if (sub === 'noticias') return subNav + renderNoticiasSection(render);
-  return subNav + renderTrackerAndRoutines('hoje');
+  if (rawSub === 'noticias') return renderNoticiasSection(render);
+  return renderTrackerAndRoutines('hoje');
 }
 
 const TAB_RENDERERS = {
@@ -396,12 +386,18 @@ function getFabActions() {
   }
 
   if (tab === '05') {
-    const sub = state.subTabs.diary || 'hoje';
-    const book = (sub && sub !== 'hoje' && sub !== '__all__') ? sub : '';
+    const dv = state.ui.diaryView || 'shelf';
+    if (dv === 'editor' || dv === 'book-editor') return [];
+    if (dv === 'book') {
+      return [
+        { action: 'diary-new-page', label: 'Nova página', ico: 'notebook', tone: 'accent', dataset: state.ui.openDiaryBookId ? { book: state.ui.openDiaryBookId } : {} },
+        { action: 'diary-book-edit-page', label: 'Personalizar capa', ico: 'edit', tone: 'violet' },
+        { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'amber' }
+      ];
+    }
     return [
-      { action: 'diary-add', label: 'Nova nota', ico: 'notebook', tone: 'accent', dataset: book ? { book } : {} },
-      { action: 'standalone-task-add', label: 'Nova tarefa', ico: 'check', tone: 'cyan' },
-      { action: 'diary-books-manage', label: 'Cadernos & cores', ico: 'sliders', tone: 'violet' },
+      { action: 'diary-book-create-page', label: 'Novo caderno', ico: 'plus', tone: 'accent' },
+      { action: 'diary-new-page', label: 'Nova página', ico: 'notebook', tone: 'cyan' },
       { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'amber' }
     ];
   }
@@ -492,9 +488,13 @@ function openFabMenu() {
 
 function toggleFabMenu() {
   haptic('medium');
-  playSfx('click');
-  if (fabMenuOpen) closeFabMenu();
-  else openFabMenu();
+  if (fabMenuOpen) {
+    playSfx('panel_close');
+    closeFabMenu();
+  } else {
+    playSfx('panel_open');
+    openFabMenu();
+  }
 }
 
 function renderFab() {
@@ -527,12 +527,16 @@ export function render() {
   const renderTab = TAB_RENDERERS[state.activeTab];
   if (renderTab && main) {
     const subKeyMap = { '01': 'routine', '02': 'diet', '03': 'studies', '04': 'workout', '05': 'diary', '06': 'projects', '07': 'vida' };
-    const tabKey = `${state.activeTab}:${state.subTabs[subKeyMap[state.activeTab]] || ''}`;
+    const tabKey = state.activeTab === '05'
+      ? `05:${state.ui.diaryView || 'shelf'}:${state.ui.openDiaryBookId || ''}:${state.ui.openDiaryEntryId || ''}`
+      : `${state.activeTab}:${state.subTabs[subKeyMap[state.activeTab]] || ''}`;
     const isSameTab = tabKey === lastRenderedTabKey;
     const prevScrollY = isSameTab ? window.scrollY : 0;
 
     main.innerHTML = renderGroupSwitcher() + renderTab();
     hydrateVisibleExerciseGifs(main);
+    hydrateDiaryView(main, render);
+    if (state.activeTab === '03') hydrateStudyPomodoro(render);
 
     if (!isSameTab) {
       lastRenderedTabKey = tabKey;
@@ -549,7 +553,6 @@ export function render() {
 
 /* -------------------- MODAIS GLOBAIS DA TOPBAR -------------------- */
 function openSessionPickerModal() {
-  playSfx('click');
   const routineButtons = state.routines.map(routine => `
     <button
       type="button"
@@ -572,7 +575,6 @@ function openSessionPickerModal() {
             <span class="sm-ico">${icon('dumbbell', 14)}</span>
             <div class="session-mode-body">
               <div class="session-mode-title">Corpo & Mente</div>
-              <div class="session-mode-sub">Calma + treino</div>
             </div>
           </button>
 
@@ -580,7 +582,6 @@ function openSessionPickerModal() {
             <span class="sm-ico">${icon('book', 14)}</span>
             <div class="session-mode-body">
               <div class="session-mode-title">Foco & Estudos</div>
-              <div class="session-mode-sub">Timer de estudo</div>
             </div>
           </button>
 
@@ -588,7 +589,6 @@ function openSessionPickerModal() {
             <span class="sm-ico">${icon('flame', 14)}</span>
             <div class="session-mode-body">
               <div class="session-mode-title">Modo Cozinha</div>
-              <div class="session-mode-sub">Receitas + timers</div>
             </div>
           </button>
 
@@ -596,7 +596,6 @@ function openSessionPickerModal() {
             <span class="sm-ico">${icon('globe', 14)}</span>
             <div class="session-mode-body">
               <div class="session-mode-title">Briefing Diário</div>
-              <div class="session-mode-sub">Manchetes em 5 min</div>
             </div>
           </button>
 
@@ -604,7 +603,6 @@ function openSessionPickerModal() {
             <span class="sm-ico">${icon('notebook', 14)}</span>
             <div class="session-mode-body">
               <div class="session-mode-title">Cadernos</div>
-              <div class="session-mode-sub">10 min de escrita livre</div>
             </div>
           </button>
 
@@ -612,7 +610,6 @@ function openSessionPickerModal() {
             <span class="sm-ico">${icon('activity', 14)}</span>
             <div class="session-mode-body">
               <div class="session-mode-title">Alongamento</div>
-              <div class="session-mode-sub">Mobilidade guiada</div>
             </div>
           </button>
         </div>
@@ -629,7 +626,6 @@ function openSessionPickerModal() {
 }
 
 function openQuickDumpModal() {
-  playSfx('click');
   const todayDay = todayDayPT();
   openModal(
     'Nova Tarefa / Captura',
@@ -763,6 +759,11 @@ const GLOBAL_CLICK_ACTIONS = {
     state.ui.groupLastTab = state.ui.groupLastTab || {};
     const savedTab = state.ui.groupLastTab[grp.id];
     const targetTab = grp.tabs.some(t => t.id === savedTab) ? savedTab : grp.defaultTab;
+    if (targetTab === '05' && state.activeTab === '05' && state.ui.diaryView && state.ui.diaryView !== 'shelf') {
+      state.ui.diaryView = 'shelf';
+      state.ui.openDiaryEntryId = '';
+      state.ui.editingBookId = '';
+    }
     state.activeTab = targetTab;
     playSfx('click');
     saveState();
@@ -806,19 +807,17 @@ const GLOBAL_CLICK_ACTIONS = {
   'water-quick-inc': (el) => {
     const cur = Number(state.tracker.waterBlocks) || 0;
     const next = cur >= 6 ? 0 : cur + 1;
+    const reachedFull = next >= 6;
+    const leftFull = cur >= 6 && next < 6;
     state.tracker.waterBlocks = next;
-    haptic('light');
-    playSfx('water');
+    haptic(reachedFull ? 'success' : 'light');
+    playSfx(reachedFull ? 'task_complete' : 'water_drop');
     saveState();
     const card = el?.closest?.('.kpi-card');
-    if (card) {
-      const full = next >= 6;
-      card.classList.toggle('kpi-done', full);
-      const pill = card.querySelector('.kpi-pill');
-      if (pill) pill.textContent = full ? 'Meta ✓' : '+500ml';
+    if (card && !reachedFull && !leftFull) {
       const val = card.querySelector('.kpi-val');
       if (val) {
-        val.classList.toggle('primary', full);
+        val.classList.remove('primary');
         val.innerHTML = `${(next * 0.5).toFixed(1)}L <span class="kpi-sub">/ 3L</span>`;
       }
       const bar = card.querySelector('.prog > i');
@@ -826,7 +825,7 @@ const GLOBAL_CLICK_ACTIONS = {
     } else {
       render();
     }
-    toast(`Hidratação: ${(next * 0.5).toFixed(1)}L`, next >= 6 ? 'emerald' : '');
+    toast(reachedFull ? 'Água concluída! 3.0L ✓' : `Água: ${(next * 0.5).toFixed(1)}L`, reachedFull ? 'emerald' : '');
   },
   'open-session-picker': () => openSessionPickerModal(),
   'open-quick-dump': () => openQuickDumpModal(),
@@ -989,6 +988,7 @@ if ('serviceWorker' in navigator) {
 }
 
 checkRollover();
+audioManager.init();
 applyThemePreferences();
 initSwipeEngine();
 initThemedSelects();

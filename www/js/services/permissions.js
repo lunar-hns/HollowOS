@@ -656,7 +656,6 @@ export async function openPermissionsModal(render = lastPermRenderFn, { preserve
             </div>
             ${statusBadgeHtml(notifStatus)}
           </div>
-          <div class="tiny muted">Rotinas, água, saúde e fim de cronômetro.</div>
           <div class="row-wrap">
             ${notifStatus === 'granted'
               ? `<button type="button" class="btn btn-xs btn-cyan" data-action="perm-test-notif">Testar</button>`
@@ -674,7 +673,6 @@ export async function openPermissionsModal(render = lastPermRenderFn, { preserve
             </div>
             ${statusBadgeHtml(photosStatus)}
           </div>
-          <div class="tiny muted">Avatar, wallpaper e leitura de fotos nos Cadernos.</div>
           <div class="row-wrap">
             ${photosStatus === 'granted' || photosStatus === 'ready'
               ? `<button type="button" class="btn btn-xs btn-ghost" data-action="perm-req-photos">Revalidar</button>`
@@ -692,7 +690,6 @@ export async function openPermissionsModal(render = lastPermRenderFn, { preserve
             </div>
             ${statusBadgeHtml(locStatus)}
           </div>
-          <div class="tiny muted">Clima local automático e lugares próximos em Eventos.</div>
           <div class="row-wrap">
             ${locStatus === 'granted'
               ? `<button type="button" class="btn btn-xs btn-ghost" data-action="perm-req-loc">Atualizar</button>`

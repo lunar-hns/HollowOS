@@ -6,7 +6,6 @@ import { reflectSyncToTasks } from '../services/sync.js';
 import { playSfx } from '../services/sound.js';
 import { RECIPE_POOL } from '../services/recipePool.js';
 import { openKitchenMode } from '../services/kitchen.js';
-import { tabGearButton } from '../services/tabConfig.js';
 import { haptic } from '../services/permissions.js';
 import { renderSwipeRow } from '../services/swipe.js';
 import {
@@ -405,7 +404,7 @@ function renderNutritionSummaryCard(nut, title = 'Hoje') {
   return `
     <div class="diet-hero-stage mb-3">
       <div class="diet-hero-grid">
-        <div class="diet-kcal-ring-wrap">
+        <button type="button" class="diet-kcal-ring-wrap diet-kcal-ring-btn" data-action="open-tab-config" data-tab="02" aria-label="Editar metas de calorias e macros" title="Editar metas">
           <svg class="diet-kcal-svg" viewBox="0 0 104 104" aria-hidden="true">
             <circle class="diet-ring-track" cx="52" cy="52" r="${ringR}" />
             <circle
@@ -424,7 +423,7 @@ function renderNutritionSummaryCard(nut, title = 'Hoje') {
               ${overKcal > 0 ? `+${overKcal}` : (remKcal === 0 ? 'Meta ✓' : `-${remKcal}`)}
             </span>
           </div>
-        </div>
+        </button>
 
         <div class="diet-macros-stack">
           <div class="diet-macro-row">
@@ -486,7 +485,6 @@ function renderSubNav(activeSubTab) {
           <button type="button" role="tab" aria-selected="${norm === id}" class="sub-tab ${norm === id ? 'active' : ''}" data-action="diet-sub" data-sub="${id}">${lbl}</button>
         `).join('')}
       </div>
-      ${tabGearButton('02')}
     </div>
   `;
 }
@@ -496,20 +494,20 @@ function renderTodaySubTab() {
   const todayDay = todayDayPT();
   const doneMeals = state.diet.meals.filter(m => m.done);
   const doneCount = doneMeals.length;
+  const allMealsDone = state.diet.meals.length > 0 && doneCount >= state.diet.meals.length;
   const consumedNut = sumNutrition(doneMeals.map(estimateMealNutrition));
-  const titleLabel = `${todayDay} · ${doneCount}/${state.diet.meals.length} feitas`;
+  const titleLabel = `${todayDay} · ${doneCount}/${state.diet.meals.length}`;
 
   return `
     <section class="panel panel-hero page-diet-panel page-diet-luminous">
       <div class="between mb-3" style="gap:8px">
-        <div>
-          <div class="sec-kicker" id="diet-done-kicker">${todayDay} · ${doneCount}/${state.diet.meals.length} feitas</div>
+        <div class="row" style="gap:8px;min-width:0">
           <div class="sec-title">Dieta</div>
+          <span class="${allMealsDone ? 'done-pill' : 'badge'}" id="diet-done-kicker">${allMealsDone ? 'Concluído ✓' : `${doneCount}/${state.diet.meals.length}`}</span>
         </div>
         <div class="row" style="gap:5px;flex-shrink:0">
           <button type="button" class="btn btn-xs btn-cyan" data-action="diet-quick-food-open">+ Alimento</button>
           <button type="button" class="btn btn-xs btn-primary" data-action="open-kitchen-mode">${icon('flame', 12)} Cozinha</button>
-          ${tabGearButton('02')}
         </div>
       </div>
 
@@ -581,7 +579,6 @@ function renderTodaySubTab() {
           <span class="hub-tile-ico">${icon('utensils', 15)}</span>
           <span class="hub-tile-body">
             <span class="hub-tile-title">Pratos</span>
-            <span class="hub-tile-sub">${plural(state.diet.combos.length, 'salvo', 'salvos')} · ${RECIPE_POOL.length} rec.</span>
           </span>
         </button>
 
@@ -589,7 +586,6 @@ function renderTodaySubTab() {
           <span class="hub-tile-ico">${icon('calendar', 15)}</span>
           <span class="hub-tile-body">
             <span class="hub-tile-title">Semana</span>
-            <span class="hub-tile-sub">Cardápio Seg–Dom</span>
           </span>
         </button>
 
@@ -597,7 +593,6 @@ function renderTodaySubTab() {
           <span class="hub-tile-ico">${icon('check', 15)}</span>
           <span class="hub-tile-body">
             <span class="hub-tile-title">Compras</span>
-            <span class="hub-tile-sub">Por corredor</span>
           </span>
         </button>
 
@@ -605,7 +600,6 @@ function renderTodaySubTab() {
           <span class="hub-tile-ico">${icon('sparkles', 15)}</span>
           <span class="hub-tile-body">
             <span class="hub-tile-title">Gerar Plano</span>
-            <span class="hub-tile-sub">IA + Offline</span>
           </span>
         </button>
       </div>
@@ -637,10 +631,7 @@ function renderPlanSubTab(subNav) {
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px">
           <button type="button" class="btn btn-icon" data-action="diet-sub" data-sub="today" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div>
-            <div class="sec-kicker">Planejamento</div>
-            <div class="sec-title">Cardápio da Semana</div>
-          </div>
+          <div class="sec-title">Semana</div>
         </div>
         <div class="row" style="gap:4px">
           <button type="button" class="btn btn-xs btn-cyan" data-action="diet-autofill" data-mode="weekdays">Seg–Sex</button>
@@ -720,10 +711,7 @@ function renderCardapioSubTab(subNav) {
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px">
           <button type="button" class="btn btn-icon" data-action="diet-sub" data-sub="today" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div>
-            <div class="sec-kicker">Dieta</div>
-            <div class="sec-title">Pratos & Receitas</div>
-          </div>
+          <div class="sec-title">Pratos & Receitas</div>
         </div>
         <button type="button" class="btn btn-sm btn-primary" data-action="combo-add">+ Prato</button>
       </div>
@@ -764,7 +752,6 @@ function renderCardapioSubTab(subNav) {
           }).join('') || `
             <div class="empty-state-box">
               <div class="empty-state-title">Nenhum prato encontrado</div>
-              <div class="empty-state-desc">Crie um prato manual ou toque em "Explorar" para adicionar receitas prontas em 1 toque.</div>
               <button type="button" class="btn btn-sm btn-cyan mt-2" data-action="diet-pratos-mode" data-mode="explore">Explorar Receitas →</button>
             </div>
           `}
@@ -812,10 +799,7 @@ function renderPrepSubTab(subNav) {
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px">
           <button type="button" class="btn btn-icon" data-action="diet-sub" data-sub="today" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div>
-            <div class="sec-kicker">${calc.daysList.join(' · ')}</div>
-            <div class="sec-title">Compras</div>
-          </div>
+          <div class="sec-title">Compras</div>
         </div>
         <div class="row" style="gap:4px">
           <button type="button" class="btn btn-xs ${range === '3days' ? 'btn-cyan' : 'btn-ghost'}" data-action="shop-range" data-range="3days">3 dias</button>
@@ -851,7 +835,6 @@ function renderPrepSubTab(subNav) {
       ` : `
         <div class="empty-state-box">
           <div class="empty-state-title">Lista vazia</div>
-          <div class="empty-state-desc">Preencha a Semana para gerar sua lista automaticamente ou toque no + para adicionar itens.</div>
         </div>
       `}
 
@@ -920,11 +903,7 @@ export function renderBioimpedancePanel() {
   return `
     <section class="panel">
       <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Acompanhamento corporal</div>
-          <div class="sec-title">Bioimpedância</div>
-          <div class="sec-sub">Registre peso, % gordura, massa muscular e TMB — usado automaticamente pelo Gerador de Dieta.</div>
-        </div>
+        <div class="sec-title">Bioimpedância</div>
         <div class="row-wrap">
           <button type="button" class="btn btn-sm btn-primary" data-action="bio-add">+ Medição</button>
           <button type="button" class="btn btn-sm btn-cyan" data-action="diet-open-generator">${icon('sparkles', 13)} Gerar Dieta</button>
@@ -1008,7 +987,6 @@ function openComboFromRecipeModal(defaultCat = 'cafe', render = () => {}) {
             <option value="lanche" ${cat === 'lanche' ? 'selected' : ''}>Lanche</option>
           </select>
         </div>
-        <div class="tiny muted">Marque uma ou mais receitas salvas para compor esta opção (macros e micros somados automaticamente):</div>
         <div class="col" id="cfr-list" style="gap:5px;max-height:260px;overflow-y:auto">
           ${RECIPE_POOL.map(r => {
             const nut = estimateComboNutrition(r);
@@ -1112,7 +1090,7 @@ function openDietGeneratorModal(render) {
       <div class="col">
         ${latestBio
           ? `<div class="card" style="border-color:var(--primary-line);background:var(--primary-soft)"><div class="tiny bold primary">Bioimpedância carregada</div><div class="tiny muted">${esc(bioSummary)}</div></div>`
-          : `<div class="tiny muted">Dica: registre sua bioimpedância em <strong>Vida → Saúde</strong> para metas personalizadas.</div>`
+          : ''
         }
         <div class="grid-2">
           <div class="field mb-0"><label class="label">Objetivo</label><select class="select" id="dg-goal"><option value="secar">Perder Gordura</option><option value="manter" selected>Manter & Saúde</option><option value="ganhar">Ganhar Massa</option></select></div>
@@ -1865,12 +1843,15 @@ const CLICK_ACTIONS = {
       const btn = card.querySelector('.diet-meal-check-wrap') || el;
       btn?.setAttribute('aria-pressed', String(meal.done));
       const doneMeals = state.diet.meals.filter(m => m.done);
-      kicker.textContent = `${todayDayPT()} · ${doneMeals.length}/${state.diet.meals.length} feitas`;
+      const allDone = state.diet.meals.length > 0 && doneMeals.length >= state.diet.meals.length;
+      kicker.className = allDone ? 'done-pill' : 'badge';
+      kicker.textContent = allDone ? 'Concluído ✓' : `${doneMeals.length}/${state.diet.meals.length}`;
+      if (allDone && meal.done) playSfx('complete');
       if (macroWrap) {
         const consumedNut = sumNutrition(doneMeals.map(estimateMealNutrition));
         macroWrap.innerHTML = renderNutritionSummaryCard(
           consumedNut,
-          `${todayDayPT()} · ${doneMeals.length}/${state.diet.meals.length} feitas`
+          `${todayDayPT()} · ${doneMeals.length}/${state.diet.meals.length}`
         );
       }
       return;

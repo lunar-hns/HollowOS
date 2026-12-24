@@ -22,7 +22,6 @@ import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
 import { startCustomSession } from '../services/session.js';
 import { STUDY_MODES, getTodayScheduledStudy, buildStudySteps } from '../services/sessionBuilders.js';
-import { tabGearButton } from '../services/tabConfig.js';
 import { renderSwipeRow } from '../services/swipe.js';
 
 /* -------------------- CÁLCULOS DE CURSOS & HOBBIES -------------------- */
@@ -107,7 +106,6 @@ function renderSubNav(sub) {
           <button type="button" role="tab" aria-selected="${sub === id}" class="sub-tab ${sub === id ? 'active' : ''}" data-action="studies-sub" data-sub="${id}">${lbl}</button>
         `).join('')}
       </div>
-      ${tabGearButton('03')}
     </div>
   `;
 }
@@ -167,120 +165,218 @@ function renderExtraRow(ex) {
   });
 }
 
-function renderStudyTodaySection() {
+/* -------------------- POMODORO DE ESTUDOS -------------------- */
+const POMO_PHASES = [
+  { id: 'focus', label: 'Foco 25m', short: 'Foco', minutes: 25, tone: 'var(--accent)' },
+  { id: 'deep',  label: 'Deep 50m', short: 'Foco Profundo', minutes: 50, tone: '#c084fc' },
+  { id: 'short', label: 'Pausa 5m', short: 'Pausa Curta', minutes: 5, tone: '#38bdf8' },
+  { id: 'long',  label: 'Longa 15m', short: 'Pausa Longa', minutes: 15, tone: '#4ade80' }
+];
+const POMO_RING_CIRC = 2 * Math.PI * 68;
+
+const pomo = {
+  phase: 'focus',
+  running: false,
+  totalSec: 25 * 60,
+  remainingSec: 25 * 60,
+  endAt: 0,
+  timerId: null,
+  renderCb: null
+};
+
+function getPomoPhaseMeta(id = pomo.phase) {
+  return POMO_PHASES.find(p => p.id === id) || POMO_PHASES[0];
+}
+
+function getTodayPomoCount() {
   const today = todayISO();
-  const todayDay = todayDayPT();
-  const sched = getTodayScheduledStudy();
-  const doneToday = !!state.tracker.history?.[today]?.study;
-  const openExtras = (state.extraStudies || []).filter(e => !e.done);
-  const fixedTodayHobbies = (state.hobbies || []).filter(h => h.scheduleMode === 'fixed' && Array.isArray(h.scheduleDays) && h.scheduleDays.includes(todayDay));
-  const flexHobbies = (state.hobbies || []).filter(h => h.scheduleMode !== 'fixed');
-  const todayHobbies = [...fixedTodayHobbies, ...flexHobbies].slice(0, 3);
-  const activeMode = state.studyPlan?.defaultMode || sched.mode || 'pomodoro';
-  const subDone = Number(sched.subject?.completedLessons) || 0;
-  const subTot = Number(sched.subject?.totalLessons) || 0;
-  const subPct = subTot > 0 ? Math.min(100, Math.round((subDone / subTot) * 100)) : 0;
+  const log = state.studyPlan?.pomodoroLog;
+  return log && log.date === today ? (Number(log.count) || 0) : 0;
+}
+
+function incTodayPomoCount() {
+  const today = todayISO();
+  state.studyPlan = state.studyPlan || {};
+  const prev = getTodayPomoCount();
+  state.studyPlan.pomodoroLog = { date: today, count: prev + 1 };
+  return prev + 1;
+}
+
+function getPomoRemainingSec() {
+  if (!pomo.running) return Math.max(0, Math.round(pomo.remainingSec));
+  return Math.max(0, Math.ceil((pomo.endAt - Date.now()) / 1000));
+}
+
+function syncPomoDom() {
+  const timeEl = document.getElementById('pomo-time');
+  const ringEl = document.getElementById('pomo-ring-fill');
+  if (!timeEl && !ringEl) return;
+  const rem = getPomoRemainingSec();
+  if (timeEl) timeEl.textContent = fmtTimer(rem);
+  if (ringEl) {
+    const progress = pomo.totalSec > 0 ? Math.max(0, Math.min(1, (pomo.totalSec - rem) / pomo.totalSec)) : 0;
+    ringEl.style.strokeDashoffset = String((POMO_RING_CIRC * (1 - progress)).toFixed(2));
+  }
+}
+
+function stopPomoInterval() {
+  if (pomo.timerId) {
+    clearInterval(pomo.timerId);
+    pomo.timerId = null;
+  }
+}
+
+function finishPomoPhase(render) {
+  stopPomoInterval();
+  pomo.running = false;
+  pomo.endAt = 0;
+
+  const wasFocus = pomo.phase === 'focus' || pomo.phase === 'deep';
+  playSfx('timer_finish');
+  haptic('success');
+
+  if (wasFocus) {
+    const count = incTodayPomoCount();
+    markStudyToday();
+    saveState();
+    const nextPhase = count % 4 === 0 ? 'long' : 'short';
+    setPomoPhase(nextPhase, false);
+    toast(nextPhase === 'long' ? '4 ciclos concluídos! Pausa longa ✓' : 'Pomodoro concluído! Hora da pausa ✓', 'emerald');
+  } else {
+    setPomoPhase('focus', false);
+    toast('Pausa concluída! Pronto para focar.', 'emerald');
+  }
+
+  const cb = render || pomo.renderCb;
+  if (typeof cb === 'function' && state.activeTab === '03') cb();
+}
+
+function ensurePomoTicker(render) {
+  if (render) pomo.renderCb = render;
+  stopPomoInterval();
+  if (!pomo.running) return;
+  pomo.timerId = setInterval(() => {
+    const rem = getPomoRemainingSec();
+    pomo.remainingSec = rem;
+    syncPomoDom();
+    if (rem <= 0) {
+      finishPomoPhase(pomo.renderCb);
+    }
+  }, 250);
+}
+
+function setPomoPhase(phaseId, withSfx = true) {
+  stopPomoInterval();
+  const meta = getPomoPhaseMeta(phaseId);
+  pomo.phase = meta.id;
+  pomo.running = false;
+  pomo.totalSec = meta.minutes * 60;
+  pomo.remainingSec = meta.minutes * 60;
+  pomo.endAt = 0;
+  if (withSfx) playSfx('tap_soft');
+}
+
+export function hydrateStudyPomodoro(render) {
+  if (render) pomo.renderCb = render;
+  if (pomo.running) {
+    const rem = getPomoRemainingSec();
+    if (rem <= 0) {
+      finishPomoPhase(render);
+      return;
+    }
+    syncPomoDom();
+    ensurePomoTicker(render);
+  }
+}
+
+function renderStudyTodaySection() {
+  const phase = getPomoPhaseMeta();
+  const rem = getPomoRemainingSec();
+  const progress = pomo.totalSec > 0 ? Math.max(0, Math.min(1, (pomo.totalSec - rem) / pomo.totalSec)) : 0;
+  const dashOffset = (POMO_RING_CIRC * (1 - progress)).toFixed(2);
+  const doneCount = getTodayPomoCount();
+  const cyclePos = doneCount % 4;
+  const filledDots = doneCount > 0 && cyclePos === 0 ? 4 : cyclePos;
 
   return `
-    <section class="panel panel-hero page-study-studio">
-      <div class="between mb-3" style="gap:10px">
-        <div style="min-width:0">
-          <div class="sec-kicker">Estúdio de Foco · ${todayDay}${doneToday ? ' · Feito ✓' : ''}</div>
-          <div class="sec-title">
-            ${sched.isOff
-              ? 'Dia livre'
-              : (sched.course ? `${esc(sched.course.name)}${sched.subject ? ` · ${esc(sched.subject.name)}` : ''}` : 'Foco Livre')
-            }
-          </div>
-        </div>
-        <div class="row" style="gap:6px;flex-shrink:0">
-          ${sched.course && sched.subject ? `<button type="button" class="btn btn-xs btn-cyan" data-action="subject-step" data-cid="${esc(sched.course.id)}" data-sid="${esc(sched.subject.id)}" data-delta="1">+1 Aula</button>` : ''}
-          <button type="button" class="btn btn-sm btn-primary" data-action="study-quick-start">${icon('play', 12)} Focar</button>
-          ${tabGearButton('03')}
-        </div>
+    <section class="panel panel-hero page-study-studio pomo-widget" id="pomo-widget" style="--pomo-tone:${phase.tone}">
+      <div class="between" style="gap:8px">
+        <div class="sec-title">Pomodoro</div>
+        ${doneCount > 0
+          ? `<span class="done-pill">${doneCount} ${doneCount === 1 ? 'ciclo' : 'ciclos'} ✓</span>`
+          : `<span class="tiny mono muted">${phase.minutes} min</span>`}
       </div>
 
-      ${sched.subject && subTot > 0 ? `
-        <div class="mb-3">
-          <div class="between tiny mono muted mb-1">
-            <span>${esc(sched.subject.name)}</span>
-            <span class="primary">${subDone}/${subTot} aulas (${subPct}%)</span>
-          </div>
-          <div class="prog"><i style="width:${subPct}%"></i></div>
-        </div>
-      ` : ''}
-
-      <!-- Seletor rápido de ritmo -->
-      <div class="notes-tags-strip" role="radiogroup" aria-label="Ritmo de foco">
-        ${[
-          ['sprint', 'Sprint 15m'],
-          ['pomodoro', 'Pomodoro 25m'],
-          ['deep', 'Deep 50m'],
-          ['free', 'Livre']
-        ].map(([k, lbl]) => `
-          <button type="button" class="notes-tag-pill ${activeMode === k ? 'active' : ''}" data-action="study-pick-mode" data-mode="${k}">${lbl}</button>
+      <div class="notes-tags-strip" role="radiogroup" aria-label="Modo do Pomodoro">
+        ${POMO_PHASES.map(p => `
+          <button
+            type="button"
+            class="notes-tag-pill ${pomo.phase === p.id ? 'active' : ''}"
+            data-action="pomo-phase"
+            data-phase="${p.id}"
+          >${esc(p.label)}</button>
         `).join('')}
+      </div>
+
+      <div class="pomo-stage">
+        <div class="pomo-ring-wrap">
+          <svg class="pomo-ring-svg" viewBox="0 0 160 160" aria-hidden="true">
+            <circle class="pomo-ring-track" cx="80" cy="80" r="68"></circle>
+            <circle
+              class="pomo-ring-fill"
+              id="pomo-ring-fill"
+              cx="80"
+              cy="80"
+              r="68"
+              stroke-dasharray="${POMO_RING_CIRC.toFixed(2)}"
+              stroke-dashoffset="${dashOffset}"
+            ></circle>
+          </svg>
+          <div class="pomo-ring-center">
+            <div class="pomo-time" id="pomo-time">${fmtTimer(rem)}</div>
+            <div class="pomo-phase-lbl" id="pomo-phase-lbl">${esc(phase.short)}</div>
+            <div class="pomo-cycles" aria-label="Ciclos concluídos hoje">
+              ${[0, 1, 2, 3].map(i => `<span class="pomo-dot ${i < filledDots ? 'filled' : ''}"></span>`).join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="pomo-controls">
+          <button type="button" class="btn btn-icon" data-action="pomo-reset" aria-label="Reiniciar" title="Reiniciar">${icon('refresh', 16)}</button>
+          <button type="button" class="btn btn-primary pomo-main-btn" data-action="pomo-toggle">
+            ${icon(pomo.running ? 'pause' : 'play', 14)} ${pomo.running ? 'Pausar' : 'Iniciar'}
+          </button>
+          <button type="button" class="btn btn-icon" data-action="pomo-skip" aria-label="Pular fase" title="Próxima fase">${icon('chevronRight', 16)}</button>
+        </div>
       </div>
     </section>
 
-    <div class="hub-grid mb-3">
+    <div class="hub-grid">
       <button type="button" class="hub-tile" data-action="studies-sub" data-sub="cursos">
         <span class="hub-tile-ico">${icon('book', 15)}</span>
         <span class="hub-tile-body">
           <span class="hub-tile-title">Cursos</span>
-          <span class="hub-tile-sub">${plural((state.courses || []).length, 'trilha', 'trilhas')}</span>
         </span>
       </button>
       <button type="button" class="hub-tile" data-action="studies-sub" data-sub="hobbies">
         <span class="hub-tile-ico">${icon('sparkles', 15)}</span>
         <span class="hub-tile-body">
           <span class="hub-tile-title">Hobbies</span>
-          <span class="hub-tile-sub">${plural((state.hobbies || []).length, 'habilidade', 'habilidades')}</span>
         </span>
       </button>
       <button type="button" class="hub-tile" data-action="studies-sub" data-sub="extras">
         <span class="hub-tile-ico">${icon('check', 15)}</span>
         <span class="hub-tile-body">
           <span class="hub-tile-title">Revisões</span>
-          <span class="hub-tile-sub">${plural(openExtras.length, 'pendente', 'pendentes')}</span>
         </span>
       </button>
       <button type="button" class="hub-tile" data-action="study-open-session">
-        <span class="hub-tile-ico">${icon('sliders', 15)}</span>
+        <span class="hub-tile-ico">${icon('play', 15)}</span>
         <span class="hub-tile-body">
           <span class="hub-tile-title">Sessão</span>
-          <span class="hub-tile-sub">Matéria & tempo</span>
         </span>
       </button>
     </div>
-
-    ${todayHobbies.length || openExtras.length ? `
-      <div class="grid-2">
-        ${todayHobbies.length ? `
-          <section class="panel">
-            <div class="between mb-3">
-              <div class="sec-title">Hobbies de Hoje</div>
-              <button type="button" class="btn btn-xs btn-ghost" data-action="studies-sub" data-sub="hobbies">Todos →</button>
-            </div>
-            <div class="list-stack">
-              ${todayHobbies.map(renderHobbyRow).join('')}
-            </div>
-          </section>
-        ` : ''}
-
-        ${openExtras.length ? `
-          <section class="panel">
-            <div class="between mb-3">
-              <div class="sec-title">Revisões & Extras</div>
-              <button type="button" class="btn btn-xs btn-ghost" data-action="extra-add">+ Extra</button>
-            </div>
-            <div class="list-stack">
-              ${openExtras.slice(0, 4).map(renderExtraRow).join('')}
-            </div>
-          </section>
-        ` : ''}
-      </div>
-    ` : ''}
   `;
 }
 
@@ -387,10 +483,8 @@ function renderCourseDetail(course) {
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="course-back" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div style="min-width:0">
-            <div class="sec-kicker">${esc(course.category || 'Curso')}${stats.completed ? ' · Concluído ★' : ''}</div>
-            <div class="sec-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(course.name)}</div>
-          </div>
+          <div class="sec-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(course.name)}</div>
+          ${stats.completed ? `<span class="done-pill">Concluído ✓</span>` : ''}
         </div>
         <div class="row" style="gap:4px;flex-shrink:0">
           ${driveHref ? `<a class="btn btn-xs btn-ghost" href="${esc(driveHref)}" target="_blank" rel="noopener noreferrer">Drive ↗</a>` : ''}
@@ -442,7 +536,6 @@ function renderCourseDetail(course) {
         }).join('') || `
           <div class="empty-state-box">
             <div class="empty-state-title">Sem matérias</div>
-            <div class="empty-state-desc">Toque em + Matéria para adicionar módulos e aulas.</div>
           </div>
         `}
       </div>
@@ -456,10 +549,7 @@ function renderCoursesList() {
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="studies-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div>
-            <div class="sec-kicker">${plural(state.courses.length, 'trilha', 'trilhas')}</div>
-            <div class="sec-title">Cursos</div>
-          </div>
+          <div class="sec-title">Cursos</div>
         </div>
         <button type="button" class="btn btn-xs btn-primary" data-action="course-add">+ Curso</button>
       </div>
@@ -489,7 +579,6 @@ function renderCoursesList() {
         }).join('') || `
           <div class="empty-state-box">
             <div class="empty-state-title">Nenhum curso</div>
-            <div class="empty-state-desc">Toque no + para criar seu primeiro curso ou trilha de estudo.</div>
           </div>
         `}
       </div>
@@ -504,10 +593,7 @@ function renderHobbiesSection() {
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="studies-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div>
-            <div class="sec-kicker">${plural(state.hobbies.length, 'habilidade', 'habilidades')}</div>
-            <div class="sec-title">Hobbies</div>
-          </div>
+          <div class="sec-title">Hobbies</div>
         </div>
         <button type="button" class="btn btn-xs btn-primary" data-action="hobby-add">+ Hobby</button>
       </div>
@@ -516,7 +602,6 @@ function renderHobbiesSection() {
         ${state.hobbies.map(renderHobbyRow).join('') || `
           <div class="empty-state-box">
             <div class="empty-state-title">Sem hobbies</div>
-            <div class="empty-state-desc">Adicione habilidades que quer praticar com leveza.</div>
           </div>
         `}
       </div>
@@ -531,10 +616,7 @@ function renderExtrasSection() {
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="studies-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div>
-            <div class="sec-kicker">Revisões & Avulsos</div>
-            <div class="sec-title">Revisões & Extras</div>
-          </div>
+          <div class="sec-title">Revisões & Extras</div>
         </div>
         <button type="button" class="btn btn-xs btn-primary" data-action="extra-add">+ Extra</button>
       </div>
@@ -554,11 +636,7 @@ function renderStudyAgendaSection() {
   return `
     <section class="panel">
       <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Automático na sua rotina & sessão de foco</div>
-          <div class="sec-title">Agenda Semanal de Estudos</div>
-          <div class="sec-sub">Escolha qual curso/trilha (ou dia livre) estudar em cada dia da semana.</div>
-        </div>
+        <div class="sec-title">Agenda Semanal</div>
         <button type="button" class="btn btn-sm btn-primary" data-action="study-open-session">${icon('play', 12)} Focar</button>
       </div>
 
@@ -942,6 +1020,44 @@ function openExtraModal(extra, render) {
 const findCourse = (id) => state.courses.find(c => c.id === id);
 
 const CLICK_ACTIONS = {
+  'pomo-phase': (el, render) => {
+    setPomoPhase(el.dataset.phase || 'focus', true);
+    haptic('light');
+    render();
+  },
+  'pomo-toggle': (_, render) => {
+    if (pomo.running) {
+      pomo.remainingSec = getPomoRemainingSec();
+      pomo.running = false;
+      pomo.endAt = 0;
+      stopPomoInterval();
+      playSfx('toggle_off');
+      haptic('light');
+    } else {
+      if (pomo.remainingSec <= 0) {
+        const meta = getPomoPhaseMeta();
+        pomo.totalSec = meta.minutes * 60;
+        pomo.remainingSec = meta.minutes * 60;
+      }
+      pomo.running = true;
+      pomo.endAt = Date.now() + pomo.remainingSec * 1000;
+      playSfx('timer_start');
+      haptic('medium');
+      ensurePomoTicker(render);
+    }
+    render();
+  },
+  'pomo-reset': (_, render) => {
+    setPomoPhase(pomo.phase, true);
+    haptic('light');
+    render();
+  },
+  'pomo-skip': (_, render) => {
+    const wasFocus = pomo.phase === 'focus' || pomo.phase === 'deep';
+    setPomoPhase(wasFocus ? 'short' : 'focus', true);
+    haptic('light');
+    render();
+  },
   'study-quick-start': () => {
     const sched = getTodayScheduledStudy();
     const mode = sched.mode && sched.mode !== 'off' ? sched.mode : (state.studyPlan?.defaultMode || 'pomodoro');

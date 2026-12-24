@@ -26,10 +26,7 @@ export function renderSaudeSection() {
   return `
     <section class="panel">
       <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Cuidado diário</div>
-          <div class="sec-title">Saúde</div>
-        </div>
+        <div class="sec-title">Saúde</div>
         <button type="button" class="btn btn-xs btn-ghost" data-action="hg-add">+ Grupo</button>
       </div>
 
@@ -95,10 +92,7 @@ export function renderTrackerSection() {
   return `
     <section class="panel">
       <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Cuidados periódicos</div>
-          <div class="sec-title">Manutenção</div>
-        </div>
+        <div class="sec-title">Manutenção</div>
         <button type="button" class="btn btn-xs btn-ghost" data-action="radar-add">+ Item</button>
       </div>
 

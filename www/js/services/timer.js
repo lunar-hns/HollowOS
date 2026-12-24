@@ -3,8 +3,8 @@ import { playSfx } from './sound.js';
 import { haptic, acquireWakeLock, releaseWakeLock } from './permissions.js';
 import { scheduleTimerNotification, cancelTimerNotification } from './notifications.js';
 
-export function safeBeep(frequency = 660, duration = 0.12) {
-  playSfx(frequency >= 800 || duration >= 0.2 ? 'complete' : 'alarm');
+export function safeBeep() {
+  playSfx('timer_finish');
 }
 
 /* -------------------- TIMER DE DESCANSO (TREINO) — PRECISÃO POR TIMESTAMP -------------------- */
@@ -29,7 +29,7 @@ function tickRest() {
     restTimer.sec = 0;
     cancelTimerNotification(REST_NOTIF_ID);
     releaseWakeLock('rest-timer');
-    safeBeep(760, 0.22);
+    playSfx('timer_finish');
     haptic('alarm');
     toast('Descanso finalizado!', 'emerald');
   }
@@ -41,6 +41,7 @@ export function startRest(seconds) {
   restTimer.sec = dur;
   restTimer.endTime = Date.now() + dur * 1000;
   updateRestDisplay();
+  playSfx('timer_start');
   haptic('light');
   acquireWakeLock('rest-timer');
   scheduleTimerNotification(REST_NOTIF_ID, 'HollowOS Treino', 'Descanso finalizado! Próxima série.', dur * 1000);

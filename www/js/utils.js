@@ -226,6 +226,9 @@ export function plural(count, singular, pluralForm) {
 /* -------------------- FEEDBACK & CLIPBOARD -------------------- */
 export function toast(message, tone = '') {
   try {
+    if (tone === 'rose' && typeof window !== 'undefined' && window.__hollowAudio) {
+      window.__hollowAudio.playSfx('error');
+    }
     const wrap = document.getElementById('toast-wrap');
     if (!wrap) return;
 

@@ -6,14 +6,6 @@ import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
 import { startCustomSession } from '../services/session.js';
 import { renderSwipeRow } from '../services/swipe.js';
-import {
-  OFFLINE_STATIONS,
-  FREE_STREAM_STATIONS,
-  startAtmosphere,
-  stopMusic,
-  isMusicPlaying,
-  openMusicModal
-} from '../services/musicPlayer.js';
 
 const ORB_PALETTES = [
   { glow: '#3ee8c0', ring: '#2dd4bf', bg: 'rgba(62, 232, 192, 0.16)' },
@@ -23,28 +15,6 @@ const ORB_PALETTES = [
   { glow: '#fb7185', ring: '#f43f5e', bg: 'rgba(251, 113, 133, 0.15)' }
 ];
 
-const ATMOSPHERES = [
-  { id: 'none', label: 'Silêncio', tag: 'Puro' },
-  { id: 'rain', label: 'Chuva', tag: 'Offline' },
-  { id: 'brown-noise', label: 'Ruído Marrom', tag: 'Foco' },
-  { id: 'ambient-pad', label: 'Pad Zen', tag: 'Offline' },
-  { id: 'lofi-synth', label: 'Lo-fi', tag: 'Offline' },
-  { id: 'somafm-dronezone', label: 'Drone Zone', tag: 'Rádio' },
-  { id: 'somafm-groovesalad', label: 'Groove Salad', tag: 'Rádio' },
-  { id: 'somafm-deepspace', label: 'Deep Space', tag: 'Rádio' }
-];
-
-function getActiveAtmosphere() {
-  return state.ui.mindAtmosphere || 'none';
-}
-
-function maybeStartMindAtmosphere() {
-  const atmo = getActiveAtmosphere();
-  if (atmo && atmo !== 'none') {
-    startAtmosphere(atmo);
-  }
-}
-
 /* -------------------- SUB-TELA: SESSÕES EM VÍDEO (ANTIGO "OPCIONAL") -------------------- */
 function renderVideosScreen() {
   const links = state.workout?.mind?.meditationLinks || [];
@@ -53,10 +23,7 @@ function renderVideosScreen() {
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px">
           <button type="button" class="btn btn-icon" data-action="mind-view-home" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div>
-            <div class="sec-kicker">Mente</div>
-            <div class="sec-title">Sessões em Vídeo</div>
-          </div>
+          <div class="sec-title">Sessões em Vídeo</div>
         </div>
         <button type="button" class="btn btn-sm btn-primary" data-action="mind-video-add">+ Vídeo</button>
       </div>
@@ -74,7 +41,6 @@ function renderVideosScreen() {
         })).join('') || `
           <div class="empty-state-box">
             <div class="empty-state-title">Nenhum vídeo salvo</div>
-            <div class="empty-state-desc">Adicione seus vídeos ou áudios guiados favoritos para abrir rápido quando quiser.</div>
             <button type="button" class="btn btn-sm btn-primary mt-2" data-action="mind-video-add">+ Adicionar Vídeo</button>
           </div>
         `}
@@ -83,7 +49,7 @@ function renderVideosScreen() {
   `;
 }
 
-/* -------------------- HUB PRINCIPAL DE MENTE (ESTILO CALM: ESFERAS + ATMOSFERAS) -------------------- */
+/* -------------------- HUB PRINCIPAL DE MENTE (ESTILO CALM: ESFERAS) -------------------- */
 export function renderMente() {
   if (state.ui.mindView === 'videos') {
     return renderVideosScreen();
@@ -91,17 +57,11 @@ export function renderMente() {
 
   const mind = state.workout?.mind || { breathingPatterns: [], meditationLinks: [] };
   const patterns = mind.breathingPatterns || [];
-  const videosCount = (mind.meditationLinks || []).length;
-  const activeAtmo = getActiveAtmosphere();
-  const playing = isMusicPlaying();
 
   return `
     <section class="panel panel-hero page-mind-calm">
       <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Deslize entre as esferas</div>
-          <div class="sec-title">Mente</div>
-        </div>
+        <div class="sec-title">Mente</div>
         <button type="button" class="btn btn-xs btn-ghost" data-action="mind-breath-add">+ Respiração</button>
       </div>
 
@@ -124,7 +84,6 @@ export function renderMente() {
               </span>
             </div>
             <div class="calm-orb-name">Meditação Livre</div>
-            <div class="calm-orb-desc">Silêncio ou atmosfera · cronômetro sem pressa</div>
             <span class="calm-orb-cta">${icon('play', 12)} Iniciar</span>
           </button>
         </div>
@@ -152,7 +111,6 @@ export function renderMente() {
                     </span>
                   </div>
                   <div class="calm-orb-name">${esc(pat.name)}</div>
-                  <div class="calm-orb-desc">${esc(pat.desc || 'Respiração guiada')}</div>
                   <span class="calm-orb-cta">${icon('play', 12)} Respirar</span>
                 </button>
                 <div class="calm-orb-tools">
@@ -165,48 +123,11 @@ export function renderMente() {
         }).join('')}
       </div>
 
-      <!-- Atmosferas Sonoras Personalizadas para as Sessões -->
-      <div class="col mt-4" style="gap:8px">
-        <div class="between">
-          <div>
-            <div class="small bold">Atmosfera da Sessão</div>
-            <div class="tiny muted">Toca automaticamente ao iniciar a meditação ou respiração.</div>
-          </div>
-          <div class="row" style="gap:4px">
-            ${playing ? `<button type="button" class="btn btn-xs btn-rose" data-action="mind-atmo-stop">■ Parar</button>` : ''}
-            <button type="button" class="btn btn-xs btn-ghost" data-action="open-music-modal">♪ Músicas</button>
-          </div>
-        </div>
-
-        <div class="notes-tags-strip" role="radiogroup" aria-label="Atmosfera sonora">
-          ${ATMOSPHERES.map(a => `
-            <button
-              type="button"
-              class="notes-tag-pill ${activeAtmo === a.id ? 'active' : ''}"
-              data-action="mind-pick-atmo"
-              data-atmo="${a.id}"
-            >${esc(a.label)}</button>
-          `).join('')}
-        </div>
-      </div>
-
-      <!-- Hub de Atalhos (Botão dedicado para Vídeos — antigo Opcional) -->
+      <!-- Hub de Atalhos (Botão dedicado para Vídeos) -->
       <div class="hub-grid mt-4">
-        <button type="button" class="hub-tile" data-action="mind-view-videos">
+        <button type="button" class="hub-tile hub-tile-wide" data-action="mind-view-videos">
           <span class="hub-tile-ico">${icon('play', 16)}</span>
-          <div class="col" style="gap:1px;text-align:left">
-            <strong class="small">Sessões em Vídeo</strong>
-            <span class="tiny dim">${videosCount} ${videosCount === 1 ? 'vídeo salvo' : 'vídeos salvos'}</span>
-          </div>
-          <span class="dim" style="margin-left:auto">${icon('chevronRight', 15)}</span>
-        </button>
-
-        <button type="button" class="hub-tile" data-action="open-music-modal">
-          <span class="hub-tile-ico">${icon('music', 16)}</span>
-          <div class="col" style="gap:1px;text-align:left">
-            <strong class="small">Meus Áudios & Rádios</strong>
-            <span class="tiny dim">Subir MP3 ou ouvir rádios livres</span>
-          </div>
+          <strong class="small">Vídeos</strong>
           <span class="dim" style="margin-left:auto">${icon('chevronRight', 15)}</span>
         </button>
       </div>
@@ -295,22 +216,8 @@ const CLICK_ACTIONS = {
     playSfx('click');
     render();
   },
-  'mind-pick-atmo': (el, render) => {
-    const atmo = el.dataset.atmo || 'none';
-    state.ui.mindAtmosphere = atmo;
-    haptic('light');
-    if (atmo === 'none') stopMusic();
-    else startAtmosphere(atmo);
-    saveState({ notify: false });
-    render();
-  },
-  'mind-atmo-stop': (_, render) => {
-    stopMusic();
-    render();
-  },
   'mind-start-free': () => {
     haptic('medium');
-    maybeStartMindAtmosphere();
     startCustomSession({
       mode: 'mind',
       refId: 'free',
@@ -329,7 +236,6 @@ const CLICK_ACTIONS = {
     const pat = (state.workout?.mind?.breathingPatterns || []).find(p => p.id === el.dataset.id);
     if (!pat) return;
     haptic('medium');
-    maybeStartMindAtmosphere();
     startCustomSession({
       mode: 'mind',
       refId: pat.id,

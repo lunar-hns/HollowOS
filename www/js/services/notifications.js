@@ -1,6 +1,6 @@
 import { state } from '../state.js';
 import { todayISO, nowHHMM, toast } from '../utils.js';
-import { safeBeep } from './timer.js';
+import { playSfx } from './sound.js';
 import {
   getCachedNotificationStatus,
   requestNotificationWithRationale,
@@ -26,7 +26,7 @@ export async function requestNotificationPermission(onAfter = () => {}) {
  * - Sempre dá feedback sonoro, tátil (haptic) e toast dentro do app.
  */
 export function fireSystemNotification(title, body) {
-  safeBeep(720, 0.14);
+  playSfx('timer_finish');
   haptic('alarm');
   toast(`${title}: ${body}`, 'emerald');
 

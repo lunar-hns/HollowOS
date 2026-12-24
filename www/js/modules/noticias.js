@@ -293,7 +293,6 @@ function openCategoriesModal(render) {
     'Categorias do Briefing',
     `
       <div class="col" style="gap:12px">
-        <p class="tiny muted">Escolha até 6 categorias para montar seu Briefing Diário.</p>
         <div class="row-wrap">
           ${allCats.map(cat => {
             const active = selected.includes(cat);
@@ -388,15 +387,14 @@ export function renderNoticiasSection(render) {
     <section class="panel panel-hero page-news-editorial">
       <div class="news-masthead mb-3">
         <div class="between" style="gap:10px">
-          <div>
-            <div class="sec-kicker">Edição · ${fmtFullDateBR(todayISO())}</div>
-            <div class="sec-title">Briefing Diário</div>
-            <div class="tiny mono muted mt-1">${esc(updatedLabel)}${visibleItems.length ? ` · ~${readMins} min de leitura` : ''}</div>
+          <div class="row" style="gap:8px;min-width:0">
+            <button type="button" class="btn btn-icon" data-action="routine-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+            <div class="sec-title">Notícias</div>
           </div>
           <div class="row" style="gap:6px">
-            <button type="button" class="btn btn-xs btn-cyan" data-action="session-start-news" title="Ler briefing em modo foco (5m)">${icon('play', 11)} Foco</button>
+            <button type="button" class="btn btn-xs btn-cyan" data-action="session-start-news" title="Modo foco (5m)">${icon('play', 11)} Foco</button>
             <button type="button" class="btn btn-icon" data-action="route-item-open" data-key="news" data-label="Notícias: Briefing Diário" title="Encaixar na rotina" aria-label="Encaixar na rotina">${icon('layers', 14)}</button>
-            <button type="button" class="btn btn-icon" data-action="news-manage-cats" aria-label="Configurar categorias" title="Categorias">${icon('sliders', 14)}</button>
+            <button type="button" class="btn btn-icon" data-action="news-manage-cats" aria-label="Categorias" title="Categorias">${icon('sliders', 14)}</button>
             <button type="button" class="btn btn-sm btn-primary" data-action="news-fetch-real" ${fetchingNews ? 'disabled' : ''}>
               ${icon('refresh', 13)} ${fetchingNews ? '...' : 'Atualizar'}
             </button>
@@ -485,8 +483,7 @@ export function renderNoticiasSection(render) {
           </div>
         ` : `
           <div class="empty-state-box">
-            <div class="small bold">Briefing ainda vazio</div>
-            <p class="tiny muted">Toque em Atualizar para coletar as principais manchetes das suas categorias.</p>
+            <div class="small bold">Briefing vazio</div>
             <div class="row-wrap mt-2">
               <button type="button" class="btn btn-sm btn-primary" data-action="news-fetch-real">${icon('refresh', 13)} Atualizar</button>
               <button type="button" class="btn btn-sm btn-ghost" data-action="news-open-gemini">Gemini ${icon('external', 12)}</button>

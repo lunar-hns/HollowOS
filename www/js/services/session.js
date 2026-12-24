@@ -421,7 +421,7 @@ function tickSessionNow() {
         if (session.breath.cycle > session.breath.totalCycles) {
           clearSessionTimer();
           if (session.alertEnabled) {
-            playSfx('complete');
+            playSfx('timer_finish');
             haptic('success');
           }
           toast('Respiração concluída!', 'emerald');

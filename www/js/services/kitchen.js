@@ -54,7 +54,7 @@ function syncKitchenTimersNow() {
   });
 
   if (rang) {
-    playSfx('alarm');
+    playSfx('timer_finish');
     haptic('alarm');
     renderKitchenOverlay();
   }
@@ -245,7 +245,7 @@ export function renderKitchenOverlay() {
               </div>
             </div>
           `).join('') : `
-            <div class="card"><p class="tiny muted">Clique nos botões de timer da receita ao lado ou adicione um acima para rodar vários timers juntos.</p></div>
+            <div class="card"><p class="tiny muted">Sem timers ativos.</p></div>
           `}
         </div>
       </div>
@@ -283,7 +283,7 @@ const CLICK_ACTIONS = {
     t.ringing = false;
     ensureKitchenTicker();
     haptic('light');
-    playSfx('click');
+    playSfx(t.running ? 'timer_start' : 'toggle_off');
     renderKitchenOverlay();
   },
   'kitchen-ack-timer': (el) => {
