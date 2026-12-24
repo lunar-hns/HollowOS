@@ -7,6 +7,7 @@ import {
   GEOMETRY_MODES,
   SURFACE_MODES,
   getAllThemes,
+  getActiveTheme,
   isDeviceDarkMode,
   applyThemePreferences,
   openCustomThemeCreatorModal
@@ -1117,12 +1118,13 @@ const CLICK_ACTIONS = {
     const surf = el.dataset.surface;
     if (!['solid', 'glass'].includes(surf)) return;
     state.ui.surface = surf;
+    state.ui.wallpaper = state.ui.wallpaper || { mode: 'topo', preset: 'obsidian-mesh', seed: 42, levels: 12, opacity: 0.16, imageUrl: '', dim: 0.56 };
     const isLight = getActiveTheme().mode === 'light';
     // Se ativar Glass com fundo sólido/topo, aplica um preset harmonioso com o tema atual (claro ou escuro)
-    if (surf === 'glass' && (state.ui.wallpaper?.mode === 'solid' || state.ui.wallpaper?.mode === 'topo')) {
+    if (surf === 'glass' && (state.ui.wallpaper.mode === 'solid' || state.ui.wallpaper.mode === 'topo')) {
       state.ui.wallpaper.mode = 'preset';
       state.ui.wallpaper.preset = isLight ? 'sky-mist' : (state.ui.wallpaper.preset || 'obsidian-mesh');
-    } else if (surf === 'glass' && isLight && state.ui.wallpaper?.mode === 'preset') {
+    } else if (surf === 'glass' && isLight && state.ui.wallpaper.mode === 'preset') {
       const cur = WALLPAPER_PRESETS.find(p => p.id === state.ui.wallpaper.preset);
       if (!cur || cur.mode !== 'light') state.ui.wallpaper.preset = 'sky-mist';
     }

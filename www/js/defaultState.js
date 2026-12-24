@@ -85,6 +85,7 @@ export function createDefaultState() {
       },
       customThemes: [],
       activeRoutineId: 'rt_manha',
+      hojeTasksCollapsed: false,
       hojeRoutineExpanded: false,
       hojeHabitsExpanded: false,
       lowBattery: false,

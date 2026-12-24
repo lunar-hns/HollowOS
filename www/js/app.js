@@ -33,21 +33,17 @@ import { tabGearButton, handleTabConfigClick } from './services/tabConfig.js';
 /* -------------------- MAPA DE ABAS -------------------- */
 function renderRotinaTab() {
   const rawSub = state.subTabs.routine || 'hoje';
-  const sub = ['hoje', 'rotinas', 'habitos', 'noticias'].includes(rawSub) ? rawSub : 'hoje';
+  const sub = rawSub === 'noticias' ? 'noticias' : 'hoje';
   const subNav = `
     <div class="tab-subbar">
       <div class="sub-tabs" role="tablist" aria-label="Visões da aba Início">
         <button type="button" role="tab" aria-selected="${sub === 'hoje'}" class="sub-tab ${sub === 'hoje' ? 'active' : ''}" data-action="routine-sub" data-sub="hoje">Hoje</button>
-        <button type="button" role="tab" aria-selected="${sub === 'rotinas'}" class="sub-tab ${sub === 'rotinas' ? 'active' : ''}" data-action="routine-sub" data-sub="rotinas">Rotinas</button>
-        <button type="button" role="tab" aria-selected="${sub === 'habitos'}" class="sub-tab ${sub === 'habitos' ? 'active' : ''}" data-action="routine-sub" data-sub="habitos">Hábitos</button>
         <button type="button" role="tab" aria-selected="${sub === 'noticias'}" class="sub-tab ${sub === 'noticias' ? 'active' : ''}" data-action="routine-sub" data-sub="noticias">Notícias</button>
       </div>
       ${tabGearButton('01')}
     </div>
   `;
 
-  if (sub === 'rotinas') return subNav + renderTrackerAndRoutines('rotinas');
-  if (sub === 'habitos') return subNav + renderTrackerAndRoutines('habitos');
   if (sub === 'noticias') return subNav + renderNoticiasSection(render);
   return subNav + renderTrackerAndRoutines('hoje');
 }

@@ -220,131 +220,143 @@ function renderOutOfRoutineRadar(today) {
   const totalItems = pendingStandalone.length + filteredPending.length + nextProjectActions.length + trackedMedia.length;
   const doneCount = doneStandalone.length + unroutedDone.length + doneProjectActionsToday.length;
 
-  const eyeBtn = `
+  const collapsed = !!state.ui.hojeTasksCollapsed;
+  const eyeBtn = (doneCount > 0 || showDone) ? `
     <button
       type="button"
-      class="btn btn-xs ${showDone ? 'btn-cyan' : 'btn-ghost'}"
+      class="btn btn-icon ${showDone ? 'btn-cyan' : ''}"
       data-action="tasks-toggle-completed"
       aria-pressed="${showDone}"
-      aria-label="${showDone ? 'Ocultar concluídas de hoje' : 'Mostrar concluídas de hoje'}"
-      title="${showDone ? 'Ocultar concluídas de hoje' : 'Ver tarefas concluídas hoje'}"
-    >${icon(showDone ? 'eye' : 'eyeOff', 14)}${doneCount ? ` <span class="mono">${doneCount}</span>` : ''}</button>
-  `;
+      aria-label="${showDone ? 'Ocultar concluídas' : 'Ver concluídas'}"
+      title="${showDone ? 'Ocultar concluídas' : 'Ver concluídas'}"
+    >${icon(showDone ? 'eye' : 'eyeOff', 14)}</button>
+  ` : '';
 
   if (!totalItems && !showDone) {
     return `
       <div class="radar-clear-bar mb-3">
         <div class="row" style="gap:8px;min-width:0">
           <span class="status-dot" aria-hidden="true"></span>
-          <span class="small primary bold">Sem tarefas soltas</span>
-          <span class="tiny muted hide-mob">${routedCount ? `${routedCount} nas rotinas` : 'Tudo limpo'}</span>
+          <span class="small muted">Sem tarefas pendentes</span>
         </div>
         <div class="row" style="gap:4px;flex-shrink:0">
           ${eyeBtn}
           <button type="button" class="btn btn-xs btn-cyan" data-action="standalone-task-add">+ Tarefa</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="routine-routing-hub">Encaixes</button>
         </div>
       </div>
     `;
   }
 
   return `
-    <section class="panel">
-      <div class="between mb-3" style="gap:8px">
-        <div class="row" style="gap:8px;min-width:0">
-          <div class="sec-title">Tarefas</div>
-          ${totalItems ? `<span class="badge badge-cyan">${totalItems}</span>` : `<span class="badge">0</span>`}
-          ${routedCount ? `<span class="tiny mono dim hide-mob">${routedCount} nas rotinas</span>` : ''}
-        </div>
+    <section class="panel compact-module-card" id="hoje-tasks-card">
+      <div class="compact-mod-head">
+        <button
+          type="button"
+          class="compact-mod-toggle flex-1"
+          data-action="compact-tasks-toggle"
+          aria-expanded="${!collapsed}"
+        >
+          <span class="compact-mod-ico">${icon('check', 15)}</span>
+          <div class="compact-mod-info">
+            <div class="row" style="gap:6px;min-width:0">
+              <strong class="small">Tarefas</strong>
+              <span class="badge ${totalItems ? 'badge-cyan' : ''}">${totalItems}</span>
+            </div>
+          </div>
+          <span class="dim compact-mod-chev" aria-hidden="true">${icon(collapsed ? 'chevronDown' : 'chevronUp', 15)}</span>
+        </button>
         <div class="row" style="gap:4px;flex-shrink:0">
           ${eyeBtn}
-          <button type="button" class="btn btn-xs btn-cyan" data-action="standalone-task-add">+ Tarefa</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="routine-routing-hub" title="Definir o que vai em qual rotina">Encaixar ⇄</button>
+          <button type="button" class="btn btn-icon" data-action="standalone-task-add" aria-label="Nova tarefa" title="Nova tarefa">${icon('plus', 15)}</button>
         </div>
       </div>
 
-      ${totalItems ? `
-        <div class="list-stack">
-          ${pendingStandalone.map(t => renderStandaloneTaskRow(t, false)).join('')}
-          ${filteredPending.map(it => renderDynamicTaskRow(it, false)).join('')}
-
-          ${nextProjectActions.map(pa => renderSwipeRow({
-            id: pa.task.id,
-            surfaceAttrs: `data-action="ptask-toggle" data-pid="${esc(pa.pid)}" data-mid="${esc(pa.mid)}" data-tid="${esc(pa.task.id)}" role="button" tabindex="0"`,
-            leadingHtml: `<span class="chk" aria-hidden="true"></span>`,
-            titleHtml: esc(pa.task.text),
-            metaHtml: `<span class="primary">Projeto</span><span class="meta-sep">·</span><span>${esc(pa.projectName)}</span>`,
-            rightSwipe: {
-              label: 'Feito',
-              ico: 'check',
-              tone: 'accent',
-              action: 'ptask-toggle',
-              attrs: { pid: pa.pid, mid: pa.mid, tid: pa.task.id }
-            },
-            leftActions: [{
-              label: 'Silenciar',
-              ico: 'bell',
-              tone: 'neutral',
-              action: 'prj-toggle-track',
-              attrs: { id: pa.pid }
-            }]
-          })).join('')}
-
-          ${trackedMedia.map(m => renderSwipeRow({
-            id: `tr_media_${m.id}`,
-            surfaceAttrs: `data-action="media-sheet" data-id="${esc(m.id)}" role="button" tabindex="0"`,
-            leadingHtml: `<span class="chk" aria-hidden="true">${icon('bell', 11)}</span>`,
-            titleHtml: esc(m.title),
-            metaHtml: `<span class="primary">${esc(m.type || 'Estante')}</span><span class="meta-sep">·</span><span>${m.progress || 0}${m.total ? `/${m.total}` : ''} ${esc(m.unit || '')}</span>`,
-            trailingHtml: `<button type="button" class="btn btn-xs btn-cyan" data-action="media-step" data-id="${esc(m.id)}" data-delta="1">+1</button>`,
-            rightSwipe: {
-              label: '+1',
-              ico: 'plus',
-              tone: 'accent',
-              action: 'media-step',
-              attrs: { id: m.id, delta: '1' }
-            },
-            leftActions: [{
-              label: 'Silenciar',
-              ico: 'bell',
-              tone: 'neutral',
-              action: 'media-toggle-track',
-              attrs: { id: m.id }
-            }]
-          })).join('')}
-        </div>
-      ` : `
-        <p class="tiny muted mb-2">Nenhuma tarefa pendente fora das rotinas.</p>
-      `}
-
-      ${showDone ? `
-        <div class="mt-3" style="padding-top:10px;border-top:1px solid var(--border-soft)">
-          <div class="notes-group-head mb-2">
-            <span>Concluídas hoje</span>
-            <span class="mono dim">${doneCount}</span>
-          </div>
-          ${doneCount ? `
+      ${!collapsed ? `
+        <div class="mt-2">
+          ${totalItems ? `
             <div class="list-stack">
-              ${doneStandalone.map(t => renderStandaloneTaskRow(t, true)).join('')}
-              ${unroutedDone.map(it => renderDynamicTaskRow(it, true)).join('')}
-              ${doneProjectActionsToday.map(pa => renderSwipeRow({
-                id: `done_pa_${pa.task.id}`,
-                cls: 'is-done',
+              ${pendingStandalone.map(t => renderStandaloneTaskRow(t, false)).join('')}
+              ${filteredPending.map(it => renderDynamicTaskRow(it, false)).join('')}
+
+              ${nextProjectActions.map(pa => renderSwipeRow({
+                id: pa.task.id,
                 surfaceAttrs: `data-action="ptask-toggle" data-pid="${esc(pa.pid)}" data-mid="${esc(pa.mid)}" data-tid="${esc(pa.task.id)}" role="button" tabindex="0"`,
-                leadingHtml: `<span class="chk on" aria-hidden="true">✓</span>`,
+                leadingHtml: `<span class="chk" aria-hidden="true"></span>`,
                 titleHtml: esc(pa.task.text),
                 metaHtml: `<span class="primary">Projeto</span><span class="meta-sep">·</span><span>${esc(pa.projectName)}</span>`,
                 rightSwipe: {
-                  label: 'Reabrir',
+                  label: 'Feito',
                   ico: 'check',
                   tone: 'accent',
                   action: 'ptask-toggle',
                   attrs: { pid: pa.pid, mid: pa.mid, tid: pa.task.id }
                 },
-                showDesktopMore: false
+                leftActions: [{
+                  label: 'Silenciar',
+                  ico: 'bell',
+                  tone: 'neutral',
+                  action: 'prj-toggle-track',
+                  attrs: { id: pa.pid }
+                }]
+              })).join('')}
+
+              ${trackedMedia.map(m => renderSwipeRow({
+                id: `tr_media_${m.id}`,
+                surfaceAttrs: `data-action="media-sheet" data-id="${esc(m.id)}" role="button" tabindex="0"`,
+                leadingHtml: `<span class="chk" aria-hidden="true">${icon('bell', 11)}</span>`,
+                titleHtml: esc(m.title),
+                metaHtml: `<span class="primary">${esc(m.type || 'Estante')}</span><span class="meta-sep">·</span><span>${m.progress || 0}${m.total ? `/${m.total}` : ''} ${esc(m.unit || '')}</span>`,
+                trailingHtml: `<button type="button" class="btn btn-xs btn-cyan" data-action="media-step" data-id="${esc(m.id)}" data-delta="1">+1</button>`,
+                rightSwipe: {
+                  label: '+1',
+                  ico: 'plus',
+                  tone: 'accent',
+                  action: 'media-step',
+                  attrs: { id: m.id, delta: '1' }
+                },
+                leftActions: [{
+                  label: 'Silenciar',
+                  ico: 'bell',
+                  tone: 'neutral',
+                  action: 'media-toggle-track',
+                  attrs: { id: m.id }
+                }]
               })).join('')}
             </div>
-          ` : `<p class="tiny dim">Nenhuma tarefa concluída hoje ainda.</p>`}
+          ` : `
+            <p class="tiny muted mb-1">Nenhuma tarefa pendente.</p>
+          `}
+
+          ${showDone ? `
+            <div class="mt-3" style="padding-top:10px;border-top:1px solid var(--border-soft)">
+              <div class="notes-group-head mb-2">
+                <span>Concluídas hoje</span>
+                <span class="mono dim">${doneCount}</span>
+              </div>
+              ${doneCount ? `
+                <div class="list-stack">
+                  ${doneStandalone.map(t => renderStandaloneTaskRow(t, true)).join('')}
+                  ${unroutedDone.map(it => renderDynamicTaskRow(it, true)).join('')}
+                  ${doneProjectActionsToday.map(pa => renderSwipeRow({
+                    id: `done_pa_${pa.task.id}`,
+                    cls: 'is-done',
+                    surfaceAttrs: `data-action="ptask-toggle" data-pid="${esc(pa.pid)}" data-mid="${esc(pa.mid)}" data-tid="${esc(pa.task.id)}" role="button" tabindex="0"`,
+                    leadingHtml: `<span class="chk on" aria-hidden="true">✓</span>`,
+                    titleHtml: esc(pa.task.text),
+                    metaHtml: `<span class="primary">Projeto</span><span class="meta-sep">·</span><span>${esc(pa.projectName)}</span>`,
+                    rightSwipe: {
+                      label: 'Reabrir',
+                      ico: 'check',
+                      tone: 'accent',
+                      action: 'ptask-toggle',
+                      attrs: { pid: pa.pid, mid: pa.mid, tid: pa.task.id }
+                    },
+                    showDesktopMore: false
+                  })).join('')}
+                </div>
+              ` : `<p class="tiny dim">Nenhuma concluída hoje ainda.</p>`}
+            </div>
+          ` : ''}
         </div>
       ` : ''}
     </section>
@@ -536,11 +548,11 @@ function renderTodayStrip(today) {
         class="kpi-card kpi-action ${waterFull ? 'kpi-done' : ''}"
         data-action="water-quick-inc"
         aria-label="Água ${(waterBlocks * 0.5).toFixed(1)} de 3 litros. Toque para adicionar 500ml"
-        title="Toque para registrar +500ml"
+        title="Toque para +500ml"
       >
         <div class="kpi-head">
           <span class="kpi-label">${icon('droplet', 12)} Água</span>
-          <span class="kpi-pill">${waterFull ? 'Meta ✓' : '+500ml'}</span>
+          <span class="tiny mono ${waterFull ? 'primary' : 'dim'}">${waterFull ? '✓' : '+500'}</span>
         </div>
         <span class="kpi-val ${waterFull ? 'primary' : ''}">${(waterBlocks * 0.5).toFixed(1)}L <span class="kpi-sub">/ 3L</span></span>
         <div class="prog"><i style="width:${Math.round((waterBlocks / 6) * 100)}%"></i></div>
@@ -554,7 +566,6 @@ function renderTodayStrip(today) {
       >
         <div class="kpi-head">
           <span class="kpi-label">${icon('moon', 12)} Sono</span>
-          <span class="kpi-pill">${sleepHours > 0 ? (sleepOk ? 'Meta ✓' : 'Editar') : '+ Horas'}</span>
         </div>
         <span class="kpi-val ${sleepOk ? 'primary' : (sleepHours > 0 ? '' : 'muted')}">${sleepText} <span class="kpi-sub">/ ${sleepGoal}h</span></span>
         <div class="prog"><i style="width:${sleepPct}%"></i></div>
@@ -569,7 +580,6 @@ function renderTodayStrip(today) {
       >
         <div class="kpi-head">
           <span class="kpi-label">${icon('utensils', 12)} Dieta</span>
-          <span class="tiny mono dim">↗</span>
         </div>
         <span class="kpi-val ${mealsAll ? 'primary' : ''}">${doneMeals} <span class="kpi-sub">/ ${totalMeals}</span></span>
         <div class="prog"><i style="width:${mealsPct}%"></i></div>
@@ -584,7 +594,6 @@ function renderTodayStrip(today) {
       >
         <div class="kpi-head">
           <span class="kpi-label">${icon('dumbbell', 12)} Treino</span>
-          <span class="tiny mono dim">↗</span>
         </div>
         <span class="kpi-val ${workoutDone ? 'primary' : 'muted'}">${workoutDone ? 'Feito ✓' : 'Pendente'}</span>
         <div class="prog"><i style="width:${workoutDone ? 100 : 0}%"></i></div>
@@ -1036,12 +1045,9 @@ function renderCompactRoutineCard(today) {
     return `
       <section class="panel compact-module-card">
         <div class="between">
-          <div class="row" style="gap:8px;min-width:0">
+          <div class="row" style="gap:8px">
             <span class="compact-mod-ico">${icon('layers', 15)}</span>
-            <div>
-              <div class="small bold">Rotinas</div>
-              <div class="tiny muted">Crie sua primeira rotina</div>
-            </div>
+            <strong class="small">Rotina</strong>
           </div>
           <button type="button" class="btn btn-xs btn-cyan" data-action="routine-add">+ Criar</button>
         </div>
@@ -1061,8 +1067,6 @@ function renderCompactRoutineCard(today) {
   const doneShown = visibleTasks.filter(t => t.done).length + routedItems.filter(r => r.done).length;
   const pct = totalShown ? Math.round((doneShown / totalShown) * 100) : (isDone ? 100 : 0);
   const shiftIco = getRoutineShiftIcon(activeRoutine.name);
-  const nextPendingTask = visibleTasks.find(t => !t.done);
-  const nextPendingRouted = !nextPendingTask ? routedItems.find(r => !r.done) : null;
 
   return `
     <section class="panel compact-module-card" id="hoje-routine-card">
@@ -1079,59 +1083,43 @@ function renderCompactRoutineCard(today) {
               <strong class="small trunc-1">Rotina · ${esc(activeRoutine.name)}</strong>
               <span class="badge ${pct === 100 ? 'badge-cyan' : ''}" id="routine-hdr-badge">${doneShown}/${totalShown}</span>
             </div>
-            <div class="tiny muted trunc-1">
-              ${isDone || (totalShown > 0 && doneShown === totalShown)
-                ? 'Turno concluído ✓'
-                : (nextPendingTask
-                    ? `Próximo: ${esc(nextPendingTask.title)}`
-                    : (nextPendingRouted ? `Próximo: ${esc(nextPendingRouted.title)}` : 'Toque para expandir'))}
-            </div>
           </div>
           <span class="dim compact-mod-chev" aria-hidden="true">${icon(expanded ? 'chevronUp' : 'chevronDown', 15)}</span>
         </button>
 
-        <div class="row" style="gap:4px;flex-shrink:0">
-          <button
-            type="button"
-            class="btn btn-icon compact-play-ico"
-            data-action="session-start-routine"
-            data-id="${esc(activeRoutine.id)}"
-            aria-label="Modo guiado de ${esc(activeRoutine.name)}"
-            title="Modo guiado"
-          >${icon('play', 13)}</button>
-          <button
-            type="button"
-            class="btn btn-xs btn-ghost"
-            data-action="routine-sub"
-            data-sub="rotinas"
-            title="Abrir página dedicada de Rotinas"
-          >Abrir ↗</button>
-        </div>
+        ${expanded ? `
+          <div class="row" style="gap:2px;flex-shrink:0">
+            <button
+              type="button"
+              class="btn btn-icon compact-play-ico"
+              data-action="session-start-routine"
+              data-id="${esc(activeRoutine.id)}"
+              aria-label="Modo guiado"
+              title="Modo guiado"
+            >${icon('play', 12)}</button>
+            <button
+              type="button"
+              class="btn btn-icon"
+              data-action="routine-menu"
+              data-id="${esc(activeRoutine.id)}"
+              aria-label="Opções da rotina"
+            >${icon('moreVert', 15)}</button>
+          </div>
+        ` : ''}
       </div>
 
       <div class="prog mt-2"><i style="width:${pct}%"></i></div>
 
-      ${!expanded && nextPendingTask ? `
-        <button
-          type="button"
-          class="compact-next-pill mt-2"
-          data-action="task-toggle"
-          data-rid="${esc(activeRoutine.id)}"
-          data-tid="${esc(nextPendingTask.id)}"
-        >
-          <span class="chk" aria-hidden="true"></span>
-          <span class="small trunc-1 flex-1" style="text-align:left">${esc(nextPendingTask.title)}</span>
-          ${nextPendingTask.durationSec ? `<span class="tiny mono dim">${fmtDurationShort(nextPendingTask.durationSec)}</span>` : ''}
-        </button>
-      ` : ''}
-
       ${expanded ? `
         <div class="col mt-3" style="gap:8px">
-          <div class="notes-tags-strip" role="tablist" aria-label="Escolher turno">
-            ${state.routines.map(rt => {
-              const isAct = rt.id === activeRoutine.id;
-              return `<button type="button" role="tab" aria-selected="${isAct}" class="notes-tag-pill ${isAct ? 'active' : ''}" data-action="routine-select" data-id="${esc(rt.id)}">${esc(rt.name)}</button>`;
-            }).join('')}
+          <div class="between" style="gap:6px">
+            <div class="notes-tags-strip flex-1" role="tablist" aria-label="Escolher turno">
+              ${state.routines.map(rt => {
+                const isAct = rt.id === activeRoutine.id;
+                return `<button type="button" role="tab" aria-selected="${isAct}" class="notes-tag-pill ${isAct ? 'active' : ''}" data-action="routine-select" data-id="${esc(rt.id)}">${esc(rt.name)}</button>`;
+              }).join('')}
+            </div>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="task-add" data-rid="${esc(activeRoutine.id)}">+ Passo</button>
           </div>
 
           <div class="list-stack">
@@ -1153,16 +1141,15 @@ function renderCompactHabitsCard(today) {
   const streak = calcCurrentStreak();
   const sleepGoal = Math.max(4, Number(state.tracker.sleepGoal) || 8);
 
-  const pills = [
-    { field: 'water', label: 'Água', on: (h.water || 0) >= 6, part: (h.water || 0) > 0 && (h.water || 0) < 6 },
-    { field: 'sleep', label: 'Sono', on: (Number(h.sleep) || 0) >= Math.min(sleepGoal, 7), part: (Number(h.sleep) || 0) > 0 && (Number(h.sleep) || 0) < Math.min(sleepGoal, 7) },
-    { field: 'routines', label: 'Rotina', on: (h.routines || 0) >= 2, part: (h.routines || 0) === 1 },
-    { field: 'meds', label: 'Saúde', on: totalMeds > 0 && (h.meds || 0) >= totalMeds, part: (h.meds || 0) > 0 && (h.meds || 0) < totalMeds },
-    { field: 'meals', label: 'Dieta', on: (h.meals || 0) >= 4, part: (h.meals || 0) > 0 && (h.meals || 0) < 4 },
-    { field: 'workout', label: 'Treino', on: !!h.workout, part: false },
-    { field: 'study', label: 'Estudo', on: !!h.study, part: false }
+  const dots = [
+    { label: 'Água', on: (h.water || 0) >= 6, part: (h.water || 0) > 0 && (h.water || 0) < 6 },
+    { label: 'Sono', on: (Number(h.sleep) || 0) >= Math.min(sleepGoal, 7), part: (Number(h.sleep) || 0) > 0 && (Number(h.sleep) || 0) < Math.min(sleepGoal, 7) },
+    { label: 'Rotina', on: (h.routines || 0) >= 2, part: (h.routines || 0) === 1 },
+    { label: 'Saúde', on: totalMeds > 0 && (h.meds || 0) >= totalMeds, part: (h.meds || 0) > 0 && (h.meds || 0) < totalMeds },
+    { label: 'Dieta', on: (h.meals || 0) >= 4, part: (h.meals || 0) > 0 && (h.meals || 0) < 4 },
+    { label: 'Treino', on: !!h.workout, part: false },
+    { label: 'Estudo', on: !!h.study, part: false }
   ];
-  const doneCount = pills.filter(p => p.on).length;
 
   return `
     <section class="panel compact-module-card" id="hoje-habits-card">
@@ -1178,37 +1165,14 @@ function renderCompactHabitsCard(today) {
             <div class="row" style="gap:6px;min-width:0">
               <strong class="small">Hábitos</strong>
               <span class="badge badge-cyan">${scoreToday}%</span>
-              ${streak > 0 ? `<span class="badge">${streak}d</span>` : ''}
+              ${streak > 0 ? `<span class="tiny mono dim">${streak}d</span>` : ''}
             </div>
-            <div class="tiny muted">${doneCount}/${pills.length} metas de hoje · toque para marcar</div>
+          </div>
+          <div class="habit-mini-dots" aria-hidden="true">
+            ${dots.map(d => `<span class="habit-mini-dot ${d.on ? 'on' : (d.part ? 'part' : '')}" title="${d.label}"></span>`).join('')}
           </div>
           <span class="dim compact-mod-chev" aria-hidden="true">${icon(expanded ? 'chevronUp' : 'chevronDown', 15)}</span>
         </button>
-
-        <button
-          type="button"
-          class="btn btn-xs btn-ghost"
-          data-action="routine-sub"
-          data-sub="habitos"
-          style="flex-shrink:0"
-          title="Abrir página dedicada de Hábitos"
-        >Abrir ↗</button>
-      </div>
-
-      <div class="habit-quick-strip mt-2">
-        ${pills.map(p => `
-          <button
-            type="button"
-            class="habit-quick-pill ${p.on ? 'on' : (p.part ? 'part' : '')}"
-            data-action="tracker-toggle"
-            data-date="${today}"
-            data-field="${p.field}"
-            aria-pressed="${p.on}"
-          >
-            <span class="habit-quick-dot">${p.on ? '✓' : (p.part ? '•' : '')}</span>
-            <span>${p.label}</span>
-          </button>
-        `).join('')}
       </div>
 
       ${expanded ? `
@@ -2134,6 +2098,13 @@ function openRoutineModal(routine, render) {
 const findRoutine = (id) => state.routines.find(item => item.id === id);
 
 const CLICK_ACTIONS = {
+  'compact-tasks-toggle': (_, render) => {
+    state.ui.hojeTasksCollapsed = !state.ui.hojeTasksCollapsed;
+    haptic('light');
+    playSfx('click');
+    saveState({ notify: false });
+    render();
+  },
   'compact-routine-toggle': (_, render) => {
     state.ui.hojeRoutineExpanded = !state.ui.hojeRoutineExpanded;
     haptic('light');

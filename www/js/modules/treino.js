@@ -398,52 +398,42 @@ function renderVisualExerciseCard(ex, idx, total) {
   `;
 }
 
-/* ==================== NÍVEL 1: HUB DE TREINO (ESTILO CALM DA ABA MENTE — CARDS DE GRUPOS DE TREINO) ==================== */
+/* ==================== NÍVEL 1: HUB DE TREINO (ESTILO CALM EM GRADE 2x2 DE GRUPOS DE TREINO) ==================== */
 function renderWorkoutHub() {
   const today = todayISO();
   const workoutDone = state.tracker.workoutDoneDate === today;
   const sched = getTodayScheduledWorkout();
   const groups = getWorkoutGroups();
-  const todayExercises = !sched.isOff && sched.split ? sched.split.exercises : [];
   const todayPal = !sched.isOff && sched.split ? getSplitPalette(sched.split, 0) : GROUP_PALETTES[3];
 
   return `
     <section class="panel panel-hero page-mind-calm page-workout-calm">
       <div class="between mb-3">
-        <div>
-          <div class="sec-kicker">Escolha seu grupo de treino</div>
-          <div class="sec-title">Treino</div>
+        <div class="sec-title">Treino</div>
+        <div class="row" style="gap:4px">
+          <button type="button" class="btn btn-icon" data-action="workout-open-schedule" aria-label="Agenda semanal" title="Agenda semanal">${icon('calendar', 15)}</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="workout-group-add">+ Grupo</button>
         </div>
-        <button type="button" class="btn btn-xs btn-ghost" data-action="workout-group-add">+ Grupo</button>
       </div>
 
-      <!-- Card compacto do Treino de Hoje (estética luminosa Calm, sem excesso) -->
+      <!-- Strip limpa do treino de hoje -->
       <div
         class="workout-calm-today mb-3"
         style="--orb-glow:${todayPal.glow};--orb-ring:${todayPal.ring};--orb-bg:${todayPal.bg}"
       >
         <div class="workout-calm-today-left">
           <span class="workout-calm-pill">${esc(sched.day)} · ${sched.isOff ? 'DESCANSO' : (workoutDone ? 'FEITO ✓' : 'HOJE')}</span>
-          ${!sched.isOff && sched.split ? `
-            <strong class="workout-calm-today-title trunc-1">${esc(sched.split.name)}</strong>
-            <span class="tiny muted">${plural(todayExercises.length, 'exercício', 'exercícios')}</span>
-          ` : `
-            <strong class="workout-calm-today-title">Recuperação ativa</strong>
-            <span class="tiny muted">Dia de descanso ou mobilidade leve</span>
-          `}
+          <strong class="workout-calm-today-title trunc-1">${!sched.isOff && sched.split ? esc(sched.split.name.split('—')[0].trim()) : 'Descanso'}</strong>
         </div>
-        <div class="row" style="gap:6px;flex-shrink:0">
-          ${!sched.isOff && sched.split ? `
-            <button type="button" class="btn btn-xs btn-ghost" data-action="workout-open-card" data-loc="${esc(sched.loc)}" data-sid="${esc(sched.split.id)}">Ver</button>
-            <button type="button" class="calm-orb-cta" style="margin:0;padding:7px 14px" data-action="workout-start-today">${icon('play', 11)} Treinar</button>
-          ` : `
-            <button type="button" class="calm-orb-cta" style="margin:0;padding:7px 14px" data-action="workout-open-group" data-group="alongamento">${icon('activity', 11)} Mobilidade</button>
-          `}
-        </div>
+        ${!sched.isOff && sched.split ? `
+          <button type="button" class="calm-orb-cta" style="margin:0;padding:7px 14px" data-action="workout-start-today">${icon('play', 11)} Treinar</button>
+        ` : `
+          <button type="button" class="calm-orb-cta" style="margin:0;padding:7px 14px" data-action="workout-open-group" data-group="alongamento">${icon('activity', 11)} Alongar</button>
+        `}
       </div>
 
-      <!-- Carrossel estilo Mente (Calm): Cards de GRUPOS DE TREINOS (entra no card -> vê os treinos dentro!) -->
-      <div class="calm-carousel workout-group-carousel" role="region" aria-label="Grupos de treinos">
+      <!-- Grade 2×2 estilo Calm: Cards de Grupos de Treinos -->
+      <div class="workout-group-grid" role="region" aria-label="Grupos de treinos">
         ${groups.map(grp => {
           const isTodayGroup = !sched.isOff && sched.loc === grp.id;
           const countLbl = grp.kind === 'stretch'
@@ -451,59 +441,32 @@ function renderWorkoutHub() {
             : plural(grp.splitsCount, 'treino', 'treinos');
 
           return `
-            <div class="calm-slide">
-              <div class="calm-orb-wrap">
-                <button
-                  type="button"
-                  class="calm-orb-card ${isTodayGroup ? 'is-today-orb' : ''}"
-                  style="--orb-glow:${grp.palette.glow};--orb-ring:${grp.palette.ring};--orb-bg:${grp.palette.bg}"
-                  data-action="workout-open-group"
-                  data-group="${esc(grp.id)}"
-                >
-                  ${isTodayGroup ? `<span class="workout-orb-today-tag">HOJE</span>` : ''}
-                  <div class="calm-orb-visual" aria-hidden="true">
-                    <span class="calm-orb-ring outer"></span>
-                    <span class="calm-orb-ring inner"></span>
-                    <span class="calm-orb-core">
-                      <span style="color:${grp.palette.ring}">${icon(grp.ico, 22)}</span>
-                      <span class="tiny mono bold" style="margin-top:2px">${esc(countLbl)}</span>
-                    </span>
-                  </div>
-                  <div class="calm-orb-name">${esc(grp.label)}</div>
-                  <div class="calm-orb-desc">${esc(grp.subtitle)}</div>
-                  <span class="calm-orb-cta">Entrar ${icon('chevronRight', 12)}</span>
-                </button>
-                ${!grp.isBuiltIn ? `
-                  <div class="calm-orb-tools">
-                    <button type="button" class="btn btn-icon" data-action="workout-group-edit" data-group="${esc(grp.id)}" aria-label="Editar grupo">${icon('edit', 13)}</button>
-                    <button type="button" class="btn btn-icon danger" data-action="workout-group-del" data-group="${esc(grp.id)}" aria-label="Apagar grupo">${icon('trash', 13)}</button>
-                  </div>
-                ` : ''}
-              </div>
+            <div class="calm-orb-wrap">
+              <button
+                type="button"
+                class="workout-group-card ${isTodayGroup ? 'is-today-orb' : ''}"
+                style="--orb-glow:${grp.palette.glow};--orb-ring:${grp.palette.ring};--orb-bg:${grp.palette.bg}"
+                data-action="workout-open-group"
+                data-group="${esc(grp.id)}"
+              >
+                ${isTodayGroup ? `<span class="workout-orb-today-tag">HOJE</span>` : ''}
+                <div class="workout-group-orb" aria-hidden="true">
+                  <span class="calm-orb-ring outer"></span>
+                  <span class="calm-orb-ring inner"></span>
+                  <span class="workout-group-core" style="color:${grp.palette.ring}">${icon(grp.ico, 22)}</span>
+                </div>
+                <div class="workout-group-name">${esc(grp.label)}</div>
+                <div class="workout-group-count">${esc(countLbl)}</div>
+              </button>
+              ${!grp.isBuiltIn ? `
+                <div class="calm-orb-tools">
+                  <button type="button" class="btn btn-icon" data-action="workout-group-edit" data-group="${esc(grp.id)}" aria-label="Editar grupo">${icon('edit', 13)}</button>
+                  <button type="button" class="btn btn-icon danger" data-action="workout-group-del" data-group="${esc(grp.id)}" aria-label="Apagar grupo">${icon('trash', 13)}</button>
+                </div>
+              ` : ''}
             </div>
           `;
         }).join('')}
-      </div>
-
-      <!-- Hub de Atalhos (igual à aba Mente) -->
-      <div class="hub-grid mt-3">
-        <button type="button" class="hub-tile" data-action="workout-open-schedule">
-          <span class="hub-tile-ico">${icon('calendar', 16)}</span>
-          <div class="hub-tile-body">
-            <span class="hub-tile-title">Agenda Semanal</span>
-            <span class="hub-tile-sub">Definir treino de cada dia</span>
-          </div>
-          <span class="dim">${icon('chevronRight', 15)}</span>
-        </button>
-
-        <button type="button" class="hub-tile" data-action="open-music-modal">
-          <span class="hub-tile-ico">${icon('music', 16)}</span>
-          <div class="hub-tile-body">
-            <span class="hub-tile-title">Som & Música</span>
-            <span class="hub-tile-sub">Ritmo para o treino</span>
-          </div>
-          <span class="dim">${icon('chevronRight', 15)}</span>
-        </button>
       </div>
     </section>
   `;

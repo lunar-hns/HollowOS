@@ -363,6 +363,7 @@
 :root[data-mode="light"][data-surface="glass"] .settings-section,
 :root[data-mode="light"][data-surface="glass"] .ex-visual-card,
 :root[data-mode="light"][data-surface="glass"] .workout-cover-card,
+:root[data-mode="light"][data-surface="glass"] .workout-group-card,
 :root[data-mode="light"][data-surface="glass"] .workout-split-orb-card,
 :root[data-mode="light"][data-surface="glass"] .diet-meal-card,
 :root[data-mode="light"][data-surface="glass"] .diet-hero-stage,
