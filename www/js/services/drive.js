@@ -11,6 +11,7 @@ import {
   hasLocalChangesSinceSync,
   serializeState
 } from '../state.js';
+import { APP_VERSION } from '../version.js';
 import { trySaveSnapshot, listSnapshots, getSnapshot, deleteSnapshot, SNAPSHOT_REASON_LABELS } from './localBackup.js';
 import { esc, todayISO, fmtShortDate, nowHHMM, toast, safeCopy, dispatchAction, compressImageFileToDataUrl } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
@@ -563,7 +564,7 @@ function renderSettingsSobreTab() {
     <div class="col">
       <div class="card col" style="border-color:var(--primary-line);background:var(--primary-soft)">
         <div class="between">
-          <span class="badge badge-cyan">HOLLOWOS v6.0</span>
+          <span class="badge badge-cyan">HOLLOWOS v${esc(APP_VERSION)}</span>
           <span class="tiny mono muted">Offline-first · Anti-TDAH</span>
         </div>
         <p class="small">

@@ -1,6 +1,6 @@
 <div align="center">
 
-# HOLLOWOS `v6.0`
+# HOLLOWOS `v6.9`
 
 **Sistema Operacional Pessoal Offline-First Anti-TDAH**
 
@@ -77,6 +77,8 @@ O cérebro com TDAH esquece o que não está visível — e trava quando a inter
 - **Backup & Sync opcionais:** exportação/importação `.json` com proteção contra prototype pollution, ou sincronização opcional na pasta privada `appDataFolder` do seu próprio Google Drive.
 - **Higiene de URLs e Mídia:** validação estrita de links (`http/https`) e imagens (`safeImageUrl`) contra scripts embutidos e CSS injection.
 - **IA 100% Opcional:** recursos de IA usam diretamente a chave gratuita do Google AI Studio que você salvar localmente.
+- **Segredos ficam no aparelho:** a chave Gemini e o OAuth Client ID não vão para o backup do Drive nem para os arquivos exportados.
+- **Sem perda silenciosa:** antes de baixar do Drive, importar, resetar ou restaurar, uma cópia local é guardada em *Configurações › Sync › Cópias de segurança*. Em conflito de sincronização o app pergunta qual versão manter.
 
 ---
 
@@ -92,8 +94,32 @@ python3 -m http.server 8000
 Abra `http://localhost:8000` no navegador.
 
 ### Build Android (APK)
-O projeto utiliza **Capacitor 8** e gera releases automáticas de APK via GitHub Actions sempre que há atualização na branch `main`:
+O projeto usa **Capacitor 8**. O GitHub Actions compila a cada push na `main` (APK fica nos *artifacts*) e **publica uma Release só quando você cria uma tag `v*`**:
 
+```bash
+npm version patch      # 6.9.0 -> 6.9.1: atualiza package.json, www/ (rodapé, cache do SW) e cria a tag v6.9.1
+git push --follow-tags # dispara o build assinado + GitHub Release
+```
+
+A versão tem **uma única fonte**: o `package.json`. `npm run version:sync` propaga para `www/js/version.js`, `www/index.html`, `www/sw.js` e (no CI) para `versionName`/`versionCode` do Android.
+
+#### Assinatura do APK (necessário para atualizar sem desinstalar)
+O Android só instala uma atualização por cima se ela for assinada com **a mesma chave**. Sem keystore o CI gera APK *debug*, assinado com uma chave nova a cada build — por isso ele não instala por cima do anterior.
+
+1. Gere a chave uma única vez (guarde o arquivo e as senhas com cuidado — se perder, não dá mais para atualizar o app instalado):
+   ```bash
+   keytool -genkeypair -v -keystore hollowos-release.jks -alias hollowos \
+     -keyalg RSA -keysize 2048 -validity 10000
+   base64 -w0 hollowos-release.jks > keystore.b64
+   ```
+2. Em *GitHub › Settings › Secrets and variables › Actions*, crie:
+   - `ANDROID_KEYSTORE_BASE64` — conteúdo de `keystore.b64`
+   - `ANDROID_KEYSTORE_PASSWORD` — senha do keystore
+   - `ANDROID_KEY_ALIAS` — `hollowos`
+   - `ANDROID_KEY_PASSWORD` — senha da chave (se vazia, usa a do keystore)
+3. **Migração única:** o primeiro APK assinado não instala por cima de um APK debug. Antes de desinstalar o antigo, faça *Configurações › Sync › Exportar* (ou sincronize com o Drive) e importe depois.
+
+Local:
 ```bash
 npm install
 npm run cap:sync

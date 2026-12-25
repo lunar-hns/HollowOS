@@ -1,16 +1,30 @@
 name: Build & Release HollowOS
 
+# - push na main / PR: só compila e guarda o APK como artifact (sem release).
+# - tag v* (ex.: v6.9.0): compila, assina e publica a GitHub Release.
+# - manual (workflow_dispatch): compila; marque "release" para publicar.
 on:
-  workflow_dispatch:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Publicar GitHub Release'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build-and-release:
-    name: Compilar APK + Web PWA e Publicar Release
+  build:
+    name: Compilar APK + Web PWA
     runs-on: ubuntu-latest
 
     steps:
@@ -23,9 +37,18 @@ jobs:
         id: meta
         run: |
           PKG_VER=$(node -p "require('./package.json').version")
-          TAG="v${PKG_VER}-b${GITHUB_RUN_NUMBER}"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_VER="${GITHUB_REF#refs/tags/v}"
+            if [ "$TAG_VER" != "$PKG_VER" ]; then
+              echo "::error::Tag v$TAG_VER não bate com package.json ($PKG_VER). Rode 'npm version' antes de criar a tag."
+              exit 1
+            fi
+            NAME="v${PKG_VER}"
+          else
+            NAME="v${PKG_VER}-b${GITHUB_RUN_NUMBER}"
+          fi
           echo "version=${PKG_VER}" >> "$GITHUB_OUTPUT"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "name=${NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Configurar Node.js 22
         uses: actions/setup-node@v4
@@ -54,35 +77,75 @@ jobs:
         run: |
           cp -r android-res/* android/app/src/main/res/
 
+      - name: Propagar versão (web + versionName/versionCode do Android)
+        run: node scripts/sync-version.mjs --code "${GITHUB_RUN_NUMBER}"
+
       - name: Sincronizar arquivos web (www -> Android)
         run: npx cap sync android
 
-      - name: Compilar APK Android
+      # Chave FIXA de assinatura (GitHub Secrets). Sem ela, cada build sai com uma chave
+      # debug diferente e o Android recusa instalar por cima da versão anterior.
+      - name: Preparar keystore de assinatura
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/hollowos-release.jks"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Secret ANDROID_KEYSTORE_BASE64 ausente: gerando APK debug (não instala por cima de builds anteriores). Veja README > Assinatura do APK."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Compilar APK assinado (release)
+        if: steps.signing.outputs.signed == 'true'
+        working-directory: android
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/hollowos-release.jks" \
+            -Pandroid.injected.signing.store.password="$KS_PASS" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="${KEY_PASS:-$KS_PASS}"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/app.apk"
+
+      - name: Compilar APK debug (sem keystore)
+        if: steps.signing.outputs.signed != 'true'
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/app.apk"
+
+      - name: Remover keystore do runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/hollowos-release.jks"
 
       - name: Empacotar APK e Web PWA versionados
         run: |
           mkdir -p release-dist
-          cp android/app/build/outputs/apk/debug/app-debug.apk "release-dist/HollowOS-${{ steps.meta.outputs.tag }}.apk"
-          (cd www && zip -r "../release-dist/HollowOS-web-${{ steps.meta.outputs.tag }}.zip" .)
+          SUFFIX=$([ "${{ steps.signing.outputs.signed }}" = "true" ] && echo "" || echo "-debug")
+          cp "$RUNNER_TEMP/app.apk" "release-dist/HollowOS-${{ steps.meta.outputs.name }}${SUFFIX}.apk"
+          (cd www && zip -qr "../release-dist/HollowOS-web-${{ steps.meta.outputs.name }}.zip" .)
 
       - name: Salvar Artifacts da Build
         uses: actions/upload-artifact@v4
         with:
-          name: HollowOS-${{ steps.meta.outputs.tag }}
+          name: HollowOS-${{ steps.meta.outputs.name }}
           path: release-dist/*
           retention-days: 30
 
-      - name: Publicar GitHub Release automática
+      - name: Publicar GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          name: HollowOS ${{ steps.meta.outputs.tag }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || steps.meta.outputs.name }}
+          name: HollowOS ${{ steps.meta.outputs.name }}
           generate_release_notes: true
           make_latest: true
-          files: |
-            release-dist/HollowOS-${{ steps.meta.outputs.tag }}.apk
-            release-dist/HollowOS-web-${{ steps.meta.outputs.tag }}.zip
+          files: release-dist/*

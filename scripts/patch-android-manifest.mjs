@@ -49,6 +49,11 @@ if (fs.existsSync(manifestPath)) {
       tag: '    <uses-permission android:name="android.permission.CAMERA" />'
     },
     {
+      // Reagenda os lembretes de rotina/medicação depois que o celular reinicia
+      name: 'android.permission.RECEIVE_BOOT_COMPLETED',
+      tag: '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />'
+    },
+    {
       name: 'android.permission.WAKE_LOCK',
       tag: '    <uses-permission android:name="android.permission.WAKE_LOCK" />'
     },
