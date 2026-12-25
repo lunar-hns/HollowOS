@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Política de Privacidade · HollowOS</title>
+<meta name="description" content="Como o HollowOS trata seus dados: tudo fica no seu aparelho, sem conta, sem anúncios e sem rastreamento.">
+<style>
+  :root { color-scheme: light dark; --bg: #fbfaf7; --fg: #1d1d1b; --muted: #5d5d58; --line: #e4e2dc; --accent: #0f766e; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0c0c0e; --fg: #ecebe6; --muted: #a8a7a0; --line: #26262b; --accent: #5eead4; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 40px 20px 64px; }
+  h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 1.15rem; margin: 36px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+  p, li { color: var(--fg); }
+  .muted { color: var(--muted); font-size: .95rem; }
+  a { color: var(--accent); }
+  ul { padding-left: 20px; }
+  li { margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: .95rem; margin: 8px 0; }
+  th, td { text-align: left; vertical-align: top; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  th { font-weight: 600; }
+  .box { padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; margin: 18px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Política de Privacidade do HollowOS</h1>
+  <p class="muted">Vigente desde 25 de dezembro de 2026</p>
+
+  <div class="box">
+    <strong>Em resumo:</strong> o HollowOS não tem contas, servidores próprios, anúncios nem rastreamento.
+    Seus dados ficam no seu aparelho. Eles só saem dele quando você usa uma função que precisa da
+    internet, como a sincronização com o seu Google Drive, o clima ou a busca de livros e filmes.
+  </div>
+
+  <h2>1. Quem somos</h2>
+  <p>O HollowOS é um aplicativo de organização pessoal (rotinas, dieta, estudos, treino, diário e
+  projetos) desenvolvido por um desenvolvedor independente. Contato:
+  <a href="mailto:Luans.almeida@outlook.com">Luans.almeida@outlook.com</a>.</p>
+
+  <h2>2. Dados que ficam no seu aparelho</h2>
+  <p>Tudo o que você registra no app (rotinas, refeições, treinos, anotações do diário, fotos anexadas,
+  projetos, finanças, preferências) é guardado apenas no armazenamento local do aparelho ou do
+  navegador. Nós não recebemos, não vemos e não guardamos esses dados.</p>
+  <p>O app não usa serviços de análise, publicidade, identificadores de anúncio nem cookies de rastreamento.</p>
+
+  <h2>3. Sincronização com o Google Drive (opcional)</h2>
+  <p>Se você tocar em <em>Entrar com Google</em>, o app pede acesso somente à
+  <strong>pasta de dados do aplicativo</strong> no seu Google Drive (permissão <code>drive.appdata</code>).
+  É uma pasta oculta, separada dos seus arquivos: o HollowOS não consegue ver, abrir nem alterar
+  nenhum outro arquivo do seu Drive.</p>
+  <ul>
+    <li><strong>O que é enviado:</strong> uma cópia dos seus dados do app e dos anexos dos Cadernos, para
+      que apareçam nos seus outros aparelhos.</li>
+    <li><strong>Para onde:</strong> direto do seu aparelho para a sua conta Google. Não passa por nenhum
+      servidor nosso.</li>
+    <li><strong>Seu nome, e-mail e foto da conta Google</strong> são usados só para mostrar qual conta está
+      conectada, e ficam apenas no aparelho.</li>
+  </ul>
+  <p>O uso e a transferência, para qualquer outro app, de informações recebidas das APIs do Google
+  seguem a <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Política
+  de Dados do Usuário dos Serviços de API do Google</a>, incluindo os requisitos de Uso Limitado.
+  Essas informações não são usadas para publicidade, não são vendidas e não são lidas por pessoas.</p>
+
+  <h2>4. Serviços externos usados por funções específicas</h2>
+  <p>Algumas funções consultam serviços públicos na internet. A consulta só acontece quando você usa a
+  função, e vai direto do seu aparelho para o serviço, sem passar por nós. Cada serviço tem a sua
+  própria política de privacidade.</p>
+  <table>
+    <thead><tr><th>Função</th><th>Serviço</th><th>O que é enviado</th></tr></thead>
+    <tbody>
+      <tr><td>Clima e cidade</td><td>Open-Meteo, OpenStreetMap (Nominatim)</td><td>O nome da cidade ou a sua localização aproximada</td></tr>
+      <tr><td>Feriados e "hoje na história"</td><td>BrasilAPI, Wikipédia</td><td>A data</td></tr>
+      <tr><td>Notícias</td><td>Google Notícias, Hacker News, DEV, e os serviços de leitura de feeds rss2json, AllOrigins e corsproxy.io</td><td>Os temas de notícia escolhidos</td></tr>
+      <tr><td>Estantes (livros, filmes, séries, animes)</td><td>Open Library, TVmaze, AniList, Jikan, iTunes</td><td>O título pesquisado</td></tr>
+      <tr><td>Demonstração de exercícios</td><td>ExerciseDB</td><td>O nome do exercício</td></tr>
+      <tr><td>Vídeos e músicas</td><td>YouTube</td><td>O vídeo aberto</td></tr>
+      <tr><td>Assistente de IA (opcional)</td><td>Google Gemini</td><td>O pedido feito à IA, com a chave que você mesmo cadastrar</td></tr>
+    </tbody>
+  </table>
+
+  <h2>5. Permissões do Android</h2>
+  <ul>
+    <li><strong>Notificações e alarmes:</strong> lembretes de rotinas, remédios e água, inclusive depois de reiniciar o celular.</li>
+    <li><strong>Localização aproximada:</strong> descobrir a sua cidade para o clima. É pedida só quando você usa essa opção.</li>
+    <li><strong>Câmera:</strong> fotografar páginas e documentos nos Cadernos. É pedida só quando você abre a câmera.</li>
+    <li><strong>Imagens:</strong> o app não pede acesso à sua galeria. Você escolhe a imagem no seletor do sistema, e o app só recebe a imagem escolhida.</li>
+  </ul>
+
+  <h2>6. Como apagar seus dados</h2>
+  <ul>
+    <li><strong>No aparelho:</strong> em Configurações › Sync › Restaurar dados iniciais, ou desinstalando o app.</li>
+    <li><strong>No Google Drive:</strong> em Configurações › Sync › Mais opções › Apagar dados do Drive. Também dá
+      para apagar pelo próprio Drive: Configurações › Gerenciar apps › HollowOS › Excluir dados ocultos do app.</li>
+    <li><strong>Acesso à conta Google:</strong> você pode revogar o acesso a qualquer momento em
+      <a href="https://myaccount.google.com/connections" rel="noopener">myaccount.google.com/connections</a>.</li>
+  </ul>
+
+  <h2>7. Crianças</h2>
+  <p>O HollowOS não é direcionado a crianças menores de 13 anos e não coleta dados de ninguém, de nenhuma idade.</p>
+
+  <h2>8. Alterações</h2>
+  <p>Se esta política mudar, a nova versão será publicada nesta página, com a data de vigência atualizada.</p>
+</main>
+</body>
+</html>

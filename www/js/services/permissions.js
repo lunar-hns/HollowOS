@@ -7,7 +7,7 @@ import { playSfx } from './sound.js';
 
 /**
  * Gerenciador Central de Permissões, WakeLock e Feedback Tátil (Android Capacitor + Web PWA).
- * Cobre Notificações, Localização (GPS), Imagens/Câmera, WakeLock e Vibração.
+ * Cobre Notificações, Localização aproximada, Câmera, WakeLock e Vibração.
  *
  * No Android APK, usa:
  * 1) Plugins oficiais Capacitor (@capacitor/local-notifications, @capacitor/geolocation, @capacitor/camera)
@@ -347,7 +347,7 @@ export async function checkLocationPermission() {
   if (nativeGeo?.checkPermissions) {
     try {
       const res = await nativeGeo.checkPermissions();
-      const val = res?.location || res?.coarseLocation;
+      const val = res?.coarseLocation || res?.location;
       cachedLocationStatus = normalizePermValue(val);
       return cachedLocationStatus;
     } catch (err) { logError('permissions.js:353', err); }
@@ -380,8 +380,8 @@ export async function requestLocationPermission({ silent = false } = {}) {
   const nativeGeo = getNativeGeolocation();
   if (nativeGeo?.requestPermissions) {
     try {
-      const res = await nativeGeo.requestPermissions({ permissions: ['location', 'coarseLocation'] });
-      const val = res?.location || res?.coarseLocation;
+      const res = await nativeGeo.requestPermissions({ permissions: ['coarseLocation'] });
+      const val = res?.coarseLocation || res?.location;
       const status = normalizePermValue(val);
       cachedLocationStatus = status;
       if (!silent) {
@@ -453,11 +453,7 @@ export async function checkPhotosPermission() {
   if (nativeCam?.checkPermissions) {
     try {
       const res = await nativeCam.checkPermissions();
-      const photos = normalizePermValue(res?.photos);
-      const camera = normalizePermValue(res?.camera);
-      cachedPhotosStatus = (photos === 'granted' || camera === 'granted')
-        ? 'granted'
-        : (photos === 'denied' && camera === 'denied' ? 'denied' : 'default');
+      cachedPhotosStatus = normalizePermValue(res?.camera);
       return cachedPhotosStatus;
     } catch (err) { logError('permissions.js:462', err); }
   }
@@ -478,19 +474,16 @@ export async function requestPhotosPermission({ silent = false } = {}) {
   const nativeCam = getNativeCamera();
   if (nativeCam?.requestPermissions) {
     try {
-      const res = await nativeCam.requestPermissions({ permissions: ['photos', 'camera'] });
-      const photos = normalizePermValue(res?.photos);
-      const camera = normalizePermValue(res?.camera);
-      const status = (photos === 'granted' || camera === 'granted')
-        ? 'granted'
-        : (photos === 'denied' && camera === 'denied' ? 'denied' : 'default');
+      // Só a câmera: a galeria usa o seletor do sistema, que não precisa de permissão.
+      const res = await nativeCam.requestPermissions({ permissions: ['camera'] });
+      const status = normalizePermValue(res?.camera);
       cachedPhotosStatus = status;
       if (!silent) {
         if (status === 'granted') {
           haptic('success');
-          toast('Acesso a imagens e câmera liberado!', 'emerald');
+          toast('Câmera liberada!', 'emerald');
         } else if (status === 'denied') {
-          toast('Acesso a imagens negado. Libere nos Ajustes do Android.', 'amber');
+          toast('Câmera bloqueada. Libere nos Ajustes do Android.', 'amber');
         }
       }
       return status;
@@ -508,7 +501,7 @@ export async function requestPhotosPermission({ silent = false } = {}) {
       if (!silent) {
         if (status === 'granted') {
           haptic('success');
-          toast('Acesso a imagens e câmera liberado!', 'emerald');
+          toast('Câmera liberada!', 'emerald');
         } else {
           toast('Libere Fotos e Câmera nos Ajustes do Android.', 'amber');
         }
@@ -541,20 +534,12 @@ export async function requestInitialMobilePermissions() {
   const bridge = getAndroidNativeBridge();
   if (bridge?.requestGroup) {
     try {
-      const [n, p, l] = await Promise.all([
-        checkNotificationPermission(),
-        checkPhotosPermission(),
-        checkLocationPermission()
-      ]);
-      if (n !== 'granted' || p !== 'granted' || l !== 'granted') {
-        bridge.requestGroup('all');
+      // Na abertura, só notificações (lembretes). Câmera e localização são pedidas na hora do uso.
+      if (await checkNotificationPermission() !== 'granted') {
+        bridge.requestGroup('notifications');
         await waitForNativePermEvent(3500);
       }
-      await Promise.all([
-        checkNotificationPermission(),
-        checkPhotosPermission(),
-        checkLocationPermission()
-      ]);
+      await checkNotificationPermission();
       if (cachedNotifStatus === 'granted') {
         state.notifications = state.notifications || { enabled: true, medsEnabled: true, waterEveryHours: 2 };
         state.notifications.enabled = true;
@@ -571,19 +556,6 @@ export async function requestInitialMobilePermissions() {
     }
   } catch (err) { logError('permissions.js:572', err); }
 
-  try {
-    const pStatus = await checkPhotosPermission();
-    if (pStatus === 'default') {
-      await requestPhotosPermission({ silent: true });
-    }
-  } catch (err) { logError('permissions.js:579', err); }
-
-  try {
-    const lStatus = await checkLocationPermission();
-    if (lStatus === 'default') {
-      await requestLocationPermission({ silent: true });
-    }
-  } catch (err) { logError('permissions.js:586', err); }
 }
 
 /* -------------------- MODAL CENTRAL: PERMISSÕES DO SISTEMA -------------------- */
@@ -670,7 +642,7 @@ export async function openPermissionsModal(render = lastPermRenderFn, { preserve
           <div class="between">
             <div class="row" style="gap:8px">
               ${icon('camera', 15, 'primary')}
-              <span class="small bold">Imagens & Câmera</span>
+              <span class="small bold">Câmera</span>
             </div>
             ${statusBadgeHtml(photosStatus)}
           </div>

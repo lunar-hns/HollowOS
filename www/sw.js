@@ -7,6 +7,7 @@ const APP_SHELL = [
   './',
   './index.html',
   './manifest.json',
+  './privacidade.html',
   './css/layout.css',
   './css/modules/1-base.css',
   './css/modules/2-interacao.css',

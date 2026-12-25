@@ -111,3 +111,45 @@ test('sync: ao voltar para o app, aplica sozinho o que mudou em outro aparelho',
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('sync: apagar dados do Drive remove todos os arquivos do app e desconecta', async () => {
+  const ctx = await browser.newContext();
+  const drive = await fakeGoogle(ctx);
+  const deleted = [];
+  await ctx.route('https://www.googleapis.com/drive/v3/files/**', (route) => {
+    if (route.request().method() !== 'DELETE') return route.fallback();
+    deleted.push(new URL(route.request().url()).pathname.split('/').pop());
+    return route.fulfill({ status: 204, body: '' });
+  });
+  const { page, errors } = await openApp(ctx, server.url);
+  await page.evaluate(async () => { (await import('./js/state.js')).state.driveClientId = 'cliente-teste'; });
+  await openSync(page);
+  await page.click('[data-action="drive-connect"]');
+  await page.waitForFunction(() => /Sincronizado/.test(document.getElementById('drive-sync-status')?.textContent || ''));
+  assert.ok(drive.file, 'havia arquivo no Drive');
+
+  await page.click('.sync-card details > summary');
+  await page.click('[data-action="drive-delete-data"]');
+  await page.click('#modal-confirm-yes');
+  await page.waitForFunction(() => document.querySelector('[data-action="drive-connect"]'));
+  assert.deepEqual(deleted, ['f1']);
+  assert.equal(await page.evaluate(async () => (await import('./js/state.js')).state.driveAccount), null);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('privacidade: a política abre dentro do app, a partir da aba Sobre', async () => {
+  const ctx = await browser.newContext();
+  const { page, errors } = await openApp(ctx, server.url);
+  await page.evaluate(async () => {
+    const S = await import('./js/state.js'); S.state.ui.settingsTab = 'sobre';
+    (await import('./js/services/settings.js')).openSettingsModal();
+  });
+  await page.click('[data-action="open-privacy"]');
+  await page.waitForSelector('.privacy-doc');
+  const text = await page.textContent('.privacy-doc');
+  assert.ok(text.includes('drive.appdata'));
+  assert.ok(text.includes('Uso Limitado'));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

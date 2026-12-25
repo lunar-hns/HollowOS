@@ -136,12 +136,14 @@ jobs:
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon \
+          # APK (instalação direta / GitHub) e AAB (Google Play) assinados com a mesma chave de upload.
+          ./gradlew assembleRelease bundleRelease --no-daemon \
             -Pandroid.injected.signing.store.file="$RUNNER_TEMP/hollowos-release.jks" \
             -Pandroid.injected.signing.store.password="$KS_PASS" \
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="${KEY_PASS:-$KS_PASS}"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/app.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/app.aab"
 
       - name: Compilar APK debug (sem keystore)
         if: steps.signing.outputs.signed != 'true'
@@ -160,6 +162,10 @@ jobs:
           mkdir -p release-dist
           SUFFIX=$([ "${{ steps.signing.outputs.signed }}" = "true" ] && echo "" || echo "-debug")
           cp "$RUNNER_TEMP/app.apk" "release-dist/HollowOS-${{ steps.meta.outputs.name }}${SUFFIX}.apk"
+          # AAB só sai assinado: é o arquivo enviado ao Google Play Console.
+          if [ -f "$RUNNER_TEMP/app.aab" ]; then
+            cp "$RUNNER_TEMP/app.aab" "release-dist/HollowOS-${{ steps.meta.outputs.name }}-play.aab"
+          fi
           (cd www && zip -qr "../release-dist/HollowOS-web-${{ steps.meta.outputs.name }}.zip" .)
 
       - name: Salvar Artifacts da Build

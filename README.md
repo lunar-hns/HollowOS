@@ -82,6 +82,12 @@ O cérebro com TDAH esquece o que não está visível — e trava quando a inter
 
 ---
 
+## Publicação
+
+- **Google Play:** o CI gera o `.aab` assinado junto do APK. Ficha da loja, Segurança dos dados e imagens: [docs/play-store/FICHA.md](docs/play-store/FICHA.md) (`node scripts/play-screenshots.mjs` refaz as capturas).
+- **Login com Google (Drive):** configuração única em [docs/GOOGLE_LOGIN.md](docs/GOOGLE_LOGIN.md).
+- **Política de privacidade:** [www/privacidade.html](www/privacidade.html), também aberta no app em Configurações › Sobre.
+
 ## Como rodar localmente
 
 Por usar ES Modules nativos e Service Worker, sirva a pasta `www/` via HTTP local:

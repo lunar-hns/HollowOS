@@ -126,8 +126,8 @@ export async function detectCurrentCity() {
   const nativeGeo = typeof window !== 'undefined' ? window.Capacitor?.Plugins?.Geolocation : null;
   if (nativeGeo?.requestPermissions && nativeGeo?.getCurrentPosition) {
     try {
-      const perm = await nativeGeo.requestPermissions({ permissions: ['location', 'coarseLocation'] });
-      const granted = perm?.location === 'granted' || perm?.coarseLocation === 'granted';
+      const perm = await nativeGeo.requestPermissions({ permissions: ['coarseLocation'] });
+      const granted = perm?.coarseLocation === 'granted' || perm?.location === 'granted';
       if (!granted) {
         throw new Error('Permissão de localização negada.');
       }

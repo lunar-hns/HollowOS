@@ -513,7 +513,7 @@ export async function smartSyncDrive(render = lastRenderFn) {
   }
 }
 
-async function disconnectDrive() {
+async function disconnectDrive({ quiet = false } = {}) {
   const token = driveSession.accessToken;
   driveSession.accessToken = '';
   driveSession.expiresAt = 0;
@@ -524,7 +524,7 @@ async function disconnectDrive() {
   saveState({ notify: false });
   updateTopSyncIndicator();
   await signOutOfGoogle(token);
-  toast('Conta Google desconectada. Seus dados continuam neste aparelho.', '');
+  if (!quiet) toast('Conta Google desconectada. Seus dados continuam neste aparelho.', '');
 }
 
 onStateSaved(() => {
@@ -599,6 +599,45 @@ export async function quietSyncDrive(render = lastRenderFn) {
     logError('drive.js:quietSync', err);
     driveSession.statusText = 'Não foi possível sincronizar agora';
     return false;
+  } finally {
+    driveSession.syncing = false;
+    updateTopSyncIndicator();
+  }
+}
+
+/**
+ * Apaga tudo o que o HollowOS guardou no Drive desta conta (dados, versão anterior e anexos)
+ * e desconecta. Os dados deste aparelho não mudam. Retorna quantos arquivos foram apagados.
+ */
+export async function deleteAllDriveData() {
+  const token = await ensureToken(true);
+  driveSession.syncing = true;
+  updateTopSyncIndicator();
+  try {
+    const ids = [];
+    let pageToken = '';
+    do {
+      const res = await fetch(
+        `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&fields=nextPageToken,files(id)&pageSize=1000${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (!res.ok) throw new Error(`Drive API (${res.status})`);
+      const data = await res.json();
+      (data.files || []).forEach(f => ids.push(f.id));
+      pageToken = data.nextPageToken || '';
+    } while (pageToken);
+    for (const id of ids) {
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok && res.status !== 404) throw new Error(`Drive API (${res.status})`);
+    }
+    driveMediaNames = null;
+    state.syncMeta = {};
+    state.driveLastSync = null;
+    state.driveLastSyncAt = '';
+    return ids.length;
   } finally {
     driveSession.syncing = false;
     updateTopSyncIndicator();

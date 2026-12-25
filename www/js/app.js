@@ -1491,11 +1491,12 @@ document.addEventListener('click', (event) => {
     return;
   }
 
-  // No Android nativo, ao tocar em qualquer seletor de imagem, garante o pedido de permissão de mídia/câmera
+  // No Android nativo, antes de abrir a câmera (inputs com capture), pede a permissão dela.
+  // Escolher da galeria não precisa de permissão: o seletor do sistema dá acesso só ao arquivo.
   if (isNativeAndroid()) {
-    const imgInput = event.target?.matches?.('input[type="file"][accept*="image"]')
+    const imgInput = event.target?.matches?.('input[type="file"][capture]')
       ? event.target
-      : event.target?.closest?.('label')?.querySelector?.('input[type="file"][accept*="image"]');
+      : event.target?.closest?.('label')?.querySelector?.('input[type="file"][capture]');
     if (imgInput) {
       requestPhotosPermission({ silent: true }).catch(() => {});
     }

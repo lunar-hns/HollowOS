@@ -7,9 +7,10 @@
  *
  * Permissões declaradas:
  * - POST_NOTIFICATIONS (Android 13+ / API 33+): avisos de rotina e fim de cronômetro
- * - ACCESS_COARSE_LOCATION / ACCESS_FINE_LOCATION: detecção de cidade, clima e lugares próximos
- * - READ_MEDIA_IMAGES / READ_MEDIA_VISUAL_USER_SELECTED / READ_EXTERNAL_STORAGE (<=32): galeria/avatar/wallpaper
+ * - ACCESS_COARSE_LOCATION: cidade e clima (localização aproximada basta)
  * - CAMERA: digitalização de fotos nos Cadernos e captura de imagem
+ * Sem permissão de galeria: imagens entram pelo seletor do sistema, que dá acesso só ao arquivo
+ * escolhido (exigência da política de fotos e vídeos do Google Play).
  * - WAKE_LOCK / VIBRATE / SCHEDULE_EXACT_ALARM: timers confiáveis e feedback tátil
  */
 import fs from 'node:fs';
@@ -28,22 +29,6 @@ if (fs.existsSync(manifestPath)) {
     {
       name: 'android.permission.ACCESS_COARSE_LOCATION',
       tag: '    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />'
-    },
-    {
-      name: 'android.permission.ACCESS_FINE_LOCATION',
-      tag: '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />'
-    },
-    {
-      name: 'android.permission.READ_MEDIA_IMAGES',
-      tag: '    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />'
-    },
-    {
-      name: 'android.permission.READ_MEDIA_VISUAL_USER_SELECTED',
-      tag: '    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />'
-    },
-    {
-      name: 'android.permission.READ_EXTERNAL_STORAGE',
-      tag: '    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />'
     },
     {
       name: 'android.permission.CAMERA',
@@ -135,11 +120,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
             }
         } catch (Exception ignored) {}
 
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        if (!prefs.getBoolean(KEY_INIT_PERMS, false)) {
-            prefs.edit().putBoolean(KEY_INIT_PERMS, true).apply();
-            getWindow().getDecorView().postDelayed(() -> requestGroupPermissions("all"), 650);
-        }
+        // Sem pedidos na abertura: cada permissão é pedida pelo app na hora em que é usada.
     }
 
     private List<String> getPermissionsForGroup(String group) {
@@ -153,15 +134,9 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         }
         if ("all".equals(g) || "location".equals(g)) {
             perms.add(Manifest.permission.ACCESS_COARSE_LOCATION);
-            perms.add(Manifest.permission.ACCESS_FINE_LOCATION);
         }
         if ("all".equals(g) || "photos".equals(g) || "camera".equals(g)) {
             perms.add(Manifest.permission.CAMERA);
-            if (Build.VERSION.SDK_INT >= 33) {
-                perms.add(Manifest.permission.READ_MEDIA_IMAGES);
-            } else {
-                perms.add(Manifest.permission.READ_EXTERNAL_STORAGE);
-            }
         }
         return perms;
     }

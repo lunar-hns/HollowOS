@@ -77,6 +77,7 @@ import {
   getDriveStatusText,
   connectDrive,
   isDriveSyncing,
+  deleteAllDriveData,
   setDriveRenderFn
 } from './drive.js';
 import { isGoogleLoginConfigured } from './googleAuth.js';
@@ -193,6 +194,14 @@ function renderSettingsSobreTab() {
             <a class="btn btn-xs btn-ghost" href="${GITHUB_URL}/issues" target="_blank" rel="noopener noreferrer">Issues ↗</a>
           </div>
         </div>
+      </div>
+
+      <div class="card between">
+        <div class="col" style="gap:2px">
+          <div class="small bold">${icon('shield', 14)} Privacidade</div>
+          <div class="tiny muted">Sem conta, sem anúncios e sem rastreamento. Seus dados ficam no aparelho.</div>
+        </div>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="open-privacy">Ler a política</button>
       </div>
 
       <div class="card between" style="border-style:dashed;opacity:0.9">
@@ -671,7 +680,8 @@ function renderDriveCard() {
           <div class="row-wrap" style="gap:6px">
             <button type="button" class="btn btn-xs btn-ghost" data-action="drive-push">Enviar deste aparelho</button>
             <button type="button" class="btn btn-xs btn-ghost" data-action="drive-pull">Baixar da nuvem</button>
-            <button type="button" class="btn btn-xs btn-ghost danger" data-action="drive-disconnect">Desconectar conta</button>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="drive-disconnect">Desconectar conta</button>
+            <button type="button" class="btn btn-xs btn-ghost danger" data-action="drive-delete-data">Apagar dados do Drive</button>
           </div>
         </div>
       </details>
@@ -1276,6 +1286,28 @@ const CLICK_ACTIONS = {
       if (!err?.cancelled) toast(err.message || 'Não foi possível entrar com o Google.', 'rose');
     }
     openSettingsModal(render);
+  },
+  'open-privacy': async () => {
+    try {
+      const html = await (await fetch('./privacidade.html')).text();
+      const main = new DOMParser().parseFromString(html, 'text/html').querySelector('main');
+      main.querySelector('h1')?.remove();
+      openModal('Política de Privacidade', `<div class="privacy-doc">${main.innerHTML}</div>`);
+    } catch (err) {
+      toast('Não foi possível abrir a política agora.', 'rose');
+    }
+  },
+  'drive-delete-data': (_, render) => {
+    confirmModal('Apagar dados do Drive', 'Apaga do seu Google Drive tudo o que o HollowOS guardou lá (dados, anexos e cópias) e desconecta a conta. Os dados deste aparelho continuam aqui.', async () => {
+      try {
+        const n = await deleteAllDriveData();
+        await disconnectDrive({ quiet: true });
+        toast(n ? 'Dados do HollowOS apagados do seu Drive.' : 'Não havia dados do HollowOS no seu Drive.', 'emerald');
+      } catch (err) {
+        toast(err.message || 'Não foi possível apagar os dados do Drive.', 'rose');
+      }
+      openSettingsModal(render);
+    });
   },
   'drive-disconnect': (_, render) => {
     confirmModal('Desconectar conta Google', 'A sincronização para neste aparelho. Seus dados continuam aqui e no Drive.', async () => {
