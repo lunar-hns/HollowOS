@@ -85,3 +85,28 @@ export async function deleteDiaryMediaBlob(id) {
     });
   } catch (err) {}
 }
+
+/** Registro bruto { id, blob, mime, name } (ou null). Usado no backup da mídia no Drive. */
+export async function getDiaryMediaRecord(id) {
+  if (!id) return null;
+  try {
+    const db = await openDB();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(STORE, 'readonly');
+      const req = tx.objectStore(STORE).get(id);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch (err) {
+    return null;
+  }
+}
+
+/** Ids de todos os anexos referenciados pelos Cadernos. */
+export function collectDiaryMediaIds(src) {
+  const ids = new Set();
+  (src?.diary || []).forEach(entry => {
+    (entry?.attachments || []).forEach(att => { if (att?.id) ids.add(String(att.id)); });
+  });
+  return [...ids];
+}

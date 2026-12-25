@@ -2003,9 +2003,7 @@ export function handleDietaChange(act, el, render) {
 export function handleDietaInput(act, el, render) {
   if (act === 'diet-rec-search') {
     state.ui.recipeSearch = el.value;
-    render();
-    const next = document.getElementById('diet-rec-search');
-    if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
+    render(); // render() devolve foco e posição do cursor ao campo
     return true;
   }
   return false;

@@ -1,20 +1,35 @@
 const CACHE_NAME = 'hollowos-shell-6.9.0';
+// Músicas ficam num cache separado que NÃO é apagado a cada versão (são grandes e não mudam).
+const MEDIA_CACHE = 'hollowos-media-v1';
+
+/* Essencial: se algum falhar, a instalação falha (melhor manter a versão anterior funcionando). */
 const APP_SHELL = [
   './',
+  './index.html',
+  './manifest.json',
   './css/layout.css',
   './css/modules.css',
   './css/tokens.css',
-  './fonts/Altero-Outline.otf',
-  './fonts/Altero-Regular.otf',
-  './fonts/Kogapunk.otf',
+  './fonts/fonts.css',
+  './fonts/web/ibm-plex-mono-latin-9c2bd7.woff2',
+  './fonts/web/ibm-plex-mono-latin-e5509a.woff2',
+  './fonts/web/ibm-plex-mono-latin-ext-3e9c5a.woff2',
+  './fonts/web/ibm-plex-mono-latin-ext-876101.woff2',
+  './fonts/web/space-grotesk-latin-4ecc7e.woff2',
+  './fonts/web/space-grotesk-latin-ext-c0b223.woff2',
+  './fonts/web/unbounded-latin-f2b2b2.woff2',
+  './fonts/web/unbounded-latin-ext-770696.woff2',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
-  './index.html',
   './js/app.js',
   './js/defaultState.js',
   './js/icons.js',
+  './js/state.js',
+  './js/ui.js',
+  './js/utils.js',
+  './js/version.js',
   './js/modules/contato.js',
   './js/modules/diario.js',
   './js/modules/dieta.js',
@@ -28,36 +43,13 @@ const APP_SHELL = [
   './js/modules/vida.js',
   './js/services/ai.js',
   './js/services/audioManager.js',
-  './assets/audio/sfx/tap_primary.mp3',
-  './assets/audio/sfx/tap_soft.mp3',
-  './assets/audio/sfx/toggle_on.mp3',
-  './assets/audio/sfx/toggle_off.mp3',
-  './assets/audio/sfx/task_complete.mp3',
-  './assets/audio/sfx/swipe.mp3',
-  './assets/audio/sfx/panel_open.mp3',
-  './assets/audio/sfx/panel_close.mp3',
-  './assets/audio/sfx/timer_start.mp3',
-  './assets/audio/sfx/timer_finish.mp3',
-  './assets/audio/sfx/error.mp3',
-  './assets/audio/sfx/water_drop.mp3',
-  './assets/audio/music/lofi_focus.mp3',
-  './assets/audio/music/piano_calm.mp3',
-  './assets/audio/music/ambient_zen.mp3',
-  './assets/audio/music/rain_gentle.mp3',
-  './assets/audio/music/thunder_soft.mp3',
-  './assets/audio/music/ocean_waves.mp3',
-  './assets/audio/music/river_stream.mp3',
-  './assets/audio/music/forest_birds.mp3',
-  './assets/audio/music/breeze_meadow.mp3',
-  './assets/audio/music/night_crickets.mp3',
-  './assets/audio/music/fireplace_warm.mp3',
-  './assets/audio/music/cafe_ambient.mp3',
   './js/services/diaryMedia.js',
   './js/services/drive.js',
   './js/services/exerciseDemos.js',
   './js/services/exercisePool.js',
   './js/services/kitchen.js',
   './js/services/localBackup.js',
+  './js/services/mediaStore.js',
   './js/services/musicPlayer.js',
   './js/services/notifications.js',
   './js/services/ocr.js',
@@ -74,18 +66,36 @@ const APP_SHELL = [
   './js/services/touchFx.js',
   './js/services/trackers.js',
   './js/services/wallpaper.js',
-  './js/services/weather.js',
-  './js/state.js',
-  './js/ui.js',
-  './js/utils.js',
-  './js/version.js',
-  './manifest.json'
+  './js/services/weather.js'
 ];
+
+/* Opcional e pequeno: tenta cachear, mas uma falha aqui não impede a instalação. */
+const OPTIONAL_ASSETS = [
+  './fonts/Altero-Outline.otf',
+  './fonts/Altero-Regular.otf',
+  './fonts/Kogapunk.otf',
+  './assets/audio/sfx/tap_primary.mp3',
+  './assets/audio/sfx/tap_soft.mp3',
+  './assets/audio/sfx/toggle_on.mp3',
+  './assets/audio/sfx/toggle_off.mp3',
+  './assets/audio/sfx/task_complete.mp3',
+  './assets/audio/sfx/swipe.mp3',
+  './assets/audio/sfx/panel_open.mp3',
+  './assets/audio/sfx/panel_close.mp3',
+  './assets/audio/sfx/timer_start.mp3',
+  './assets/audio/sfx/timer_finish.mp3',
+  './assets/audio/sfx/error.mp3',
+  './assets/audio/sfx/water_drop.mp3'
+];
+// As músicas (~8 MB) NÃO são baixadas na instalação: entram no cache ao tocar pela primeira vez
+// ou pelo botão "Baixar para offline" em Configurações › Som.
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
+      .then((cache) => cache.addAll(APP_SHELL).then(() =>
+        Promise.allSettled(OPTIONAL_ASSETS.map((url) => cache.add(url)))
+      ))
       .then(() => self.skipWaiting())
   );
 });
@@ -96,7 +106,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_NAME)
+            .filter((key) => key !== CACHE_NAME && key !== MEDIA_CACHE)
             .map((key) => caches.delete(key))
         )
       )
@@ -104,17 +114,43 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+function isMusic(url) {
+  return url.pathname.includes('/assets/audio/music/');
+}
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
 
-  if (url.origin !== self.location.origin) {
+  // Música: do cache se já baixada; senão toca da rede e guarda o arquivo inteiro em segundo plano.
+  // (O <audio> pede trechos com Range; respostas 206 não podem ir para o cache, por isso o download separado.)
+  if (isMusic(url)) {
+    const cleanUrl = url.origin + url.pathname;
+    event.respondWith(
+      caches.open(MEDIA_CACHE).then((cache) =>
+        cache.match(cleanUrl).then((cached) => {
+          if (cached) return cached;
+          if (!req.headers.has('range')) {
+            // Pedido do arquivo inteiro (ex.: botão "Baixar para offline"): baixa uma vez só.
+            return fetch(cleanUrl).then((res) => {
+              if (res.ok && res.status === 200) cache.put(cleanUrl, res.clone());
+              return res;
+            });
+          }
+          event.waitUntil(
+            fetch(cleanUrl).then((res) => (res.ok && res.status === 200 ? cache.put(cleanUrl, res) : null)).catch(() => {})
+          );
+          return fetch(req);
+        })
+      )
+    );
     return;
   }
 
-  // Network-first para HTML, JS e CSS (evita misturar arquivos de versões diferentes no cache!)
+  // Network-first para HTML, JS, CSS e JSON (evita misturar arquivos de versões diferentes).
   const isCodeOrDoc =
     req.mode === 'navigate' ||
     /\.(html|js|css|json)(\?|$)/i.test(url.pathname) ||
@@ -130,14 +166,15 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match(req).then((c) => c || (req.mode === 'navigate' ? caches.match('./index.html') : undefined)))
+        // ignoreSearch: `app.js?v=6.9.0` encontra o `app.js` pré-cacheado mesmo offline.
+        .catch(() => caches.match(req, { ignoreSearch: true }).then((c) => c || (req.mode === 'navigate' ? caches.match('./index.html') : undefined)))
     );
     return;
   }
 
-  // Cache-first apenas para assets estáticos imutáveis (fontes e ícones)
+  // Cache-first para assets estáticos (fontes, ícones, sons).
   event.respondWith(
-    caches.match(req).then((cached) => {
+    caches.match(req, { ignoreSearch: true }).then((cached) => {
       if (cached) return cached;
       return fetch(req).then((res) => {
         if (res && res.status === 200) {

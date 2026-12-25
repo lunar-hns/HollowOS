@@ -1,5 +1,5 @@
-import { state, saveState, checkRollover, getStartupIssue, resolveStartupIssue } from './state.js';
-import { saveSnapshot } from './services/localBackup.js';
+import { state, saveState, checkRollover, getStartupIssue, resolveStartupIssue, hydrateStateMedia, pruneUnusedMedia } from './state.js';
+import { saveSnapshot, listSnapshots, getSnapshot } from './services/localBackup.js';
 import { getOrderedNavGroups, getGroupForTab, NAV_GROUPS, DAYS_PT, todayISO, todayDayPT, fmtShortDate, uid, esc, plural, toast } from './utils.js';
 import { icon } from './icons.js';
 import { openModal, closeModal, isModalOpen, initThemedSelects } from './ui.js';
@@ -515,6 +515,44 @@ function renderFab() {
 
 let lastRenderedTabKey = '';
 
+/* Redesenhar via innerHTML destrói o campo em foco: guarda qual era (e o cursor) para devolver. */
+const FOCUS_KEY_ATTRS = ['id', 'data-action', 'data-id', 'data-tid', 'data-rid', 'data-mid', 'data-sid', 'data-field', 'name'];
+
+function captureFocus(container) {
+  const el = document.activeElement;
+  if (!el || el === document.body || !container.contains(el)) return null;
+  if (!el.matches('input, textarea, select, [contenteditable="true"]')) return null;
+  const attrs = FOCUS_KEY_ATTRS.filter(a => el.hasAttribute(a)).map(a => [a, el.getAttribute(a)]);
+  if (!attrs.length) return null;
+  let selStart = null;
+  let selEnd = null;
+  try {
+    if (typeof el.selectionStart === 'number') {
+      selStart = el.selectionStart;
+      selEnd = el.selectionEnd;
+    }
+  } catch (err) {}
+  return { tag: el.tagName, attrs, selStart, selEnd, scrollTop: el.scrollTop };
+}
+
+function restoreFocus(container, snap) {
+  if (!snap) return;
+  const selector = snap.tag.toLowerCase() + snap.attrs
+    .map(([a, v]) => `[${a}="${CSS.escape(v)}"]`)
+    .join('');
+  let target = null;
+  try { target = container.querySelector(selector); } catch (err) { return; }
+  if (!target || target.disabled) return;
+  try {
+    target.focus({ preventScroll: true });
+    if (snap.selStart !== null && typeof target.setSelectionRange === 'function') {
+      const len = String(target.value || '').length;
+      target.setSelectionRange(Math.min(snap.selStart, len), Math.min(snap.selEnd, len));
+    }
+    target.scrollTop = snap.scrollTop || 0;
+  } catch (err) {}
+}
+
 export function render() {
   closeAllSwipes(false);
   renderNav();
@@ -541,7 +579,9 @@ export function render() {
     const isSameTab = tabKey === lastRenderedTabKey;
     const prevScrollY = isSameTab ? window.scrollY : 0;
 
+    const focusSnap = isSameTab ? captureFocus(main) : null;
     main.innerHTML = renderGroupSwitcher() + renderTab();
+    restoreFocus(main, focusSnap);
     hydrateVisibleExerciseGifs(main);
     hydrateDiaryView(main, render);
     if (state.activeTab === '03') hydrateStudyPomodoro(render);
@@ -1610,6 +1650,31 @@ startDailyNewsScheduler(render);
 render();
 restoreActiveSessionIfAny();
 handleStartupIssue();
+
+/* Imagens grandes (wallpaper, avatar, capas) ficam no IndexedDB: devolve ao estado e redesenha. */
+async function pruneMediaSafely() {
+  try {
+    const raws = [];
+    for (const it of await listSnapshots()) {
+      const snap = await getSnapshot(it.id);
+      if (snap?.raw) raws.push(snap.raw);
+    }
+    const removed = await pruneUnusedMedia(raws);
+    if (removed) console.info(`HollowOS: ${removed} imagem(ns) sem uso removida(s) do IndexedDB`);
+  } catch (err) {
+    // Sem acesso às cópias de segurança: não arrisca apagar nada.
+  }
+}
+
+hydrateStateMedia()
+  .then((restored) => {
+    if (restored) {
+      applyThemePreferences();
+      render();
+    }
+  })
+  .catch((err) => console.warn('HollowOS: falha ao restaurar imagens', err))
+  .finally(() => setTimeout(pruneMediaSafely, 15000));
 
 // No Android nativo, solicita permissões essenciais (notificações, imagens e localização) na primeira abertura
 if (isNativeAndroid()) {

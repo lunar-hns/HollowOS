@@ -1,6 +1,7 @@
 import { todayISO, toast, uid } from './utils.js';
 import { createDefaultState } from './defaultState.js';
 import { getDefaultPoolEntryForName } from './services/exercisePool.js';
+import { putMedia, getMedia, listMediaKeys, deleteMedia } from './services/mediaStore.js';
 
 export { createDefaultState };
 
@@ -586,6 +587,142 @@ export function hasLocalChangesSinceSync() {
   return !!state.dataUpdatedAt && state.dataUpdatedAt !== (state.syncMeta?.baseDataTs || '');
 }
 
+/* -------------------- IMAGENS GRANDES FORA DO LOCALSTORAGE -------------------- */
+const MEDIA_REF_PREFIX = 'hmedia:';
+const MEDIA_MIN_LEN = 4096;
+/** Chaves já confirmadas no IndexedDB (só essas viram referência no localStorage). */
+const persistedMedia = new Set();
+/** Gravações em andamento: a imagem continua inline até o IndexedDB confirmar. */
+const pendingMedia = new Set();
+const mediaKeyCache = new Map();
+let mediaHydrated = false;
+let mediaHydratePromise = null;
+
+function isInlineImage(v) {
+  return typeof v === 'string' && v.length >= MEDIA_MIN_LEN && v.startsWith('data:image/');
+}
+
+/** Chave estável por conteúdo (FNV-1a 2x32 bits + tamanho). */
+function mediaKeyFor(str) {
+  const cached = mediaKeyCache.get(str);
+  if (cached) return cached;
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193 ^ str.length;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193);
+    h2 = Math.imul(h2 ^ c, 0x5bd1e995);
+  }
+  const key = `m_${str.length.toString(36)}_${(h1 >>> 0).toString(36)}${(h2 >>> 0).toString(36)}`;
+  mediaKeyCache.set(str, key);
+  return key;
+}
+
+function queueMediaWrite(key, dataUrl) {
+  pendingMedia.add(key);
+  putMedia(key, dataUrl)
+    .then(() => {
+      persistedMedia.add(key);
+      // Regrava já com a referência no lugar da imagem (libera espaço no localStorage).
+      writeStorage(false);
+    })
+    .catch(err => { console.warn('HollowOS: imagem mantida no localStorage (IndexedDB falhou)', err); })
+    .finally(() => { pendingMedia.delete(key); });
+}
+
+/** JSON para o localStorage, com imagens grandes trocadas por referências já confirmadas. */
+function serializeForStorage(src) {
+  return JSON.stringify(src, (k, v) => {
+    if (!isInlineImage(v)) return v;
+    const key = mediaKeyFor(v);
+    if (persistedMedia.has(key)) return MEDIA_REF_PREFIX + key;
+    if (!pendingMedia.has(key)) queueMediaWrite(key, v);
+    return v;
+  });
+}
+
+function collectMediaRefs(node, out, parent = null, prop = null) {
+  if (typeof node === 'string') {
+    if (node.startsWith(MEDIA_REF_PREFIX) && parent) out.push({ parent, prop, key: node.slice(MEDIA_REF_PREFIX.length) });
+    return out;
+  }
+  if (!node || typeof node !== 'object') return out;
+  if (Array.isArray(node)) node.forEach((v, i) => collectMediaRefs(v, out, node, i));
+  else Object.keys(node).forEach(k => collectMediaRefs(node[k], out, node, k));
+  return out;
+}
+
+/**
+ * Devolve as imagens do IndexedDB para o estado em memória. Chamado uma vez na abertura
+ * (e depois de trocar o estado inteiro). Retorna true se alguma imagem foi restaurada.
+ */
+export function hydrateStateMedia() {
+  const target = state;
+  const run = (async () => {
+    const refs = collectMediaRefs(target, []);
+    if (!refs.length) return false;
+    const fpBefore = computeFingerprint(target);
+    let restored = 0;
+    await Promise.all(refs.map(async (ref) => {
+      try {
+        const dataUrl = await getMedia(ref.key);
+        if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
+          ref.parent[ref.prop] = dataUrl;
+          persistedMedia.add(ref.key);
+          mediaKeyCache.set(dataUrl, ref.key);
+          restored++;
+        } else {
+          console.warn('HollowOS: imagem não encontrada no IndexedDB', ref.key);
+        }
+      } catch (err) {
+        console.warn('HollowOS: falha ao ler imagem do IndexedDB', ref.key, err);
+      }
+    }));
+    // Restaurar imagens não é edição do usuário.
+    if (target === state && lastFingerprint === fpBefore) lastFingerprint = computeFingerprint(state);
+    return restored > 0;
+  })();
+  mediaHydratePromise = run.finally(() => { if (target === state) mediaHydrated = true; });
+  return mediaHydratePromise;
+}
+
+/** Aguarda as imagens estarem de volta na memória (antes de enviar ao Drive ou exportar). */
+export function whenMediaReady() {
+  if (mediaHydrated) return Promise.resolve();
+  return (mediaHydratePromise || hydrateStateMedia()).then(() => {}, () => {});
+}
+
+/**
+ * Remove do IndexedDB imagens que não são mais usadas (troca de wallpaper, capa apagada...).
+ * `extraRaw`: textos (ex.: cópias de segurança) cujas referências também devem ser mantidas.
+ */
+export async function pruneUnusedMedia(extraRaw = []) {
+  if (!mediaHydrated) return 0;
+  let keys;
+  try { keys = await listMediaKeys(); } catch (err) { return 0; }
+  let stored = '';
+  try { stored = localStorage.getItem(STORAGE_KEY) || ''; } catch (err) {}
+  const inUse = new Set();
+  keys.forEach(k => {
+    const ref = MEDIA_REF_PREFIX + k;
+    if (stored.includes(ref) || pendingMedia.has(k) || extraRaw.some(r => String(r).includes(ref))) inUse.add(k);
+  });
+  // Imagens ainda presentes no estado vivo (por conteúdo).
+  collectInlineKeys(state).forEach(k => inUse.add(k));
+  let removed = 0;
+  for (const k of keys) {
+    if (inUse.has(k)) continue;
+    try { await deleteMedia(k); persistedMedia.delete(k); removed++; } catch (err) {}
+  }
+  return removed;
+}
+
+function collectInlineKeys(node, out = new Set()) {
+  if (isInlineImage(node)) out.add(mediaKeyFor(node));
+  else if (node && typeof node === 'object') Object.values(node).forEach(v => collectInlineKeys(v, out));
+  return out;
+}
+
 /* -------------------- ESTADO ÚNICO EM MEMÓRIA -------------------- */
 let startupIssue = null;
 /** Enquanto true, nada é gravado no localStorage (protege dados corrompidos de serem sobrescritos). */
@@ -634,6 +771,11 @@ export function replaceState(parsed) {
   state = normalizeState(parsed);
   snapshotToday();
   lastFingerprint = computeFingerprint(state);
+  // Backups/cópias antigas podem trazer referências hmedia: — devolve as imagens.
+  if (collectMediaRefs(state, []).length) {
+    mediaHydrated = false;
+    hydrateStateMedia();
+  }
 }
 
 /**
@@ -732,7 +874,7 @@ function flushStorageNow() {
     // Só alterações reais de dados mudam dataUpdatedAt (trocar de aba ou a virada do dia não contam).
     if (dataChanged && !keepDataTs) state.dataUpdatedAt = nowIso;
     state.updatedAt = nowIso;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    localStorage.setItem(STORAGE_KEY, serializeForStorage(state));
     if (shouldNotify && dataChanged && !keepDataTs) {
       saveListeners.forEach(cb => {
         try { cb(); } catch (err) {}

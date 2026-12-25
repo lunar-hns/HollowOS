@@ -9,9 +9,11 @@ import {
   buildSyncPayload,
   buildExportPayload,
   hasLocalChangesSinceSync,
-  serializeState
+  serializeState,
+  whenMediaReady
 } from '../state.js';
 import { APP_VERSION } from '../version.js';
+import { getDiaryMediaRecord, saveDiaryMediaBlob, collectDiaryMediaIds } from './diaryMedia.js';
 import { trySaveSnapshot, listSnapshots, getSnapshot, deleteSnapshot, SNAPSHOT_REASON_LABELS } from './localBackup.js';
 import { esc, todayISO, fmtShortDate, nowHHMM, toast, safeCopy, dispatchAction, compressImageFileToDataUrl } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
@@ -43,7 +45,8 @@ import {
   deleteCustomSfxFile,
   playSfx
 } from './sound.js';
-import { audioManager } from './audioManager.js';
+import { audioManager, MUSIC_TRACKS } from './audioManager.js';
+import { isNativeAndroid } from './permissions.js';
 import { openMusicModal, stopMusic } from './musicPlayer.js';
 import { callGeminiAPI, hasGeminiKey } from './ai.js';
 import { detectCurrentCity } from './weather.js';
@@ -241,10 +244,18 @@ function remoteChangedSinceSync(file) {
 }
 
 async function uploadLocal(token, file, { backupRemote = null } = {}) {
+  // Imagens ainda carregando do IndexedDB não podem ir como referência para a nuvem.
+  await whenMediaReady();
   if (backupRemote) await backupRemoteToPrev(token, backupRemote);
   const meta = await writeDriveJson(token, file?.id || null, DRIVE_FILENAME, JSON.stringify(buildSyncPayload()));
   driveSession.fileId = meta.id || file?.id || null;
   markSynced(meta.modifiedTime, 'Sincronizado');
+}
+
+/** Depois de enviar os dados, sobe também os anexos novos dos Cadernos. */
+async function uploadLocalWithMedia(token, file, opts = {}, { silent = false, refresh = false } = {}) {
+  await uploadLocal(token, file, opts);
+  await syncDiaryMediaSafely(token, 'push', { silent, refresh });
 }
 
 async function applyRemoteLocally(remoteData, file, render, label) {
@@ -257,6 +268,8 @@ async function applyRemoteLocally(remoteData, file, render, label) {
   applyThemePreferences();
   markSynced(file?.modifiedTime, label);
   render();
+  const token = driveSession.accessToken;
+  if (token && await syncDiaryMediaSafely(token, 'pull')) render();
 }
 
 function fmtSyncTs(iso) {
@@ -319,6 +332,99 @@ function confirmAsync(title, message) {
   });
 }
 
+/* -------------------- MÍDIA DOS CADERNOS NO DRIVE --------------------
+ * Fotos e áudios ficam no IndexedDB (não cabem no JSON). Cada anexo vira um arquivo
+ * `hollowos_media_<id>` no appDataFolder. Ids são imutáveis: cada um sobe uma vez só.
+ */
+const DRIVE_MEDIA_PREFIX = 'hollowos_media_';
+let driveMediaNames = null; // cache por sessão: Map<nome, fileId>
+
+async function listDriveMedia(token, { refresh = false } = {}) {
+  if (driveMediaNames && !refresh) return driveMediaNames;
+  const names = new Map();
+  let pageToken = '';
+  do {
+    const q = encodeURIComponent(`name contains '${DRIVE_MEDIA_PREFIX}' and trashed=false`);
+    const res = await fetch(
+      `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=nextPageToken,files(id,name)&pageSize=1000${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    if (!res.ok) throw new Error(`Drive API (${res.status})`);
+    const data = await res.json();
+    (data.files || []).forEach(f => names.set(f.name, f.id));
+    pageToken = data.nextPageToken || '';
+  } while (pageToken);
+  driveMediaNames = names;
+  return names;
+}
+
+/** Sobe os anexos deste aparelho que ainda não estão no Drive. Retorna quantos subiram. */
+async function pushDiaryMedia(token, { refresh = false } = {}) {
+  const ids = collectDiaryMediaIds(state);
+  if (!ids.length) return 0;
+  const remote = await listDriveMedia(token, { refresh });
+  let uploaded = 0;
+  for (const id of ids) {
+    const name = DRIVE_MEDIA_PREFIX + id;
+    if (remote.has(name)) continue;
+    const rec = await getDiaryMediaRecord(id);
+    if (!rec?.blob) continue;
+    const form = new FormData();
+    form.append('metadata', new Blob([JSON.stringify({
+      name,
+      parents: ['appDataFolder'],
+      mimeType: rec.mime || rec.blob.type || 'application/octet-stream',
+      appProperties: { originalName: String(rec.name || '').slice(0, 100) }
+    })], { type: 'application/json' }));
+    form.append('file', rec.blob);
+    const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: form
+    });
+    if (!res.ok) throw new Error(`Erro ao enviar anexo (${res.status}).`);
+    const meta = await res.json();
+    remote.set(name, meta.id);
+    uploaded++;
+  }
+  return uploaded;
+}
+
+/** Baixa os anexos referenciados que faltam neste aparelho. Retorna quantos baixaram. */
+async function pullDiaryMedia(token) {
+  const ids = collectDiaryMediaIds(state);
+  if (!ids.length) return 0;
+  const remote = await listDriveMedia(token, { refresh: true });
+  let downloaded = 0;
+  for (const id of ids) {
+    if (await getDiaryMediaRecord(id)) continue;
+    const fileId = remote.get(DRIVE_MEDIA_PREFIX + id);
+    if (!fileId) continue;
+    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!res.ok) throw new Error(`Erro ao baixar anexo (${res.status}).`);
+    const blob = await res.blob();
+    const att = state.diary.flatMap(e => e.attachments || []).find(a => String(a.id) === id);
+    await saveDiaryMediaBlob(id, blob, { name: att?.name || '', mime: att?.mime || blob.type });
+    downloaded++;
+  }
+  return downloaded;
+}
+
+/** Sincroniza a mídia sem derrubar o sync dos dados se falhar. */
+async function syncDiaryMediaSafely(token, direction, { silent = false, refresh = false } = {}) {
+  try {
+    const n = direction === 'push' ? await pushDiaryMedia(token, { refresh }) : await pullDiaryMedia(token);
+    if (n && !silent) toast(`${n} anexo(s) dos Cadernos ${direction === 'push' ? 'enviado(s)' : 'baixado(s)'}.`, 'emerald');
+    return n;
+  } catch (err) {
+    console.warn('HollowOS: falha ao sincronizar anexos', err);
+    if (!silent) toast('Dados sincronizados, mas alguns anexos dos Cadernos falharam. Tente de novo depois.', 'amber');
+    return 0;
+  }
+}
+
 let conflictToastShown = false;
 
 /**
@@ -353,7 +459,7 @@ export async function pushStateToDrive({ silent = false, interactive = true, for
       backupRemote = await downloadDriveJson(token, file.id);
     }
 
-    await uploadLocal(token, file, { backupRemote });
+    await uploadLocalWithMedia(token, file, { backupRemote }, { silent });
     conflictToastShown = false;
     if (!silent) toast('Backup salvo no Google Drive!', 'emerald');
     return true;
@@ -415,7 +521,7 @@ export async function smartSyncDrive(render = lastRenderFn) {
 
     const file = await findDriveFile(token);
     if (!file) {
-      await uploadLocal(token, null);
+      await uploadLocalWithMedia(token, null, {}, { refresh: true });
       toast('Primeiro backup criado no Google Drive!', 'emerald');
       return true;
     }
@@ -424,10 +530,13 @@ export async function smartSyncDrive(render = lastRenderFn) {
     if (!remoteChangedSinceSync(file)) {
       if (!localChanged) {
         driveSession.statusText = `Já sincronizado (${state.driveLastSync || 'agora'})`;
-        toast('Tudo já está sincronizado.', 'emerald');
+        // Os dados batem, mas anexos podem faltar de um lado (ex.: sync feito antes desta versão).
+        const moved = await syncDiaryMediaSafely(token, 'push', { refresh: true }) + await syncDiaryMediaSafely(token, 'pull');
+        if (moved) render();
+        else toast('Tudo já está sincronizado.', 'emerald');
         return true;
       }
-      await uploadLocal(token, file);
+      await uploadLocalWithMedia(token, file, {}, { refresh: true });
       toast('Alterações enviadas ao Google Drive!', 'emerald');
       return true;
     }
@@ -437,6 +546,8 @@ export async function smartSyncDrive(render = lastRenderFn) {
     // Mesmo conteúdo dos dois lados (ex.: primeira sincronização após atualizar o app).
     if (state.dataUpdatedAt && remoteDataTs(remoteData, file) === state.dataUpdatedAt) {
       markSynced(file.modifiedTime, 'Sincronizado');
+      await syncDiaryMediaSafely(token, 'push', { refresh: true });
+      if (await syncDiaryMediaSafely(token, 'pull')) render();
       toast('Tudo já está sincronizado.', 'emerald');
       return true;
     }
@@ -458,7 +569,7 @@ export async function smartSyncDrive(render = lastRenderFn) {
     updateTopSyncIndicator();
 
     if (choice === 'local') {
-      await uploadLocal(token, file, { backupRemote: remoteData });
+      await uploadLocalWithMedia(token, file, { backupRemote: remoteData }, { refresh: true });
       toast('Versão deste aparelho enviada. A anterior do Drive foi guardada.', 'emerald');
     } else {
       await applyRemoteLocally(remoteData, file, render, 'Nuvem aplicada');
@@ -878,6 +989,11 @@ function renderSettingsSomTab() {
           <span class="tiny muted">Volume Música: <strong id="cfg-music-vol-lbl">${musicVolPct}%</strong></span>
         </div>
         <input type="range" class="range-input" min="2" max="100" value="${musicVolPct}" data-action="music-cfg-volume" aria-label="Volume da música e ambiente">
+        ${offlineMusicSupported() ? `
+          <div class="between" style="padding-top:8px;border-top:1px solid var(--border-subtle);gap:8px">
+            <span class="tiny muted" id="music-offline-status">Músicas offline: verificando…</span>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="music-offline-download">↓ Baixar para offline</button>
+          </div>` : ''}
       </div>
 
       <!-- PERSONALIZAR CADA EVENTO COM ARQUIVO PRÓPRIO -->
@@ -1092,6 +1208,62 @@ export function openDriveModal(render = lastRenderFn, { resetScroll = false } = 
     { noAutoFocus: true, preserveScroll: !resetScroll }
   );
   if (tab === 'sync') hydrateSnapshotsList();
+  if (tab === 'som') hydrateOfflineMusicStatus();
+}
+
+/* -------------------- MÚSICAS OFFLINE (PWA) --------------------
+ * No APK os arquivos já vêm dentro do app. Na Web elas não são baixadas na instalação
+ * (~8 MB); entram no cache ao tocar ou por este botão.
+ */
+const MUSIC_CACHE = 'hollowos-media-v1';
+
+function offlineMusicSupported() {
+  return typeof caches !== 'undefined' && 'serviceWorker' in navigator && !isNativeAndroid();
+}
+
+function musicAbsUrl(track) {
+  const u = new URL(track.url, window.location.href);
+  return u.origin + u.pathname;
+}
+
+async function countOfflineMusic() {
+  const cache = await caches.open(MUSIC_CACHE);
+  let n = 0;
+  for (const t of MUSIC_TRACKS) if (await cache.match(musicAbsUrl(t))) n++;
+  return n;
+}
+
+async function hydrateOfflineMusicStatus() {
+  const el = document.getElementById('music-offline-status');
+  if (!el || !offlineMusicSupported()) return;
+  try {
+    const n = await countOfflineMusic();
+    el.textContent = `Músicas offline: ${n} de ${MUSIC_TRACKS.length}`;
+  } catch (err) {
+    el.textContent = 'Músicas offline: indisponível';
+  }
+}
+
+async function downloadAllMusicOffline() {
+  const cache = await caches.open(MUSIC_CACHE);
+  let fetched = 0;
+  let failed = 0;
+  for (const t of MUSIC_TRACKS) {
+    const url = musicAbsUrl(t);
+    if (await cache.match(url)) continue;
+    try {
+      const res = await fetch(url);
+      if (!res.ok || res.status !== 200) throw new Error(String(res.status));
+      // O service worker já guarda; garante caso ele ainda não controle a página.
+      if (!(await cache.match(url))) await cache.put(url, res);
+      fetched++;
+    } catch (err) {
+      failed++;
+    }
+    const el = document.getElementById('music-offline-status');
+    if (el) el.textContent = `Baixando… ${fetched + failed} de ${MUSIC_TRACKS.length}`;
+  }
+  return { fetched, failed };
 }
 
 function fmtBytes(n) {
@@ -1159,8 +1331,9 @@ export function buildMarkdownSummary() {
   ].join('\n');
 }
 
-function exportBackupJson() {
+async function exportBackupJson() {
   try {
+    await whenMediaReady();
     const blob = new Blob([JSON.stringify(buildExportPayload(), null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -1219,6 +1392,19 @@ const CLICK_ACTIONS = {
     audioManager.playSfx(next ? 'toggle_on' : 'toggle_off');
     openDriveModal(render);
   },
+  'music-offline-download': async (el) => {
+    el.disabled = true;
+    try {
+      const { fetched, failed } = await downloadAllMusicOffline();
+      if (failed) toast(`${failed} música(s) não baixaram. Verifique a conexão.`, 'amber');
+      else toast(fetched ? 'Músicas prontas para uso offline!' : 'Todas as músicas já estavam offline.', 'emerald');
+    } catch (err) {
+      toast('Não foi possível baixar as músicas.', 'rose');
+    } finally {
+      el.disabled = false;
+      hydrateOfflineMusicStatus();
+    }
+  },
   'sfx-play-ev': (el) => audioManager.playSfx(el.dataset.ev || 'task_complete', { ignoreCooldown: true }),
   'sfx-reset-ev': async (el, render) => {
     await deleteCustomSfxFile(el.dataset.ev);
@@ -1244,6 +1430,7 @@ const CLICK_ACTIONS = {
   },
   'drive-share-backup': async () => {
     try {
+      await whenMediaReady();
       const jsonStr = JSON.stringify(buildExportPayload(), null, 2);
       const file = new File([jsonStr], `hollowos_backup_${todayISO()}.json`, { type: 'application/json' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
