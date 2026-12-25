@@ -29,7 +29,11 @@ import { applyWallpaper, WALLPAPER_PRESETS } from './wallpaper.js';
 import {
   getNotificationPermission,
   requestNotificationPermission,
-  fireSystemNotification
+  fireSystemNotification,
+  nativeRemindersActive,
+  getExactAlarmStatus,
+  openExactAlarmSettings,
+  scheduleNativeRemindersSoon
 } from './notifications.js';
 import {
   SFX_EVENTS,
@@ -935,6 +939,16 @@ function renderSettingsNotificacoesTab() {
           </div>
         </div>
 
+        ${nativeRemindersActive() ? `
+          <div class="tiny muted" style="padding-top:6px">
+            Agendados no sistema: tocam mesmo com o app fechado (próximos 7 dias, renovados ao abrir o app).
+            ${getExactAlarmStatus() === 'denied' ? `
+              <div class="between mt-1" style="gap:8px">
+                <span class="amber">Horário exato desligado: o Android pode atrasar alguns minutos.</span>
+                <button type="button" class="btn btn-xs btn-cyan" data-action="notif-exact-alarm">Permitir</button>
+              </div>` : ''}
+          </div>` : ''}
+
         <div class="between" style="padding-top:8px;border-top:1px solid var(--border-subtle)">
           <span class="small">Medicação e suplementos</span>
           <button type="button" class="btn btn-xs ${cfg.medsEnabled ? 'btn-cyan' : 'btn-ghost'}" data-action="notif-toggle-meds">${cfg.medsEnabled ? 'ON' : 'OFF'}</button>
@@ -1430,6 +1444,12 @@ const CLICK_ACTIONS = {
   },
   'notif-enable': async (_, render) => {
     await requestNotificationPermission(() => openDriveModal(render));
+    scheduleNativeRemindersSoon(300, true);
+  },
+  'notif-exact-alarm': async (_, render) => {
+    const ok = await openExactAlarmSettings();
+    if (!ok) toast('Abra Ajustes do Android › Apps › HollowOS › Alarmes e lembretes.', 'amber');
+    openDriveModal(render);
   },
   'notif-test': () => {
     fireSystemNotification('HollowOS', 'Notificação de teste funcionando!');

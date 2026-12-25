@@ -6,7 +6,7 @@ import { openModal, closeModal, isModalOpen, initThemedSelects } from './ui.js';
 import { applyThemePreferences, handleDriveClick, handleDriveChange, handleDriveInput } from './services/drive.js';
 import { handleSessionClick, session, restoreActiveSessionIfAny, startCustomSession } from './services/session.js';
 import { buildBodyMindSteps, buildStudySteps, getWorkoutModalityLabel } from './services/sessionBuilders.js';
-import { startNotificationScheduler } from './services/notifications.js';
+import { startNotificationScheduler, scheduleNativeRemindersSoon } from './services/notifications.js';
 import { handlePermissionsClick, haptic, isNativeAndroid, requestInitialMobilePermissions, requestPhotosPermission } from './services/permissions.js';
 import { initSwipeEngine, closeAllSwipes } from './services/swipe.js';
 import { playSfx } from './services/sound.js';
@@ -68,6 +68,7 @@ function renderTopActions() {
 /** Vira o dia se a data mudou com o app aberto/em segundo plano e redesenha a tela. */
 function rolloverIfNeeded() {
   if (checkRollover()) {
+    scheduleNativeRemindersSoon(500, true);
     render();
     toast('Novo dia! Checks diários foram zerados.', '');
   }

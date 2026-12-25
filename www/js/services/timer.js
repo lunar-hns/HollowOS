@@ -8,7 +8,7 @@ export function safeBeep() {
 }
 
 /* -------------------- TIMER DE DESCANSO (TREINO) — PRECISÃO POR TIMESTAMP -------------------- */
-const REST_NOTIF_ID = 9002;
+const REST_NOTIF_ID = 9003; // 9001 = sessão, 9002 = notificação fixa de sessão, 500000+ = lembretes
 export const restTimer = { sec: 0, endTime: 0, id: null };
 
 function updateRestDisplay() {

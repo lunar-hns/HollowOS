@@ -216,7 +216,8 @@ function openHealthItemModal(group, item, render) {
         </div>
         <div class="field">
           <label class="label">Horário sugerido</label>
-          <input class="input" id="fm-hr" value="${esc(item ? item.timeHint : '')}">
+          <input class="input" id="fm-hr" inputmode="numeric" placeholder="08:00" value="${esc(item ? item.timeHint : '')}">
+          <div class="tiny muted mt-1">Use HH:MM (ex.: 08:00) para receber lembrete.</div>
         </div>
       </div>
       <div class="field">

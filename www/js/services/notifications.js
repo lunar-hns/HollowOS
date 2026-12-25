@@ -1,10 +1,11 @@
-import { state } from '../state.js';
+import { state, onStateSaved } from '../state.js';
 import { todayISO, nowHHMM, toast } from '../utils.js';
 import { playSfx } from './sound.js';
 import {
   getCachedNotificationStatus,
   requestNotificationWithRationale,
   getNativeLocalNotifications,
+  checkNotificationPermission,
   haptic
 } from './permissions.js';
 
@@ -170,9 +171,211 @@ export function cancelTimerNotification(notifId) {
   } catch (err) {}
 }
 
+/* ==================== LEMBRETES AGENDADOS NO SISTEMA (ANDROID) ====================
+ * O polling em JS só roda com o app aberto: no Android o WebView congela em segundo plano.
+ * Aqui cada lembrete vira um alarme pontual do sistema para os próximos dias, o que:
+ *  - dispara com o app fechado ou a tela bloqueada;
+ *  - permite pular o aviso de HOJE quando a rotina já foi concluída / o remédio já foi tomado.
+ * A janela é renovada sempre que o app abre, volta ao primeiro plano, vira o dia ou os dados mudam.
+ */
+const REMINDER_CHANNEL_ID = 'hollowos_reminders';
+const REMINDER_ID_BASE = 500000;
+const REMINDER_ID_MAX = 500999;
+const REMINDER_DAYS_AHEAD = 7;
+const REMINDER_SIG_KEY = 'hollowos_reminders_sig_v1';
+
+let reminderChannelReady = false;
+let reminderTimer = null;
+let reminderRunning = false;
+let reminderRerun = false;
+let exactAlarmStatus = 'unknown';
+
+/** Lembretes agendados pelo sistema estão ativos (então o polling em JS não deve duplicar). */
+export function nativeRemindersActive() {
+  const nativeLN = getNativeLocalNotifications();
+  return !!nativeLN?.schedule && getCachedNotificationStatus() === 'granted';
+}
+
+export function getExactAlarmStatus() {
+  return exactAlarmStatus;
+}
+
+/** Abre a tela do Android para permitir alarmes exatos (Android 12+). */
+export async function openExactAlarmSettings() {
+  const nativeLN = getNativeLocalNotifications();
+  if (!nativeLN?.changeExactNotificationSetting) return false;
+  try {
+    const res = await nativeLN.changeExactNotificationSetting();
+    exactAlarmStatus = res?.exact_alarm || exactAlarmStatus;
+    scheduleNativeRemindersSoon(0, true);
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+/** Converte "08:00", "8:00", "8h", "08h30" em { hour, minute }. Texto livre ("Manhã") retorna null. */
+export function parseReminderTime(value) {
+  const raw = String(value || '').trim().toLowerCase();
+  const m = /^(\d{1,2})\s*(?::|h)\s*(\d{2})?\s*h?$/.exec(raw);
+  if (!m) return null;
+  const hour = Number(m[1]);
+  const minute = Number(m[2] || 0);
+  if (hour > 23 || minute > 59) return null;
+  return { hour, minute };
+}
+
+/**
+ * Lista o que deve estar agendado: [{ key, at: Date, title, body }].
+ * Exportada para testes. `now` injetável.
+ */
+export function buildReminderPlan(src = state, now = new Date()) {
+  const cfg = src.notifications || {};
+  if (!cfg.enabled) return [];
+
+  const today = todayISO();
+  const daily = [];
+
+  (src.routines || []).forEach(rt => {
+    const t = parseReminderTime(rt.reminderTime);
+    if (!t) return;
+    daily.push({
+      key: `rt_${rt.id}`, ...t,
+      title: `Rotina: ${rt.name}`,
+      body: 'Hora de iniciar sua rotina no HollowOS.',
+      doneToday: rt.completedDate === today
+    });
+  });
+
+  if (cfg.medsEnabled) {
+    (src.healthGroups || []).forEach(g => {
+      (g.items || []).forEach(item => {
+        const t = parseReminderTime(item.timeHint);
+        if (!t) return;
+        daily.push({
+          key: `med_${item.id}`, ...t,
+          title: `Saúde: ${item.name}`,
+          body: item.dose ? `Dose: ${item.dose}` : 'Lembrete programado',
+          doneToday: !!item.taken
+        });
+      });
+    });
+  }
+
+  const waterHours = Number(cfg.waterEveryHours) || 0;
+  if (waterHours > 0) {
+    const waterDone = (Number(src.tracker?.waterBlocks) || 0) >= 6;
+    for (let hour = 8; hour <= 22; hour += waterHours) {
+      daily.push({
+        key: `water_${hour}`, hour, minute: 0,
+        title: 'Hidratação',
+        body: 'Hora de mais 500ml de água!',
+        doneToday: waterDone
+      });
+    }
+  }
+
+  const plan = [];
+  for (let d = 0; d < REMINDER_DAYS_AHEAD; d++) {
+    daily.forEach(r => {
+      if (d === 0 && r.doneToday) return;
+      const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, r.hour, r.minute, 0, 0);
+      if (at.getTime() <= now.getTime() + 15000) return;
+      plan.push({ key: `${r.key}_${d}`, at, title: r.title, body: r.body });
+    });
+  }
+  plan.sort((a, b) => a.at - b.at);
+  return plan.slice(0, REMINDER_ID_MAX - REMINDER_ID_BASE + 1);
+}
+
+async function ensureReminderChannel(nativeLN) {
+  if (reminderChannelReady || !nativeLN?.createChannel) return;
+  try {
+    await nativeLN.createChannel({
+      id: REMINDER_CHANNEL_ID,
+      name: 'Lembretes',
+      description: 'Rotinas, medicação e hidratação nos horários definidos.',
+      importance: 4, // HIGH: aparece no topo e toca
+      visibility: 1,
+      vibration: true,
+      lights: true
+    });
+    reminderChannelReady = true;
+  } catch (err) {
+    console.warn('HollowOS: não foi possível criar o canal de lembretes', err);
+  }
+}
+
+async function refreshExactAlarmStatus(nativeLN) {
+  if (!nativeLN?.checkExactNotificationSetting) return;
+  try {
+    const res = await nativeLN.checkExactNotificationSetting();
+    exactAlarmStatus = res?.exact_alarm || 'unknown';
+  } catch (err) {}
+}
+
+/** Recalcula e (re)agenda os lembretes no sistema. Seguro para chamar várias vezes. */
+export async function syncNativeReminders({ force = false } = {}) {
+  const nativeLN = getNativeLocalNotifications();
+  if (!nativeLN?.schedule || !nativeLN?.getPending || !nativeLN?.cancel) return false;
+  if (reminderRunning) { reminderRerun = true; return false; }
+  reminderRunning = true;
+  try {
+    await checkNotificationPermission();
+    const granted = getCachedNotificationStatus() === 'granted';
+    const plan = granted ? buildReminderPlan() : [];
+    const sig = JSON.stringify(plan.map(p => [p.key, p.at.getTime(), p.title, p.body]));
+
+    const pending = (await nativeLN.getPending())?.notifications || [];
+    const ours = pending.filter(n => Number(n.id) >= REMINDER_ID_BASE && Number(n.id) <= REMINDER_ID_MAX);
+    let lastSig = '';
+    try { lastSig = localStorage.getItem(REMINDER_SIG_KEY) || ''; } catch (err) {}
+    // O sistema descarta os já disparados: compara pela assinatura + quantidade ainda pendente.
+    if (!force && sig === lastSig && ours.length === plan.length) return true;
+
+    if (ours.length) await nativeLN.cancel({ notifications: ours.map(n => ({ id: Number(n.id) })) });
+
+    if (plan.length) {
+      await ensureReminderChannel(nativeLN);
+      await refreshExactAlarmStatus(nativeLN);
+      await nativeLN.schedule({
+        notifications: plan.map((p, i) => ({
+          id: REMINDER_ID_BASE + i,
+          title: p.title,
+          body: p.body,
+          channelId: REMINDER_CHANNEL_ID,
+          schedule: { at: p.at, allowWhileIdle: true },
+          smallIcon: 'ic_launcher_foreground',
+          extra: { kind: 'hollowos-reminder', key: p.key }
+        }))
+      });
+    }
+    try { localStorage.setItem(REMINDER_SIG_KEY, sig); } catch (err) {}
+    return true;
+  } catch (err) {
+    console.error('HollowOS: falha ao agendar lembretes no sistema', err);
+    return false;
+  } finally {
+    reminderRunning = false;
+    if (reminderRerun) {
+      reminderRerun = false;
+      scheduleNativeRemindersSoon(500);
+    }
+  }
+}
+
+/** Agenda um recálculo (debounce) — chamado após salvar dados, virar o dia ou voltar ao app. */
+export function scheduleNativeRemindersSoon(delayMs = 1500, force = false) {
+  if (!getNativeLocalNotifications()?.schedule) return;
+  clearTimeout(reminderTimer);
+  reminderTimer = setTimeout(() => { syncNativeReminders({ force }); }, delayMs);
+}
+
 function checkScheduledReminders() {
   const cfg = state.notifications;
   if (!cfg?.enabled) return;
+  // No Android os alarmes do sistema já cuidam disso: evita notificação duplicada.
+  if (nativeRemindersActive()) return;
 
   const today = todayISO();
   const hhmm = nowHHMM();
@@ -221,7 +424,18 @@ function checkScheduledReminders() {
   }
 }
 
+let reminderHooksBound = false;
+
 export function startNotificationScheduler() {
   if (notifInterval) clearInterval(notifInterval);
   notifInterval = setInterval(checkScheduledReminders, 25000);
+
+  if (!reminderHooksBound && getNativeLocalNotifications()?.schedule) {
+    reminderHooksBound = true;
+    onStateSaved(() => scheduleNativeRemindersSoon());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') scheduleNativeRemindersSoon(800);
+    });
+    scheduleNativeRemindersSoon(1200);
+  }
 }
