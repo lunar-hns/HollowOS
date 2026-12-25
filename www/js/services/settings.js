@@ -14,6 +14,7 @@ import {
   whenMediaReady
 } from '../state.js';
 import { APP_VERSION } from '../version.js';
+import { widgetSupported, widgetEnabled, widgetCount, canPinWidget, requestPinWidget, refreshRoutineWidget } from './routineWidget.js';
 import { validateBackup, compareWithCurrent, backupDate } from './backupPreview.js';
 import {
   trySaveSnapshot,
@@ -81,6 +82,7 @@ import {
   setDriveRenderFn
 } from './drive.js';
 import { isGoogleLoginConfigured } from './googleAuth.js';
+import { renderDonateCard, donateActions } from './donate.js';
 
 export { applyThemePreferences };
 
@@ -195,6 +197,8 @@ function renderSettingsSobreTab() {
           </div>
         </div>
       </div>
+
+      ${renderDonateCard()}
 
       <div class="card between">
         <div class="col" style="gap:2px">
@@ -548,6 +552,34 @@ function renderSettingsSomTab() {
   `;
 }
 
+function renderRoutineWidgetSection() {
+  const on = widgetEnabled();
+  const native = widgetSupported();
+  const count = native ? widgetCount() : 0;
+  let status = 'Disponível no app Android.';
+  if (native) {
+    status = count > 0
+      ? `${count === 1 ? '1 widget' : `${count} widgets`} na tela inicial.`
+      : 'Nenhum widget na tela inicial ainda.';
+  }
+  return `
+      <div class="settings-section col">
+        <div class="between">
+          <div>
+            <div class="small bold">Widget do cronômetro</div>
+            <div class="tiny muted">Mostra o passo e o tempo da rotina na tela inicial enquanto ela está rolando, mesmo com o app fechado.</div>
+          </div>
+          <button type="button" class="btn btn-xs ${on ? 'btn-cyan' : 'btn-ghost'}" data-action="widget-toggle" aria-pressed="${on}">${on ? 'ON' : 'OFF'}</button>
+        </div>
+        <div class="between" style="padding-top:6px;gap:8px">
+          <span class="tiny muted">${esc(status)}</span>
+          ${native && canPinWidget() ? `<button type="button" class="btn btn-xs btn-ghost" data-action="widget-pin">Adicionar à tela inicial</button>` : ''}
+        </div>
+        ${native && !canPinWidget() && count === 0 ? `<div class="tiny dim">Segure num espaço vazio da tela inicial › Widgets › HollowOS.</div>` : ''}
+      </div>
+  `;
+}
+
 function renderSettingsNotificacoesTab() {
   const perm = getNotificationPermission();
   const cfg = state.notifications || { enabled: false, medsEnabled: true, waterEveryHours: 2 };
@@ -603,6 +635,8 @@ function renderSettingsNotificacoesTab() {
           </div>
         </div>
       </div>
+
+      ${renderRoutineWidgetSection()}
 
       <div class="settings-section col">
         <div class="small bold">Horários das Rotinas</div>
@@ -983,6 +1017,20 @@ const CLICK_ACTIONS = {
     saveState();
     openSettingsModal(render);
   },
+  'widget-toggle': (_, render) => {
+    state.ui.routineWidget = !widgetEnabled();
+    playSfx('click');
+    saveState();
+    refreshRoutineWidget();
+    openSettingsModal(render);
+  },
+  'widget-pin': () => {
+    if (requestPinWidget()) {
+      toast('Confirme no aviso do Android para colocar o widget.', 'emerald');
+    } else {
+      toast('Seu launcher não aceita isso: segure a tela inicial › Widgets › HollowOS.', 'amber');
+    }
+  },
   'cfg-reset-nav': (_, render) => {
     state.ui.navOrder = [];
     state.ui.navGroupOrder = [];
@@ -1287,6 +1335,7 @@ const CLICK_ACTIONS = {
     }
     openSettingsModal(render);
   },
+  ...donateActions,
   'open-privacy': async () => {
     try {
       const html = await (await fetch('./privacidade.html')).text();

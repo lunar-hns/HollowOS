@@ -8,6 +8,7 @@ import { openModal, closeModal, isModalOpen, initThemedSelects } from './ui.js';
 import { applyThemePreferences, handleSettingsClick, handleSettingsChange, handleSettingsInput } from './services/settings.js';
 import { handleSessionClick, session, restoreActiveSessionIfAny, startCustomSession } from './services/session.js';
 import { buildBodyMindSteps, buildStudySteps, getWorkoutModalityLabel } from './services/sessionBuilders.js';
+import { refreshRoutineWidget } from './services/routineWidget.js';
 import { startNotificationScheduler, scheduleNativeRemindersSoon } from './services/notifications.js';
 import { handlePermissionsClick, haptic, isNativeAndroid, requestInitialMobilePermissions, requestPhotosPermission } from './services/permissions.js';
 import { initSwipeEngine, closeAllSwipes } from './services/swipe.js';
@@ -1691,6 +1692,7 @@ startNotificationScheduler();
 startDailyNewsScheduler(render);
 render();
 restoreActiveSessionIfAny();
+refreshRoutineWidget(); // widget da tela inicial volta ao estado real ao abrir o app
 handleStartupIssue();
 setDriveRenderFn(render);
 // Depois da primeira tela: a sincronização não atrasa a abertura do app.

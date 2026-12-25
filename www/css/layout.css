@@ -841,3 +841,17 @@
 .privacy-doc table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .privacy-doc th, .privacy-doc td { text-align: left; vertical-align: top; padding: 6px 4px; border-bottom: 1px solid var(--border-subtle); }
 .privacy-doc a { color: var(--accent); }
+
+/* ==================== APOIAR (Pix) ==================== */
+.donate-ico { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.donate-amounts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.donate-amount {
+  min-height: 40px; border-radius: var(--radius-md); border: 1px solid var(--border-default);
+  background: var(--surface-2, transparent); color: var(--text); font-weight: 600; font-size: 13px; cursor: pointer;
+}
+.donate-amount[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.donate-amount:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.donate-qr { width: min(240px, 70vw); margin: 0 auto; padding: 8px; background: #fff; border-radius: var(--radius-md); }
+.donate-qr svg { display: block; width: 100%; height: auto; }
+.donate-qr svg path { fill: #000; }
+.donate-code { display: block; word-break: break-all; padding: 8px; border-radius: var(--radius-sm); background: var(--surface-2, rgba(127,127,127,.1)); }

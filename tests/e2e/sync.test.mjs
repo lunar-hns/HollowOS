@@ -153,3 +153,40 @@ test('privacidade: a política abre dentro do app, a partir da aba Sobre', async
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('doação: com chave Pix configurada, o Sobre mostra o apoio, o QR e copia o código', async () => {
+  const ctx = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+  await ctx.route('**/js/config.js', async (route) => {
+    const res = await route.fetch();
+    const body = (await res.text()).replace("export const PIX_KEY = '';", "export const PIX_KEY = 'apoio@example.com';");
+    return route.fulfill({ response: res, body });
+  });
+  const { page, errors } = await openApp(ctx, server.url);
+  await page.evaluate(async () => {
+    const S = await import('./js/state.js'); S.state.ui.settingsTab = 'sobre';
+    (await import('./js/services/settings.js')).openSettingsModal();
+  });
+  await page.click('[data-action="donate-open"]');
+  await page.waitForSelector('.donate-qr svg');
+  assert.equal(await page.getAttribute('[data-action="donate-amount"][data-amount="10"]', 'aria-checked'), 'true');
+  assert.ok((await page.textContent('#donate-code')).includes('540510.00'));
+
+  await page.click('[data-action="donate-amount"][data-amount="0"]');
+  await page.waitForFunction(() => !document.getElementById('donate-code').textContent.includes('5405'));
+  await page.click('[data-action="donate-copy"]');
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  assert.ok(copied.startsWith('000201') && copied.includes('apoio@example.com'));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('doação: sem chave Pix, o cartão de apoio não aparece', async () => {
+  const ctx = await browser.newContext();
+  const { page } = await openApp(ctx, server.url);
+  await page.evaluate(async () => {
+    const S = await import('./js/state.js'); S.state.ui.settingsTab = 'sobre';
+    (await import('./js/services/settings.js')).openSettingsModal();
+  });
+  assert.equal(await page.locator('[data-action="donate-open"]').count(), 0);
+  await ctx.close();
+});

@@ -3,7 +3,7 @@ import globals from 'globals';
 
 export default [
   {
-    ignores: ['node_modules/**', 'android/**', 'release-dist/**', 'docs/**']
+    ignores: ['node_modules/**', 'android/**', 'release-dist/**', 'docs/**', 'www/js/vendor/**']
   },
 
   js.configs.recommended,

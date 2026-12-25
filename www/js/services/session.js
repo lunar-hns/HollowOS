@@ -13,6 +13,7 @@ import {
   clearOngoingSessionNotification
 } from './notifications.js';
 import { applyTaskSync } from './sync.js';
+import { setWidgetSnapshotProvider, refreshRoutineWidget } from './routineWidget.js';
 import { renderExerciseDemoBlock, preloadExerciseMedia, upgradeExerciseGifInDom } from './exerciseDemos.js';
 import { isMusicPlaying, getMusicTitle, toggleQuickMusic, openMusicModal } from './musicPlayer.js';
 import {
@@ -90,7 +91,40 @@ function clearPersistedSession() {
   try { localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY); } catch (err) { logError('session.js:91', err); }
 }
 
+/** Descreve o passo atual para o widget da tela inicial (ver routineWidget.js). */
+function buildWidgetSnapshot() {
+  const step = session.steps[session.idx];
+  if (!session.active || session.finished || !step) return { active: false };
+  const next = session.steps[session.idx + 1];
+  const snap = {
+    active: true,
+    title: session.title || 'HollowOS',
+    step: step.title || '',
+    pos: session.idx + 1,
+    total: session.steps.length,
+    next: next?.title || '',
+    running: !!session.running,
+    timer: 'none',
+    endAt: 0,
+    startAt: 0,
+    sec: 0
+  };
+  if (step.kind === 'breathing') return snap;
+  if (step.stopwatch) {
+    snap.timer = 'stopwatch';
+    if (session.running && session.stopwatchStartMs) snap.startAt = session.stopwatchStartMs;
+    else snap.sec = session.stopwatchSec;
+  } else if (session.secTotal > 0 || session.secLeft > 0) {
+    snap.timer = 'countdown';
+    if (session.running && session.endTime) snap.endAt = session.endTime;
+    else snap.sec = session.secLeft;
+  }
+  return snap;
+}
+setWidgetSnapshotProvider(buildWidgetSnapshot);
+
 function syncMediaSessionAndNotification() {
+  refreshRoutineWidget();
   const step = session.steps[session.idx];
   if (!session.active || session.finished || !step) {
     clearOngoingSessionNotification();
@@ -807,6 +841,7 @@ function finishSession() {
   saveState();
   haptic('success');
   playSfx('complete');
+  refreshRoutineWidget();
   renderSessionOverlay();
 }
 
@@ -845,6 +880,7 @@ function loadSessionStep(index) {
   } else if (state.ui.autoTimer && (session.secTotal > 0 || step.stopwatch)) {
     startSessionTimer();
   }
+  refreshRoutineWidget();
 }
 
 function getSessionRealItem(step) {
@@ -1275,6 +1311,7 @@ const CLICK_ACTIONS = {
     clearPersistedSession();
     releaseWakeLock('session');
     session.active = false;
+    refreshRoutineWidget();
     document.body.classList.remove('session-open');
     document.getElementById('session-overlay').classList.add('hidden');
     render();
@@ -1301,6 +1338,7 @@ const CLICK_ACTIONS = {
     clearPersistedSession();
     releaseWakeLock('session');
     session.active = false;
+    refreshRoutineWidget();
     document.body.classList.remove('session-open');
     document.getElementById('session-overlay').classList.add('hidden');
     import('./kitchen.js').then(m => m.openKitchenMode());

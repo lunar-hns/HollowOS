@@ -95,6 +95,7 @@ export function createDefaultState() {
       hojeHabitsExpanded: false,
       lowBattery: false,
       autoTimer: true,
+      routineWidget: true, // widget do cronômetro na tela inicial (Android)
       radarFilter: 'Todos',
       activeWorkoutLoc: 'academia',
       openWorkoutGroupId: '',

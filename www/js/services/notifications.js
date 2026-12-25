@@ -41,7 +41,7 @@ export function fireSystemNotification(title, body) {
           title,
           body,
           schedule: { at: new Date(Date.now() + 250) },
-          smallIcon: 'ic_launcher_foreground'
+          smallIcon: 'ic_stat_hollow'
         }]
       }).catch(() => {});
       return;
@@ -80,7 +80,7 @@ export function scheduleTimerNotification(notifId, title, body, delayMs) {
         title,
         body,
         schedule: { at: new Date(Date.now() + delayMs), allowWhileIdle: true },
-        smallIcon: 'ic_launcher_foreground'
+        smallIcon: 'ic_stat_hollow'
       }]
     }).catch(() => {});
   } catch (err) { logError('notifications.js:86', err); }
@@ -123,7 +123,7 @@ export async function showOngoingSessionNotification(title, body) {
           channelId: ONGOING_CHANNEL_ID,
           ongoing: true,
           autoCancel: false,
-          smallIcon: 'ic_launcher_foreground'
+          smallIcon: 'ic_stat_hollow'
         }]
       });
       return;
@@ -346,7 +346,7 @@ export async function syncNativeReminders({ force = false } = {}) {
           body: p.body,
           channelId: REMINDER_CHANNEL_ID,
           schedule: { at: p.at, allowWhileIdle: true },
-          smallIcon: 'ic_launcher_foreground',
+          smallIcon: 'ic_stat_hollow',
           extra: { kind: 'hollowos-reminder', key: p.key }
         }))
       });

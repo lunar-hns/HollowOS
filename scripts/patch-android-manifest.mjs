@@ -4,6 +4,7 @@
  * 1) Permissões Android (incluindo Android 13/14/15+) no AndroidManifest.xml
  * 2) Pedido nativo de permissões no primeiro boot + bridge HollowAndroidPerms na MainActivity.java
  * 3) Retorno da autorização do Google (escopo do Drive) para o plugin SocialLogin
+ * 4) Widget de tela inicial do cronômetro da rotina (android-src/RoutineTimerWidget.java + <receiver>)
  *
  * Permissões declaradas:
  * - POST_NOTIFICATIONS (Android 13+ / API 33+): avisos de rotina e fim de cronômetro
@@ -117,6 +118,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
             if (getBridge() != null && getBridge().getWebView() != null) {
                 WebView webView = getBridge().getWebView();
                 webView.addJavascriptInterface(new HollowPermsBridge(), "HollowAndroidPerms");
+                webView.addJavascriptInterface(new RoutineTimerWidget.JsBridge(this), "HollowWidget");
             }
         } catch (Exception ignored) {}
 
@@ -243,4 +245,34 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
   console.log('[patch-android-manifest] MainActivity.java atualizada com permissões nativas Android.');
 } else {
   console.log('[patch-android-manifest] MainActivity.java não encontrada em:', mainActivityPath);
+}
+
+/* ==================== WIDGET DO CRONÔMETRO DA ROTINA ==================== */
+// Layout, ícones e textos do widget vêm de android-res/ (copiado para res/ no CI).
+const widgetSrc = path.resolve(process.cwd(), 'android-src/RoutineTimerWidget.java');
+const widgetDest = path.resolve(process.cwd(), 'android/app/src/main/java/com/hollowns/hollowos/RoutineTimerWidget.java');
+if (fs.existsSync(path.dirname(widgetDest)) && fs.existsSync(widgetSrc)) {
+  fs.copyFileSync(widgetSrc, widgetDest);
+  console.log('[patch-android-manifest] RoutineTimerWidget.java copiado.');
+}
+if (fs.existsSync(manifestPath)) {
+  let xml = fs.readFileSync(manifestPath, 'utf8');
+  if (!xml.includes('.RoutineTimerWidget')) {
+    const receiver = `
+        <receiver
+            android:name=".RoutineTimerWidget"
+            android:exported="false"
+            android:label="@string/hollow_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/hollow_routine_widget_info" />
+        </receiver>
+`;
+    xml = xml.replace('</application>', `${receiver}    </application>`);
+    fs.writeFileSync(manifestPath, xml, 'utf8');
+    console.log('[patch-android-manifest] Receiver do widget registrado no manifesto.');
+  }
 }

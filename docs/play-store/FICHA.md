@@ -77,6 +77,7 @@ Personalize com 8 temas, claro ou escuro, e escolha quais abas aparecem.
 | Público-alvo | 18+ (ou 13+). **Não** marque faixas infantis: isso ativa as regras da política Famílias |
 | App de notícias | Não (as notícias são um recurso secundário, sem conteúdo próprio) |
 | Saúde | Marque "apps de saúde e fitness"/"bem-estar": não é dispositivo médico, não faz diagnóstico |
+| Doações (Pix em Configurações › Sobre) | Não libera nada no app e 100% vai para o desenvolvedor, como a política de pagamentos permite fora do faturamento do Play. Se a revisão questionar, `DONATIONS_ON_ANDROID = false` em `www/js/config.js` esconde o cartão só no Android |
 | Alarmes exatos (SCHEDULE_EXACT_ALARM) | Lembretes de horário de remédios e rotinas definidos pelo usuário (função principal) |
 
 ## Segurança dos dados (Data safety)
@@ -101,8 +102,30 @@ consultados sem identificar o usuário, ficam como abaixo:
 
 ## Imagens
 
-| Item | Tamanho | Arquivo |
+Artes finais em `docs/play-store/loja/`, geradas por `node scripts/store-assets.mjs` a partir de
+`brand/` (o logo). Depois de mudar o logo ou as telas, rode de novo.
+
+### Google Play Console (Presença na loja › Ficha principal)
+
+| Item | Exigência do Play | Arquivo |
 |---|---|---|
-| Ícone | 512×512 PNG | `www/icons/icon-512.png` |
-| Gráfico de destaque | 1024×500 | `imagens/destaque.png` |
-| Capturas do celular | 1080×1920 (2 a 8) | `imagens/01-hoje.png` … |
+| Ícone do app | 512×512 PNG, até 1 MB | `loja/play-icone-512.png` |
+| Gráfico de destaque | 1024×500 PNG/JPG sem transparência | `loja/play-destaque-1024x500.png` |
+| Capturas do celular | 2 a 8, 9:16, 1080×1920 | `loja/play-captura-01.png` … `06.png` (nessa ordem) |
+
+O ícone é um quadrado cheio, sem cantos arredondados: o próprio Play aplica a máscara.
+As capturas cruas, sem título, continuam em `imagens/` (`node scripts/play-screenshots.mjs`).
+
+### Google Cloud (Google Auth Platform › Branding)
+
+| Item | Exigência | Arquivo |
+|---|---|---|
+| Logo do app | quadrado 120×120 PNG/JPG, até 1 MB | `loja/oauth-logo-120.png` |
+
+Ao enviar o logo, o Google pede verificação da marca (alguns dias). Sem logo, a tela de consentimento
+funciona com o escopo `drive.appdata` sem essa espera; dá para enviar o logo depois.
+
+### Logo para site e materiais
+
+`loja/logo-horizontal-escuro.png`, `loja/logo-horizontal-transparente.png` (1600×480),
+`loja/logo-marca.svg` (símbolo colorido) e `loja/logo-marca-mono.svg` (uma cor).
