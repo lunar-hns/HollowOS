@@ -94,6 +94,7 @@ npm run serve        # ou: cd www && python3 -m http.server 8000
 ### Testes
 
 ```bash
+npm run lint                                    # ESLint
 npm run check                                   # sintaxe, imports, cache offline e versão
 npm test                                        # testes de unidade (sem navegador)
 npx playwright install chromium && npm run test:e2e   # testes no Chromium

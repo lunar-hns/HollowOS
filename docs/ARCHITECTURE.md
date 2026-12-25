@@ -56,8 +56,9 @@ www/
 ## Desenvolvimento
 
 ```bash
-npm install                 # Capacitor + Playwright
+npm install                 # Capacitor, ESLint e Playwright
 npm run serve               # servidor local da pasta www/
+npm run lint                # ESLint (lint:fix corrige o que der)
 npm run check               # sintaxe, imports nomeados, cache offline e versão
 npm test                    # testes de unidade (node:test, sem navegador)
 npx playwright install chromium && npm run test:e2e   # testes no Chromium

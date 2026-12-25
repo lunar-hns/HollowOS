@@ -34,7 +34,10 @@ jobs:
           node-version: '22'
 
       - name: Instalar dependências
-        run: npm install
+        run: npm ci
+
+      - name: Lint (ESLint)
+        run: npm run lint
 
       - name: Verificação estática (sintaxe, imports, cache offline, versão)
         run: node scripts/check.mjs
@@ -88,7 +91,7 @@ jobs:
           java-version: '21'
 
       - name: Instalar dependências Capacitor
-        run: npm install
+        run: npm ci
 
       - name: Criar projeto Android (se ainda não existir)
         run: |

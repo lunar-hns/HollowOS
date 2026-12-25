@@ -12,8 +12,10 @@
     "check": "node scripts/check.mjs",
     "test": "node --test tests/unit/",
     "test:e2e": "node --test --test-concurrency=1 tests/e2e/",
-    "test:all": "npm run check && npm test && npm run test:e2e",
-    "serve": "node -e \"import('./tests/helpers/server.mjs').then(async m => { const s = await m.startServer(); console.log('HollowOS em', s.url); })\""
+    "test:all": "npm run lint && npm run check && npm test && npm run test:e2e",
+    "serve": "node -e \"import('./tests/helpers/server.mjs').then(async m => { const s = await m.startServer(); console.log('HollowOS em', s.url); })\"",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix"
   },
   "dependencies": {
     "@capacitor/camera": "^8.0.0",
@@ -24,6 +26,9 @@
   "devDependencies": {
     "@capacitor/android": "^8.6.0",
     "@capacitor/cli": "^8.6.0",
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
     "playwright": "^1.66.1"
   }
 }
