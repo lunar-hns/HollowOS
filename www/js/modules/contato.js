@@ -1,12 +1,12 @@
 import { state } from '../state.js';
 import { safeCopy, dispatchAction } from '../utils.js';
-import { openDriveModal } from '../services/drive.js';
+import { openSettingsModal } from '../services/settings.js';
 
 const CONTACT_EMAIL = 'Luans.almeida@outlook.com';
 
 export function openContactModal(render = () => {}) {
   state.ui.settingsTab = 'sobre';
-  openDriveModal(render);
+  openSettingsModal(render);
 }
 
 const CLICK_ACTIONS = {

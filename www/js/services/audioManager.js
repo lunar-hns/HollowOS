@@ -1,3 +1,4 @@
+import { logError } from './logger.js';
 import { state, saveState } from '../state.js';
 
 /**
@@ -205,7 +206,7 @@ function loadStoredPrefs() {
 function saveStoredPrefs(prefs) {
   try {
     localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
-  } catch (err) {}
+  } catch (err) { logError('audioManager.js:209', err); }
 }
 
 class AudioManager {
@@ -572,7 +573,7 @@ class AudioManager {
       const eased = 1 - Math.pow(1 - t, 2);
       try {
         ch.audio.volume = clamp01(startVol + (endVol - startVol) * eased, 0);
-      } catch (err) {}
+      } catch (err) { logError('audioManager.js:576', err); }
       if (t < 1) {
         ch.fadeRaf = requestAnimationFrame(step);
       } else {
@@ -654,9 +655,9 @@ class AudioManager {
     if (!ch) return;
     this.musicChannels.delete(id);
     this._fadeAudio(ch, 0, fadeMs, () => {
-      try { ch.audio.pause(); ch.audio.src = ''; } catch (err) {}
+      try { ch.audio.pause(); ch.audio.src = ''; } catch (err) { logError('audioManager.js:658', err); }
       if (ch.objectUrl) {
-        try { URL.revokeObjectURL(ch.objectUrl); } catch (err) {}
+        try { URL.revokeObjectURL(ch.objectUrl); } catch (err) { logError('audioManager.js:660', err); }
       }
     });
   }
@@ -673,9 +674,9 @@ class AudioManager {
     this.musicChannels.delete(id);
     if (ch.fadeRaf) cancelAnimationFrame(ch.fadeRaf);
     if (!doFade) {
-      try { ch.audio.pause(); ch.audio.src = ''; } catch (err) {}
+      try { ch.audio.pause(); ch.audio.src = ''; } catch (err) { logError('audioManager.js:677', err); }
       if (ch.objectUrl) {
-        try { URL.revokeObjectURL(ch.objectUrl); } catch (err) {}
+        try { URL.revokeObjectURL(ch.objectUrl); } catch (err) { logError('audioManager.js:679', err); }
       }
     }
   }
@@ -699,14 +700,14 @@ class AudioManager {
                 if (this.ctx && this.ctx.state === 'running') {
                   this._decodeCustomBuffer(id);
                 }
-              } catch (err) {}
+              } catch (err) { logError('audioManager.js:703', err); }
             }
           }
           resolve();
         };
         req.onerror = () => resolve();
       });
-    } catch (err) {}
+    } catch (err) { logError('audioManager.js:710', err); }
   }
 
   async saveCustomSfxFile(eventId, file) {
@@ -740,7 +741,7 @@ class AudioManager {
         tx.oncomplete = () => resolve();
         tx.onerror = () => resolve();
       });
-    } catch (err) {}
+    } catch (err) { logError('audioManager.js:744', err); }
     this.customBuffers.delete(id);
     if (state.audio?.customEventNames) {
       delete state.audio.customEventNames[id];

@@ -1,3 +1,4 @@
+import { logError } from '../services/logger.js';
 import { state, saveState } from '../state.js';
 import { DAYS_PT, uid, esc, safeHref, todayISO, todayDayPT, fmtShortDate, nowHHMM, plural, safeCopy, toast, toastUndo, dispatchAction } from '../utils.js';
 import { openModal, closeModal } from '../ui.js';
@@ -1645,7 +1646,7 @@ export function openMealFoodBuilderModal(meal, render = () => {}, { isQuick = fa
         const nextInp = document.getElementById('mb-search');
         if (nextInp) {
           nextInp.focus();
-          try { nextInp.setSelectionRange(caret, caret); } catch (e) {}
+          try { nextInp.setSelectionRange(caret, caret); } catch (e) { logError('dieta.js:1649', e); }
         }
       };
     }

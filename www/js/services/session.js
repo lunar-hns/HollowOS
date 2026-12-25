@@ -1,3 +1,4 @@
+import { logError } from './logger.js';
 import { state, saveState } from '../state.js';
 import { esc, safeHref, safeImageUrl, extractYouTubeId, todayISO, todayDayPT, fmtShortDate, fmtTimer, uid, toast, dispatchAction } from '../utils.js';
 import { icon } from '../icons.js';
@@ -83,11 +84,11 @@ function persistActiveSession() {
       running: session.running,
       alertEnabled: session.alertEnabled
     }));
-  } catch (err) {}
+  } catch (err) { logError('session.js:87', err); }
 }
 
 function clearPersistedSession() {
-  try { localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY); } catch (err) {}
+  try { localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY); } catch (err) { logError('session.js:91', err); }
 }
 
 function syncMediaSessionAndNotification() {
@@ -98,7 +99,7 @@ function syncMediaSessionAndNotification() {
       if ('mediaSession' in navigator) {
         navigator.mediaSession.playbackState = 'none';
       }
-    } catch (err) {}
+    } catch (err) { logError('session.js:102', err); }
     return;
   }
 
@@ -135,7 +136,7 @@ function syncMediaSessionAndNotification() {
       navigator.mediaSession.setActionHandler('nexttrack', () => loadSessionStep(session.idx + 1));
       navigator.mediaSession.setActionHandler('previoustrack', () => { if (session.idx > 0) loadSessionStep(session.idx - 1); });
     }
-  } catch (err) {}
+  } catch (err) { logError('session.js:139', err); }
 }
 
 export function restoreActiveSessionIfAny() {

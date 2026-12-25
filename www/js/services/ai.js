@@ -1,3 +1,4 @@
+import { logError } from './logger.js';
 import { state } from '../state.js';
 import { todayISO, fmtFullDateBR, safeCopy } from '../utils.js';
 
@@ -80,7 +81,7 @@ async function requestGeminiModel(model, apiKey, prompt, { expectJson, useSearch
     try {
       const errJson = await res.json();
       detail = errJson?.error?.message || '';
-    } catch (e) {}
+    } catch (e) { logError('ai.js:84', e); }
     const err = new Error(detail ? `Gemini (${res.status}): ${detail}` : `Gemini API (${res.status})`);
     err.status = res.status;
     throw err;
@@ -246,7 +247,7 @@ async function fetchViaXmlProxy(rssUrl) {
         const desc = node.querySelector('description')?.textContent || '';
         return normalizeHeadlineItem(title, source, link, pubDate, desc);
       });
-    } catch (err) {}
+    } catch (err) { logError('ai.js:250', err); }
   }
   throw new Error('xml proxies failed');
 }
@@ -275,7 +276,7 @@ async function fetchPublicJsonFallback() {
         snippet: h.points ? `${h.points} pontos · ${h.num_comments || 0} comentários` : ''
       }));
     }
-  } catch (err) {}
+  } catch (err) { logError('ai.js:279', err); }
 
   try {
     const res = await fetchWithTimeout('https://dev.to/api/articles?top=1&per_page=4', 7000);
@@ -290,7 +291,7 @@ async function fetchPublicJsonFallback() {
         snippet: stripHtmlSnippet(a.description || '')
       }));
     }
-  } catch (err) {}
+  } catch (err) { logError('ai.js:294', err); }
 
   return out;
 }

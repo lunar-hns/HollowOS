@@ -1,3 +1,4 @@
+import { logError } from './services/logger.js';
 import { todayISO, toast, uid } from './utils.js';
 import { createDefaultState } from './defaultState.js';
 import { getDefaultPoolEntryForName } from './services/exercisePool.js';
@@ -11,45 +12,6 @@ const LEGACY_STORAGE_KEY = 'hollowos_v26_state';
 let saveListeners = [];
 export function onStateSaved(cb) {
   if (typeof cb === 'function') saveListeners.push(cb);
-}
-
-/* -------------------- SANITIZAÇÃO DE EXEMPLOS PESSOAIS LEGADOS -------------------- */
-function sanitizePersonalSeedData(data) {
-  if (!data || typeof data !== 'object') return data;
-
-  // Remove/neutraliza exemplos antigos da v2.6 ("Gabi", "Fafa") que vieram do localStorage
-  if (Array.isArray(data.healthGroups)) {
-    data.healthGroups = data.healthGroups.map(g => {
-      const name = String(g.name || '');
-      const cleanId = /gabi/i.test(String(g.id || '')) ? 'hg_fam' : g.id;
-      const cleanName = /gabi/i.test(name) ? 'Família / Cuidados' : name;
-      const items = (g.items || []).map(it => ({
-        ...it,
-        name: /gabi/i.test(String(it.name || '')) ? 'Lembrete de cuidado diário' : it.name
-      }));
-      return { ...g, id: cleanId, name: cleanName, items };
-    });
-  }
-
-  if (Array.isArray(data.radar)) {
-    data.radar = data.radar.map(r => ({
-      ...r,
-      name: String(r.name || '')
-        .replace(/\bda\s+fafa\b/gi, 'do pet')
-        .replace(/\bgabi\b/gi, 'pessoa querida')
-    }));
-  }
-
-  if (Array.isArray(data.inbox)) {
-    data.inbox = data.inbox.map(i => ({
-      ...i,
-      text: String(i.text || '')
-        .replace(/\bda\s+fafa\b/gi, 'do pet')
-        .replace(/\bgabi\b/gi, 'família')
-    }));
-  }
-
-  return data;
 }
 
 /* -------------------- MIGRAÇÃO & NORMALIZAÇÃO ÚNICA -------------------- */
@@ -213,7 +175,6 @@ export function normalizeState(parsed) {
 
   const isOldV2 = !parsed.version || String(parsed.version).startsWith('2.');
   let migrated = isOldV2 ? migrateLegacyToV3(parsed, defaults) : { ...parsed };
-  migrated = sanitizePersonalSeedData(migrated);
   if (migrated.version === '3.0') {
     upgradeDefaultWorkoutsV30ToV35(migrated, defaults);
   }
@@ -597,6 +558,13 @@ const pendingMedia = new Set();
 const mediaKeyCache = new Map();
 let mediaHydrated = false;
 let mediaHydratePromise = null;
+/**
+ * Referências ainda não restauradas: o campo fica '' na memória (nada tenta carregar
+ * "hmedia:..." como URL) e volta a ser gravado como referência enquanto continuar vazio.
+ * holder (objeto/array) -> Map(prop -> chave)
+ */
+let unresolvedRefs = new WeakMap();
+let unresolvedList = [];
 
 function isInlineImage(v) {
   return typeof v === 'string' && v.length >= MEDIA_MIN_LEN && v.startsWith('data:image/');
@@ -630,9 +598,31 @@ function queueMediaWrite(key, dataUrl) {
     .finally(() => { pendingMedia.delete(key); });
 }
 
+/** Se o campo ainda aguarda a imagem do IndexedDB, devolve a referência original. */
+function pendingRefFor(holder, k, v) {
+  const refs = holder && typeof holder === 'object' ? unresolvedRefs.get(holder) : null;
+  if (!refs || !refs.has(k)) return null;
+  if (v === '' || v == null) return MEDIA_REF_PREFIX + refs.get(k);
+  refs.delete(k); // usuário trocou a imagem: vale o valor novo
+  return null;
+}
+
+/** Desliga as referências do estado em memória (ver unresolvedRefs). */
+function detachMediaRefs(target) {
+  unresolvedRefs = new WeakMap();
+  unresolvedList = collectMediaRefs(target, []);
+  unresolvedList.forEach(({ parent, prop, key }) => {
+    parent[prop] = '';
+    if (!unresolvedRefs.has(parent)) unresolvedRefs.set(parent, new Map());
+    unresolvedRefs.get(parent).set(String(prop), key);
+  });
+}
+
 /** JSON para o localStorage, com imagens grandes trocadas por referências já confirmadas. */
 function serializeForStorage(src) {
-  return JSON.stringify(src, (k, v) => {
+  return JSON.stringify(src, function (k, v) {
+    const ref = pendingRefFor(this, k, v);
+    if (ref) return ref;
     if (!isInlineImage(v)) return v;
     const key = mediaKeyFor(v);
     if (persistedMedia.has(key)) return MEDIA_REF_PREFIX + key;
@@ -658,20 +648,26 @@ function collectMediaRefs(node, out, parent = null, prop = null) {
  */
 export function hydrateStateMedia() {
   const target = state;
+  const pending = unresolvedList;
   const run = (async () => {
-    const refs = collectMediaRefs(target, []);
-    if (!refs.length) return false;
+    if (!pending.length) return false;
     const fpBefore = computeFingerprint(target);
     let restored = 0;
-    await Promise.all(refs.map(async (ref) => {
+    await Promise.all(pending.map(async (ref) => {
       try {
         const dataUrl = await getMedia(ref.key);
+        const refs = unresolvedRefs.get(ref.parent);
+        const stillWaiting = refs?.get(String(ref.prop)) === ref.key && !ref.parent[ref.prop];
         if (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/')) {
-          ref.parent[ref.prop] = dataUrl;
           persistedMedia.add(ref.key);
           mediaKeyCache.set(dataUrl, ref.key);
-          restored++;
+          if (stillWaiting) {
+            ref.parent[ref.prop] = dataUrl;
+            refs.delete(String(ref.prop));
+            restored++;
+          }
         } else {
+          // Continua como referência (nunca é apagada); a imagem fica em branco.
           console.warn('HollowOS: imagem não encontrada no IndexedDB', ref.key);
         }
       } catch (err) {
@@ -701,7 +697,7 @@ export async function pruneUnusedMedia(extraRaw = []) {
   let keys;
   try { keys = await listMediaKeys(); } catch (err) { return 0; }
   let stored = '';
-  try { stored = localStorage.getItem(STORAGE_KEY) || ''; } catch (err) {}
+  try { stored = localStorage.getItem(STORAGE_KEY) || ''; } catch (err) { logError('state.js:705', err); }
   const inUse = new Set();
   keys.forEach(k => {
     const ref = MEDIA_REF_PREFIX + k;
@@ -712,7 +708,7 @@ export async function pruneUnusedMedia(extraRaw = []) {
   let removed = 0;
   for (const k of keys) {
     if (inUse.has(k)) continue;
-    try { await deleteMedia(k); persistedMedia.delete(k); removed++; } catch (err) {}
+    try { await deleteMedia(k); persistedMedia.delete(k); removed++; } catch (err) { logError('state.js:716', err); }
   }
   return removed;
 }
@@ -729,6 +725,7 @@ let startupIssue = null;
 let storageWriteBlocked = false;
 
 export let state = loadState();
+detachMediaRefs(state);
 // O resumo diário (tracker.history) é derivado: aplica antes da referência para não contar como edição.
 snapshotToday();
 let lastFingerprint = computeFingerprint(state);
@@ -771,8 +768,9 @@ export function replaceState(parsed) {
   state = normalizeState(parsed);
   snapshotToday();
   lastFingerprint = computeFingerprint(state);
-  // Backups/cópias antigas podem trazer referências hmedia: — devolve as imagens.
-  if (collectMediaRefs(state, []).length) {
+  // Cópias locais podem trazer referências hmedia: — devolve as imagens.
+  detachMediaRefs(state);
+  if (unresolvedList.length) {
     mediaHydrated = false;
     hydrateStateMedia();
   }
@@ -824,7 +822,10 @@ export function resetState() {
 
 /** Estado atual em texto, para guardar como cópia de segurança. */
 export function serializeState() {
-  return JSON.stringify(state);
+  // Mantém referências de imagens ainda não restauradas (não grava '' no lugar delas).
+  return JSON.stringify(state, function (k, v) {
+    return pendingRefFor(this, k, v) ?? v;
+  });
 }
 
 /* -------------------- SNAPSHOT & PERSISTÊNCIA -------------------- */
@@ -877,7 +878,7 @@ function flushStorageNow() {
     localStorage.setItem(STORAGE_KEY, serializeForStorage(state));
     if (shouldNotify && dataChanged && !keepDataTs) {
       saveListeners.forEach(cb => {
-        try { cb(); } catch (err) {}
+        try { cb(); } catch (err) { logError('state.js:881', err); }
       });
     }
   } catch (err) {

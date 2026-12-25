@@ -1,3 +1,4 @@
+import { logError } from './logger.js';
 import { state, saveState } from '../state.js';
 import { esc, toast, dispatchAction } from '../utils.js';
 import { openModal } from '../ui.js';
@@ -117,7 +118,7 @@ export function haptic(kind = 'light') {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       navigator.vibrate(HAPTIC_PATTERNS[kind] || 14);
     }
-  } catch (err) {}
+  } catch (err) { logError('permissions.js:121', err); }
 }
 
 /* -------------------- WAKELOCK -------------------- */
@@ -144,7 +145,7 @@ async function requestUnderlyingWakeLock() {
     try {
       await nativeKA.keepAwake();
       return true;
-    } catch (err) {}
+    } catch (err) { logError('permissions.js:148', err); }
   }
 
   if (typeof navigator !== 'undefined' && navigator.wakeLock?.request) {
@@ -168,13 +169,13 @@ async function releaseUnderlyingWakeLock() {
   if (nativeKA?.allowSleep) {
     try {
       await nativeKA.allowSleep();
-    } catch (err) {}
+    } catch (err) { logError('permissions.js:172', err); }
   }
 
   if (webWakeLockSentinel) {
     try {
       await webWakeLockSentinel.release();
-    } catch (err) {}
+    } catch (err) { logError('permissions.js:178', err); }
     webWakeLockSentinel = null;
   }
 }
@@ -231,7 +232,7 @@ export async function checkNotificationPermission() {
       const res = await nativeLN.checkPermissions();
       cachedNotifStatus = normalizePermValue(res?.display);
       return cachedNotifStatus;
-    } catch (err) {}
+    } catch (err) { logError('permissions.js:235', err); }
   }
 
   const bridge = getAndroidNativeBridge();
@@ -239,7 +240,7 @@ export async function checkNotificationPermission() {
     try {
       cachedNotifStatus = normalizePermValue(bridge.checkGroup('notifications'));
       return cachedNotifStatus;
-    } catch (err) {}
+    } catch (err) { logError('permissions.js:243', err); }
   }
 
   if (isNativeAndroid()) {
@@ -274,7 +275,7 @@ export async function requestNotificationPermissionDirect({ silent = false } = {
         toast('Permissão negada. Libere nos Ajustes do Android.', 'amber');
       }
       return status;
-    } catch (err) {}
+    } catch (err) { logError('permissions.js:278', err); }
   }
 
   const bridge = getAndroidNativeBridge();
@@ -297,7 +298,7 @@ export async function requestNotificationPermissionDirect({ silent = false } = {
         toast('Libere Notificações em Ajustes do Android → Apps → HollowOS.', 'amber');
       }
       return status;
-    } catch (err) {}
+    } catch (err) { logError('permissions.js:301', err); }
   }
 
   if (isNativeAndroid()) {
@@ -349,7 +350,7 @@ export async function checkLocationPermission() {
       const val = res?.location || res?.coarseLocation;
       cachedLocationStatus = normalizePermValue(val);
       return cachedLocationStatus;
-    } catch (err) {}
+    } catch (err) { logError('permissions.js:353', err); }
   }
 
   const bridge = getAndroidNativeBridge();
@@ -357,7 +358,7 @@ export async function checkLocationPermission() {
     try {
       cachedLocationStatus = normalizePermValue(bridge.checkGroup('location'));
       return cachedLocationStatus;
-    } catch (err) {}
+    } catch (err) { logError('permissions.js:361', err); }
   }
 
   if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -370,7 +371,7 @@ export async function checkLocationPermission() {
       const res = await navigator.permissions.query({ name: 'geolocation' });
       cachedLocationStatus = normalizePermValue(res?.state);
       return cachedLocationStatus;
-    } catch (err) {}
+    } catch (err) { logError('permissions.js:374', err); }
   }
   return cachedLocationStatus;
 }
@@ -392,7 +393,7 @@ export async function requestLocationPermission({ silent = false } = {}) {
         }
       }
       return status;
-    } catch (err) {}
+    } catch (err) { logError('permissions.js:396', err); }
   }
 
   const bridge = getAndroidNativeBridge();
@@ -412,7 +413,7 @@ export async function requestLocationPermission({ silent = false } = {}) {
         }
       }
       return status;
-    } catch (err) {}
+    } catch (err) { logError('permissions.js:416', err); }
   }
 
   if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -458,7 +459,7 @@ export async function checkPhotosPermission() {
         ? 'granted'
         : (photos === 'denied' && camera === 'denied' ? 'denied' : 'default');
       return cachedPhotosStatus;
-    } catch (err) {}
+    } catch (err) { logError('permissions.js:462', err); }
   }
 
   const bridge = getAndroidNativeBridge();
@@ -466,7 +467,7 @@ export async function checkPhotosPermission() {
     try {
       cachedPhotosStatus = normalizePermValue(bridge.checkGroup('photos'));
       return cachedPhotosStatus;
-    } catch (err) {}
+    } catch (err) { logError('permissions.js:470', err); }
   }
 
   cachedPhotosStatus = isNativeAndroid() ? 'default' : 'ready';
@@ -493,7 +494,7 @@ export async function requestPhotosPermission({ silent = false } = {}) {
         }
       }
       return status;
-    } catch (err) {}
+    } catch (err) { logError('permissions.js:497', err); }
   }
 
   const bridge = getAndroidNativeBridge();
@@ -513,7 +514,7 @@ export async function requestPhotosPermission({ silent = false } = {}) {
         }
       }
       return status;
-    } catch (err) {}
+    } catch (err) { logError('permissions.js:517', err); }
   }
 
   if (!isNativeAndroid()) {
@@ -560,7 +561,7 @@ export async function requestInitialMobilePermissions() {
         saveState({ notify: false });
       }
       return;
-    } catch (err) {}
+    } catch (err) { logError('permissions.js:564', err); }
   }
 
   try {
@@ -568,21 +569,21 @@ export async function requestInitialMobilePermissions() {
     if (nStatus === 'default') {
       await requestNotificationPermissionDirect({ silent: true });
     }
-  } catch (err) {}
+  } catch (err) { logError('permissions.js:572', err); }
 
   try {
     const pStatus = await checkPhotosPermission();
     if (pStatus === 'default') {
       await requestPhotosPermission({ silent: true });
     }
-  } catch (err) {}
+  } catch (err) { logError('permissions.js:579', err); }
 
   try {
     const lStatus = await checkLocationPermission();
     if (lStatus === 'default') {
       await requestLocationPermission({ silent: true });
     }
-  } catch (err) {}
+  } catch (err) { logError('permissions.js:586', err); }
 }
 
 /* -------------------- MODAL CENTRAL: PERMISSÕES DO SISTEMA -------------------- */
@@ -738,7 +739,7 @@ const CLICK_ACTIONS = {
   'perm-open-android-settings': () => {
     try {
       getAndroidNativeBridge()?.openAppSettings?.();
-    } catch (err) {}
+    } catch (err) { logError('permissions.js:742', err); }
   },
   'perm-req-notif': async (_, render) => {
     await requestNotificationPermissionDirect();

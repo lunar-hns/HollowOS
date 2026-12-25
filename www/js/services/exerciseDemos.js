@@ -1,3 +1,4 @@
+import { logError } from './logger.js';
 import { esc, safeHref, extractYouTubeId } from '../utils.js';
 import { fdbFrames, getDefaultPoolEntryForName, findBestFluidGifUrl } from './exercisePool.js';
 import { state, saveState } from '../state.js';
@@ -409,7 +410,7 @@ export async function upgradeExerciseGifInDom(item, containerId) {
       frame.innerHTML = `<img src="${esc(gifUrl)}" alt="Execução — ${esc(item.name)}" class="demo-img" decoding="async">`;
     };
     pre.src = gifUrl;
-  } catch (err) {}
+  } catch (err) { logError('exerciseDemos.js:413', err); }
 }
 
 export function buildYouTubeSearchUrl(exerciseName, extra = 'execucao correta') {
@@ -434,7 +435,7 @@ export function preloadExerciseMedia(item) {
     if (!resolved.isFluidGif && item?.name) {
       resolveFluidGifWithDedup(item).catch(() => {});
     }
-  } catch (err) {}
+  } catch (err) { logError('exerciseDemos.js:438', err); }
 }
 
 export function renderExerciseDemoBlock(item, { compact = false, showRefetch = false, refetchAttrs = '' } = {}) {

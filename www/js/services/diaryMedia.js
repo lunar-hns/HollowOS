@@ -1,3 +1,4 @@
+import { logError } from './logger.js';
 /**
  * Armazenamento local offline em IndexedDB para anexos pesados dos Cadernos
  * (fotos fixadas, páginas escaneadas e gravações/arquivos de áudio),
@@ -42,7 +43,7 @@ export async function saveDiaryMediaBlob(id, blob, meta = {}) {
     tx.onerror = () => reject(tx.error);
   });
   if (urlCache.has(id)) {
-    try { URL.revokeObjectURL(urlCache.get(id)); } catch (err) {}
+    try { URL.revokeObjectURL(urlCache.get(id)); } catch (err) { logError('diaryMedia.js:46', err); }
   }
   const objUrl = URL.createObjectURL(blob);
   urlCache.set(id, objUrl);
@@ -72,7 +73,7 @@ export async function getDiaryMediaUrl(id) {
 export async function deleteDiaryMediaBlob(id) {
   if (!id) return;
   if (urlCache.has(id)) {
-    try { URL.revokeObjectURL(urlCache.get(id)); } catch (err) {}
+    try { URL.revokeObjectURL(urlCache.get(id)); } catch (err) { logError('diaryMedia.js:76', err); }
     urlCache.delete(id);
   }
   try {
@@ -83,7 +84,7 @@ export async function deleteDiaryMediaBlob(id) {
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
     });
-  } catch (err) {}
+  } catch (err) { logError('diaryMedia.js:87', err); }
 }
 
 /** Registro bruto { id, blob, mime, name } (ou null). Usado no backup da mídia no Drive. */

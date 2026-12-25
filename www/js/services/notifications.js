@@ -1,3 +1,4 @@
+import { logError } from './logger.js';
 import { state, onStateSaved } from '../state.js';
 import { todayISO, nowHHMM, toast } from '../utils.js';
 import { playSfx } from './sound.js';
@@ -44,7 +45,7 @@ export function fireSystemNotification(title, body) {
         }]
       }).catch(() => {});
       return;
-    } catch (err) {}
+    } catch (err) { logError('notifications.js:48', err); }
   }
 
   if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
@@ -82,7 +83,7 @@ export function scheduleTimerNotification(notifId, title, body, delayMs) {
         smallIcon: 'ic_launcher_foreground'
       }]
     }).catch(() => {});
-  } catch (err) {}
+  } catch (err) { logError('notifications.js:86', err); }
 }
 
 const ONGOING_CHANNEL_ID = 'hollowos_active_session';
@@ -102,7 +103,7 @@ async function ensureOngoingChannel(nativeLN) {
       lights: false
     });
     ongoingChannelReady = true;
-  } catch (err) {}
+  } catch (err) { logError('notifications.js:106', err); }
 }
 
 /**
@@ -126,7 +127,7 @@ export async function showOngoingSessionNotification(title, body) {
         }]
       });
       return;
-    } catch (err) {}
+    } catch (err) { logError('notifications.js:130', err); }
   }
 
   // Fallback silencioso na Web/PWA via Service Worker (tag única sem re-alertar)
@@ -143,7 +144,7 @@ export async function showOngoingSessionNotification(title, body) {
           silent: true
         });
       }
-    } catch (err) {}
+    } catch (err) { logError('notifications.js:147', err); }
   }
 }
 
@@ -152,7 +153,7 @@ export function clearOngoingSessionNotification() {
   if (nativeLN?.cancel) {
     try {
       nativeLN.cancel({ notifications: [{ id: ONGOING_NOTIF_ID }] }).catch(() => {});
-    } catch (err) {}
+    } catch (err) { logError('notifications.js:156', err); }
   }
   try {
     navigator.serviceWorker?.getRegistration?.().then(reg => {
@@ -160,7 +161,7 @@ export function clearOngoingSessionNotification() {
         list.forEach(n => n.close());
       }).catch(() => {});
     }).catch(() => {});
-  } catch (err) {}
+  } catch (err) { logError('notifications.js:164', err); }
 }
 
 export function cancelTimerNotification(notifId) {
@@ -168,7 +169,7 @@ export function cancelTimerNotification(notifId) {
   if (!nativeLN?.cancel) return;
   try {
     nativeLN.cancel({ notifications: [{ id: Number(notifId) || 9001 }] }).catch(() => {});
-  } catch (err) {}
+  } catch (err) { logError('notifications.js:172', err); }
 }
 
 /* ==================== LEMBRETES AGENDADOS NO SISTEMA (ANDROID) ====================
@@ -311,7 +312,7 @@ async function refreshExactAlarmStatus(nativeLN) {
   try {
     const res = await nativeLN.checkExactNotificationSetting();
     exactAlarmStatus = res?.exact_alarm || 'unknown';
-  } catch (err) {}
+  } catch (err) { logError('notifications.js:315', err); }
 }
 
 /** Recalcula e (re)agenda os lembretes no sistema. Seguro para chamar várias vezes. */
@@ -329,7 +330,7 @@ export async function syncNativeReminders({ force = false } = {}) {
     const pending = (await nativeLN.getPending())?.notifications || [];
     const ours = pending.filter(n => Number(n.id) >= REMINDER_ID_BASE && Number(n.id) <= REMINDER_ID_MAX);
     let lastSig = '';
-    try { lastSig = localStorage.getItem(REMINDER_SIG_KEY) || ''; } catch (err) {}
+    try { lastSig = localStorage.getItem(REMINDER_SIG_KEY) || ''; } catch (err) { logError('notifications.js:333', err); }
     // O sistema descarta os já disparados: compara pela assinatura + quantidade ainda pendente.
     if (!force && sig === lastSig && ours.length === plan.length) return true;
 
@@ -350,7 +351,7 @@ export async function syncNativeReminders({ force = false } = {}) {
         }))
       });
     }
-    try { localStorage.setItem(REMINDER_SIG_KEY, sig); } catch (err) {}
+    try { localStorage.setItem(REMINDER_SIG_KEY, sig); } catch (err) { logError('notifications.js:354', err); }
     return true;
   } catch (err) {
     console.error('HollowOS: falha ao agendar lembretes no sistema', err);

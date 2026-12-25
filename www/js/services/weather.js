@@ -1,3 +1,4 @@
+import { logError } from './logger.js';
 /**
  * Serviço de Clima, Localização & Eventos do Dia (100% gratuito, sem chave API, CORS aberto).
  * Usa Open-Meteo Forecast API + Open-Meteo Geocoding + Nominatim + BrasilAPI Feriados + Wikipedia OnThisDay.
@@ -168,7 +169,7 @@ export async function detectCurrentCity() {
         };
       }
     }
-  } catch (err) {}
+  } catch (err) { logError('weather.js:172', err); }
 
   return {
     displayName: `${coords.lat.toFixed(2)}, ${coords.lon.toFixed(2)}`,
@@ -277,7 +278,7 @@ export async function fetchTodayCalendarEvents(isoDate) {
         });
       }
     }
-  } catch (err) {}
+  } catch (err) { logError('weather.js:281', err); }
 
   // 2. Wikipedia PT — Hoje na História (efemérides reais do dia)
   try {
@@ -294,7 +295,7 @@ export async function fetchTodayCalendarEvents(isoDate) {
         }
       });
     }
-  } catch (err) {}
+  } catch (err) { logError('weather.js:298', err); }
 
   return {
     date: isoDate,

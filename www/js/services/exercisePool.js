@@ -1,3 +1,4 @@
+import { logError } from './logger.js';
 /**
  * Piscina completa de Exercícios & Alongamentos (Academia, Casa, Praça e Mobilidade)
  * - GIFs fluidos multi-frame via ExerciseDB v1 OSS (static.exercisedb.dev/media/*.gif)
@@ -246,7 +247,7 @@ export async function searchExerciseMediaOnline(queryPtOrEn) {
         candidates.push(item);
       }
     });
-  } catch (err) {}
+  } catch (err) { logError('exercisePool.js:250', err); }
 
   // 2. Free Exercise DB como alternativa secundária caso o usuário queira foto estática
   try {
@@ -278,7 +279,7 @@ export async function searchExerciseMediaOnline(queryPtOrEn) {
         });
       }
     });
-  } catch (err) {}
+  } catch (err) { logError('exercisePool.js:282', err); }
 
   return candidates;
 }

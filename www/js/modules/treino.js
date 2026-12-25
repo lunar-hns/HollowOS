@@ -1,3 +1,4 @@
+import { logError } from '../services/logger.js';
 import { state, saveState } from '../state.js';
 import { DAYS_PT, uid, esc, safeHref, todayISO, todayDayPT, fmtTimer, fmtDurationShort, plural, toast, toastUndo, dispatchAction } from '../utils.js';
 import { openModal, closeModal, confirmModal, openActionSheet } from '../ui.js';
@@ -286,7 +287,7 @@ async function autoCreateExerciseInSplit(name, split, locKey, render) {
       mediaUrl = mediaResults[0].url;
       nameEn = mediaResults[0].title || '';
     }
-  } catch (err) {}
+  } catch (err) { logError('treino.js:290', err); }
 
   if (hasGeminiKey()) {
     try {
@@ -301,7 +302,7 @@ async function autoCreateExerciseInSplit(name, split, locKey, render) {
         const res2 = await searchExerciseMediaOnline(aiData.nameEn);
         if (res2.length) mediaUrl = res2[0].url;
       }
-    } catch (err) {}
+    } catch (err) { logError('treino.js:305', err); }
   }
 
   split.exercises.push({

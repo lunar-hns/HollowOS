@@ -1,3 +1,4 @@
+import { logError } from './services/logger.js';
 /* -------------------- CONSTANTES GLOBAIS -------------------- */
 export const DAYS_PT = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 
@@ -240,9 +241,9 @@ export function toast(message, tone = '') {
     setTimeout(() => {
       try {
         el.remove();
-      } catch (err) {}
+      } catch (err) { logError('utils.js:244', err); }
     }, 3000);
-  } catch (err) {}
+  } catch (err) { logError('utils.js:246', err); }
 }
 
 /** Toast interativo com botão "Desfazer" (5s) para exclusões rápidas sem modal de confirmação. */
@@ -262,7 +263,7 @@ export function toastUndo(message, onUndo, tone = '') {
 
     let undone = false;
     const dismiss = () => {
-      try { el.remove(); } catch (err) {}
+      try { el.remove(); } catch (err) { logError('utils.js:266', err); }
     };
     const timer = setTimeout(dismiss, 5200);
 
@@ -271,13 +272,13 @@ export function toastUndo(message, onUndo, tone = '') {
       undone = true;
       clearTimeout(timer);
       dismiss();
-      try { if (typeof onUndo === 'function') onUndo(); } catch (err) {}
+      try { if (typeof onUndo === 'function') onUndo(); } catch (err) { logError('utils.js:275', err); }
     };
 
     el.appendChild(span);
     el.appendChild(btn);
     wrap.appendChild(el);
-  } catch (err) {}
+  } catch (err) { logError('utils.js:281', err); }
 }
 
 export function safeCopy(text, successMsg = 'Copiado!') {
@@ -289,7 +290,7 @@ export function safeCopy(text, successMsg = 'Copiado!') {
         .catch(() => fallbackCopy(text, successMsg));
       return;
     }
-  } catch (err) {}
+  } catch (err) { logError('utils.js:293', err); }
   fallbackCopy(text, successMsg);
 }
 
@@ -376,3 +377,16 @@ export function compressImageFileToDataUrl(file, maxSize = 1280, quality = 0.82)
     reader.readAsDataURL(file);
   });
 }
+
+/** Remove chaves perigosas (__proto__, constructor, prototype) de JSON vindo de fora. */
+export function stripProtoPollution(obj) {
+  if (!obj || typeof obj !== 'object') return obj;
+  if (Array.isArray(obj)) return obj.map(stripProtoPollution);
+  const clean = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+    clean[k] = stripProtoPollution(v);
+  }
+  return clean;
+}
+

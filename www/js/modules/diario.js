@@ -1,3 +1,4 @@
+import { logError } from '../services/logger.js';
 import { state, saveState } from '../state.js';
 import {
   uid,
@@ -413,7 +414,7 @@ function stopRecorderCleanup() {
   }
   recordingSec = 0;
   if (activeRecorder && activeRecorder.state !== 'inactive') {
-    try { activeRecorder.stop(); } catch (err) {}
+    try { activeRecorder.stop(); } catch (err) { logError('diario.js:417', err); }
   }
   activeRecorder = null;
 }
@@ -1019,7 +1020,7 @@ function openAddLinkModal(render) {
 
 async function toggleAudioRecording(render) {
   if (isRecordingAudio()) {
-    try { activeRecorder.stop(); } catch (err) {}
+    try { activeRecorder.stop(); } catch (err) { logError('diario.js:1023', err); }
     return;
   }
 
@@ -1358,7 +1359,7 @@ const CLICK_ACTIONS = {
     const val = el.dataset.val || null;
     try {
       document.execCommand(cmd, false, val);
-    } catch (err) {}
+    } catch (err) { logError('diario.js:1362', err); }
     playSfx('tap_soft');
     scheduleDocAutoSave();
   },
@@ -1368,7 +1369,7 @@ const CLICK_ACTIONS = {
     body.focus();
     try {
       document.execCommand('hiliteColor', false, 'rgba(251, 191, 36, 0.32)');
-    } catch (err) {}
+    } catch (err) { logError('diario.js:1372', err); }
     playSfx('tap_soft');
     scheduleDocAutoSave();
   },

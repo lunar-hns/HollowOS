@@ -1,9 +1,10 @@
+import { logError, installGlobalErrorHandlers } from './services/logger.js';
 import { state, saveState, checkRollover, getStartupIssue, resolveStartupIssue, hydrateStateMedia, pruneUnusedMedia } from './state.js';
 import { saveSnapshot, listSnapshots, getSnapshot } from './services/localBackup.js';
 import { getOrderedNavGroups, getGroupForTab, NAV_GROUPS, DAYS_PT, todayISO, todayDayPT, fmtShortDate, uid, esc, plural, toast } from './utils.js';
 import { icon } from './icons.js';
 import { openModal, closeModal, isModalOpen, initThemedSelects } from './ui.js';
-import { applyThemePreferences, handleDriveClick, handleDriveChange, handleDriveInput } from './services/drive.js';
+import { applyThemePreferences, handleSettingsClick, handleSettingsChange, handleSettingsInput } from './services/settings.js';
 import { handleSessionClick, session, restoreActiveSessionIfAny, startCustomSession } from './services/session.js';
 import { buildBodyMindSteps, buildStudySteps, getWorkoutModalityLabel } from './services/sessionBuilders.js';
 import { startNotificationScheduler, scheduleNativeRemindersSoon } from './services/notifications.js';
@@ -531,7 +532,7 @@ function captureFocus(container) {
       selStart = el.selectionStart;
       selEnd = el.selectionEnd;
     }
-  } catch (err) {}
+  } catch (err) { logError('app.js:535', err); }
   return { tag: el.tagName, attrs, selStart, selEnd, scrollTop: el.scrollTop };
 }
 
@@ -550,7 +551,7 @@ function restoreFocus(container, snap) {
       target.setSelectionRange(Math.min(snap.selStart, len), Math.min(snap.selEnd, len));
     }
     target.scrollTop = snap.scrollTop || 0;
-  } catch (err) {}
+  } catch (err) { logError('app.js:554', err); }
 }
 
 export function render() {
@@ -1315,7 +1316,7 @@ function initHardwareBackNavigation() {
           window.history.pushState({ hollowBackGuard: true }, '');
         }
       });
-    } catch (err) {}
+    } catch (err) { logError('app.js:1319', err); }
   }
 
   // 2. Listener nativo Capacitor Android (@capacitor/app)
@@ -1333,7 +1334,7 @@ function initHardwareBackNavigation() {
         }
       });
     }
-  } catch (err) {}
+  } catch (err) { logError('app.js:1337', err); }
 }
 
 /* -------------------- DELEGAÇÃO GLOBAL DE EVENTOS -------------------- */
@@ -1423,7 +1424,7 @@ const CLICK_HANDLERS = [
   handleDiarioClick,
   handleProjetosClick,
   handleVidaClick,
-  handleDriveClick
+  handleSettingsClick
 ];
 
 const CHANGE_HANDLERS = [
@@ -1435,7 +1436,7 @@ const CHANGE_HANDLERS = [
   handleProjetosChange,
   handleVidaChange,
   handleMusicChange,
-  handleDriveChange
+  handleSettingsChange
 ];
 
 const INPUT_HANDLERS = [
@@ -1444,7 +1445,7 @@ const INPUT_HANDLERS = [
   handleTreinoInput,
   handleDietaInput,
   handleMusicInput,
-  handleDriveInput
+  handleSettingsInput
 ];
 
 document.addEventListener('click', (event) => {
@@ -1549,6 +1550,7 @@ document.addEventListener('keydown', (event) => {
 });
 
 /* -------------------- BOOTSTRAP -------------------- */
+installGlobalErrorHandlers();
 if ('serviceWorker' in navigator) {
   let reloading = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
