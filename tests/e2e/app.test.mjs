@@ -185,16 +185,17 @@ test('digitar no meio da busca mantém foco e cursor', async () => {
   const { page } = await openApp(ctx, server.url);
   await page.evaluate(async () => {
     const S = await import('./js/state.js');
-    S.state.activeTab = '02'; S.state.subTabs.diet = 'cardapio'; S.state.ui.dietPratosMode = 'mine';
+    S.state.activeTab = '02'; S.state.subTabs.diet = 'cardapio'; S.state.ui.dietSource = 'catalog'; S.state.ui.dietQuery = '';
     const app = await import(document.querySelector('script[type=module]').getAttribute('src'));
     app.render();
   });
-  await page.click('#diet-rec-search');
+  await page.click('#diet-search');
   await page.keyboard.type('arroz');
   for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
   await page.keyboard.type('X');
+  await page.waitForTimeout(300); // busca redesenha a lista após 120 ms
   const focus = await page.evaluate(() => [document.activeElement?.id, document.activeElement?.value, document.activeElement?.selectionStart]);
-  assert.deepEqual(focus, ['diet-rec-search', 'arXroz', 3]);
+  assert.deepEqual(focus, ['diet-search', 'arXroz', 3]);
   await ctx.close();
 });
 
@@ -213,16 +214,16 @@ test('texto digitado sobrevive a um render em segundo plano', async () => {
   const { page } = await openApp(ctx, server.url);
   await page.evaluate(async () => {
     const S = await import('./js/state.js');
-    S.state.activeTab = '02'; S.state.subTabs.diet = 'cardapio'; S.state.ui.dietPratosMode = 'mine';
+    S.state.activeTab = '02'; S.state.subTabs.diet = 'cardapio'; S.state.ui.dietSource = 'catalog'; S.state.ui.dietQuery = '';
     (await import(document.querySelector('script[type=module]').getAttribute('src'))).render();
   });
   // Digita sem disparar o handler de input (como num campo sem data-action) e redesenha.
   const value = await page.evaluate(async () => {
-    const el = document.getElementById('diet-rec-search');
+    const el = document.getElementById('diet-search');
     el.value = 'texto não salvo';
     el.blur();
     (await import(document.querySelector('script[type=module]').getAttribute('src'))).render();
-    return document.getElementById('diet-rec-search').value;
+    return document.getElementById('diet-search').value;
   });
   assert.equal(value, 'texto não salvo');
   await ctx.close();

@@ -343,7 +343,7 @@ function getFabActions() {
   if (tab === '02') {
     return [
       { action: 'meal-add', label: 'Nova refeição', ico: 'plus', tone: 'cyan' },
-      { action: 'combo-add', label: 'Criar prato', ico: 'utensils', tone: 'amber' },
+      { action: 'diet-dish-new', label: 'Criar prato', ico: 'utensils', tone: 'amber' },
       { action: 'shop-add', label: 'Item de compra', ico: 'check', tone: 'violet' }
     ];
   }

@@ -52,7 +52,7 @@ www/
     │   ├── ai.js, ocr.js, weather.js, trackers.js
     │   └── exercisePool.js, exerciseDemos.js, recipePool.js, sync.js
     ├── morph.js            # Reconciliação de DOM: render() altera só o que mudou (exceto Treino e Cadernos)
-    └── modules/            # Uma tela por arquivo: rotina, saude, noticias, dieta, estudos, treino, mente, diario, projetos, vida, contato, revisao (revisão semanal), dados (estatísticas e sequências), rotinaModais
+    └── modules/            # Uma tela por arquivo: rotina, saude, noticias, dieta, estudos, treino, mente, diario, projetos, vida, contato, revisao (revisão semanal), dados (estatísticas e sequências), rotinaModais, dietaPlanner (Hoje, Semana e Pratos da dieta)
 ```
 
 ## Desenvolvimento
@@ -73,3 +73,11 @@ npx playwright install chromium && npm run test:e2e   # testes no Chromium
 ## Histórico
 
 Planos e auditorias anteriores ficam em [`docs/archive/`](archive/).
+
+## Dieta
+
+- `services/foodDb.js`: cerca de 115 alimentos com valores por 100 g (aproximações das tabelas TACO e USDA), benefícios e corredor do mercado.
+- `services/dishCatalog.js`: 10 categorias e cerca de 100 pratos, com ingredientes em gramas, ml ou unidades.
+- `services/dietModel.js`: funções puras (nutrição por porção, etiquetas, benefícios, plano da semana, lista de compras). Testadas em `tests/unit/diet.test.mjs`.
+- Plano: `state.diet.plan[dia] = { free, slots: { [slotKey]: { dishId, portion } | { free: true } } }`. O antigo `weekPlan` é migrado na carga e mantido só por compatibilidade.
+- Porção efetiva = porção da refeição × `state.diet.portionScale`. A lista de compras multiplica por `state.diet.household`.

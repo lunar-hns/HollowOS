@@ -1,3 +1,4 @@
+import { migrateWeekPlan } from './services/dietModel.js';
 import { todayISO, isoDaysAgo } from './utils.js';
 
 /**
@@ -9,7 +10,7 @@ import { todayISO, isoDaysAgo } from './utils.js';
 export function createDefaultState() {
   const today = todayISO();
 
-  return {
+  const state = {
     version: '6.0',
     updatedAt: new Date().toISOString(),
     /** Última alteração REAL de dados (vazio = aparelho nunca editado). Usado no sync. */
@@ -446,6 +447,7 @@ export function createDefaultState() {
         Sáb: { cafe: 'cb_cafe2', almoco: '', lanche: 'cb_lanche2', jantar: '' },
         Dom: { cafe: 'cb_cafe1', almoco: '', lanche: '', jantar: '' }
       },
+      plan: null, // preenchido abaixo a partir do weekPlan padrão
       meals: [
         { id: 'ml_1', slotKey: 'cafe', name: 'Café da Manhã', time: '07:30', customDesc: '', done: false, doneAt: null },
         { id: 'ml_2', slotKey: 'almoco', name: 'Almoço', time: '12:30', customDesc: '', done: false, doneAt: null },
@@ -1067,4 +1069,6 @@ export function createDefaultState() {
     ],
     impulseHistory: []
   };
+  state.diet.plan = migrateWeekPlan(state.diet.weekPlan);
+  return state;
 }

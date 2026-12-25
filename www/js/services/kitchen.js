@@ -2,7 +2,8 @@ import { state } from '../state.js';
 import { uid, esc, fmtTimer, toast, dispatchAction } from '../utils.js';
 import { icon } from '../icons.js';
 import { closeModal } from '../ui.js';
-import { RECIPE_POOL } from './recipePool.js';
+import { DISH_CATALOG } from './dishCatalog.js';
+import { userDishes, dishAsRecipe } from './dietModel.js';
 import { playSfx } from './sound.js';
 import { fireSystemNotification } from './notifications.js';
 import { acquireWakeLock, releaseWakeLock, haptic } from './permissions.js';
@@ -18,16 +19,8 @@ export const kitchen = {
 };
 
 function getAllRecipes() {
-  const userCombos = (state.diet?.combos || []).map(c => ({
-    ...c,
-    source: 'combo',
-    steps: Array.isArray(c.steps) && c.steps.length
-      ? c.steps
-      : (c.prepNote ? [c.prepNote] : ['Separe os ingredientes, tempere a gosto e prepare.']),
-    timers: Array.isArray(c.timers) ? c.timers : []
-  }));
-  const poolItems = RECIPE_POOL.map(r => ({ ...r, source: 'pool' }));
-  return [...userCombos, ...poolItems];
+  // Pratos do usuário primeiro, depois o catálogo; tudo no formato de receita do modo cozinha.
+  return [...userDishes(state), ...DISH_CATALOG].map((d) => ({ ...dishAsRecipe(d), source: d.source }));
 }
 
 function syncKitchenTimersNow() {

@@ -1,8 +1,26 @@
+import { WEEK_DAYS, migrateWeekPlan } from './services/dietModel.js';
 import { logError } from './services/logger.js';
 import { todayISO, toast, uid } from './utils.js';
 import { createDefaultState } from './defaultState.js';
 import { getDefaultPoolEntryForName } from './services/exercisePool.js';
 import { putMedia, getMedia, listMediaKeys, deleteMedia } from './services/mediaStore.js';
+
+
+/** Garante o plano da Dieta em formato válido; converte o weekPlan antigo quando não há plano. */
+function normalizeDietPlan(plan, weekPlan) {
+  if (!plan || typeof plan !== 'object') return migrateWeekPlan(weekPlan);
+  const out = {};
+  WEEK_DAYS.forEach((day) => {
+    const d = plan[day] && typeof plan[day] === 'object' ? plan[day] : {};
+    const slots = {};
+    Object.entries(d.slots || {}).forEach(([key, v]) => {
+      if (v?.free) slots[key] = { free: true };
+      else if (v?.dishId) slots[key] = { dishId: String(v.dishId), portion: Number(v.portion) > 0 ? Number(v.portion) : 1 };
+    });
+    out[day] = { free: !!d.free, slots };
+  });
+  return out;
+}
 
 export { createDefaultState };
 
@@ -446,6 +464,10 @@ export function normalizeState(parsed) {
       contentLinks: Array.isArray(migrated.diet?.contentLinks) ? migrated.diet.contentLinks : [],
       bioimpedance: Array.isArray(migrated.diet?.bioimpedance) ? migrated.diet.bioimpedance : [],
       weekPlan,
+      // Plano novo (porções, refeições livres); quem vem do weekPlan antigo é convertido.
+      plan: normalizeDietPlan(migrated.diet?.plan, weekPlan),
+      portionScale: Number(migrated.diet?.portionScale) > 0 ? Number(migrated.diet.portionScale) : 1,
+      household: Math.max(1, Math.min(12, Number(migrated.diet?.household) || 1)),
       meals: Array.isArray(migrated.diet?.meals) && migrated.diet.meals.length
         ? migrated.diet.meals.map((m, i) => ({
             slotKey: m.slotKey || ['cafe', 'almoco', 'lanche', 'jantar'][i] || '',

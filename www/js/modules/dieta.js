@@ -1,7 +1,6 @@
 import { logError } from '../services/logger.js';
 import { state, saveState } from '../state.js';
 import {
-  DAYS_PT,
   uid,
   esc,
   safeHref,
@@ -23,6 +22,11 @@ import { haptic } from '../services/permissions.js';
 import { renderSwipeRow } from '../services/swipe.js';
 import { renderBodyStreakWidget } from './dados.js';
 import {
+  renderDietHeader, renderDietToday, renderDietWeek, renderDietCatalog, setSlot,
+  handleDietPlannerClick, handleDietPlannerInput, handleDietPlannerChange, CLICK_FALLBACK
+} from './dietaPlanner.js';
+import { findDish, dayMeals, dishNutrition, normalizeUserDish, shoppingFromPlan, WEEK_DAYS } from '../services/dietModel.js';
+import {
   hasGeminiKey,
   callGeminiAPI,
   openGeminiWebWithPrompt,
@@ -35,12 +39,6 @@ const MEAL_SLOTS = [
   { key: 'lanche', label: 'Lanche', fullLabel: 'Lanche', category: 'lanche' },
   { key: 'jantar', label: 'Jantar', fullLabel: 'Jantar', category: 'principal' }
 ];
-
-const CATEGORY_LABELS = {
-  cafe: 'Café da Manhã',
-  principal: 'Almoço / Jantar',
-  lanche: 'Lanche'
-};
 
 /* ==================== CALCULADORA DE MACROS & CATÁLOGO DE ALIMENTOS (BASE TACO) ==================== */
 export const FOOD_CATALOG = [
@@ -176,83 +174,15 @@ export function estimateMealNutrition(meal) {
   if (todayFoods.length) {
     return sumNutrition(todayFoods.map(estimateFoodItemNutrition));
   }
-  const plannedCombo = meal.slotKey ? getComboForTodaySlot(meal.slotKey) : null;
-  if (plannedCombo) return estimateComboNutrition(plannedCombo);
+  const planned = dayMeals(state, todayDayPT()).find((m) => m.meal.id === meal.id);
+  if (planned?.dish) return { ironMg: 0, calciumMg: 0, potassiumMg: 0, vitCMg: 0, ...planned.nutrition };
   return { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fiberG: 0, ironMg: 0, calciumMg: 0, potassiumMg: 0, vitCMg: 0 };
 }
 
-function getMealSummaryLabel(meal) {
-  const todayFoods = getMealTodayFoods(meal);
-  if (todayFoods.length) {
-    return todayFoods.map(f => `${f.qty}${f.unit === 'un' ? '×' : f.unit} ${f.name.split(' ')[0]}`).join(' + ');
-  }
-  const plannedCombo = meal.slotKey ? getComboForTodaySlot(meal.slotKey) : null;
-  if (plannedCombo) return plannedCombo.name;
-  return meal.customDesc || 'Montar com alimentos';
-}
-
 export function estimateComboNutrition(combo) {
-  const out = { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fiberG: 0, ironMg: 0, calciumMg: 0, potassiumMg: 0, vitCMg: 0 };
-  if (!combo) return out;
-
-  const ings = combo.ingredients || [];
-  let matchedAny = false;
-
-  ings.forEach(ing => {
-    const qty = Number(ing.qty) || 0;
-    if (!qty) return;
-    const unit = String(ing.unit || 'g').toLowerCase();
-    const row = FOOD_NUTRIENTS.find(f => f.re.test(ing.name || ''));
-    if (!row) return;
-    matchedAny = true;
-
-    let factor = 0;
-    let src = row.per100 || row.perUnit;
-    if (row.perUnit && /un|fatia|porç/i.test(unit)) {
-      factor = qty;
-      src = row.perUnit;
-    } else if (row.per100) {
-      const grams = /kg|l$/i.test(unit) ? qty * 1000 : (/colher/i.test(unit) ? qty * 15 : (/un|fatia/i.test(unit) ? qty * 60 : qty));
-      factor = grams / 100;
-      src = row.per100;
-    } else if (row.perUnit) {
-      factor = qty / 50;
-      src = row.perUnit;
-    }
-
-    out.kcal += src.kcal * factor;
-    out.proteinG += src.p * factor;
-    out.carbsG += src.c * factor;
-    out.fatG += src.f * factor;
-    out.fiberG += src.fib * factor;
-    out.ironMg += src.fe * factor;
-    out.calciumMg += src.ca * factor;
-    out.potassiumMg += src.k * factor;
-    out.vitCMg += src.vc * factor;
-  });
-
-  if (!matchedAny) {
-    out.kcal = Number(combo.kcal) || 0;
-    out.proteinG = Number(combo.proteinG) || 0;
-    out.carbsG = Math.round(Math.max(0, (out.kcal - out.proteinG * 4) * 0.62 / 4));
-    out.fatG = Math.round(Math.max(0, (out.kcal - out.proteinG * 4) * 0.38 / 9));
-    out.fiberG = Math.round(out.kcal / 85);
-  } else {
-    if (Number(combo.kcal) > 0 && Math.abs(out.kcal - combo.kcal) > 220) out.kcal = Number(combo.kcal);
-    if (Number(combo.proteinG) > 0 && out.proteinG < 2) out.proteinG = Number(combo.proteinG);
-  }
-
-  return {
-    kcal: Math.round(out.kcal),
-    proteinG: Math.round(out.proteinG),
-    carbsG: Math.round(out.carbsG),
-    fatG: Math.round(out.fatG),
-    fiberG: Math.round(out.fiberG * 10) / 10,
-    ironMg: Math.round(out.ironMg * 10) / 10,
-    calciumMg: Math.round(out.calciumMg),
-    potassiumMg: Math.round(out.potassiumMg),
-    vitCMg: Math.round(out.vitCMg)
-  };
+  if (!combo) return { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fiberG: 0, ironMg: 0, calciumMg: 0, potassiumMg: 0, vitCMg: 0 };
+  const dish = combo.source ? combo : normalizeUserDish(combo);
+  return { ironMg: 0, calciumMg: 0, potassiumMg: 0, vitCMg: 0, ...dishNutrition(dish, 1) };
 }
 
 function sumNutrition(list) {
@@ -278,77 +208,22 @@ function formatQty(qty, unit) {
   return `${String(n).replace('.', ',')} ${unit || 'un'}`;
 }
 
-function classifyAisle(name) {
-  const n = String(name || '').toLowerCase();
-  if (/frango|carne|patinho|acém|músculo|peixe|tilápia|atum|salmão|ovo|porco/.test(n)) return 'Carnes & Ovos';
-  if (/banana|maçã|morango|fruta|salada|alface|tomate|brócolis|legume|batata|mandioquinha|cenoura|abobrinha|cebola|alho|limão|espinafre/.test(n)) return 'Hortifruti';
-  if (/leite|iogurte|queijo|requeijão|ricota|pão|tortilha|rap10/.test(n)) return 'Laticínios & Padaria';
-  return 'Mercearia & Grãos';
-}
-
 export function calcShoppingForRange(range = 'week') {
-  const todayIdx = Math.max(0, DAYS_PT.indexOf(todayDayPT()));
-  const daysList = range === '3days'
-    ? [DAYS_PT[todayIdx], DAYS_PT[(todayIdx + 1) % 7], DAYS_PT[(todayIdx + 2) % 7]]
-    : DAYS_PT;
-
-  const allMap = new Map();
-  const batchMap = new Map();
-  let plannedMealsCount = 0;
-
-  daysList.forEach(day => {
-    const plan = state.diet.weekPlan?.[day];
-    if (!plan) return;
-    MEAL_SLOTS.forEach(slot => {
-      const comboId = plan[slot.key];
-      if (!comboId) return;
-      const combo = state.diet.combos.find(c => c.id === comboId);
-      if (!combo) return;
-      plannedMealsCount++;
-
-      (combo.ingredients || []).forEach(ing => {
-        const name = String(ing.name || '').trim();
-        const qty = Number(ing.qty) || 0;
-        const unit = String(ing.unit || 'g').trim();
-        if (!name || qty <= 0) return;
-
-        const key = `${name.toLowerCase()}__${unit.toLowerCase()}`;
-        const prev = allMap.get(key) || { key, name, unit, qty: 0, aisle: classifyAisle(name), batch: !!ing.batch };
-        prev.qty += qty;
-        allMap.set(key, prev);
-
-        if (ing.batch) {
-          const bPrev = batchMap.get(key) || { key, name, unit, qty: 0 };
-          bPrev.qty += qty;
-          batchMap.set(key, bPrev);
-        }
-      });
-    });
+  const todayIdx = Math.max(0, WEEK_DAYS.indexOf(todayDayPT()));
+  const daysList = range === '3days' ? [0, 1, 2].map((i) => WEEK_DAYS[(todayIdx + i) % 7]) : WEEK_DAYS;
+  const people = Math.max(1, Number(state.diet.household) || 1);
+  const groups = shoppingFromPlan(state, daysList, people);
+  const byAisle = {};
+  groups.forEach((g) => {
+    byAisle[g.aisle] = g.items.map((it) => ({ key: `${it.foodId || it.name}`.toLowerCase(), name: it.name, label: it.label }));
   });
-
-  const byAisle = {
-    'Carnes & Ovos': [],
-    'Hortifruti': [],
-    'Laticínios & Padaria': [],
-    'Mercearia & Grãos': []
-  };
-  Array.from(allMap.values())
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .forEach(it => { (byAisle[it.aisle] ||= []).push(it); });
-
-  return {
-    daysList,
-    plannedMealsCount,
-    byAisle,
-    batchItems: Array.from(batchMap.values()).sort((a, b) => a.name.localeCompare(b.name))
-  };
+  const plannedMealsCount = daysList.reduce((n, d) => n + dayMeals(state, d).filter((m) => m.dish).length, 0);
+  return { daysList, plannedMealsCount, people, byAisle, batchItems: [] };
 }
 
 function getComboForTodaySlot(slotKey) {
-  const todayKey = todayDayPT();
-  const comboId = state.diet.weekPlan?.[todayKey]?.[slotKey] || '';
-  if (!comboId) return null;
-  return state.diet.combos.find(c => c.id === comboId) || null;
+  const entry = state.diet.plan?.[todayDayPT()]?.slots?.[slotKey];
+  return entry?.dishId ? findDish(state, entry.dishId) : null;
 }
 
 function getLatestBio() {
@@ -377,246 +252,6 @@ function estimateTargetsFromBio(bio, goal = 'manter') {
   else if (goal === 'ganhar') kcal = tdee + 300;
   const proteinG = Math.round(w * (goal === 'ganhar' ? 2.0 : 1.8));
   return { kcal, proteinG };
-}
-
-/* ==================== VISUAL DE REFEIÇÕES (ICONE + AURA POR HORÁRIO) ==================== */
-function getMealVisualMeta(meal, idx = 0) {
-  const key = String(meal?.slotKey || '').toLowerCase();
-  const name = String(meal?.name || '').toLowerCase();
-  if (key === 'cafe' || /caf[eé]|manh/.test(name)) {
-    return { ico: 'coffee', color: '#fbbf24', bg: 'rgba(251, 191, 36, 0.15)' };
-  }
-  if (key === 'almoco' || /almo[cç]/.test(name)) {
-    return { ico: 'sun', color: '#3ee8c0', bg: 'rgba(62, 232, 192, 0.15)' };
-  }
-  if (key === 'lanche' || /lanche|tarde|pr[eé]/.test(name)) {
-    return { ico: 'sparkles', color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.15)' };
-  }
-  if (key === 'jantar' || /jantar|noite|ceia/.test(name)) {
-    return { ico: 'moon', color: '#c084fc', bg: 'rgba(192, 132, 252, 0.15)' };
-  }
-  const fallbacks = [
-    { ico: 'utensils', color: '#3ee8c0', bg: 'rgba(62, 232, 192, 0.15)' },
-    { ico: 'flame', color: '#fb7185', bg: 'rgba(251, 113, 133, 0.15)' },
-    { ico: 'coffee', color: '#fbbf24', bg: 'rgba(251, 191, 36, 0.15)' },
-    { ico: 'moon', color: '#c084fc', bg: 'rgba(192, 132, 252, 0.15)' }
-  ];
-  return fallbacks[idx % fallbacks.length];
-}
-
-/* ==================== RENDER: PAINEL LUMINOSO DE CALORIAS & MACROS ==================== */
-function renderNutritionSummaryCard(nut, title = 'Hoje') {
-  const t = state.diet.targets || { kcal: 2100, proteinG: 140, carbsG: 220, fatG: 65, fiberG: 28 };
-  const pct = (v, goal) => Math.min(100, goal ? Math.round((v / goal) * 100) : 0);
-  const kcalPct = pct(nut.kcal, t.kcal);
-  const remKcal = Math.max(0, (Number(t.kcal) || 0) - nut.kcal);
-  const overKcal = nut.kcal > (Number(t.kcal) || 0) ? nut.kcal - (Number(t.kcal) || 0) : 0;
-  const ringR = 42;
-  const ringCirc = 2 * Math.PI * ringR;
-  const ringOffset = ringCirc * (1 - kcalPct / 100);
-
-  return `
-    <div class="diet-hero-stage mb-3">
-      <div class="diet-hero-grid">
-        <button type="button" class="diet-kcal-ring-wrap diet-kcal-ring-btn" data-action="open-tab-config" data-tab="02" aria-label="Editar metas de calorias e macros" title="Editar metas">
-          <svg class="diet-kcal-svg" viewBox="0 0 104 104" aria-hidden="true">
-            <circle class="diet-ring-track" cx="52" cy="52" r="${ringR}" />
-            <circle
-              class="diet-ring-fill ${overKcal > 0 ? 'over' : ''}"
-              cx="52"
-              cy="52"
-              r="${ringR}"
-              stroke-dasharray="${ringCirc.toFixed(2)}"
-              stroke-dashoffset="${ringOffset.toFixed(2)}"
-            />
-          </svg>
-          <div class="diet-kcal-center">
-            <strong class="diet-kcal-val">${nut.kcal}</strong>
-            <span class="diet-kcal-unit">de ${t.kcal}</span>
-            <span class="diet-kcal-rem ${overKcal > 0 ? 'amber' : 'primary'}">
-              ${overKcal > 0 ? `+${overKcal}` : (remKcal === 0 ? 'Meta ✓' : `-${remKcal}`)}
-            </span>
-          </div>
-        </button>
-
-        <div class="diet-macros-stack">
-          <div class="diet-macro-row">
-            <div class="between">
-              <span class="diet-macro-lbl"><i style="background:#3ee8c0"></i>Proteína</span>
-              <span class="tiny mono"><strong>${nut.proteinG}</strong><span class="dim">/${t.proteinG}g</span></span>
-            </div>
-            <div class="diet-macro-bar"><i style="width:${pct(nut.proteinG, t.proteinG)}%;background:#3ee8c0"></i></div>
-          </div>
-
-          <div class="diet-macro-row">
-            <div class="between">
-              <span class="diet-macro-lbl"><i style="background:#38bdf8"></i>Carbo</span>
-              <span class="tiny mono"><strong>${nut.carbsG}</strong><span class="dim">/${t.carbsG}g</span></span>
-            </div>
-            <div class="diet-macro-bar"><i style="width:${pct(nut.carbsG, t.carbsG)}%;background:#38bdf8"></i></div>
-          </div>
-
-          <div class="diet-macro-row">
-            <div class="between">
-              <span class="diet-macro-lbl"><i style="background:#fbbf24"></i>Gordura</span>
-              <span class="tiny mono"><strong>${nut.fatG}</strong><span class="dim">/${t.fatG}g</span></span>
-            </div>
-            <div class="diet-macro-bar"><i style="width:${pct(nut.fatG, t.fatG)}%;background:#fbbf24"></i></div>
-          </div>
-        </div>
-      </div>
-
-      <details class="macro-micros">
-        <summary class="between tiny mono dim" style="cursor:pointer;list-style:none">
-          <span>${esc(title)} · Fibras ${nut.fiberG}/${t.fiberG}g</span>
-          <span class="primary">Micros ▾</span>
-        </summary>
-        <div class="row-wrap mt-2" style="gap:6px">
-          <span class="badge">Fibras ${nut.fiberG}/${t.fiberG}g</span>
-          <span class="badge">Ferro ${nut.ironMg}mg</span>
-          <span class="badge">Cálcio ${nut.calciumMg}mg</span>
-          <span class="badge">Potássio ${nut.potassiumMg}mg</span>
-          <span class="badge">Vit. C ${nut.vitCMg}mg</span>
-        </div>
-      </details>
-    </div>
-  `;
-}
-
-/* ==================== SUB-NAV (4 ABAS CLARAS: HOJE · PRATOS · SEMANA · COMPRAS) ==================== */
-/* ==================== SUB-ABA 1: HUB PRINCIPAL DE DIETA (VISUAL RICO + BARRAS AO VIVO) ==================== */
-function renderTodaySubTab() {
-  const todayDay = todayDayPT();
-  const doneMeals = state.diet.meals.filter(m => m.done);
-  const doneCount = doneMeals.length;
-  const allMealsDone = state.diet.meals.length > 0 && doneCount >= state.diet.meals.length;
-  const consumedNut = sumNutrition(doneMeals.map(estimateMealNutrition));
-  const titleLabel = `${todayDay} · ${doneCount}/${state.diet.meals.length}`;
-  const editMode = !!state.ui.dietEditMode;
-
-  return `
-    <section class="panel panel-hero page-diet-panel page-diet-luminous">
-      <div class="between mb-3" style="gap:8px">
-        <div class="row" style="gap:8px;min-width:0">
-          <div class="sec-title">Dieta</div>
-          <span class="${allMealsDone ? 'done-pill' : 'badge'}" id="diet-done-kicker">${allMealsDone ? 'Concluído ✓' : `${doneCount}/${state.diet.meals.length}`}</span>
-        </div>
-        <div class="row" style="gap:6px;flex-shrink:0">
-          ${editMode ? `<button type="button" class="btn btn-xs btn-primary" data-action="meal-add">+ Refeição</button>` : ''}
-          <button
-            type="button"
-            class="btn btn-icon edit-pencil-btn ${editMode ? 'active' : ''}"
-            data-action="diet-toggle-edit"
-            aria-pressed="${editMode}"
-            aria-label="Modo edição"
-            title="Editar"
-          >${icon('edit', 15)}</button>
-        </div>
-      </div>
-
-      <div id="diet-macro-wrap">
-        ${renderNutritionSummaryCard(consumedNut, titleLabel)}
-      </div>
-
-      <div class="between mb-2">
-        <span class="label mb-0">Refeições de Hoje</span>
-      </div>
-
-      <div class="diet-meal-list">
-        ${state.diet.meals.map((meal, idx) => {
-          const nut = estimateMealNutrition(meal);
-          const hasNut = nut.kcal > 0;
-          const summaryName = getMealSummaryLabel(meal);
-          const vis = getMealVisualMeta(meal, idx);
-
-          return `
-            <article
-              class="diet-meal-card ${meal.done ? 'is-done' : ''}"
-              style="--meal-color:${vis.color};--meal-bg:${vis.bg}"
-            >
-              <button
-                type="button"
-                class="diet-meal-check-wrap"
-                data-action="meal-toggle"
-                data-id="${esc(meal.id)}"
-                aria-label="Marcar ${esc(meal.name)}"
-                aria-pressed="${meal.done}"
-              >
-                <span class="diet-meal-orb">${meal.done ? icon('check', 16) : icon(vis.ico, 16)}</span>
-              </button>
-
-              <button
-                type="button"
-                class="diet-meal-main"
-                data-action="meal-swap-sheet"
-                data-id="${esc(meal.id)}"
-              >
-                <div class="diet-meal-top">
-                  <strong class="diet-meal-title trunc-1">${esc(meal.name)}</strong>
-                  <span class="diet-meal-time">${esc(meal.time)}</span>
-                </div>
-                <div class="diet-meal-summary trunc-1">${esc(summaryName)}</div>
-                <div class="diet-meal-macros">
-                  ${hasNut
-                    ? `<span class="diet-kcal-chip">${nut.kcal} kcal</span><span class="diet-prot-chip">${nut.proteinG}g P</span>${nut.carbsG ? `<span class="tiny mono dim">${nut.carbsG}g C</span>` : ''}`
-                    : `<span class="tiny primary">Toque para montar +</span>`}
-                </div>
-              </button>
-
-              <div class="diet-meal-side">
-                ${editMode ? `
-                  <button type="button" class="btn btn-icon" data-action="meal-edit" data-id="${esc(meal.id)}" aria-label="Editar refeição">${icon('edit', 13)}</button>
-                  <button type="button" class="btn btn-icon danger" data-action="meal-del" data-id="${esc(meal.id)}" aria-label="Remover refeição">${icon('trash', 13)}</button>
-                ` : `
-                  <button type="button" class="btn btn-icon" data-action="meal-swap-sheet" data-id="${esc(meal.id)}" aria-label="Editar alimentos">${icon('plus', 14)}</button>
-                `}
-              </div>
-            </article>
-          `;
-        }).join('')}
-      </div>
-
-      <!-- ATALHOS EM GRID 2x2 -->
-      <div class="hub-grid mt-3">
-        <button type="button" class="hub-tile" data-action="diet-sub" data-sub="cardapio">
-          <span class="hub-tile-ico">${icon('utensils', 15)}</span>
-          <span class="hub-tile-body">
-            <span class="hub-tile-title">Pratos</span>
-          </span>
-        </button>
-
-        <button type="button" class="hub-tile" data-action="diet-sub" data-sub="plan">
-          <span class="hub-tile-ico">${icon('calendar', 15)}</span>
-          <span class="hub-tile-body">
-            <span class="hub-tile-title">Semana</span>
-          </span>
-        </button>
-
-        <button type="button" class="hub-tile" data-action="diet-sub" data-sub="prep">
-          <span class="hub-tile-ico">${icon('check', 15)}</span>
-          <span class="hub-tile-body">
-            <span class="hub-tile-title">Compras</span>
-          </span>
-        </button>
-
-        <button type="button" class="hub-tile" data-action="diet-sub" data-sub="conteudos">
-          <span class="hub-tile-ico">${icon('link', 15)}</span>
-          <span class="hub-tile-body">
-            <span class="hub-tile-title">Conteúdos</span>
-          </span>
-        </button>
-
-        <button type="button" class="hub-tile hub-tile-wide" data-action="diet-open-generator">
-          <span class="hub-tile-ico">${icon('sparkles', 15)}</span>
-          <span class="hub-tile-body">
-            <span class="hub-tile-title">Gerar Plano</span>
-          </span>
-          <span class="dim" style="margin-left:auto">${icon('chevronRight', 14)}</span>
-        </button>
-      </div>
-    </section>
-    ${renderBodyStreakWidget('diet')}
-  `;
 }
 
 /* ==================== SUB-ABA: CONTEÚDOS / REFERÊNCIAS (DIETA) ==================== */
@@ -681,182 +316,6 @@ function openDietLinkModal(item, render) {
   };
 }
 
-/* ==================== SUB-ABA 2: SEMANA (DIA A DIA LIMPO SEM 7 COLUNAS ESPREMIDAS) ==================== */
-function renderPlanSubTab(subNav) {
-  const activeDay = DAYS_PT.includes(state.ui.dietPlanDay) ? state.ui.dietPlanDay : todayDayPT();
-  const todayDay = todayDayPT();
-  const slot = state.diet.weekPlan[activeDay] || { cafe: '', almoco: '', lanche: '', jantar: '' };
-  const dayCombos = MEAL_SLOTS.map(ms => state.diet.combos.find(c => c.id === slot[ms.key])).filter(Boolean);
-  const dayNut = sumNutrition(dayCombos.map(estimateComboNutrition));
-
-  const comboOptionsForCategory = (category, selectedId) => {
-    const primary = state.diet.combos.filter(c => c.category === category);
-    const others = state.diet.combos.filter(c => c.category !== category);
-    return (
-      `<option value="">Livre / Sem prato definido</option>` +
-      primary.map(c => `<option value="${esc(c.id)}" ${selectedId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('') +
-      (others.length ? `<optgroup label="Outros pratos">${others.map(c => `<option value="${esc(c.id)}" ${selectedId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>` : '')
-    );
-  };
-
-  return `
-    ${subNav}
-    <section class="panel page-diet-panel">
-      <div class="between mb-3" style="gap:8px">
-        <div class="row" style="gap:8px">
-          <button type="button" class="btn btn-icon" data-action="diet-sub" data-sub="today" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title">Semana</div>
-        </div>
-        <div class="row" style="gap:4px">
-          <button type="button" class="btn btn-xs btn-cyan" data-action="diet-autofill" data-mode="weekdays">Seg–Sex</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="diet-autofill" data-mode="week">Todos</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="diet-autofill" data-mode="random">↻ Variar</button>
-        </div>
-      </div>
-
-      <!-- Seletor horizontal dos 7 dias -->
-      <div class="day-pill-strip mb-3" role="tablist" aria-label="Dias da semana">
-        ${DAYS_PT.map(day => {
-          const dSlot = state.diet.weekPlan[day] || {};
-          const count = MEAL_SLOTS.filter(ms => dSlot[ms.key]).length;
-          const isAct = day === activeDay;
-          const isTod = day === todayDay;
-          return `
-            <button type="button" role="tab" aria-selected="${isAct}" class="day-pill-btn ${isAct ? 'active' : ''}" data-action="diet-plan-day" data-day="${day}">
-              <span class="day-pill-name">${day}${isTod ? '•' : ''}</span>
-              <span class="day-pill-count">${count}/4</span>
-            </button>
-          `;
-        }).join('')}
-      </div>
-
-      <div class="between mb-3" style="padding:10px 12px;background:var(--surface-2);border-radius:var(--radius-md)">
-        <strong class="small">${activeDay}${activeDay === todayDay ? ' · Hoje' : ''}</strong>
-        <span class="tiny mono ${dayNut.kcal ? 'primary' : 'dim'}">${dayNut.kcal ? `${dayNut.kcal} kcal · ${dayNut.proteinG}g P` : 'Dia livre'}</span>
-      </div>
-
-      <div class="col" style="gap:10px">
-        ${MEAL_SLOTS.map(ms => {
-          const chosen = state.diet.combos.find(c => c.id === slot[ms.key]);
-          const nut = chosen ? estimateComboNutrition(chosen) : null;
-          return `
-            <div class="card col" style="gap:6px">
-              <div class="between">
-                <span class="tiny mono primary bold">${esc(ms.fullLabel.toUpperCase())}</span>
-                ${nut ? `<span class="tiny mono muted">${nut.kcal} kcal · ${nut.proteinG}g P</span>` : `<span class="tiny dim">Livre</span>`}
-              </div>
-              <select class="select" aria-label="${ms.fullLabel} ${activeDay}" data-action="diet-slot" data-day="${activeDay}" data-meal="${ms.key}">
-                ${comboOptionsForCategory(ms.category, slot[ms.key])}
-              </select>
-            </div>
-          `;
-        }).join('')}
-      </div>
-    </section>
-  `;
-}
-
-/* ==================== SUB-ABA 3: PRATOS (UNIFICA MEUS PRATOS + EXPLORAR RECEITAS) ==================== */
-function renderCardapioSubTab(subNav) {
-  const mode = state.ui.dietPratosMode === 'explore' ? 'explore' : 'mine';
-  const catFilter = state.ui.recipeCatFilter || 'all';
-  const search = String(state.ui.recipeSearch || '').trim().toLowerCase();
-
-  const myList = state.diet.combos.filter(c => {
-    if (catFilter !== 'all' && c.category !== catFilter) return false;
-    if (search) {
-      const hay = `${c.name} ${(c.ingredients || []).map(i => i.name).join(' ')}`.toLowerCase();
-      if (!hay.includes(search)) return false;
-    }
-    return true;
-  });
-
-  const exploreList = RECIPE_POOL.filter(r => {
-    if (catFilter !== 'all' && r.category !== catFilter) return false;
-    if (search) {
-      const hay = `${r.name} ${r.prepNote} ${(r.ingredients || []).map(i => i.name).join(' ')}`.toLowerCase();
-      if (!hay.includes(search)) return false;
-    }
-    return true;
-  });
-
-  return `
-    <section class="panel page-diet-panel">
-      <div class="between mb-3" style="gap:8px">
-        <div class="row" style="gap:8px">
-          <button type="button" class="btn btn-icon" data-action="diet-sub" data-sub="today" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title">Pratos & Receitas</div>
-        </div>
-        <button type="button" class="btn btn-sm btn-primary" data-action="combo-add">+ Prato</button>
-      </div>
-
-      <!-- Alternador claro: Meus Pratos vs Explorar Receitas -->
-      <div class="seg-control mb-3" role="tablist">
-        <button type="button" role="tab" aria-selected="${mode === 'mine'}" class="seg-option ${mode === 'mine' ? 'active' : ''}" data-action="diet-pratos-mode" data-mode="mine">Meus Pratos (${state.diet.combos.length})</button>
-        <button type="button" role="tab" aria-selected="${mode === 'explore'}" class="seg-option ${mode === 'explore' ? 'active' : ''}" data-action="diet-pratos-mode" data-mode="explore">Explorar (${RECIPE_POOL.length})</button>
-      </div>
-
-      <!-- Busca única + Filtro por refeição -->
-      <div class="notes-search-wrap mb-2">
-        <span class="notes-search-ico" aria-hidden="true">${icon('search', 14)}</span>
-        <input class="input notes-search-inp" id="diet-rec-search" value="${esc(state.ui.recipeSearch || '')}" placeholder="Buscar prato ou ingrediente..." data-action="diet-rec-search">
-      </div>
-
-      <div class="notes-tags-strip mb-3">
-        ${[['all', 'Todos'], ['cafe', 'Café'], ['principal', 'Almoço / Jantar'], ['lanche', 'Lanche']].map(([id, lbl]) => `
-          <button type="button" class="notes-tag-pill ${catFilter === id ? 'active' : ''}" data-action="diet-rec-cat" data-cat="${id}">${lbl}</button>
-        `).join('')}
-      </div>
-
-      ${mode === 'mine' ? `
-        <div class="list-stack">
-          ${myList.map(combo => {
-            const nut = estimateComboNutrition(combo);
-            return renderSwipeRow({
-              id: combo.id,
-              surfaceAttrs: `data-action="open-kitchen-mode" data-id="${esc(combo.id)}" role="button" tabindex="0"`,
-              titleHtml: esc(combo.name),
-              metaHtml: `<span class="primary">${nut.kcal} kcal</span><span class="meta-sep">·</span><span>${nut.proteinG}g P</span><span class="meta-sep">·</span><span>${CATEGORY_LABELS[combo.category] || 'Prato'}</span>`,
-              trailingHtml: `<span class="dim">${icon('flame', 14)}</span>`,
-              leftActions: [
-                { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'combo-edit', attrs: { id: combo.id } },
-                { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'combo-del', attrs: { id: combo.id } }
-              ]
-            });
-          }).join('') || `
-            <div class="empty-state-box">
-              <div class="empty-state-title">Nenhum prato encontrado</div>
-              <button type="button" class="btn btn-sm btn-cyan mt-2" data-action="diet-pratos-mode" data-mode="explore">Explorar Receitas →</button>
-            </div>
-          `}
-        </div>
-      ` : `
-        <div class="list-stack">
-          ${exploreList.map(r => {
-            const alreadyAdded = state.diet.combos.some(c => c.name.toLowerCase() === r.name.toLowerCase());
-            const nut = estimateComboNutrition(r);
-            return renderSwipeRow({
-              id: r.id,
-              surfaceAttrs: `data-action="open-kitchen-mode" data-id="${esc(r.id)}" role="button" tabindex="0"`,
-              titleHtml: esc(r.name),
-              metaHtml: `<span>${r.timeMin}m</span><span class="meta-sep">·</span><span class="primary">${nut.kcal} kcal · ${nut.proteinG}g P</span><span class="meta-sep">·</span><span>${CATEGORY_LABELS[r.category]}</span>`,
-              trailingHtml: `<button type="button" class="btn btn-xs ${alreadyAdded ? 'btn-ghost' : 'btn-cyan'}" data-action="recipe-add-combo" data-id="${esc(r.id)}">${alreadyAdded ? '✓ Salvo' : '+ Salvar'}</button>`,
-              rightSwipe: {
-                label: alreadyAdded ? 'Cozinhar' : 'Salvar',
-                ico: alreadyAdded ? 'flame' : 'plus',
-                tone: 'accent',
-                action: alreadyAdded ? 'open-kitchen-mode' : 'recipe-add-combo',
-                attrs: { id: r.id }
-              },
-              showDesktopMore: false
-            });
-          }).join('') || `<p class="tiny muted">Nenhuma receita encontrada.</p>`}
-        </div>
-      `}
-    </section>
-  `;
-}
-
 /* ==================== SUB-ABA 5: COMPRAS (ESTILO APPLE REMINDERS) ==================== */
 function renderPrepSubTab(subNav) {
   const range = state.ui.shopRange === '3days' ? '3days' : 'week';
@@ -865,11 +324,9 @@ function renderPrepSubTab(subNav) {
 
   return `
     <section class="panel page-diet-panel">
+      ${renderDietHeader('prep', { pencil: false })}
       <div class="between mb-3" style="gap:8px">
-        <div class="row" style="gap:8px">
-          <button type="button" class="btn btn-icon" data-action="diet-sub" data-sub="today" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title">Compras</div>
-        </div>
+        <span class="tiny muted">${calc.plannedMealsCount} refeições planejadas${calc.people > 1 ? ` · ${calc.people} pessoas` : ''}</span>
         <div class="row" style="gap:4px">
           <button type="button" class="btn btn-xs ${range === '3days' ? 'btn-cyan' : 'btn-ghost'}" data-action="shop-range" data-range="3days">3 dias</button>
           <button type="button" class="btn btn-xs ${range === 'week' ? 'btn-cyan' : 'btn-ghost'}" data-action="shop-range" data-range="week">Semana</button>
@@ -893,7 +350,7 @@ function renderPrepSubTab(subNav) {
                     <button type="button" class="shop-rem-row ${done ? 'is-done' : ''}" data-action="shop-auto-toggle" data-name="${esc(item.key)}" aria-pressed="${done}">
                       <span class="chk ${done ? 'on' : ''}" aria-hidden="true">${done ? '✓' : ''}</span>
                       <span class="list-row-title flex-1" style="text-align:left">${esc(item.name)}</span>
-                      <span class="tiny mono primary">${esc(formatQty(item.qty, item.unit))}</span>
+                      <span class="tiny mono primary">${esc(item.label || formatQty(item.qty, item.unit))}</span>
                     </button>
                   `;
                 }).join('')}
@@ -941,7 +398,7 @@ function renderPrepSubTab(subNav) {
                 <button type="button" class="shop-rem-row ${done ? 'is-done' : ''}" data-action="shop-auto-toggle" data-name="${esc(pKey)}" aria-pressed="${done}">
                   <span class="chk ${done ? 'on' : ''}" aria-hidden="true">${done ? '✓' : ''}</span>
                   <span class="list-row-title flex-1" style="text-align:left">${esc(item.name)}</span>
-                  <span class="tiny mono primary">${esc(formatQty(item.qty, item.unit))}</span>
+                  <span class="tiny mono primary">${esc(item.label || formatQty(item.qty, item.unit))}</span>
                 </button>
               `;
             }).join('')}
@@ -1034,83 +491,21 @@ export function renderBioimpedancePanel() {
 }
 
 export function renderDieta() {
-  const rawSub = state.subTabs.diet || 'today';
-  if (rawSub === 'cardapio' || rawSub === 'recipes') return renderCardapioSubTab('');
-  if (rawSub === 'plan' || rawSub === 'week') return renderPlanSubTab('');
-  if (rawSub === 'prep') return renderPrepSubTab('');
-  if (rawSub === 'conteudos') return renderDietContentsSubTab();
-  return renderTodaySubTab();
+  const sub = state.subTabs.diet || 'today';
+  if (sub === 'cardapio' || sub === 'recipes') return renderDietCatalog();
+  if (sub === 'plan' || sub === 'week') return renderDietWeek();
+  if (sub === 'prep') return renderPrepSubTab('');
+  if (sub === 'conteudos') return renderDietContentsSubTab();
+  return renderDietToday({ loggedNutrition: loggedMealNutrition }) + renderBodyStreakWidget('diet');
 }
 
-/* ==================== MODAL: MONTAR OPÇÃO DE CARDÁPIO A PARTIR DE RECEITAS ==================== */
-function openComboFromRecipeModal(defaultCat = 'cafe', render = () => {}) {
-  const cat = ['cafe', 'principal', 'lanche'].includes(defaultCat) ? defaultCat : 'cafe';
-  openModal(
-    `Montar Opção de ${CATEGORY_LABELS[cat]} com Receitas`,
-    `
-      <div class="col">
-        <div class="field mb-0">
-          <label class="label">Categoria da opção</label>
-          <select class="select" id="cfr-cat">
-            <option value="cafe" ${cat === 'cafe' ? 'selected' : ''}>Café da Manhã</option>
-            <option value="principal" ${cat === 'principal' ? 'selected' : ''}>Almoço / Jantar</option>
-            <option value="lanche" ${cat === 'lanche' ? 'selected' : ''}>Lanche</option>
-          </select>
-        </div>
-        <div class="col" id="cfr-list" style="gap:5px;max-height:260px;overflow-y:auto">
-          ${RECIPE_POOL.map(r => {
-            const nut = estimateComboNutrition(r);
-            return `
-              <label class="kt-ing-row" style="justify-content:space-between">
-                <span class="row" style="gap:8px">
-                  <input type="checkbox" value="${esc(r.id)}" data-cfr-chk>
-                  <span class="small">${esc(r.name)}</span>
-                </span>
-                <span class="tiny mono primary">${nut.kcal} kcal · ${nut.proteinG}g P</span>
-              </label>
-            `;
-          }).join('')}
-        </div>
-        <div class="field mb-0">
-          <label class="label">Nome personalizado (opcional)</label>
-          <input class="input" id="cfr-name" placeholder="Deixe vazio para juntar automaticamente os nomes">
-        </div>
-      </div>
-    `,
-    `
-      <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
-      <button type="button" class="btn btn-primary" id="cfr-save">Salvar no Cardápio</button>
-    `
-  );
-
-  document.getElementById('cfr-save').onclick = () => {
-    const checkedIds = Array.from(document.querySelectorAll('[data-cfr-chk]:checked')).map(el => el.value);
-    if (!checkedIds.length) return toast('Selecione pelo menos uma receita.', 'amber');
-    const chosen = checkedIds.map(id => RECIPE_POOL.find(r => r.id === id)).filter(Boolean);
-    const mergedIngredients = chosen.flatMap(r => structuredClone(r.ingredients || []));
-    const mergedSteps = chosen.flatMap(r => r.steps || []);
-    const mergedTimers = chosen.flatMap(r => r.timers || []);
-    const nut = estimateComboNutrition({ ingredients: mergedIngredients });
-    const customName = document.getElementById('cfr-name')?.value.trim();
-
-    state.diet.combos.push({
-      id: uid('cb'),
-      name: customName || chosen.map(r => r.name).join(' + '),
-      category: document.getElementById('cfr-cat')?.value || cat,
-      kcal: nut.kcal,
-      proteinG: nut.proteinG,
-      prepNote: chosen.map(r => r.prepNote).filter(Boolean).join(' · '),
-      ingredients: mergedIngredients,
-      steps: mergedSteps,
-      timers: mergedTimers
-    });
-    saveState();
-    playSfx('pop');
-    closeModal();
-    render();
-    toast('Opção adicionada ao Cardápio!', 'emerald');
-  };
+/** Refeição livre com alimentos registrados hoje: soma o que foi registrado. */
+function loggedMealNutrition(meal) {
+  const foods = getMealTodayFoods(meal);
+  return foods.length ? sumNutrition(foods.map(estimateFoodItemNutrition)) : null;
 }
+
+CLICK_FALLBACK.freeMeal = (meal, render) => openMealFoodBuilderModal(meal, render);
 
 /* ==================== MODAIS: GERADOR DE DIETA, BIO, COMBO, REFEIÇÃO ==================== */
 function applyGeneratedCombosAndFillWeek(combos, render) {
@@ -1132,13 +527,10 @@ function applyGeneratedCombosAndFillWeek(combos, render) {
     addedIds[cat].push(id);
   });
 
-  DAYS_PT.forEach((day, idx) => {
-    state.diet.weekPlan[day] = {
-      cafe: addedIds.cafe.length ? addedIds.cafe[idx % addedIds.cafe.length] : (state.diet.weekPlan[day]?.cafe || ''),
-      almoco: addedIds.principal.length ? addedIds.principal[idx % addedIds.principal.length] : (state.diet.weekPlan[day]?.almoco || ''),
-      lanche: addedIds.lanche.length ? addedIds.lanche[idx % addedIds.lanche.length] : (state.diet.weekPlan[day]?.lanche || ''),
-      jantar: addedIds.principal.length ? addedIds.principal[(idx + 1) % addedIds.principal.length] : (state.diet.weekPlan[day]?.jantar || '')
-    };
+  WEEK_DAYS.forEach((day, idx) => {
+    const at = (list, i) => (list.length ? list[i % list.length] : '');
+    [['cafe', at(addedIds.cafe, idx)], ['almoco', at(addedIds.principal, idx)], ['lanche', at(addedIds.lanche, idx)], ['jantar', at(addedIds.principal, idx + 1)]]
+      .forEach(([slot, id]) => { if (id) setSlot(day, slot, { dishId: id, portion: 1 }); });
   });
 
   saveState();
@@ -1300,63 +692,6 @@ function openBioModal(render) {
     closeModal();
     render();
     toast('Bioimpedância registrada!', 'emerald');
-  };
-}
-
-function serializeIngredients(ingredients) {
-  return (ingredients || []).map(i => `${i.name} | ${i.qty} | ${i.unit || 'g'}${i.batch ? ' | lote' : ''}`).join('\n');
-}
-
-function parseIngredientsText(text, defaultBatch) {
-  return String(text || '').split('\n').map(l => l.trim()).filter(Boolean).map(line => {
-    const parts = line.split('|').map(p => p.trim());
-    return {
-      name: parts[0] || '',
-      qty: Math.max(0, Number(String(parts[1] || '1').replace(',', '.')) || 1),
-      unit: parts[2] || 'g',
-      batch: parts[3] ? /lote|prep|sim|true/i.test(parts[3]) : defaultBatch
-    };
-  }).filter(i => i.name);
-}
-
-function openComboModal(combo, render) {
-  const cat = combo?.category || 'principal';
-  openModal(
-    combo ? 'Editar Opção' : 'Nova Opção Manual',
-    `
-      <div class="grid-2">
-        <div class="field"><label class="label">Nome</label><input class="input" id="fc-nm" value="${esc(combo ? combo.name : '')}"></div>
-        <div class="field"><label class="label">Categoria</label><select class="select" id="fc-cat"><option value="cafe" ${cat === 'cafe' ? 'selected' : ''}>Café da Manhã</option><option value="principal" ${cat === 'principal' ? 'selected' : ''}>Almoço / Jantar</option><option value="lanche" ${cat === 'lanche' ? 'selected' : ''}>Lanche</option></select></div>
-      </div>
-      <div class="field"><label class="label">Ingredientes (Nome | Qtd | Unidade | lote)</label><textarea class="textarea mono" style="min-height:95px;font-size:12px" id="fc-ing">${esc(combo ? serializeIngredients(combo.ingredients) : '')}</textarea></div>
-      <div class="field"><label class="label">Passos (um por linha)</label><textarea class="textarea" style="min-height:65px" id="fc-steps">${esc(combo && Array.isArray(combo.steps) ? combo.steps.join('\n') : '')}</textarea></div>
-      <div class="field mb-0"><label class="label">Dica rápida</label><input class="input" id="fc-note" value="${esc(combo ? combo.prepNote : '')}"></div>
-    `,
-    `<button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button><button type="button" class="btn btn-primary" id="fc-save">Salvar</button>`
-  );
-
-  document.getElementById('fc-save').onclick = () => {
-    const name = document.getElementById('fc-nm').value.trim();
-    if (!name) return toast('Informe o nome.', 'amber');
-    const category = document.getElementById('fc-cat').value;
-    const ingredients = parseIngredientsText(document.getElementById('fc-ing').value, category === 'principal');
-    const nut = estimateComboNutrition({ ingredients });
-    const payload = {
-      name,
-      category,
-      kcal: nut.kcal,
-      proteinG: nut.proteinG,
-      prepNote: document.getElementById('fc-note').value.trim(),
-      steps: document.getElementById('fc-steps').value.split('\n').map(s => s.trim()).filter(Boolean),
-      ingredients
-    };
-    if (combo) Object.assign(combo, payload);
-    else state.diet.combos.push({ id: uid('cb'), timers: [], ...payload });
-    saveState();
-    playSfx('pop');
-    closeModal();
-    render();
-    toast('Opção salva no Cardápio!', 'emerald');
   };
 }
 
@@ -1764,21 +1099,8 @@ export function openMealFoodBuilderModal(meal, render = () => {}, { isQuick = fa
 const CLICK_ACTIONS = {
   'diet-quick-food-open': (_, render) => openMealFoodBuilderModal(null, render, { isQuick: true }),
   'diet-sub': (el, render) => { state.subTabs.diet = el.dataset.sub; playSfx('click'); saveState(); render(); },
-  'diet-plan-day': (el, render) => { state.ui.dietPlanDay = el.dataset.day; playSfx('click'); render(); },
-  'diet-pratos-mode': (el, render) => { state.ui.dietPratosMode = el.dataset.mode; playSfx('click'); render(); },
   'diet-open-generator': (_, render) => openDietGeneratorModal(render),
   'diet-open-ideas': (_, render) => openDietGeneratorModal(render),
-  'diet-rec-cat': (el, render) => { state.ui.recipeCatFilter = el.dataset.cat; render(); },
-  'combo-from-recipe': (el, render) => openComboFromRecipeModal(el?.dataset?.cat || 'cafe', render),
-  'recipe-add-combo': (el, render) => {
-    const rec = RECIPE_POOL.find(r => r.id === el.dataset.id);
-    if (!rec) return;
-    state.diet.combos.push({ id: uid('cb'), ...structuredClone(rec) });
-    saveState();
-    playSfx('pop');
-    render();
-    toast(`"${rec.name}" adicionada ao Cardápio!`, 'emerald');
-  },
   'bio-add': (_, render) => openBioModal(render),
   'bio-del': (el, render) => { state.diet.bioimpedance = (state.diet.bioimpedance || []).filter(b => b.id !== el.dataset.id); saveState(); render(); },
   'shop-range': (el, render) => { state.ui.shopRange = el.dataset.range; playSfx('click'); saveState(); render(); },
@@ -1790,7 +1112,7 @@ const CLICK_ACTIONS = {
       if (!items.length) return;
       lines.push(`*${aisle}*`);
       items.forEach(it => {
-        if (!state.diet.shoppingAutoDone[it.key]) lines.push(`- ${it.name}: ${formatQty(it.qty, it.unit)}`);
+        if (!state.diet.shoppingAutoDone[it.key]) lines.push(`- ${it.name}: ${it.label || formatQty(it.qty, it.unit)}`);
       });
       lines.push('');
     });
@@ -1800,38 +1122,6 @@ const CLICK_ACTIONS = {
       extras.forEach(x => lines.push(`- ${x.text}`));
     }
     safeCopy(lines.join('\n'), 'Lista de mercado copiada para colar no WhatsApp!');
-  },
-  'diet-autofill': (el, render) => {
-    const mode = el.dataset.mode;
-    const cafes = state.diet.combos.filter(c => c.category === 'cafe');
-    const princs = state.diet.combos.filter(c => c.category === 'principal');
-    const lanches = state.diet.combos.filter(c => c.category === 'lanche');
-    const pick = (arr, idx) => !arr.length ? '' : (mode === 'random' ? arr[Math.floor(Math.random() * arr.length)].id : arr[idx % arr.length].id);
-    const daysToFill = mode === 'weekdays' ? 5 : 7;
-    DAYS_PT.forEach((day, idx) => {
-      state.diet.weekPlan[day] = idx < daysToFill
-        ? { cafe: pick(cafes, idx), almoco: pick(princs, idx), lanche: pick(lanches, idx), jantar: pick(princs, idx + 1) }
-        : { cafe: pick(cafes, idx), almoco: '', lanche: '', jantar: '' };
-    });
-    saveState();
-    playSfx('pop');
-    render();
-    toast('Semana preenchida!', 'emerald');
-  },
-  'combo-add': (_, render) => openComboModal(null, render),
-  'combo-edit': (el, render) => openComboModal(state.diet.combos.find(c => c.id === el.dataset.id), render),
-  'combo-del': (el, render) => {
-    const idx = state.diet.combos.findIndex(c => c.id === el.dataset.id);
-    if (idx < 0) return;
-    const [removed] = state.diet.combos.splice(idx, 1);
-    saveState();
-    render();
-    toastUndo(`"${removed.name}" removido.`, () => {
-      state.diet.combos.splice(Math.min(idx, state.diet.combos.length), 0, removed);
-      saveState();
-      render();
-      toast('Opção restaurada!', 'emerald');
-    });
   },
   'shop-auto-toggle': (el, render) => {
     const key = el.dataset.name;
@@ -1892,35 +1182,8 @@ const CLICK_ACTIONS = {
     reflectSyncToTasks('meal', meal.id, meal.done);
     haptic(meal.done ? 'success' : 'light');
     playSfx(meal.done ? 'check' : 'uncheck');
+    if (meal.done && state.diet.meals.every(m => m.done)) playSfx('complete');
     saveState();
-
-    const kicker = document.getElementById('diet-done-kicker');
-    const card = el.closest('.diet-meal-card') || el.closest('.swipe-row');
-    const macroWrap = document.getElementById('diet-macro-wrap');
-    if (kicker && card) {
-      card.classList.toggle('is-done', meal.done);
-      const orb = card.querySelector('.diet-meal-orb');
-      if (orb) {
-        const idx = state.diet.meals.findIndex(m => m.id === meal.id);
-        const vis = getMealVisualMeta(meal, Math.max(0, idx));
-        orb.innerHTML = meal.done ? icon('check', 16) : icon(vis.ico, 16);
-      }
-      const btn = card.querySelector('.diet-meal-check-wrap') || el;
-      btn?.setAttribute('aria-pressed', String(meal.done));
-      const doneMeals = state.diet.meals.filter(m => m.done);
-      const allDone = state.diet.meals.length > 0 && doneMeals.length >= state.diet.meals.length;
-      kicker.className = allDone ? 'done-pill' : 'badge';
-      kicker.textContent = allDone ? 'Concluído ✓' : `${doneMeals.length}/${state.diet.meals.length}`;
-      if (allDone && meal.done) playSfx('complete');
-      if (macroWrap) {
-        const consumedNut = sumNutrition(doneMeals.map(estimateMealNutrition));
-        macroWrap.innerHTML = renderNutritionSummaryCard(
-          consumedNut,
-          `${todayDayPT()} · ${doneMeals.length}/${state.diet.meals.length}`
-        );
-      }
-      return;
-    }
     render();
   },
   'diet-toggle-edit': (_, render) => {
@@ -1966,27 +1229,14 @@ const CLICK_ACTIONS = {
 };
 
 export function handleDietaClick(act, el, render) {
+  if (handleDietPlannerClick(act, el, render)) return true;
   return dispatchAction(CLICK_ACTIONS, act, el, render);
 }
 
 export function handleDietaChange(act, el, render) {
-  if (act === 'diet-slot') {
-    const day = el.dataset.day;
-    const meal = el.dataset.meal;
-    state.diet.weekPlan[day] = state.diet.weekPlan[day] || { cafe: '', almoco: '', lanche: '', jantar: '' };
-    state.diet.weekPlan[day][meal] = el.value;
-    saveState();
-    render();
-    return true;
-  }
-  return false;
+  return handleDietPlannerChange(act, el, render);
 }
 
 export function handleDietaInput(act, el, render) {
-  if (act === 'diet-rec-search') {
-    state.ui.recipeSearch = el.value;
-    render(); // render() devolve foco e posição do cursor ao campo
-    return true;
-  }
-  return false;
+  return handleDietPlannerInput(act, el, render);
 }
