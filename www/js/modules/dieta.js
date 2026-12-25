@@ -21,7 +21,7 @@ import { playSfx } from '../services/sound.js';
 import { RECIPE_POOL } from '../services/recipePool.js';
 import { haptic } from '../services/permissions.js';
 import { renderSwipeRow } from '../services/swipe.js';
-import { renderBodyStreakWidget } from './rotina.js';
+import { renderBodyStreakWidget } from './dados.js';
 import {
   hasGeminiKey,
   callGeminiAPI,

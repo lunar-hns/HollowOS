@@ -30,7 +30,7 @@ import { hasGeminiKey, callGeminiAPI } from '../services/ai.js';
 import { playSfx } from '../services/sound.js';
 import { getTodayScheduledWorkout } from '../services/sessionBuilders.js';
 import { haptic } from '../services/permissions.js';
-import { renderBodyStreakWidget } from './rotina.js';
+import { renderBodyStreakWidget } from './dados.js';
 
 const POOL_GROUPS = [
   'Todos', 'Peitoral', 'Costas', 'Ombro', 'Bíceps', 'Tríceps',

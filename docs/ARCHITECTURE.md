@@ -51,7 +51,7 @@ www/
     │   ├── themes.js, wallpaper.js, swipe.js, touchFx.js, tabConfig.js
     │   ├── ai.js, ocr.js, weather.js, trackers.js
     │   └── exercisePool.js, exerciseDemos.js, recipePool.js, sync.js
-    └── modules/            # Uma tela por arquivo: rotina, saude, noticias, dieta, estudos, treino, mente, diario, projetos, vida, contato, revisao (revisão semanal)
+    └── modules/            # Uma tela por arquivo: rotina, saude, noticias, dieta, estudos, treino, mente, diario, projetos, vida, contato, revisao (revisão semanal), dados (estatísticas e sequências), rotinaModais
 ```
 
 ## Desenvolvimento

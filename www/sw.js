@@ -39,6 +39,8 @@ const APP_SHELL = [
   './js/modules/projetos.js',
   './js/modules/revisao.js',
   './js/modules/rotina.js',
+  './js/modules/dados.js',
+  './js/modules/rotinaModais.js',
   './js/modules/saude.js',
   './js/modules/treino.js',
   './js/modules/vida.js',

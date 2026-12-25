@@ -228,6 +228,27 @@ test('texto digitado sobrevive a um render em segundo plano', async () => {
   await ctx.close();
 });
 
+test('modais da Rotina abrem sem erro (sono, refeições, tarefa avulsa, rotina)', async () => {
+  const ctx = await browser.newContext();
+  const { page, errors } = await openApp(ctx, server.url);
+  const titles = await page.evaluate(async () => {
+    const { handleRotinaClick } = await import('./js/modules/rotina.js');
+    const { closeModal } = await import('./js/ui.js');
+    const S = await import('./js/state.js');
+    const out = [];
+    const fake = (dataset = {}) => ({ dataset, closest: () => null, getAttribute: () => null });
+    for (const [act, ds] of [['sleep-log-open'], ['hoje-meals-modal'], ['standalone-task-add'], ['routine-add'], ['routine-edit', { id: S.state.routines[0]?.id }]]) {
+      handleRotinaClick(act, fake(ds), () => {});
+      out.push(document.getElementById('modal-backdrop').classList.contains('hidden') ? `${act}: não abriu` : document.querySelector('.modal-title')?.textContent);
+      closeModal();
+    }
+    return out;
+  });
+  assert.equal(titles.filter((t) => !t || t.includes('não abriu')).length, 0, titles.join(' | '));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('abre offline pelo service worker', async () => {
   const ctx = await browser.newContext();
   const { page } = await openApp(ctx, server.url);

@@ -20,7 +20,7 @@ import {
 } from '../services/trackers.js';
 import { fetchWeatherForDate } from '../services/weather.js';
 import { renderSaudeSection, renderTrackerSection } from './saude.js';
-import { renderDadosSection } from './rotina.js';
+import { renderDadosSection } from './dados.js';
 import { playSfx } from '../services/sound.js';
 
 const SELF_COLORS = ['#40eac4', '#38bdf8', '#4ade80', '#f59e0b', '#a855f7', '#fb7185'];

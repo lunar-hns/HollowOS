@@ -6,7 +6,7 @@ import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
 import { startCustomSession } from '../services/session.js';
 import { renderSwipeRow } from '../services/swipe.js';
-import { renderBodyStreakWidget } from './rotina.js';
+import { renderBodyStreakWidget } from './dados.js';
 
 function markMindToday() {
   const today = todayISO();
