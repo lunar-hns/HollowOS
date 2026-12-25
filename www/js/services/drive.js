@@ -27,10 +27,9 @@ import {
 } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import { applyThemePreferences } from './themes.js';
+import { signInWithGoogle, signOutOfGoogle, usesNativeGoogleLogin } from './googleAuth.js';
 
-const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const DRIVE_FILENAME = 'hollowos_v3_sync.json';
-const GIS_SRC = 'https://accounts.google.com/gsi/client';
 
 /* -------------------- SESSÃO GOOGLE DRIVE -------------------- */
 const driveSession = {
@@ -41,7 +40,6 @@ const driveSession = {
   statusText: 'Desconectado'
 };
 
-let gisLoadPromise = null;
 let autoSyncTimer = null;
 let lastRenderFn = () => {};
 
@@ -55,7 +53,7 @@ function updateTopSyncIndicator() {
   if (driveSession.syncing) {
     dot.textContent = 'Sync…';
     dot.className = 'tiny mono amber hide-mob';
-  } else if (hasValidToken()) {
+  } else if (isLinked()) {
     dot.textContent = 'Drive ON';
     dot.className = 'tiny mono primary hide-mob';
   } else {
@@ -63,64 +61,33 @@ function updateTopSyncIndicator() {
   }
 }
 
-function loadGisScript() {
-  if (window.google?.accounts?.oauth2) return Promise.resolve();
-  if (gisLoadPromise) return gisLoadPromise;
-
-  gisLoadPromise = new Promise((resolve, reject) => {
-    const existing = document.querySelector(`script[src="${GIS_SRC}"]`);
-    if (existing) {
-      existing.addEventListener('load', () => resolve(), { once: true });
-      existing.addEventListener('error', () => reject(new Error('Falha ao carregar Google Identity Services.')), { once: true });
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = GIS_SRC;
-    script.async = true;
-    script.defer = true;
-    script.onload = () => resolve();
-    script.onerror = () => {
-      gisLoadPromise = null;
-      reject(new Error('Sem conexão para carregar Google Sign-In.'));
-    };
-    document.head.appendChild(script);
-  });
-
-  return gisLoadPromise;
+/** Conta Google ligada a este aparelho (fica só aqui; não vai para o Drive nem para backups). */
+function isLinked() {
+  return !!state.driveAccount;
 }
 
-async function requestDriveToken(promptMode = 'consent') {
-  const clientId = String(state.driveClientId || '').trim();
-  if (!clientId) throw new Error('Informe seu Google OAuth Client ID antes de conectar.');
-
-  await loadGisScript();
-  if (!window.google?.accounts?.oauth2) throw new Error('Google Sign-In indisponível.');
-
-  return new Promise((resolve, reject) => {
-    const tokenClient = window.google.accounts.oauth2.initTokenClient({
-      client_id: clientId,
-      scope: DRIVE_SCOPE,
-      callback: (resp) => {
-        if (!resp || resp.error) {
-          reject(new Error(resp?.error_description || resp?.error || 'Autorização cancelada.'));
-          return;
-        }
-        driveSession.accessToken = resp.access_token;
-        driveSession.expiresAt = Date.now() + (Number(resp.expires_in) || 3500) * 1000;
-        driveSession.statusText = 'Conectado';
-        updateTopSyncIndicator();
-        resolve(resp.access_token);
-      },
-      error_callback: (err) => reject(new Error(err?.message || 'Popup bloqueado ou cancelado.'))
-    });
-    tokenClient.requestAccessToken({ prompt: promptMode });
-  });
+function applySession(session) {
+  driveSession.accessToken = session.accessToken;
+  driveSession.expiresAt = session.expiresAt;
+  driveSession.statusText = 'Conectado';
+  const acc = session.account || {};
+  if (acc.email || acc.name) state.driveAccount = { ...(state.driveAccount || {}), ...acc };
+  updateTopSyncIndicator();
+  return session.accessToken;
 }
 
+/**
+ * Token válido para o Drive. Renova sozinho quando dá (Android); se precisar da pessoa
+ * e `interactive` for falso, devolve '' e a sincronização fica para o próximo toque.
+ */
 async function ensureToken(interactive = true) {
   if (hasValidToken()) return driveSession.accessToken;
+  if (isLinked()) {
+    const quiet = await signInWithGoogle({ silent: true });
+    if (quiet) return applySession(quiet);
+  }
   if (!interactive) return '';
-  return requestDriveToken(driveSession.accessToken ? '' : 'consent');
+  return applySession(await signInWithGoogle({ hint: state.driveAccount?.email || '' }));
 }
 
 const DRIVE_PREV_FILENAME = 'hollowos_v3_sync_prev.json';
@@ -192,6 +159,7 @@ function markSynced(modifiedTime, label) {
     remoteModifiedTime: modifiedTime || ''
   };
   state.driveLastSync = `${fmtShortDate(todayISO())} ${nowHHMM()}`;
+  state.driveLastSyncAt = new Date().toISOString();
   driveSession.statusText = `${label} (${state.driveLastSync})`;
   saveState({ notify: false, keepDataTs: true });
 }
@@ -448,7 +416,7 @@ export async function pullStateFromDrive(render = lastRenderFn) {
     if (hasLocalChangesSinceSync()) {
       driveSession.syncing = false;
       updateTopSyncIndicator();
-      const ok = await confirmAsync('Substituir dados deste aparelho?', 'Há alterações aqui que ainda não foram enviadas ao Drive. Baixar vai substituí-las (uma cópia local fica guardada em Sync › Cópias de segurança).');
+      const ok = await confirmAsync('Substituir dados deste aparelho?', 'Há alterações aqui que ainda não foram enviadas ao Drive. Baixar vai substituí-las (uma cópia local fica guardada em Sync › Cópias automáticas).');
       if (!ok) return false;
       driveSession.syncing = true;
       updateTopSyncIndicator();
@@ -545,20 +513,24 @@ export async function smartSyncDrive(render = lastRenderFn) {
   }
 }
 
-function disconnectDrive() {
-  if (driveSession.accessToken && window.google?.accounts?.oauth2) {
-    try { window.google.accounts.oauth2.revoke(driveSession.accessToken, () => {}); } catch (err) { logError('drive.js:592', err); }
-  }
+async function disconnectDrive() {
+  const token = driveSession.accessToken;
   driveSession.accessToken = '';
   driveSession.expiresAt = 0;
   driveSession.fileId = null;
   driveSession.statusText = 'Desconectado';
+  state.driveAccount = null;
+  state.driveAutoSync = false;
+  saveState({ notify: false });
   updateTopSyncIndicator();
-  toast('Google Drive desconectado.', 'amber');
+  await signOutOfGoogle(token);
+  toast('Conta Google desconectada. Seus dados continuam neste aparelho.', '');
 }
 
 onStateSaved(() => {
-  if (!state.driveAutoSync || !hasValidToken() || driveSession.syncing) return;
+  if (!state.driveAutoSync || !isLinked() || driveSession.syncing) return;
+  // Na web, sem token válido não dá para renovar sem um toque: espera o próximo "Sincronizar".
+  if (!hasValidToken() && !usesNativeGoogleLogin()) return;
   clearTimeout(autoSyncTimer);
   autoSyncTimer = setTimeout(() => { pushStateToDrive({ silent: true, interactive: false }); }, 2500);
 });
@@ -566,16 +538,71 @@ onStateSaved(() => {
 
 /* -------------------- API PARA A TELA DE CONFIGURAÇÕES -------------------- */
 export function isDriveConnected() {
-  return hasValidToken();
+  return isLinked();
 }
 
 export function getDriveStatusText() {
   return driveSession.statusText;
 }
 
-/** Pede autorização ao Google (abre o popup de consentimento). */
-export function connectDrive(promptMode = 'consent') {
-  return requestDriveToken(promptMode);
+export function isDriveSyncing() {
+  return driveSession.syncing;
+}
+
+/** Entra com o Google, liga a sincronização automática e faz a primeira sincronização. */
+export async function connectDrive(render = lastRenderFn) {
+  applySession(await signInWithGoogle());
+  if (!state.driveAccount) state.driveAccount = { email: '', name: '' };
+  state.driveAutoSync = true;
+  saveState({ notify: false });
+  await smartSyncDrive(render);
+}
+
+/**
+ * Sincronização sem perguntas, ao abrir o app e ao voltar para ele:
+ * envia o que mudou aqui, aplica o que mudou na nuvem (com cópia local antes) e,
+ * se os dois lados mudaram, não decide sozinha: avisa para a pessoa escolher.
+ */
+let lastQuietSync = 0;
+export async function quietSyncDrive(render = lastRenderFn) {
+  if (!state.driveAutoSync || !isLinked() || driveSession.syncing) return false;
+  if (Date.now() - lastQuietSync < 60000) return false;
+  lastQuietSync = Date.now();
+  try {
+    const token = await ensureToken(false);
+    if (!token) return false;
+    driveSession.syncing = true;
+    updateTopSyncIndicator();
+    const file = await findDriveFile(token);
+    const localChanged = hasLocalChangesSinceSync();
+    if (!file) {
+      await uploadLocalWithMedia(token, null, {}, { silent: true });
+      return true;
+    }
+    if (!remoteChangedSinceSync(file)) {
+      if (localChanged) await uploadLocalWithMedia(token, file, {}, { silent: true });
+      return true;
+    }
+    if (localChanged) {
+      driveSession.statusText = 'Alterações aqui e em outro aparelho: toque em Sincronizar';
+      if (!conflictToastShown) {
+        conflictToastShown = true;
+        toast('Há alterações aqui e em outro aparelho. Abra Configurações › Sync para escolher.', 'amber');
+      }
+      return false;
+    }
+    const remoteData = await downloadDriveJson(token, file.id);
+    await applyRemoteLocally(remoteData, file, render, 'Atualizado');
+    toast('Dados atualizados com as mudanças de outro aparelho.', 'emerald');
+    return true;
+  } catch (err) {
+    logError('drive.js:quietSync', err);
+    driveSession.statusText = 'Não foi possível sincronizar agora';
+    return false;
+  } finally {
+    driveSession.syncing = false;
+    updateTopSyncIndicator();
+  }
 }
 
 /** Função de render usada pelos fluxos de sync iniciados fora da tela de Configurações. */

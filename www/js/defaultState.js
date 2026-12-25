@@ -130,6 +130,8 @@ export function createDefaultState() {
     driveClientId: '',
     driveAutoSync: false,
     driveLastSync: null,
+    driveLastSyncAt: '',
+    driveAccount: null,
     geminiApiKey: '',
     userCity: '',
 

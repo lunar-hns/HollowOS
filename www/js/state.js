@@ -514,9 +514,11 @@ export function normalizeState(parsed) {
  * Chaves de topo que pertencem a ESTE aparelho: não vão para o Drive,
  * não contam como "dado alterado" e são preservadas ao baixar da nuvem.
  */
-const LOCAL_ONLY_TOP_KEYS = ['activeTab', 'subTabs', 'updatedAt', 'dataUpdatedAt', 'driveLastSync', 'syncMeta', 'driveAutoSync'];
+const LOCAL_ONLY_TOP_KEYS = ['activeTab', 'subTabs', 'updatedAt', 'dataUpdatedAt', 'driveLastSync', 'driveLastSyncAt', 'driveAccount', 'syncMeta', 'driveAutoSync'];
 /** Segredos: nunca saem do aparelho (nem no Drive, nem em backups exportados). */
 const SECRET_TOP_KEYS = ['geminiApiKey', 'driveClientId'];
+/** Conta Google ligada a este aparelho: não sai em backups e sobrevive a importar/resetar. */
+const DEVICE_LINK_KEYS = ['driveAccount', 'driveAutoSync', 'driveLastSync', 'driveLastSyncAt'];
 /** Preferências de `ui` que são do usuário (sincronizam). O resto de `ui` é estado de navegação local. */
 const SYNCED_UI_KEYS = [
   'navOrder', 'navGroupOrder', 'themeId', 'themeMode', 'themeDarkId', 'themeLightId',
@@ -563,7 +565,7 @@ export function buildSyncPayload(src = state) {
 
 /** Backup completo para exportar em arquivo (inclui preferências locais, mas nunca segredos). */
 export function buildExportPayload(src = state) {
-  return omitKeys(src, [...SECRET_TOP_KEYS, 'syncMeta']);
+  return omitKeys(src, [...SECRET_TOP_KEYS, ...DEVICE_LINK_KEYS, 'syncMeta']);
 }
 
 /** Se o aparelho tem alterações de dados desde a última sincronização com o Drive. */
@@ -825,7 +827,7 @@ export function applyRemoteData(remote) {
 export function applyBackupData(parsed) {
   const secrets = pickKeys(state, SECRET_TOP_KEYS);
   // Mantém a referência de sync deste aparelho: o próximo sync envia o conteúdo importado.
-  const next = { ...parsed, syncMeta: state.syncMeta };
+  const next = { ...parsed, syncMeta: state.syncMeta, ...pickKeys(state, DEVICE_LINK_KEYS) };
   SECRET_TOP_KEYS.forEach(k => {
     if (!String(next[k] || '').trim()) next[k] = secrets[k] || '';
   });
@@ -836,7 +838,7 @@ export function applyBackupData(parsed) {
 }
 
 export function resetState() {
-  const keep = pickKeys(state, [...SECRET_TOP_KEYS, 'syncMeta']);
+  const keep = pickKeys(state, [...SECRET_TOP_KEYS, ...DEVICE_LINK_KEYS, 'syncMeta']);
   state = normalizeState(null);
   Object.assign(state, keep);
   state.dataUpdatedAt = new Date().toISOString();

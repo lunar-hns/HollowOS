@@ -13,7 +13,9 @@ PWA em **HTML + CSS + JavaScript puro (ES Modules)**, sem framework nem etapa de
 | Registro de erros (últimos 60) | `localStorage` → `hollowos_error_log_v1` | `services/logger.js` |
 | Backup na nuvem | Drive `appDataFolder` | `hollowos_v3_sync.json`, `…_prev.json` (versão substituída), `hollowos_media_<id>` (anexos) |
 
-Segredos (`geminiApiKey`, `driveClientId`) **nunca** saem do aparelho: não vão para o Drive nem para backups exportados.
+Segredos (`geminiApiKey`, `driveClientId`) **nunca** saem do aparelho: não vão para o Drive nem para backups exportados. A conta Google ligada (`driveAccount`) também fica só no aparelho e sobrevive a importar/resetar.
+
+Login com Google: `services/googleAuth.js` (nativo no Android via `@capgo/capacitor-social-login`, Google Identity Services na web), com o ID do app em `js/config.js`. Configuração no Google Cloud: [GOOGLE_LOGIN.md](GOOGLE_LOGIN.md).
 
 ## Regras que o código garante
 
@@ -37,7 +39,8 @@ www/
     ├── version.js         # Gerado a partir do package.json (scripts/sync-version.mjs)
     ├── ui.js, utils.js, icons.js
     ├── services/
-    │   ├── drive.js           # Google Drive: token, sync em três vias, conflito, anexos dos Cadernos
+    │   ├── drive.js           # Google Drive: sync em três vias, sync silencioso ao abrir/voltar, conflito, anexos dos Cadernos
+    │   ├── googleAuth.js      # Login com Google (Android nativo / web)
     │   ├── settings.js        # Tela de Configurações (Perfil, Aparência, Som, Alertas, Sync, Sobre)
     │   ├── localBackup.js     # Cópias de segurança automáticas
     │   ├── backupPreview.js   # Valida e compara um backup antes de importar

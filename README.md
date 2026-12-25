@@ -74,11 +74,11 @@ O cérebro com TDAH esquece o que não está visível — e trava quando a inter
 ## Privacidade & Segurança
 
 - **100% Local-First:** nenhum dado é enviado a servidores próprios; tudo fica no seu navegador/dispositivo (`localStorage` + `IndexedDB`).
-- **Backup & Sync opcionais:** exportação/importação `.json` com proteção contra prototype pollution, ou sincronização opcional na pasta privada `appDataFolder` do seu próprio Google Drive.
+- **Backup & Sync opcionais:** exportação/importação `.json` com proteção contra prototype pollution, ou sincronização com um toque em "Entrar com Google" (pasta privada `appDataFolder` do seu Drive), automática ao abrir o app e a cada alteração.
 - **Higiene de URLs e Mídia:** validação estrita de links (`http/https`) e imagens (`safeImageUrl`) contra scripts embutidos e CSS injection.
 - **IA 100% Opcional:** recursos de IA usam diretamente a chave gratuita do Google AI Studio que você salvar localmente.
-- **Segredos ficam no aparelho:** a chave Gemini e o OAuth Client ID não vão para o backup do Drive nem para os arquivos exportados.
-- **Sem perda silenciosa:** antes de baixar do Drive, importar, resetar ou restaurar, uma cópia local é guardada em *Configurações › Sync › Cópias de segurança*. Em conflito de sincronização o app pergunta qual versão manter.
+- **Segredos ficam no aparelho:** a chave Gemini e a conta Google ligada não vão para o backup do Drive nem para os arquivos exportados.
+- **Sem perda silenciosa:** antes de baixar do Drive, importar, resetar ou restaurar, uma cópia local é guardada em *Configurações › Sync › Cópias automáticas*. Em conflito de sincronização o app pergunta qual versão manter.
 
 ---
 

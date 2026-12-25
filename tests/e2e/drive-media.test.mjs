@@ -24,6 +24,7 @@ function parseMultipart(buf, ctype) {
 
 async function handle(route) {
   const req = route.request();
+  if (req.url().includes('/oauth2/v3/userinfo')) return route.fulfill({ json: { email: 'ana@example.com', name: 'Ana' } });
   const u = new URL(req.url());
   const meta = (f) => ({ id: f.id, name: f.name, modifiedTime: f.modifiedTime });
   if (u.pathname === '/drive/v3/files' && req.method() === 'GET') {

@@ -3,6 +3,7 @@
  * Injeta de forma idempotente:
  * 1) Permissões Android (incluindo Android 13/14/15+) no AndroidManifest.xml
  * 2) Pedido nativo de permissões no primeiro boot + bridge HollowAndroidPerms na MainActivity.java
+ * 3) Retorno da autorização do Google (escopo do Drive) para o plugin SocialLogin
  *
  * Permissões declaradas:
  * - POST_NOTIFICATIONS (Android 13+ / API 33+): avisos de rotina e fim de cronômetro
@@ -110,10 +111,15 @@ import android.webkit.WebView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginHandle;
+import ee.forgr.capacitor.social.login.GoogleProvider;
+import ee.forgr.capacitor.social.login.ModifiedMainActivityForSocialLoginPlugin;
+import ee.forgr.capacitor.social.login.SocialLoginPlugin;
 import java.util.ArrayList;
 import java.util.List;
 
-public class MainActivity extends BridgeActivity {
+public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin {
     private static final int HOLLOW_PERM_REQ_CODE = 9101;
     private static final String PREFS_NAME = "hollowos_native_prefs";
     private static final String KEY_INIT_PERMS = "initial_perms_requested_v1";
@@ -214,6 +220,24 @@ public class MainActivity extends BridgeActivity {
             notifyWebPermissionsUpdated();
         }
     }
+
+    /** O Google pede ao usuário para liberar o Drive numa tela própria; a resposta volta aqui. */
+    @Override
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode < GoogleProvider.REQUEST_AUTHORIZE_GOOGLE_MIN || requestCode >= GoogleProvider.REQUEST_AUTHORIZE_GOOGLE_MAX) return;
+        try {
+            PluginHandle handle = getBridge().getPlugin("SocialLogin");
+            if (handle == null) return;
+            Plugin plugin = handle.getInstance();
+            if (plugin instanceof SocialLoginPlugin) {
+                ((SocialLoginPlugin) plugin).handleGoogleLoginIntent(requestCode, data);
+            }
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    public void IHaveModifiedTheMainActivityForTheUseWithSocialLoginPlugin() {}
 
     private class HollowPermsBridge {
         @JavascriptInterface

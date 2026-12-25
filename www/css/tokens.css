@@ -175,7 +175,7 @@
 :root[data-mode="light"] {
   color-scheme: light;
   /* Âmbar e vermelho escuros o bastante para TEXTO sobre fundo claro (WCAG AA ≥ 4.5). */
-  --warn: #8a5100;
+  --warn: #7d4900;
   --danger: #b91c1c;
   --border-subtle: rgba(18, 18, 16, 0.06);
   --border-default: rgba(18, 18, 16, 0.11);

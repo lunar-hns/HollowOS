@@ -1,3 +1,4 @@
+import { quietSyncDrive, setDriveRenderFn } from './services/drive.js';
 import { logError, installGlobalErrorHandlers } from './services/logger.js';
 import { state, saveState, checkRollover, getStartupIssue, resolveStartupIssue, hydrateStateMedia, pruneUnusedMedia } from './state.js';
 import { saveSnapshot, listSnapshots, getSnapshot } from './services/localBackup.js';
@@ -1635,7 +1636,7 @@ async function handleStartupIssue() {
         'Dados salvos estavam corrompidos',
         `<div class="col" style="gap:8px">
           <p class="small">Não foi possível ler os dados salvos neste aparelho, então o HollowOS abriu com os dados iniciais.</p>
-          <p class="small">Nada foi perdido: o conteúdo original foi guardado em <b>Configurações › Sync › Cópias de segurança</b> (pode ser baixado para recuperação manual).</p>
+          <p class="small">Nada foi perdido: o conteúdo original foi guardado em <b>Configurações › Sync › Cópias automáticas</b> (pode ser baixado para recuperação manual).</p>
           <p class="small muted">Se você usa o Google Drive, use <b>Sincronizar</b> ou <b>Baixar</b> para recuperar a última versão da nuvem.</p>
         </div>`,
         `<button type="button" class="btn btn-primary" data-action="close-modal">Entendi</button>`,
@@ -1668,7 +1669,10 @@ async function handleStartupIssue() {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') rolloverIfNeeded();
+  if (document.visibilityState === 'visible') {
+    rolloverIfNeeded();
+    quietSyncDrive(render);
+  }
 });
 window.addEventListener('pageshow', rolloverIfNeeded);
 
@@ -1687,6 +1691,9 @@ startDailyNewsScheduler(render);
 render();
 restoreActiveSessionIfAny();
 handleStartupIssue();
+setDriveRenderFn(render);
+// Depois da primeira tela: a sincronização não atrasa a abertura do app.
+setTimeout(() => quietSyncDrive(render), 1500);
 
 /* Imagens grandes (wallpaper, avatar, capas) ficam no IndexedDB: devolve ao estado e redesenha. */
 async function pruneMediaSafely() {

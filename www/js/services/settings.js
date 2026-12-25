@@ -76,8 +76,10 @@ import {
   isDriveConnected,
   getDriveStatusText,
   connectDrive,
+  isDriveSyncing,
   setDriveRenderFn
 } from './drive.js';
+import { isGoogleLoginConfigured } from './googleAuth.js';
 
 export { applyThemePreferences };
 
@@ -606,80 +608,122 @@ function renderSettingsNotificacoesTab() {
   `;
 }
 
-function renderSettingsSyncTab() {
-  const connected = isDriveConnected();
-  const originHint = window.location.origin && window.location.origin !== 'null'
-    ? window.location.origin
-    : 'https://seu-dominio.com';
+function syncAgoText(iso) {
+  const t = Date.parse(iso || '');
+  if (!Number.isFinite(t)) return state.driveLastSync ? `Última sincronização: ${state.driveLastSync}` : 'Ainda não sincronizado';
+  const min = Math.round((Date.now() - t) / 60000);
+  if (min < 1) return 'Sincronizado agora';
+  if (min < 60) return `Sincronizado há ${min} min`;
+  const d = new Date(t);
+  const hhmm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === new Date().toDateString()) return `Sincronizado hoje às ${hhmm}`;
+  return `Sincronizado em ${fmtSyncTs(iso)}`;
+}
 
+function renderDriveCard() {
+  if (!isDriveConnected()) {
+    const ready = isGoogleLoginConfigured();
+    return `
+      <div class="card col sync-card" style="gap:12px">
+        <div class="row" style="gap:10px;align-items:flex-start">
+          <span class="sync-ico">${icon('refresh', 18)}</span>
+          <div class="col" style="gap:3px">
+            <div class="small bold">Sincronizar com o Google Drive</div>
+            <div class="tiny muted">Seus dados ficam salvos na sua conta Google e aparecem em todos os seus aparelhos. Ficam numa pasta privada do app: o HollowOS não vê nenhum outro arquivo seu.</div>
+          </div>
+        </div>
+        <button type="button" class="btn btn-google" data-action="drive-connect" ${ready ? '' : 'disabled'}>
+          <span class="google-g" aria-hidden="true">G</span> Entrar com Google
+        </button>
+        ${ready ? '' : '<div class="tiny muted">O login com Google ainda não está disponível nesta versão. Use o backup em arquivo abaixo.</div>'}
+      </div>`;
+  }
+  const acc = state.driveAccount || {};
+  const who = acc.name || acc.email || 'Conta Google';
+  const initial = esc((who.trim()[0] || 'G').toUpperCase());
+  const status = isDriveSyncing() ? 'Sincronizando…' : syncAgoText(state.driveLastSyncAt);
+  const note = getDriveStatusText();
+  const showNote = /outro aparelho|Não foi possível|Falha/.test(note);
+  return `
+    <div class="card col sync-card" style="gap:12px">
+      <div class="row" style="gap:10px">
+        ${acc.picture && /^https:\/\//.test(acc.picture)
+          ? `<img class="sync-avatar" src="${esc(acc.picture)}" alt="" referrerpolicy="no-referrer">`
+          : `<span class="sync-avatar" aria-hidden="true">${initial}</span>`}
+        <div class="col flex-1" style="gap:2px;min-width:0">
+          <div class="small bold" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(who)}</div>
+          ${acc.email && acc.name ? `<div class="tiny muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(acc.email)}</div>` : ''}
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" data-action="drive-sync-smart" ${isDriveSyncing() ? 'disabled' : ''}>${icon('refresh', 13)} Sincronizar</button>
+      </div>
+      <div class="tiny ${showNote ? 'amber' : 'muted'}" id="drive-sync-status" role="status">${esc(showNote ? note : status)}</div>
+      <button type="button" class="sync-toggle" role="switch" aria-checked="${state.driveAutoSync ? 'true' : 'false'}" data-action="drive-toggle-autosync">
+        <span class="col" style="gap:2px;text-align:left">
+          <span class="small">Sincronizar automaticamente</span>
+          <span class="tiny muted">Ao abrir o app e sempre que algo mudar</span>
+        </span>
+        <span class="sync-toggle-knob" aria-hidden="true"></span>
+      </button>
+      <details class="vida-details">
+        <summary><span class="small">Mais opções</span></summary>
+        <div class="col mt-2" style="gap:8px">
+          <div class="tiny muted">Use só se quiser forçar um lado. "Sincronizar" já decide sozinho e pergunta quando os dois aparelhos mudaram.</div>
+          <div class="row-wrap" style="gap:6px">
+            <button type="button" class="btn btn-xs btn-ghost" data-action="drive-push">Enviar deste aparelho</button>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="drive-pull">Baixar da nuvem</button>
+            <button type="button" class="btn btn-xs btn-ghost danger" data-action="drive-disconnect">Desconectar conta</button>
+          </div>
+        </div>
+      </details>
+    </div>`;
+}
+
+function renderSettingsSyncTab() {
   return `
     <div class="col">
-      <div class="card col">
-        <div class="between">
-          <div class="small bold">Chave Gemini IA</div>
-          <a class="btn btn-xs btn-cyan" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Pegar chave ↗</a>
-        </div>
-        <div class="row">
-          <input class="input flex-1" type="password" id="f-gemini" value="${esc(state.geminiApiKey || '')}" placeholder="Cole sua chave AIza...">
-          <button type="button" class="btn btn-xs btn-primary" data-action="drive-save-gemini">Salvar</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-test-gemini">Testar</button>
-        </div>
-      </div>
+      ${renderDriveCard()}
 
-      <div class="card col">
-        <div class="small bold">Backup Rápido</div>
-        <div class="row-wrap">
-          <button type="button" class="btn btn-xs btn-primary" data-action="drive-export">↓ Exportar</button>
-          <label class="btn btn-xs btn-cyan" style="cursor:pointer">↑ Importar<input type="file" accept=".json" class="hidden" data-action="drive-import"></label>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-share-backup">↗ Enviar</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-md">Resumo</button>
+      <div class="card col" style="gap:10px">
+        <div class="col" style="gap:2px">
+          <div class="small bold">Backup em arquivo</div>
+          <div class="tiny muted">Um arquivo com todos os seus dados, para guardar onde quiser ou passar para outro aparelho.</div>
         </div>
-      </div>
-
-      <div class="card col">
-        <div class="between">
-          <div>
-            <div class="small bold">Google Drive</div>
-            <div class="tiny muted">
-              <span class="${connected ? 'primary' : 'muted'} mono">${esc(connected ? getDriveStatusText() : 'Desconectado')}</span>
-              ${state.driveLastSync ? ` · ${esc(state.driveLastSync)}` : ''}
-            </div>
-          </div>
-          ${connected
-            ? `<button type="button" class="btn btn-xs btn-ghost" data-action="drive-disconnect">Sair</button>`
-            : `<button type="button" class="btn btn-xs btn-primary" data-action="drive-connect">Conectar</button>`
-          }
+        <div class="row-wrap" style="gap:6px">
+          <button type="button" class="btn btn-xs btn-primary" data-action="drive-export">Salvar backup</button>
+          <label class="btn btn-xs btn-ghost" style="cursor:pointer">Restaurar backup<input type="file" accept=".json,application/json" class="hidden" data-action="drive-import"></label>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-share-backup">Compartilhar</button>
         </div>
-        <div class="row">
-          <input class="input flex-1" id="f-cid" value="${esc(state.driveClientId || '')}" placeholder="OAuth Client ID (.apps.googleusercontent.com)">
-          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-save-cid">Salvar</button>
-        </div>
-        <div class="row-wrap">
-          <button type="button" class="btn btn-xs btn-cyan" data-action="drive-sync-smart">⇄ Sincronizar</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-push">↑ Enviar</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-pull">↓ Baixar</button>
-          <button type="button" class="btn btn-xs ${state.driveAutoSync ? 'btn-cyan' : 'btn-ghost'}" data-action="drive-toggle-autosync">Auto: ${state.driveAutoSync ? 'ON' : 'OFF'}</button>
-        </div>
-        <details class="tiny muted">
-          <summary style="cursor:pointer">Links diretos para criar Client ID (2 min)</summary>
-          <div class="col mt-1" style="gap:4px">
-            <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer" class="primary">1. Ativar Google Drive API ↗</a>
-            <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer" class="primary">2. Criar Credencial OAuth (Aplicativo Web) ↗</a>
-            <div>3. Em Origem JavaScript autorizada, cole: <code>${esc(originHint)}</code></div>
-          </div>
-        </details>
       </div>
 
       <div class="card col">
         <div>
-          <div class="small bold">Cópias de segurança deste aparelho</div>
-          <div class="tiny muted">Criadas automaticamente antes de baixar do Drive, importar, resetar ou quando os dados aparecem corrompidos. Ficam só aqui (até 10).</div>
+          <div class="small bold">Cópias automáticas deste aparelho</div>
+          <div class="tiny muted">O app guarda uma cópia antes de baixar da nuvem, restaurar ou resetar. Ficam só aqui (as 10 mais recentes).</div>
         </div>
         <div class="col" id="local-snapshots-list" style="gap:6px"><div class="tiny muted">Carregando…</div></div>
       </div>
 
+      <details class="card vida-details">
+        <summary><span class="small bold">Assistente de IA (opcional)</span><span class="tiny muted" style="margin-left:auto">${hasGeminiKey() ? 'Ativo' : 'Desligado'}</span></summary>
+        <div class="col mt-2" style="gap:8px">
+          <div class="tiny muted">As funções de IA (sugestões de eventos, notícias, planos) usam o Gemini com uma chave sua. Sem ela, o resto do app funciona normalmente.</div>
+          <div class="row">
+            <input class="input flex-1" type="password" id="f-gemini" value="${esc(state.geminiApiKey || '')}" placeholder="Chave do Google AI Studio" autocomplete="off">
+            <button type="button" class="btn btn-xs btn-primary" data-action="drive-save-gemini">Salvar</button>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="drive-test-gemini">Testar</button>
+          </div>
+          <div class="row-wrap" style="gap:6px">
+            <a class="btn btn-xs btn-ghost" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Criar chave gratuita ↗</a>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="drive-md">Copiar resumo dos dados</button>
+          </div>
+        </div>
+      </details>
+
       <div class="card late-card between">
-        <div class="small bold rose">Restaurar dados iniciais</div>
+        <div class="col" style="gap:2px">
+          <div class="small bold rose">Restaurar dados iniciais</div>
+          <div class="tiny muted">Uma cópia dos dados atuais fica guardada acima.</div>
+        </div>
         <button type="button" class="btn btn-xs btn-rose" data-action="drive-reset">Resetar</button>
       </div>
     </div>
@@ -804,7 +848,7 @@ function openImportPreview(parsed, fileName, render) {
         </table>
         ${newerHere ? '<div class="tiny amber">⚠ Os dados deste aparelho são mais recentes que o arquivo.</div>' : ''}
         ${losing.length ? `<div class="tiny amber">⚠ Você tem mais ${esc(losing.map(r => r.label.toLowerCase()).join(', '))} aqui do que no arquivo.</div>` : ''}
-        <div class="tiny muted">Importar substitui os dados deste aparelho. Uma cópia dos dados atuais fica em Sync › Cópias de segurança. Sua chave Gemini e o Client ID são mantidos.</div>
+        <div class="tiny muted">Importar substitui os dados deste aparelho. Uma cópia dos dados atuais fica em Sync › Cópias automáticas. A conta Google e a chave da IA continuam como estão.</div>
       </div>
     `,
     `
@@ -1222,27 +1266,29 @@ const CLICK_ACTIONS = {
     render();
     toast('Chave Gemini salva localmente!', 'emerald');
   },
-  'drive-save-cid': () => {
-    state.driveClientId = document.getElementById('f-cid')?.value.trim() || '';
-    saveState();
-    toast('Client ID salvo!', 'emerald');
-  },
   'drive-connect': async (_, render) => {
-    const cidInput = document.getElementById('f-cid');
-    if (cidInput?.value.trim()) {
-      state.driveClientId = cidInput.value.trim();
-      saveState({ notify: false });
-    }
     try {
-      await connectDrive('consent');
-      toast('Google Drive conectado!', 'emerald');
+      const pending = connectDrive(render);
       openSettingsModal(render);
+      await pending;
+      toast('Conta Google conectada. A sincronização automática está ligada.', 'emerald');
     } catch (err) {
-      toast(err.message || 'Falha ao conectar.', 'rose');
+      if (!err?.cancelled) toast(err.message || 'Não foi possível entrar com o Google.', 'rose');
     }
+    openSettingsModal(render);
   },
-  'drive-disconnect': (_, render) => { disconnectDrive(); openSettingsModal(render); },
-  'drive-sync-smart': async (_, render) => { await smartSyncDrive(render); openSettingsModal(render); },
+  'drive-disconnect': (_, render) => {
+    confirmModal('Desconectar conta Google', 'A sincronização para neste aparelho. Seus dados continuam aqui e no Drive.', async () => {
+      await disconnectDrive();
+      openSettingsModal(render);
+    });
+  },
+  'drive-sync-smart': async (_, render) => {
+    const pending = smartSyncDrive(render);
+    openSettingsModal(render);
+    await pending;
+    openSettingsModal(render);
+  },
   'drive-push': async (_, render) => { await pushStateToDrive({ silent: false, interactive: true }); openSettingsModal(render); },
   'drive-pull': async (_, render) => { await pullStateFromDrive(render); openSettingsModal(render); },
   'drive-toggle-autosync': (_, render) => {
@@ -1290,7 +1336,7 @@ const CLICK_ACTIONS = {
     });
   },
   'drive-reset': (_, render) => {
-    confirmModal('Resetar HollowOS', 'Restaurar todos os dados iniciais? Uma cópia dos dados atuais fica guardada em Sync › Cópias de segurança.', async () => {
+    confirmModal('Resetar HollowOS', 'Restaurar todos os dados iniciais? Uma cópia dos dados atuais fica guardada em Sync › Cópias automáticas.', async () => {
       const saved = await trySaveSnapshot('before-reset', serializeState());
       if (!saved && !window.confirm('Não foi possível guardar uma cópia antes de resetar. Resetar mesmo assim?')) return;
       resetState();
