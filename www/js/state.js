@@ -374,6 +374,9 @@ export function normalizeState(parsed) {
     ...defaults,
     ...migrated,
     version: '6.0',
+    // Estados antigos não tinham dataUpdatedAt: usa updatedAt para não parecer "aparelho vazio" no sync.
+    dataUpdatedAt: String(migrated.dataUpdatedAt || migrated.updatedAt || ''),
+    syncMeta: { ...defaults.syncMeta, ...(migrated.syncMeta || {}) },
     routineRouting: {
       rules: Array.isArray(migrated.routineRouting?.rules) ? migrated.routineRouting.rules : [],
       todayOverrides: {
@@ -521,25 +524,165 @@ export function normalizeState(parsed) {
   };
 }
 
+/* -------------------- DADOS x ESTADO DO APARELHO -------------------- */
+/**
+ * Chaves de topo que pertencem a ESTE aparelho: não vão para o Drive,
+ * não contam como "dado alterado" e são preservadas ao baixar da nuvem.
+ */
+const LOCAL_ONLY_TOP_KEYS = ['activeTab', 'subTabs', 'updatedAt', 'dataUpdatedAt', 'driveLastSync', 'syncMeta', 'driveAutoSync'];
+/** Segredos: nunca saem do aparelho (nem no Drive, nem em backups exportados). */
+const SECRET_TOP_KEYS = ['geminiApiKey', 'driveClientId'];
+/** Preferências de `ui` que são do usuário (sincronizam). O resto de `ui` é estado de navegação local. */
+const SYNCED_UI_KEYS = [
+  'navOrder', 'navGroupOrder', 'themeId', 'themeMode', 'themeDarkId', 'themeLightId',
+  'geometry', 'surface', 'glass', 'wallpaper', 'sessionBg', 'animations', 'customThemes',
+  'activeSplitIds', 'onboardingSeen', 'autoTimer', 'showCompletedTasksToday'
+];
+
+function pickKeys(obj, keys) {
+  const out = {};
+  if (!obj || typeof obj !== 'object') return out;
+  keys.forEach(k => { if (k in obj) out[k] = obj[k]; });
+  return out;
+}
+
+function omitKeys(obj, keys) {
+  const out = { ...(obj || {}) };
+  keys.forEach(k => { delete out[k]; });
+  return out;
+}
+
+/** Conteúdo que é "dado do usuário" (sem estado de navegação nem segredos). */
+function userDataView(src) {
+  const out = omitKeys(src, [...LOCAL_ONLY_TOP_KEYS, ...SECRET_TOP_KEYS]);
+  out.ui = pickKeys(src?.ui, SYNCED_UI_KEYS);
+  return out;
+}
+
+function computeFingerprint(src) {
+  try {
+    return JSON.stringify(userDataView(src));
+  } catch (err) {
+    return '';
+  }
+}
+
+/** Payload enviado ao Google Drive. */
+export function buildSyncPayload(src = state) {
+  return {
+    ...userDataView(src),
+    dataUpdatedAt: src.dataUpdatedAt || '',
+    updatedAt: src.updatedAt || new Date().toISOString()
+  };
+}
+
+/** Backup completo para exportar em arquivo (inclui preferências locais, mas nunca segredos). */
+export function buildExportPayload(src = state) {
+  return omitKeys(src, [...SECRET_TOP_KEYS, 'syncMeta']);
+}
+
+/** Se o aparelho tem alterações de dados desde a última sincronização com o Drive. */
+export function hasLocalChangesSinceSync() {
+  return !!state.dataUpdatedAt && state.dataUpdatedAt !== (state.syncMeta?.baseDataTs || '');
+}
+
 /* -------------------- ESTADO ÚNICO EM MEMÓRIA -------------------- */
+let startupIssue = null;
+/** Enquanto true, nada é gravado no localStorage (protege dados corrompidos de serem sobrescritos). */
+let storageWriteBlocked = false;
+
 export let state = loadState();
+// O resumo diário (tracker.history) é derivado: aplica antes da referência para não contar como edição.
+snapshotToday();
+let lastFingerprint = computeFingerprint(state);
 
 export function loadState() {
+  let raw = null;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
-    if (!raw) return normalizeState(null);
-    return normalizeState(JSON.parse(raw));
+    raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
   } catch (err) {
+    startupIssue = { type: 'storage-unavailable', error: String(err?.message || err) };
+    storageWriteBlocked = true;
+    return normalizeState(null);
+  }
+  if (!raw) return normalizeState(null);
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') throw new Error('Formato inesperado');
+    return normalizeState(parsed);
+  } catch (err) {
+    // NUNCA sobrescreve silenciosamente: bloqueia gravação até a cópia ser guardada.
+    console.error('HollowOS: estado salvo está corrompido', err);
+    startupIssue = { type: 'corrupt', raw, error: String(err?.message || err) };
+    storageWriteBlocked = true;
     return normalizeState(null);
   }
 }
 
+/** Problema detectado ao carregar (ou null). Consumido pelo app.js na inicialização. */
+export function getStartupIssue() {
+  return startupIssue;
+}
+
+/** Libera gravação depois que o problema de inicialização foi tratado. */
+export function resolveStartupIssue() {
+  startupIssue = null;
+  storageWriteBlocked = false;
+}
+
 export function replaceState(parsed) {
   state = normalizeState(parsed);
+  snapshotToday();
+  lastFingerprint = computeFingerprint(state);
+}
+
+/**
+ * Aplica dados vindos do Drive mantendo o que é deste aparelho
+ * (aba aberta, navegação, segredos, metadados de sync).
+ */
+export function applyRemoteData(remote) {
+  const local = state;
+  const merged = {
+    ...omitKeys(remote, [...LOCAL_ONLY_TOP_KEYS, ...SECRET_TOP_KEYS]),
+    ...pickKeys(local, [...LOCAL_ONLY_TOP_KEYS, ...SECRET_TOP_KEYS]),
+    dataUpdatedAt: remote.dataUpdatedAt || remote.updatedAt || '',
+    ui: {
+      ...omitKeys(local.ui, SYNCED_UI_KEYS),
+      ...pickKeys(remote.ui, SYNCED_UI_KEYS)
+    }
+  };
+  // Backups antigos guardavam a chave junto: usa só se este aparelho não tiver nenhuma.
+  SECRET_TOP_KEYS.forEach(k => {
+    if (!String(merged[k] || '').trim() && String(remote[k] || '').trim()) merged[k] = remote[k];
+  });
+  replaceState(merged);
+}
+
+/** Substitui o estado por um backup completo (importação/restauração), preservando os segredos locais. */
+export function applyBackupData(parsed) {
+  const secrets = pickKeys(state, SECRET_TOP_KEYS);
+  // Mantém a referência de sync deste aparelho: o próximo sync envia o conteúdo importado.
+  const next = { ...parsed, syncMeta: state.syncMeta };
+  SECRET_TOP_KEYS.forEach(k => {
+    if (!String(next[k] || '').trim()) next[k] = secrets[k] || '';
+  });
+  replaceState(next);
+  // Conteúdo novo: marca como alteração local para o próximo sync não descartá-lo.
+  state.dataUpdatedAt = new Date().toISOString();
+  lastFingerprint = computeFingerprint(state);
 }
 
 export function resetState() {
+  const keep = pickKeys(state, [...SECRET_TOP_KEYS, 'syncMeta']);
   state = normalizeState(null);
+  Object.assign(state, keep);
+  state.dataUpdatedAt = new Date().toISOString();
+  lastFingerprint = computeFingerprint(state);
+}
+
+/** Estado atual em texto, para guardar como cópia de segurança. */
+export function serializeState() {
+  return JSON.stringify(state);
 }
 
 /* -------------------- SNAPSHOT & PERSISTÊNCIA -------------------- */
@@ -569,6 +712,7 @@ export function snapshotToday() {
 
 let saveTimer = null;
 let pendingNotify = false;
+let pendingKeepDataTs = false;
 
 function flushStorageNow() {
   if (saveTimer) {
@@ -576,11 +720,20 @@ function flushStorageNow() {
     saveTimer = null;
   }
   const shouldNotify = pendingNotify;
+  const keepDataTs = pendingKeepDataTs;
   pendingNotify = false;
+  pendingKeepDataTs = false;
+  if (storageWriteBlocked) return;
   try {
-    state.updatedAt = new Date().toISOString();
+    const nowIso = new Date().toISOString();
+    const fingerprint = computeFingerprint(state);
+    const dataChanged = fingerprint !== lastFingerprint;
+    lastFingerprint = fingerprint;
+    // Só alterações reais de dados mudam dataUpdatedAt (trocar de aba ou a virada do dia não contam).
+    if (dataChanged && !keepDataTs) state.dataUpdatedAt = nowIso;
+    state.updatedAt = nowIso;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    if (shouldNotify) {
+    if (shouldNotify && dataChanged && !keepDataTs) {
       saveListeners.forEach(cb => {
         try { cb(); } catch (err) {}
       });
@@ -591,8 +744,9 @@ function flushStorageNow() {
   }
 }
 
-function writeStorage(notify = true, immediate = false) {
+function writeStorage(notify = true, immediate = false, keepDataTs = false) {
   if (notify) pendingNotify = true;
+  if (keepDataTs) pendingKeepDataTs = true;
   if (immediate) {
     flushStorageNow();
     return;
@@ -614,17 +768,24 @@ if (typeof window !== 'undefined') {
 
 export function saveState(options = {}) {
   snapshotToday();
-  writeStorage(options.notify !== false, !!options.immediate);
+  writeStorage(options.notify !== false, !!options.immediate, !!options.keepDataTs);
 }
 
 export function persistRawState(options = {}) {
-  writeStorage(options.notify !== false, !!options.immediate);
+  writeStorage(options.notify !== false, !!options.immediate, !!options.keepDataTs);
 }
 
 /* -------------------- VIRADA DE DIA (ROLLOVER) -------------------- */
+/**
+ * Zera os checks diários quando o dia muda. Seguro para chamar a qualquer momento
+ * (relógio, volta ao app). Retorna true se houve virada.
+ */
 export function checkRollover() {
   const today = todayISO();
-  if (state.lastDate === today) return;
+  if (state.lastDate === today) return false;
+
+  // Grava antes qualquer alteração pendente do dia anterior (com o snapshot daquele dia).
+  if (saveTimer) flushStorageNow();
 
   state.lastDate = today;
   state.tracker.waterBlocks = 0;
@@ -668,5 +829,7 @@ export function checkRollover() {
     });
   }
 
-  saveState({ notify: false });
+  // A virada é automática e acontece igual em todo aparelho: não conta como edição do usuário.
+  saveState({ notify: false, immediate: true, keepDataTs: true });
+  return true;
 }

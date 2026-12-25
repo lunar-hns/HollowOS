@@ -12,6 +12,10 @@ export function createDefaultState() {
   return {
     version: '6.0',
     updatedAt: new Date().toISOString(),
+    /** Última alteração REAL de dados (vazio = aparelho nunca editado). Usado no sync. */
+    dataUpdatedAt: '',
+    /** Referência da última sincronização com o Drive (base da detecção de conflito). */
+    syncMeta: { baseDataTs: '', remoteModifiedTime: '' },
     lastDate: today,
     activeTab: '01',
     profile: {

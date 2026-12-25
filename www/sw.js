@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hollowos-shell-v42';
+const CACHE_NAME = 'hollowos-shell-v43';
 const APP_SHELL = [
   './',
   './css/layout.css',
@@ -57,6 +57,7 @@ const APP_SHELL = [
   './js/services/exerciseDemos.js',
   './js/services/exercisePool.js',
   './js/services/kitchen.js',
+  './js/services/localBackup.js',
   './js/services/musicPlayer.js',
   './js/services/notifications.js',
   './js/services/ocr.js',

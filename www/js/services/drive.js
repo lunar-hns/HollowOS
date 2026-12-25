@@ -1,4 +1,17 @@
-import { state, saveState, replaceState, resetState, onStateSaved } from '../state.js';
+import {
+  state,
+  saveState,
+  resetState,
+  onStateSaved,
+  checkRollover,
+  applyRemoteData,
+  applyBackupData,
+  buildSyncPayload,
+  buildExportPayload,
+  hasLocalChangesSinceSync,
+  serializeState
+} from '../state.js';
+import { trySaveSnapshot, listSnapshots, getSnapshot, deleteSnapshot, SNAPSHOT_REASON_LABELS } from './localBackup.js';
 import { esc, todayISO, fmtShortDate, nowHHMM, toast, safeCopy, dispatchAction, compressImageFileToDataUrl } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import {
@@ -143,61 +156,205 @@ async function ensureToken(interactive = true) {
   return requestDriveToken(driveSession.accessToken ? '' : 'consent');
 }
 
-async function findDriveFile(token) {
-  const q = encodeURIComponent(`name='${DRIVE_FILENAME}' and trashed=false`);
+const DRIVE_PREV_FILENAME = 'hollowos_v3_sync_prev.json';
+
+async function findDriveFileByName(token, name) {
+  const q = encodeURIComponent(`name='${name}' and trashed=false`);
   const res = await fetch(
     `https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,name,modifiedTime)&pageSize=1`,
     { headers: { Authorization: `Bearer ${token}` } }
   );
   if (!res.ok) throw new Error(`Drive API (${res.status})`);
   const data = await res.json();
-  const file = data.files?.[0] || null;
+  return data.files?.[0] || null;
+}
+
+async function findDriveFile(token) {
+  const file = await findDriveFileByName(token, DRIVE_FILENAME);
   driveSession.fileId = file?.id || null;
   return file;
 }
 
-export async function pushStateToDrive({ silent = false, interactive = true } = {}) {
+async function downloadDriveJson(token, fileId) {
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (!res.ok) throw new Error(`Erro ao baixar (${res.status}).`);
+  const data = stripProtoPollution(await res.json());
+  if (!data || typeof data !== 'object') throw new Error('Arquivo remoto inválido.');
+  return data;
+}
+
+/** Cria ou atualiza um arquivo JSON no appDataFolder. Retorna { id, modifiedTime }. */
+async function writeDriveJson(token, fileId, name, jsonText) {
+  if (!fileId) {
+    const form = new FormData();
+    form.append('metadata', new Blob([JSON.stringify({ name, parents: ['appDataFolder'] })], { type: 'application/json' }));
+    form.append('file', new Blob([jsonText], { type: 'application/json' }));
+    const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: form
+    });
+    if (!res.ok) throw new Error(`Erro ao criar arquivo no Drive (${res.status}).`);
+    return res.json();
+  }
+  const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=media&fields=id,modifiedTime`, {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: jsonText
+  });
+  if (!res.ok) throw new Error(`Erro ao atualizar arquivo no Drive (${res.status}).`);
+  return res.json();
+}
+
+/** Guarda a versão da nuvem que está prestes a ser substituída em um arquivo separado. */
+async function backupRemoteToPrev(token, remoteData) {
+  const prev = await findDriveFileByName(token, DRIVE_PREV_FILENAME);
+  await writeDriveJson(token, prev?.id || null, DRIVE_PREV_FILENAME, JSON.stringify(remoteData));
+}
+
+function remoteDataTs(remoteData, file) {
+  return String(remoteData?.dataUpdatedAt || remoteData?.updatedAt || file?.modifiedTime || '');
+}
+
+function markSynced(modifiedTime, label) {
+  state.syncMeta = {
+    ...(state.syncMeta || {}),
+    baseDataTs: state.dataUpdatedAt || '',
+    remoteModifiedTime: modifiedTime || ''
+  };
+  state.driveLastSync = `${fmtShortDate(todayISO())} ${nowHHMM()}`;
+  driveSession.statusText = `${label} (${state.driveLastSync})`;
+  saveState({ notify: false, keepDataTs: true });
+}
+
+/** A nuvem mudou desde a última vez que ESTE aparelho sincronizou? */
+function remoteChangedSinceSync(file) {
+  if (!file) return false;
+  return (file.modifiedTime || '') !== (state.syncMeta?.remoteModifiedTime || '');
+}
+
+async function uploadLocal(token, file, { backupRemote = null } = {}) {
+  if (backupRemote) await backupRemoteToPrev(token, backupRemote);
+  const meta = await writeDriveJson(token, file?.id || null, DRIVE_FILENAME, JSON.stringify(buildSyncPayload()));
+  driveSession.fileId = meta.id || file?.id || null;
+  markSynced(meta.modifiedTime, 'Sincronizado');
+}
+
+async function applyRemoteLocally(remoteData, file, render, label) {
+  const saved = await trySaveSnapshot('before-drive-pull', serializeState());
+  if (!saved && !window.confirm('Não foi possível guardar uma cópia local antes de baixar. Continuar mesmo assim?')) {
+    throw new Error('Download cancelado: sem cópia de segurança local.');
+  }
+  applyRemoteData(remoteData);
+  checkRollover();
+  applyThemePreferences();
+  markSynced(file?.modifiedTime, label);
+  render();
+}
+
+function fmtSyncTs(iso) {
+  const d = new Date(iso);
+  if (!iso || Number.isNaN(d.getTime())) return 'desconhecido';
+  return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+
+/** Pergunta qual versão manter quando os dois lados mudaram. Resolve 'local' | 'remote' | null. */
+function askConflictChoice(remoteData, file) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (v) => { if (!settled) { settled = true; resolve(v); } };
+    openModal(
+      'Conflito de sincronização',
+      `
+        <div class="col" style="gap:10px">
+          <p class="small">Este aparelho e o Google Drive foram alterados desde a última sincronização. Escolha qual versão manter.</p>
+          <div class="card col" style="gap:2px">
+            <div class="small bold">Este aparelho</div>
+            <div class="tiny muted mono">Última alteração: ${esc(fmtSyncTs(state.dataUpdatedAt))}</div>
+          </div>
+          <div class="card col" style="gap:2px">
+            <div class="small bold">Google Drive</div>
+            <div class="tiny muted mono">Última alteração: ${esc(fmtSyncTs(remoteDataTs(remoteData, file)))}</div>
+          </div>
+          <p class="tiny muted">A versão descartada não é apagada: fica guardada como cópia de segurança (local ou no Drive).</p>
+        </div>
+      `,
+      `
+        <button type="button" class="btn btn-ghost" data-action="close-modal" id="sync-conflict-cancel">Cancelar</button>
+        <button type="button" class="btn btn-cyan" id="sync-conflict-remote">Usar do Drive</button>
+        <button type="button" class="btn btn-primary" id="sync-conflict-local">Manter deste aparelho</button>
+      `,
+      { noAutoFocus: true }
+    );
+    document.getElementById('sync-conflict-local')?.addEventListener('click', () => { done('local'); closeModal(); });
+    document.getElementById('sync-conflict-remote')?.addEventListener('click', () => { done('remote'); closeModal(); });
+    document.getElementById('sync-conflict-cancel')?.addEventListener('click', () => done(null));
+    const backdrop = document.getElementById('modal-backdrop');
+    const obs = new MutationObserver(() => {
+      if (backdrop?.classList.contains('hidden')) { obs.disconnect(); done(null); }
+    });
+    if (backdrop) obs.observe(backdrop, { attributes: true, attributeFilter: ['class'] });
+  });
+}
+
+function confirmAsync(title, message) {
+  return new Promise((resolve) => {
+    let settled = false;
+    confirmModal(title, message, () => { settled = true; resolve(true); });
+    const backdrop = document.getElementById('modal-backdrop');
+    const obs = new MutationObserver(() => {
+      if (backdrop?.classList.contains('hidden')) {
+        obs.disconnect();
+        setTimeout(() => { if (!settled) resolve(false); }, 0);
+      }
+    });
+    if (backdrop) obs.observe(backdrop, { attributes: true, attributeFilter: ['class'] });
+  });
+}
+
+let conflictToastShown = false;
+
+/**
+ * Envia os dados deste aparelho.
+ * - Automático (force=false): se a nuvem mudou desde o último sync, NÃO envia e avisa.
+ * - Manual (force=true): pede confirmação se a nuvem mudou e guarda a versão dela antes de substituir.
+ */
+export async function pushStateToDrive({ silent = false, interactive = true, force = false } = {}) {
   try {
     const token = await ensureToken(interactive);
     if (!token) return false;
     driveSession.syncing = true;
     updateTopSyncIndicator();
 
-    let fileId = driveSession.fileId;
-    if (!fileId) {
-      const found = await findDriveFile(token);
-      fileId = found?.id || null;
+    const file = await findDriveFile(token);
+    let backupRemote = null;
+    if (remoteChangedSinceSync(file)) {
+      if (!force) {
+        driveSession.statusText = 'Nuvem alterada em outro aparelho: use Sincronizar';
+        if (!conflictToastShown) {
+          conflictToastShown = true;
+          toast('O Drive tem alterações de outro aparelho. Abra Configurações › Sync › Sincronizar.', 'amber');
+        }
+        return false;
+      }
+      driveSession.syncing = false;
+      updateTopSyncIndicator();
+      const ok = await confirmAsync('Substituir dados do Drive?', 'O Drive tem alterações feitas em outro aparelho. Enviar vai substituí-las (a versão atual da nuvem fica guardada como cópia no Drive).');
+      if (!ok) return false;
+      driveSession.syncing = true;
+      updateTopSyncIndicator();
+      backupRemote = await downloadDriveJson(token, file.id);
     }
 
-    const payload = JSON.stringify({ ...state, updatedAt: state.updatedAt || new Date().toISOString() }, null, 2);
-
-    if (!fileId) {
-      const form = new FormData();
-      form.append('metadata', new Blob([JSON.stringify({ name: DRIVE_FILENAME, parents: ['appDataFolder'] })], { type: 'application/json' }));
-      form.append('file', new Blob([payload], { type: 'application/json' }));
-      const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,modifiedTime', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: form
-      });
-      if (!res.ok) throw new Error(`Erro ao criar backup no Drive (${res.status}).`);
-      driveSession.fileId = (await res.json()).id;
-    } else {
-      const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=media`, {
-        method: 'PATCH',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: payload
-      });
-      if (!res.ok) throw new Error(`Erro ao atualizar backup (${res.status}).`);
-    }
-
-    state.driveLastSync = `${fmtShortDate(todayISO())} ${nowHHMM()}`;
-    driveSession.statusText = `Sincronizado (${state.driveLastSync})`;
-    saveState({ notify: false });
+    await uploadLocal(token, file, { backupRemote });
+    conflictToastShown = false;
     if (!silent) toast('Backup salvo no Google Drive!', 'emerald');
     return true;
   } catch (err) {
     if (!silent) toast(err.message || 'Falha ao enviar para o Drive.', 'rose');
+    else driveSession.statusText = 'Falha no envio automático';
     return false;
   } finally {
     driveSession.syncing = false;
@@ -216,22 +373,18 @@ export async function pullStateFromDrive(render = lastRenderFn) {
       toast('Nenhum backup encontrado no Google Drive.', 'amber');
       return false;
     }
-    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    if (!res.ok) throw new Error(`Erro ao baixar (${res.status}).`);
-    const remoteData = await res.json();
-    if (!remoteData || typeof remoteData !== 'object') throw new Error('Arquivo remoto inválido.');
+    const remoteData = await downloadDriveJson(token, file.id);
 
-    if (!remoteData.driveClientId && state.driveClientId) remoteData.driveClientId = state.driveClientId;
-    if (!remoteData.geminiApiKey && state.geminiApiKey) remoteData.geminiApiKey = state.geminiApiKey;
+    if (hasLocalChangesSinceSync()) {
+      driveSession.syncing = false;
+      updateTopSyncIndicator();
+      const ok = await confirmAsync('Substituir dados deste aparelho?', 'Há alterações aqui que ainda não foram enviadas ao Drive. Baixar vai substituí-las (uma cópia local fica guardada em Sync › Cópias de segurança).');
+      if (!ok) return false;
+      driveSession.syncing = true;
+      updateTopSyncIndicator();
+    }
 
-    replaceState(remoteData);
-    state.driveLastSync = `${fmtShortDate(todayISO())} ${nowHHMM()}`;
-    driveSession.statusText = `Restaurado (${state.driveLastSync})`;
-    applyThemePreferences();
-    saveState({ notify: false });
-    render();
+    await applyRemoteLocally(remoteData, file, render, 'Restaurado');
     toast('Dados restaurados do Google Drive!', 'emerald');
     return true;
   } catch (err) {
@@ -243,6 +396,12 @@ export async function pullStateFromDrive(render = lastRenderFn) {
   }
 }
 
+/**
+ * Sincronização em três vias: compara cada lado com a última sincronização deste aparelho.
+ * - só o aparelho mudou → envia
+ * - só a nuvem mudou → baixa (com cópia local antes)
+ * - os dois mudaram → pergunta qual manter (a outra versão fica guardada)
+ */
 export async function smartSyncDrive(render = lastRenderFn) {
   try {
     const token = await ensureToken(true);
@@ -251,32 +410,56 @@ export async function smartSyncDrive(render = lastRenderFn) {
 
     const file = await findDriveFile(token);
     if (!file) {
-      driveSession.syncing = false;
-      return pushStateToDrive({ silent: false, interactive: false });
+      await uploadLocal(token, null);
+      toast('Primeiro backup criado no Google Drive!', 'emerald');
+      return true;
     }
-    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    if (!res.ok) throw new Error(`Erro ao ler nuvem (${res.status}).`);
-    const remoteData = await res.json();
 
-    const localTs = Date.parse(state.updatedAt || '') || 0;
-    const remoteTs = Date.parse(remoteData?.updatedAt || file.modifiedTime || '') || 0;
+    const localChanged = hasLocalChangesSinceSync();
+    if (!remoteChangedSinceSync(file)) {
+      if (!localChanged) {
+        driveSession.statusText = `Já sincronizado (${state.driveLastSync || 'agora'})`;
+        toast('Tudo já está sincronizado.', 'emerald');
+        return true;
+      }
+      await uploadLocal(token, file);
+      toast('Alterações enviadas ao Google Drive!', 'emerald');
+      return true;
+    }
 
-    if (remoteTs > localTs + 2000) {
-      if (!remoteData.driveClientId && state.driveClientId) remoteData.driveClientId = state.driveClientId;
-      if (!remoteData.geminiApiKey && state.geminiApiKey) remoteData.geminiApiKey = state.geminiApiKey;
-      replaceState(remoteData);
-      state.driveLastSync = `${fmtShortDate(todayISO())} ${nowHHMM()}`;
-      driveSession.statusText = `Nuvem aplicada (${state.driveLastSync})`;
-      applyThemePreferences();
-      saveState({ notify: false });
-      render();
+    const remoteData = await downloadDriveJson(token, file.id);
+
+    // Mesmo conteúdo dos dois lados (ex.: primeira sincronização após atualizar o app).
+    if (state.dataUpdatedAt && remoteDataTs(remoteData, file) === state.dataUpdatedAt) {
+      markSynced(file.modifiedTime, 'Sincronizado');
+      toast('Tudo já está sincronizado.', 'emerald');
+      return true;
+    }
+
+    if (!localChanged) {
+      await applyRemoteLocally(remoteData, file, render, 'Nuvem aplicada');
       toast('Versão mais recente do Drive aplicada!', 'emerald');
-    } else {
-      driveSession.syncing = false;
-      await pushStateToDrive({ silent: false, interactive: false });
+      return true;
     }
+
+    driveSession.syncing = false;
+    updateTopSyncIndicator();
+    const choice = await askConflictChoice(remoteData, file);
+    if (!choice) {
+      toast('Sincronização cancelada. Nada foi alterado.', '');
+      return false;
+    }
+    driveSession.syncing = true;
+    updateTopSyncIndicator();
+
+    if (choice === 'local') {
+      await uploadLocal(token, file, { backupRemote: remoteData });
+      toast('Versão deste aparelho enviada. A anterior do Drive foi guardada.', 'emerald');
+    } else {
+      await applyRemoteLocally(remoteData, file, render, 'Nuvem aplicada');
+      toast('Versão do Drive aplicada. A deste aparelho foi guardada localmente.', 'emerald');
+    }
+    conflictToastShown = false;
     return true;
   } catch (err) {
     toast(err.message || 'Falha na sincronização.', 'rose');
@@ -844,6 +1027,14 @@ function renderSettingsSyncTab() {
         </details>
       </div>
 
+      <div class="card col">
+        <div>
+          <div class="small bold">Cópias de segurança deste aparelho</div>
+          <div class="tiny muted">Criadas automaticamente antes de baixar do Drive, importar, resetar ou quando os dados aparecem corrompidos. Ficam só aqui (até 10).</div>
+        </div>
+        <div class="col" id="local-snapshots-list" style="gap:6px"><div class="tiny muted">Carregando…</div></div>
+      </div>
+
       <div class="card late-card between">
         <div class="small bold rose">Restaurar dados iniciais</div>
         <button type="button" class="btn btn-xs btn-rose" data-action="drive-reset">Resetar</button>
@@ -885,6 +1076,51 @@ export function openDriveModal(render = lastRenderFn, { resetScroll = false } = 
     '',
     { noAutoFocus: true, preserveScroll: !resetScroll }
   );
+  if (tab === 'sync') hydrateSnapshotsList();
+}
+
+function fmtBytes(n) {
+  const v = Number(n) || 0;
+  if (v >= 1024 * 1024) return `${(v / 1024 / 1024).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(v / 1024))} KB`;
+}
+
+async function hydrateSnapshotsList() {
+  const box = document.getElementById('local-snapshots-list');
+  if (!box) return;
+  try {
+    const items = await listSnapshots();
+    if (!document.body.contains(box)) return;
+    if (!items.length) {
+      box.innerHTML = '<div class="tiny muted">Nenhuma cópia ainda.</div>';
+      return;
+    }
+    box.innerHTML = items.map(it => `
+      <div class="between" style="gap:8px">
+        <div class="col" style="gap:0;min-width:0">
+          <div class="tiny bold">${esc(SNAPSHOT_REASON_LABELS[it.reason] || it.reason)}</div>
+          <div class="tiny muted mono">${esc(fmtSyncTs(it.createdAt))} · ${esc(fmtBytes(it.size))}</div>
+        </div>
+        <div class="row" style="gap:4px;flex-shrink:0">
+          <button type="button" class="btn btn-xs btn-cyan" data-action="snapshot-restore" data-id="${esc(it.id)}">Restaurar</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="snapshot-download" data-id="${esc(it.id)}" aria-label="Baixar cópia">↓</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="snapshot-delete" data-id="${esc(it.id)}" aria-label="Apagar cópia">✕</button>
+        </div>
+      </div>
+    `).join('');
+  } catch (err) {
+    box.innerHTML = '<div class="tiny muted">Cópias locais indisponíveis neste navegador.</div>';
+  }
+}
+
+function downloadTextFile(text, filename) {
+  const blob = new Blob([text], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function buildMarkdownSummary() {
@@ -910,7 +1146,7 @@ export function buildMarkdownSummary() {
 
 function exportBackupJson() {
   try {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(buildExportPayload(), null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -993,7 +1229,7 @@ const CLICK_ACTIONS = {
   },
   'drive-share-backup': async () => {
     try {
-      const jsonStr = JSON.stringify(state, null, 2);
+      const jsonStr = JSON.stringify(buildExportPayload(), null, 2);
       const file = new File([jsonStr], `hollowos_backup_${todayISO()}.json`, { type: 'application/json' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ title: 'Backup HollowOS', files: [file] });
@@ -1244,8 +1480,49 @@ const CLICK_ACTIONS = {
     saveState({ notify: false });
     openDriveModal(render);
   },
+  'snapshot-download': async (el) => {
+    try {
+      const snap = await getSnapshot(el.dataset.id);
+      if (!snap) return toast('Cópia não encontrada.', 'rose');
+      downloadTextFile(snap.raw, `hollowos_copia_${String(snap.createdAt).slice(0, 10)}_${snap.id}.json`);
+    } catch (err) {
+      toast('Falha ao baixar a cópia.', 'rose');
+    }
+  },
+  'snapshot-delete': (el, render) => {
+    confirmModal('Apagar cópia', 'Apagar esta cópia de segurança?', async () => {
+      await deleteSnapshot(el.dataset.id).catch(() => {});
+      openDriveModal(render);
+    });
+  },
+  'snapshot-restore': (el, render) => {
+    confirmModal('Restaurar cópia', 'Substituir os dados atuais por esta cópia? Os dados atuais também ficam guardados como cópia.', async () => {
+      try {
+        const snap = await getSnapshot(el.dataset.id);
+        if (!snap) throw new Error('Cópia não encontrada.');
+        let parsed;
+        try {
+          parsed = stripProtoPollution(JSON.parse(snap.raw));
+        } catch (err) {
+          throw new Error('Esta cópia está corrompida e não pode ser restaurada automaticamente. Use ↓ para baixar o arquivo.');
+        }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Cópia inválida.');
+        await trySaveSnapshot('before-restore', serializeState());
+        applyBackupData(parsed);
+        checkRollover();
+        applyThemePreferences();
+        saveState({ immediate: true });
+        render();
+        toast('Cópia restaurada!', 'emerald');
+      } catch (err) {
+        toast(err.message || 'Falha ao restaurar.', 'rose');
+      }
+    });
+  },
   'drive-reset': (_, render) => {
-    confirmModal('Resetar HollowOS', 'Restaurar todos os dados iniciais?', () => {
+    confirmModal('Resetar HollowOS', 'Restaurar todos os dados iniciais? Uma cópia dos dados atuais fica guardada em Sync › Cópias de segurança.', async () => {
+      const saved = await trySaveSnapshot('before-reset', serializeState());
+      if (!saved && !window.confirm('Não foi possível guardar uma cópia antes de resetar. Resetar mesmo assim?')) return;
       resetState();
       applyThemePreferences();
       saveState({ notify: false });
@@ -1379,11 +1656,14 @@ export function handleDriveChange(act, el, render) {
 
   if (act === 'drive-import' && el.files?.[0]) {
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         const parsed = stripProtoPollution(JSON.parse(String(reader.result)));
-        if (!parsed || typeof parsed !== 'object') throw new Error('inválido');
-        replaceState(parsed);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('inválido');
+        const saved = await trySaveSnapshot('before-import', serializeState());
+        if (!saved && !window.confirm('Não foi possível guardar uma cópia dos dados atuais. Importar mesmo assim?')) return;
+        applyBackupData(parsed);
+        checkRollover();
         applyThemePreferences();
         saveState({ immediate: true });
         closeModal();

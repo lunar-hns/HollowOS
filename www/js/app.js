@@ -1,4 +1,5 @@
-import { state, saveState, checkRollover } from './state.js';
+import { state, saveState, checkRollover, getStartupIssue, resolveStartupIssue } from './state.js';
+import { saveSnapshot } from './services/localBackup.js';
 import { getOrderedNavGroups, getGroupForTab, NAV_GROUPS, DAYS_PT, todayISO, todayDayPT, fmtShortDate, uid, esc, plural, toast } from './utils.js';
 import { icon } from './icons.js';
 import { openModal, closeModal, isModalOpen, initThemedSelects } from './ui.js';
@@ -64,7 +65,16 @@ function renderTopActions() {
   `;
 }
 
+/** Vira o dia se a data mudou com o app aberto/em segundo plano e redesenha a tela. */
+function rolloverIfNeeded() {
+  if (checkRollover()) {
+    render();
+    toast('Novo dia! Checks diários foram zerados.', '');
+  }
+}
+
 function updateClock() {
+  rolloverIfNeeded();
   const hour = new Date().getHours();
   const shift = hour >= 5 && hour < 12 ? 'Manhã' : (hour >= 12 && hour < 18 ? 'Tarde' : 'Noite');
   const shiftEl = document.getElementById('top-shift');
@@ -1512,6 +1522,78 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+/* -------------------- DADOS CORROMPIDOS / ARMAZENAMENTO INDISPONÍVEL -------------------- */
+function downloadRawText(text, filename) {
+  const blob = new Blob([text], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function handleStartupIssue() {
+  const issue = getStartupIssue();
+  if (!issue) return;
+
+  if (issue.type === 'storage-unavailable') {
+    toast('Armazenamento do navegador indisponível: nada será salvo nesta sessão.', 'rose');
+    return;
+  }
+
+  if (issue.type === 'corrupt') {
+    let savedCopy = false;
+    try {
+      await saveSnapshot('corrupt-startup', issue.raw);
+      savedCopy = true;
+    } catch (err) {
+      console.error('HollowOS: não foi possível guardar a cópia dos dados corrompidos', err);
+    }
+
+    if (savedCopy) {
+      resolveStartupIssue();
+      openModal(
+        'Dados salvos estavam corrompidos',
+        `<div class="col" style="gap:8px">
+          <p class="small">Não foi possível ler os dados salvos neste aparelho, então o HollowOS abriu com os dados iniciais.</p>
+          <p class="small">Nada foi perdido: o conteúdo original foi guardado em <b>Configurações › Sync › Cópias de segurança</b> (pode ser baixado para recuperação manual).</p>
+          <p class="small muted">Se você usa o Google Drive, use <b>Sincronizar</b> ou <b>Baixar</b> para recuperar a última versão da nuvem.</p>
+        </div>`,
+        `<button type="button" class="btn btn-primary" data-action="close-modal">Entendi</button>`,
+        { noAutoFocus: true }
+      );
+      return;
+    }
+
+    // Sem como guardar a cópia: o original continua intacto no localStorage e a gravação segue bloqueada.
+    openModal(
+      'Dados salvos estavam corrompidos',
+      `<div class="col" style="gap:8px">
+        <p class="small">Não foi possível ler os dados salvos neste aparelho. Para não perdê-los, o HollowOS <b>não está salvando nada</b> por enquanto.</p>
+        <p class="small">Baixe o arquivo original antes de continuar. Ao escolher "Começar do zero", os dados iniciais passam a ser salvos por cima.</p>
+      </div>`,
+      `<button type="button" class="btn btn-cyan" id="corrupt-download">↓ Baixar arquivo original</button>
+       <button type="button" class="btn btn-rose" id="corrupt-start-fresh">Começar do zero</button>`,
+      { noAutoFocus: true }
+    );
+    document.getElementById('corrupt-download')?.addEventListener('click', () => {
+      downloadRawText(issue.raw, `hollowos_dados_corrompidos_${todayISO()}.json`);
+    });
+    document.getElementById('corrupt-start-fresh')?.addEventListener('click', () => {
+      resolveStartupIssue();
+      saveState({ immediate: true });
+      closeModal();
+      toast('Começando com os dados iniciais.', 'amber');
+    });
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') rolloverIfNeeded();
+});
+window.addEventListener('pageshow', rolloverIfNeeded);
+
 checkRollover();
 audioManager.init();
 applyThemePreferences();
@@ -1526,6 +1608,7 @@ startNotificationScheduler();
 startDailyNewsScheduler(render);
 render();
 restoreActiveSessionIfAny();
+handleStartupIssue();
 
 // No Android nativo, solicita permissões essenciais (notificações, imagens e localização) na primeira abertura
 if (isNativeAndroid()) {
