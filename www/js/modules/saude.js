@@ -16,6 +16,7 @@ import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
 import { renderSwipeRow } from '../services/swipe.js';
 import { renderBioimpedancePanel } from './dieta.js';
+import { vidaEdit, editOnly } from './vidaShell.js';
 
 const RADAR_CATEGORIES = ['Todos', 'Beleza', 'Casa', 'Pets', 'Geral'];
 const RADAR_ITEM_CATEGORIES = ['Beleza', 'Casa', 'Pets', 'Geral'];
@@ -26,7 +27,7 @@ export function renderSaudeSection() {
     <section class="panel">
       <div class="between mb-3">
         <div class="sec-title">Saúde</div>
-        <button type="button" class="btn btn-xs btn-ghost" data-action="hg-add">+ Grupo</button>
+        ${vidaEdit() ? '<button type="button" class="btn btn-xs btn-primary" data-action="hg-add">+ Grupo</button>' : ''}
       </div>
 
       <div class="col" style="gap:16px">
@@ -37,11 +38,12 @@ export function renderSaudeSection() {
                 <span>${esc(group.name)}</span>
                 <span class="dim" style="margin-left:6px">${group.items.filter(i => i.taken).length}/${group.items.length}</span>
               </div>
+              ${vidaEdit() ? `
               <div class="row" style="gap:2px">
                 <button type="button" class="btn btn-xs btn-ghost" data-action="med-add" data-gid="${esc(group.id)}">+ Item</button>
-                <button type="button" class="btn btn-icon" data-action="hg-edit" data-id="${esc(group.id)}" aria-label="Renomear grupo">${icon('edit', 13)}</button>
-                <button type="button" class="btn btn-icon danger" data-action="hg-del" data-id="${esc(group.id)}" aria-label="Excluir grupo">${icon('trash', 13)}</button>
-              </div>
+                <button type="button" class="btn btn-icon" data-action="hg-edit" data-id="${esc(group.id)}" aria-label="Renomear grupo ${esc(group.name)}">${icon('edit', 13)}</button>
+                <button type="button" class="btn btn-icon danger" data-action="hg-del" data-id="${esc(group.id)}" aria-label="Excluir grupo ${esc(group.name)}">${icon('trash', 13)}</button>
+              </div>` : ''}
             </div>
 
             <div class="list-stack">
@@ -66,12 +68,13 @@ export function renderSaudeSection() {
                     action: 'med-toggle',
                     attrs: { gid: group.id, id: item.id }
                   },
-                  leftActions: [
+                  leftActions: editOnly([
                     { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'med-edit', attrs: { gid: group.id, id: item.id } },
                     { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'med-del', attrs: { gid: group.id, id: item.id } }
-                  ]
+                  ]),
+                  showMoreAlways: vidaEdit()
                 });
-              }).join('') || `<p class="tiny dim" style="padding:4px 2px">Sem itens neste grupo.</p>`}
+              }).join('') || `<p class="tiny dim" style="padding:4px 2px">${vidaEdit() ? 'Sem itens. Use “+ Item”.' : 'Sem itens neste grupo.'}</p>`}
             </div>
           </div>
         `).join('')}
@@ -92,7 +95,7 @@ export function renderTrackerSection() {
     <section class="panel">
       <div class="between mb-3">
         <div class="sec-title">Manutenção</div>
-        <button type="button" class="btn btn-xs btn-ghost" data-action="radar-add">+ Item</button>
+        ${vidaEdit() ? '<button type="button" class="btn btn-xs btn-primary" data-action="radar-add">+ Item</button>' : ''}
       </div>
 
       <div class="notes-tags-strip mb-3">
@@ -132,10 +135,11 @@ export function renderTrackerSection() {
               action: 'radar-toggle',
               attrs: { id: item.id }
             },
-            leftActions: [
+            leftActions: editOnly([
               { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'radar-edit', attrs: { id: item.id } },
               { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'radar-del', attrs: { id: item.id } }
-            ]
+            ]),
+            showMoreAlways: vidaEdit()
           });
         }).join('') || `<p class="tiny muted">Nenhum item neste filtro.</p>`}
       </div>
@@ -329,7 +333,7 @@ const findHealthGroup = (id) => state.healthGroups.find(group => group.id === id
 
 const CLICK_ACTIONS = {
   'care-toggle-edit': (_, render) => {
-    state.ui.careEditMode = !state.ui.careEditMode;
+    state.ui.vidaEditMode = !state.ui.vidaEditMode;
     playSfx('click');
     render();
   },

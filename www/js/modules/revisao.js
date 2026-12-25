@@ -108,7 +108,9 @@ export function renderWeeklyReviewCard() {
         ${now.bestDay ? `<div class="tiny muted">Melhor dia: <strong>${esc(fmtShortDate(now.bestDay))}</strong></div>` : ''}
       `}
 
-      <div class="col" style="gap:8px">
+      <details class="vida-details">
+        <summary><span class="small">${current.savedAt ? 'Sua revisão desta semana' : 'Escrever a revisão da semana'}</span><span class="tiny muted">3 perguntas</span></summary>
+      <div class="col mt-2" style="gap:8px">
         ${PROMPTS.map((p) => `
           <label class="field" style="margin:0">
             <span class="label">${esc(p.label)}</span>
@@ -118,6 +120,7 @@ export function renderWeeklyReviewCard() {
           <button type="button" class="btn btn-sm btn-primary" data-action="review-save">${current.savedAt ? 'Atualizar revisão' : 'Salvar revisão'}</button>
         </div>
       </div>
+      </details>
     </section>
   `;
 }

@@ -163,9 +163,6 @@ export function renderStatisticsView() {
 
   const workouts30 = last30.filter(d => state.tracker.history?.[d]?.workout).length;
   const studyDays30 = last30.filter(d => state.tracker.history?.[d]?.study).length;
-  const waterAvgL = (last7Sum(last30.slice(-7), h => (h.water || 0) * 0.5) / 7).toFixed(1);
-  const sleepDays = last30.slice(-7).map(d => Number(state.tracker.history?.[d]?.sleep) || 0).filter(v => v > 0);
-  const sleepAvgH = sleepDays.length ? (sleepDays.reduce((a, b) => a + b, 0) / sleepDays.length).toFixed(1) : '—';
 
   // Cursos & Hobbies
   let totalLessons = 0, doneLessons = 0, masteredSubs = 0;
@@ -201,11 +198,11 @@ export function renderStatisticsView() {
   return `
     <section class="panel panel-hero">
       <div class="between mb-3">
-        <div class="sec-title">Dados</div>
+        <div class="sec-title">Últimos 30 dias</div>
         <span class="badge badge-cyan">🔥 ${streak} ${streak === 1 ? 'dia' : 'dias'}</span>
       </div>
 
-      <div class="grid-4 mb-3">
+      <div class="vida-care-sum mb-3">
         <div class="card col" style="gap:4px">
           <span class="tiny mono muted">MÉDIA 7D</span>
           <strong class="mono primary" style="font-size:22px">${avg7}%</strong>
@@ -218,11 +215,6 @@ export function renderStatisticsView() {
         <div class="card col" style="gap:4px">
           <span class="tiny mono muted">ESTUDOS (30D)</span>
           <strong class="mono" style="font-size:22px">${studyDays30}</strong>
-        </div>
-        <div class="card col" style="gap:4px">
-          <span class="tiny mono muted">SONO (7D)</span>
-          <strong class="mono primary" style="font-size:22px">${sleepAvgH === '—' ? '—' : `${sleepAvgH}h`}</strong>
-          <span class="tiny dim">água: ${waterAvgL}L</span>
         </div>
       </div>
 

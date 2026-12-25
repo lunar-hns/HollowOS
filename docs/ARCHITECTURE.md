@@ -52,7 +52,7 @@ www/
     │   ├── ai.js, ocr.js, weather.js, trackers.js
     │   └── exercisePool.js, exerciseDemos.js, recipePool.js, sync.js
     ├── morph.js            # Reconciliação de DOM: render() altera só o que mudou (exceto Treino e Cadernos)
-    └── modules/            # Uma tela por arquivo: rotina, saude, noticias, dieta, estudos, treino, mente, diario, projetos, vida, contato, revisao (revisão semanal), dados (estatísticas e sequências), rotinaModais, dietaPlanner (Hoje, Semana e Pratos da dieta)
+    └── modules/            # Uma tela por arquivo: rotina, saude, noticias, dieta, estudos, treino, mente, diario, projetos, vida, contato, revisao (revisão semanal), dados (estatísticas e sequências), rotinaModais, dietaPlanner (Hoje, Semana e Pratos da dieta), vidaShell (cabeçalho, navegação e resumo da Vida)
 ```
 
 ## Desenvolvimento

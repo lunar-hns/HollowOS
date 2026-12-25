@@ -1,5 +1,5 @@
 import { state, saveState } from '../state.js';
-import { uid, esc, safeHref, todayISO, diffDaysFromToday, fmtShortDate, fmtFullDateBR, money, plural, toast, toastUndo, dispatchAction } from '../utils.js';
+import { uid, esc, safeHref, todayISO, diffDaysFromToday, fmtShortDate, fmtFullDateBR, money, toast, toastUndo, dispatchAction } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { haptic } from '../services/permissions.js';
@@ -22,6 +22,7 @@ import { fetchWeatherForDate } from '../services/weather.js';
 import { renderSaudeSection, renderTrackerSection } from './saude.js';
 import { renderDadosSection } from './dados.js';
 import { playSfx } from '../services/sound.js';
+import { renderVidaHeader, renderVidaSummary, vidaEdit, editOnly, isPaidThisMonth, daysUntilDue, dueLabel, monthKey, careStatus } from './vidaShell.js';
 
 const SELF_COLORS = ['#40eac4', '#38bdf8', '#4ade80', '#f59e0b', '#a855f7', '#fb7185'];
 
@@ -135,71 +136,8 @@ async function populateWeatherBox(elId, cityQuery, isoDate) {
   }
 }
 
-/* -------------------- SUB-NAV (5 ABAS LIMPAS — CUIDADOS UNIFICA SAÚDE + MANUTENÇÃO) -------------------- */
-function getCuidadosPendingCount() {
-  const today = todayISO();
-  const pendingMeds = (state.healthGroups || []).reduce(
-    (sum, g) => sum + (g.items || []).filter(i => !i.taken).length,
-    0
-  );
-  const dueMaint = (state.radar || []).filter(r => {
-    const last = r.history?.length ? r.history[r.history.length - 1] : null;
-    return last !== today && diffDaysFromToday(last) >= r.intervalDays;
-  }).length;
-  return pendingMeds + dueMaint;
-}
-
 function renderVidaTodaySubTab() {
-  const mantra = (state.vida.selfKnowledge || []).find(b => b.kind === 'mantra') || (state.vida.selfKnowledge || [])[0];
-  const cuidadosPending = getCuidadosPendingCount();
-
-  return `
-    ${mantra ? `
-      <div class="mantra-banner" style="border-color:color-mix(in srgb, ${esc(mantra.color || 'var(--primary)')} 40%, var(--border))">
-        <div class="mantra-text">“${esc(mantra.content || (mantra.tags || []).join(' · '))}”</div>
-      </div>
-    ` : ''}
-
-    <div class="hub-grid mb-3">
-      <button type="button" class="hub-tile" data-action="vida-sub" data-sub="cuidados">
-        <span class="hub-tile-ico">${icon('heart', 15)}</span>
-        <span class="hub-tile-body">
-          <span class="hub-tile-title">Cuidados</span>
-        </span>
-        ${cuidadosPending > 0 ? `<span class="pending-badge">${cuidadosPending}</span>` : ''}
-      </button>
-      <button type="button" class="hub-tile" data-action="vida-sub" data-sub="dados">
-        <span class="hub-tile-ico">${icon('barChart', 15)}</span>
-        <span class="hub-tile-body">
-          <span class="hub-tile-title">Dados</span>
-        </span>
-      </button>
-      <button type="button" class="hub-tile" data-action="vida-sub" data-sub="estantes">
-        <span class="hub-tile-ico">${icon('book', 15)}</span>
-        <span class="hub-tile-body">
-          <span class="hub-tile-title">Estantes</span>
-        </span>
-      </button>
-      <button type="button" class="hub-tile" data-action="vida-sub" data-sub="eventos">
-        <span class="hub-tile-ico">${icon('calendar', 15)}</span>
-        <span class="hub-tile-body">
-          <span class="hub-tile-title">Eventos</span>
-        </span>
-      </button>
-      <button type="button" class="hub-tile" data-action="vida-sub" data-sub="financas">
-        <span class="hub-tile-ico">${icon('shield', 15)}</span>
-        <span class="hub-tile-body">
-          <span class="hub-tile-title">Finanças</span>
-        </span>
-      </button>
-      <button type="button" class="hub-tile" data-action="vida-sub" data-sub="autoconhecimento">
-        <span class="hub-tile-ico">${icon('sparkles', 15)}</span>
-        <span class="hub-tile-body">
-          <span class="hub-tile-title">Reflexão</span>
-        </span>
-      </button>
-    </div>
-  `;
+  return renderVidaSummary({ reflectionPrompt: getDailyReflectionPrompt() });
 }
 
 /* -------------------- SUB-ABA: QUADRO PERSONALIZÁVEL DE AUTOCONHECIMENTO -------------------- */
@@ -211,22 +149,13 @@ function renderAutoconhecimentoSubTab() {
 
   return `
     <section class="panel panel-hero">
-      <div class="between mb-3" style="flex-wrap:wrap;gap:8px">
-        <div class="row" style="gap:8px;min-width:0">
-          <button type="button" class="btn btn-icon" data-action="vida-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title">Reflexão</div>
-        </div>
-        <div class="row-wrap">
-          <button type="button" class="btn btn-sm btn-primary" data-action="sk-add">+ Bloco</button>
-          <button type="button" class="btn btn-sm btn-cyan" data-action="sk-presets">Modelos</button>
-        </div>
-      </div>
+      ${renderVidaHeader('autoconhecimento')}
 
       <!-- PERGUNTA DE REFLEXÃO DO DIA -->
       <div class="card col mb-3" style="border-color:var(--primary-line);background:var(--primary-soft);gap:8px">
         <div class="between">
           <span class="tiny mono primary bold">PERGUNTA DE REFLEXÃO DE HOJE</span>
-          <span class="tiny dim mono">${fmtShortDate(todayISO())}</span>
+          <span class="tiny muted mono">${fmtShortDate(todayISO())}</span>
         </div>
         <div class="small bold" style="font-size:14px">${esc(prompt)}</div>
         ${todayAns ? `
@@ -243,6 +172,14 @@ function renderAutoconhecimentoSubTab() {
       </div>
 
       <!-- BLOCOS PERSONALIZÁVEIS -->
+      <div class="between mb-2">
+        <span class="label mb-0">Meu quadro</span>
+        ${vidaEdit() ? `
+          <div class="row" style="gap:6px">
+            <button type="button" class="btn btn-xs btn-ghost" data-action="sk-presets">Modelos</button>
+            <button type="button" class="btn btn-xs btn-primary" data-action="sk-add">+ Bloco</button>
+          </div>` : ''}
+      </div>
       <div class="grid-2">
         ${blocks.map((blk, idx) => {
           const color = blk.color || SELF_COLORS[idx % SELF_COLORS.length];
@@ -253,12 +190,13 @@ function renderAutoconhecimentoSubTab() {
                   <span style="width:9px;height:9px;border-radius:2px;background:${esc(color)};display:inline-block;flex-shrink:0"></span>
                   <strong class="small">${esc(blk.title)}</strong>
                 </div>
-                <div class="row" style="gap:2px">
-                  <button type="button" class="btn btn-icon" data-action="sk-move" data-id="${esc(blk.id)}" data-dir="-1" aria-label="Subir">↑</button>
-                  <button type="button" class="btn btn-icon" data-action="sk-move" data-id="${esc(blk.id)}" data-dir="1" aria-label="Descer">↓</button>
-                  <button type="button" class="btn btn-icon" data-action="sk-edit" data-id="${esc(blk.id)}" aria-label="Editar">✎</button>
-                  <button type="button" class="btn btn-icon danger" data-action="sk-del" data-id="${esc(blk.id)}" aria-label="Excluir">✕</button>
-                </div>
+                ${vidaEdit() ? `
+                <div class="row" style="gap:2px;flex-shrink:0">
+                  <button type="button" class="btn btn-icon" data-action="sk-move" data-id="${esc(blk.id)}" data-dir="-1" aria-label="Subir ${esc(blk.title)}" ${idx === 0 ? 'disabled' : ''}>${icon('chevronUp', 14)}</button>
+                  <button type="button" class="btn btn-icon" data-action="sk-move" data-id="${esc(blk.id)}" data-dir="1" aria-label="Descer ${esc(blk.title)}" ${idx === blocks.length - 1 ? 'disabled' : ''}>${icon('chevronDown', 14)}</button>
+                  <button type="button" class="btn btn-icon" data-action="sk-edit" data-id="${esc(blk.id)}" aria-label="Editar ${esc(blk.title)}">${icon('edit', 13)}</button>
+                  <button type="button" class="btn btn-icon danger" data-action="sk-del" data-id="${esc(blk.id)}" aria-label="Excluir ${esc(blk.title)}">${icon('trash', 13)}</button>
+                </div>` : ''}
               </div>
 
               ${blk.kind === 'mantra' ? `
@@ -271,7 +209,7 @@ function renderAutoconhecimentoSubTab() {
                 ${blk.content ? `<p class="tiny muted">${esc(blk.content)}</p>` : ''}
                 <div class="row-wrap" style="gap:6px">
                   ${(blk.tags || []).map(tag => `
-                    <span class="badge" style="border-color:color-mix(in srgb, ${esc(color)} 55%, var(--border));color:${esc(color)};background:color-mix(in srgb, ${esc(color)} 12%, transparent);padding:4px 9px;font-size:11px">${esc(tag)}</span>
+                    <span class="badge" style="border-color:color-mix(in srgb, ${esc(color)} 55%, var(--border));color:var(--text);background:color-mix(in srgb, ${esc(color)} 12%, transparent);padding:4px 9px;font-size:11px">${esc(tag)}</span>
                   `).join('') || `<span class="tiny dim">Edite para adicionar tags/itens.</span>`}
                 </div>
               ` : ''}
@@ -279,7 +217,7 @@ function renderAutoconhecimentoSubTab() {
               ${blk.kind === 'split' ? `
                 <div class="grid-2" style="gap:8px">
                   <div style="padding:8px 10px;background:var(--bg);border:1px solid var(--border-soft);border-radius:var(--radius-sm)">
-                    <div class="tiny mono bold" style="color:${esc(color)};margin-bottom:5px">${esc(blk.leftLabel || 'Lado A')}</div>
+                    <div class="tiny mono bold row" style="gap:6px;margin-bottom:5px"><span style="width:7px;height:7px;border-radius:2px;background:${esc(color)};flex-shrink:0"></span>${esc(blk.leftLabel || 'Lado A')}</div>
                     <ul class="tiny muted" style="padding-left:15px;line-height:1.55;margin:0">
                       ${(blk.leftItems || []).map(it => `<li>${esc(it)}</li>`).join('') || `<li>—</li>`}
                     </ul>
@@ -298,7 +236,7 @@ function renderAutoconhecimentoSubTab() {
               ` : ''}
             </article>
           `;
-        }).join('') || `<p class="small muted">Seu quadro está vazio — clique em <strong>+ Novo Bloco</strong> ou <strong>✨ Ideias Prontas</strong>.</p>`}
+        }).join('') || `<div class="empty-state-box" style="grid-column:1/-1"><div class="empty-state-title">Quadro vazio</div><div class="tiny muted">Toque no lápis e adicione blocos ou modelos prontos.</div></div>`}
       </div>
 
       ${log.length > 1 ? `
@@ -307,7 +245,7 @@ function renderAutoconhecimentoSubTab() {
           <div class="col mt-2" style="gap:6px">
             ${log.slice(0, 8).map(entry => `
               <div style="padding:8px 10px;border-left:2px solid var(--primary);background:var(--bg)">
-                <div class="tiny mono dim">${fmtShortDate(entry.date)} · ${esc(entry.prompt)}</div>
+                <div class="tiny mono muted">${fmtShortDate(entry.date)} · ${esc(entry.prompt)}</div>
                 <div class="small mt-1" style="white-space:pre-line">${esc(entry.answer)}</div>
               </div>
             `).join('')}
@@ -488,64 +426,80 @@ function openAnswerPromptModal(render) {
 }
 
 /* -------------------- SUB-ABA 1: EVENTOS & PRESENTES (LIMPO + SWIPE) -------------------- */
+function renderEventRow(ev) {
+  const done = ev.status === 'Feito';
+  let countdown = '';
+  if (ev.date && !done) {
+    const diff = -diffDaysFromToday(ev.date);
+    if (diff === 0) countdown = 'Hoje';
+    else if (diff === 1) countdown = 'Amanhã';
+    else if (diff > 1 && diff <= 30) countdown = `em ${diff}d`;
+  }
+  const metaParts = [
+    ev.date ? `<span class="primary">${fmtShortDate(ev.date)}${ev.time ? ` ${ev.time}` : ''}</span>` : '',
+    countdown ? `<span class="amber">${countdown}</span>` : '',
+    `<span>${esc(ev.occasion || 'Plano')}</span>`,
+    ev.status && ev.status !== 'Feito' ? `<span class="dim">${esc(ev.status)}</span>` : '',
+    ev.placeName ? `<span class="dim">${esc(ev.placeName)}</span>` : ''
+  ].filter(Boolean).join('<span class="meta-sep">·</span>');
+  const checklist = ev.checklist || [];
+  const ckDone = checklist.filter((c) => c.done).length;
+
+  return renderSwipeRow({
+    id: ev.id,
+    cls: done ? 'is-done' : '',
+    surfaceAttrs: `data-action="${vidaEdit() ? 'ev-edit' : 'ev-open'}" data-id="${esc(ev.id)}" role="button" tabindex="0"`,
+    titleHtml: esc(ev.title),
+    metaHtml: metaParts,
+    trailingHtml: `${checklist.length ? `<span class="tiny mono dim">${ckDone}/${checklist.length}</span>` : ''}${Number(ev.budget) ? `<span class="tiny mono">${money(ev.budget)}</span>` : ''}${vidaEdit() ? `<button type="button" class="btn btn-icon danger" data-action="ev-del" data-id="${esc(ev.id)}" aria-label="Apagar ${esc(ev.title)}">${icon('trash', 13)}</button>` : `<span class="dim">${icon('chevronRight', 14)}</span>`}`,
+    rightSwipe: done ? null : { label: 'Feito', ico: 'check', tone: 'accent', action: 'ev-done', attrs: { id: ev.id } },
+    leftActions: editOnly([
+      { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'ev-edit', attrs: { id: ev.id } },
+      { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'ev-del', attrs: { id: ev.id } }
+    ]),
+    showDesktopMore: false
+  });
+}
+
 function renderEventosSubTab() {
   const filter = state.ui.eventFilter || 'Todos';
-  const events = state.vida.events || [];
-  const filtered = events.filter(ev => filter === 'Todos' || ev.occasion === filter || ev.type === filter);
+  const today = todayISO();
+  const events = (state.vida.events || []).filter(ev => filter === 'Todos' || ev.occasion === filter || ev.type === filter);
+  const upcoming = events.filter((e) => e.status !== 'Feito' && e.date && e.date >= today).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+  const ideas = events.filter((e) => e.status !== 'Feito' && !e.date);
+  const past = events.filter((e) => e.status === 'Feito' || (e.date && e.date < today)).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const group = (title, list, hint = '') => list.length ? `
+    <div class="col mb-3" style="gap:6px">
+      <div class="between"><span class="label mb-0">${title}</span><span class="tiny muted">${list.length}</span></div>
+      ${hint ? `<div class="tiny muted">${hint}</div>` : ''}
+      <div class="list-stack">${list.map(renderEventRow).join('')}</div>
+    </div>` : '';
+
   return `
     <section class="panel">
-      <div class="between mb-3">
-        <div class="row" style="gap:8px;min-width:0">
-          <button type="button" class="btn btn-icon" data-action="vida-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title">Eventos</div>
+      ${renderVidaHeader('eventos', { actions: `<button type="button" class="btn btn-icon" data-action="ev-ai-discover" aria-label="Descobrir lugares e ideias" title="Descobrir">${icon('sparkles', 15)}</button>` })}
+
+      <div class="between mb-3" style="gap:8px">
+        <div class="notes-tags-strip flex-1" style="margin:0">
+          ${['Todos', 'Encontro', 'Amigos', 'Família', 'Presente', 'Viagem'].map(cat => `
+            <button type="button" class="notes-tag-pill ${filter === cat ? 'active' : ''}" data-action="ev-filter" data-cat="${cat}" aria-pressed="${filter === cat}">${cat}</button>
+          `).join('')}
         </div>
-        <div class="row" style="gap:6px">
-          <button type="button" class="btn btn-xs btn-ghost" data-action="ev-add">+ Plano</button>
-          <button type="button" class="btn btn-sm btn-primary" data-action="ev-ai-discover">${icon('sparkles', 12)} Descobrir</button>
-        </div>
+        <button type="button" class="btn btn-sm btn-primary" data-action="ev-add" style="flex-shrink:0">+ Plano</button>
       </div>
 
-      <div class="notes-tags-strip mb-3">
-        ${['Todos', 'Encontro', 'Amigos', 'Família', 'Presente', 'Viagem'].map(cat => `
-          <button type="button" class="notes-tag-pill ${filter === cat ? 'active' : ''}" data-action="ev-filter" data-cat="${cat}">${cat}</button>
-        `).join('')}
-      </div>
-
-      <div class="list-stack">
-        ${filtered.map(ev => {
-          const done = ev.status === 'Feito';
-          let countdown = '';
-          if (ev.date && !done) {
-            const diff = -diffDaysFromToday(ev.date);
-            if (diff === 0) countdown = 'Hoje';
-            else if (diff === 1) countdown = 'Amanhã';
-            else if (diff > 1 && diff <= 30) countdown = `em ${diff}d`;
-          }
-          const metaParts = [
-            ev.date ? `<span class="primary">${fmtShortDate(ev.date)}${ev.time ? ` ${ev.time}` : ''}</span>` : `<span class="dim">Sem data</span>`,
-            countdown ? `<span class="amber">${countdown}</span>` : '',
-            `<span>${esc(ev.occasion || 'Plano')}</span>`,
-            ev.placeName ? `<span class="dim">${esc(ev.placeName)}</span>` : ''
-          ].filter(Boolean).join('<span class="meta-sep">·</span>');
-
-          return renderSwipeRow({
-            id: ev.id,
-            cls: done ? 'is-done' : '',
-            surfaceAttrs: `data-action="ev-open" data-id="${esc(ev.id)}" role="button" tabindex="0"`,
-            titleHtml: esc(ev.title),
-            metaHtml: metaParts,
-            trailingHtml: `${Number(ev.budget) ? `<span class="tiny mono">${money(ev.budget)}</span>` : ''}<span class="dim">${icon('chevronRight', 14)}</span>`,
-            leftActions: [
-              { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'ev-edit', attrs: { id: ev.id } },
-              { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'ev-del', attrs: { id: ev.id } }
-            ]
-          });
-        }).join('') || `
-          <div class="empty-state-box">
-            <div class="empty-state-title">Nenhum plano</div>
-          </div>
-        `}
-      </div>
+      ${group('Próximos', upcoming)}
+      ${group('Ideias sem data', ideas)}
+      ${past.length ? `
+        <details class="vida-details">
+          <summary><span class="label mb-0">Feitos e passados</span><span class="tiny muted">${past.length}</span></summary>
+          <div class="list-stack mt-2">${past.map(renderEventRow).join('')}</div>
+        </details>` : ''}
+      ${!events.length ? `
+        <div class="empty-state-box">
+          <div class="empty-state-title">Nenhum plano${filter !== 'Todos' ? ` em ${esc(filter)}` : ''}</div>
+          <div class="tiny muted">Encontros, aniversários, presentes e viagens. Use ✦ para descobrir lugares.</div>
+        </div>` : ''}
     </section>
   `;
 }
@@ -564,15 +518,10 @@ function renderEstantesSubTab() {
   const consumingCount = consumingList.length;
   return `
     <section class="panel page-shelf-gallery">
-      <div class="between mb-3">
-        <div class="row" style="gap:8px;min-width:0">
-          <button type="button" class="btn btn-icon" data-action="vida-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title">Estantes</div>
-        </div>
-        <div class="row" style="gap:6px">
-          <button type="button" class="btn btn-xs btn-ghost" data-action="open-trackers-modal">Sync</button>
-          <button type="button" class="btn btn-sm btn-primary" data-action="media-search-add">${icon('search', 13)} Buscar</button>
-        </div>
+      ${renderVidaHeader('estantes', { actions: `<button type="button" class="btn btn-icon" data-action="open-trackers-modal" aria-label="Importar do Letterboxd, AniList ou MyAnimeList e links" title="Importar e links">${icon('refresh', 15)}</button>` })}
+      <div class="row mb-3" style="gap:8px">
+        <div class="tiny muted flex-1">${items.length} ${items.length === 1 ? 'item' : 'itens'} · ${items.filter(i => i.status === 'Concluído').length} concluídos</div>
+        <button type="button" class="btn btn-sm btn-primary" data-action="media-search-add">${icon('search', 13)} Adicionar</button>
       </div>
 
       ${consumingList.length && typeFilter === 'Todos' && statusFilter === 'Todos' ? `
@@ -597,26 +546,17 @@ function renderEstantesSubTab() {
         </div>
       ` : ''}
 
-      ${(state.vida.shelfLinks || []).length ? `
-        <div class="notes-tags-strip mb-2">
-          ${state.vida.shelfLinks.map(link => {
-            const href = safeHref(link.url);
-            return href
-              ? `<a class="notes-tag-pill" style="text-decoration:none" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(link.label)} ↗</a>`
-              : '';
-          }).join('')}
-        </div>
-      ` : ''}
 
       <div class="notes-tags-strip mb-2">
-        ${MEDIA_TYPES.map(t => `
-          <button type="button" class="notes-tag-pill ${typeFilter === t ? 'active' : ''}" data-action="media-type-filter" data-type="${t}">${t}</button>
-        `).join('')}
+        ${MEDIA_TYPES.map(t => {
+          const n = t === 'Todos' ? items.length : items.filter(i => i.type === t).length;
+          return t !== 'Todos' && !n ? '' : `<button type="button" class="notes-tag-pill ${typeFilter === t ? 'active' : ''}" data-action="media-type-filter" data-type="${t}" aria-pressed="${typeFilter === t}">${t}${t !== 'Todos' ? ` <span class="dim">${n}</span>` : ''}</button>`;
+        }).join('')}
       </div>
 
-      <div class="notes-tags-strip mb-4">
-        ${MEDIA_STATUSES.map(s => `
-          <button type="button" class="notes-tag-pill ${statusFilter === s ? 'active' : ''}" data-action="media-status-filter" data-status="${s}">${s}</button>
+      <div class="notes-tags-strip mb-3" aria-label="Status">
+        ${MEDIA_STATUSES.map(st => `
+          <button type="button" class="notes-tag-pill ${statusFilter === st ? 'active' : ''}" data-action="media-status-filter" data-status="${st}" aria-pressed="${statusFilter === st}">${st === 'Todos' ? 'Qualquer status' : st}</button>
         `).join('')}
       </div>
 
@@ -634,7 +574,8 @@ function renderEstantesSubTab() {
             <button type="button" class="shelf-card shelf-poster-btn ${item.status === 'Concluído' ? 'done' : ''}" data-action="media-sheet" data-id="${esc(item.id)}" aria-label="${esc(item.title)}">
               <div class="shelf-poster">
                 ${cover ? `<img src="${esc(cover)}" alt="${esc(item.title)}" loading="lazy" onerror="this.style.display='none'">` : ''}
-                <div class="shelf-poster-fallback">
+                <div class="shelf-poster-fallback" data-type="${esc(item.type)}">
+                  <span class="shelf-poster-ico" aria-hidden="true">${icon(({ Filme: 'play', Série: 'layers', Anime: 'star', Mangá: 'book', Livro: 'book', Jogo: 'target' })[item.type] || 'book', 22)}</span>
                   <span class="mono tiny primary">${esc(item.type)}</span>
                   <strong class="shelf-poster-title">${esc(item.title)}</strong>
                 </div>
@@ -716,8 +657,8 @@ function openMediaQuickSheet(itemId, render) {
     `,
     `
       ${href ? `<a class="btn btn-xs btn-ghost" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Link ↗</a>` : ''}
-      <button type="button" class="btn btn-xs btn-rose" id="ms-del">Apagar</button>
-      <button type="button" class="btn btn-sm btn-ghost" id="ms-edit">Editar</button>
+      ${vidaEdit() ? `<button type="button" class="btn btn-xs btn-rose" id="ms-del">Apagar</button>
+      <button type="button" class="btn btn-sm btn-ghost" id="ms-edit">Editar</button>` : '<button type="button" class="btn btn-sm btn-primary" data-action="close-modal">Fechar</button>'}
     `,
     { noAutoFocus: true }
   );
@@ -771,8 +712,10 @@ function openMediaQuickSheet(itemId, render) {
     };
   });
 
-  document.getElementById('ms-edit').onclick = () => openMediaModal(item, render);
-  document.getElementById('ms-del').onclick = () => {
+  const editBtn = document.getElementById('ms-edit');
+  if (editBtn) editBtn.onclick = () => openMediaModal(item, render);
+  const delBtn = document.getElementById('ms-del');
+  if (delBtn) delBtn.onclick = () => {
     const idx = state.vida.mediaItems.findIndex(x => x.id === item.id);
     if (idx < 0) return;
     const [removed] = state.vida.mediaItems.splice(idx, 1);
@@ -792,102 +735,106 @@ function openMediaQuickSheet(itemId, render) {
 function renderFinancasSubTab() {
   const activeSubs = state.subs.filter(sub => sub.using);
   const monthlyTotal = activeSubs.reduce((sum, sub) => sum + (Number(sub.price) || 0), 0);
-  const totalSaved = state.impulseHistory
-    .reduce((sum, entry) => sum + (Number(entry.amount) || 0), 0);
+  const paidTotal = activeSubs.filter(isPaidThisMonth).reduce((sum, sub) => sum + (Number(sub.price) || 0), 0);
+  const totalSaved = state.impulseHistory.reduce((sum, entry) => sum + (Number(entry.amount) || 0), 0);
+  const pct = monthlyTotal ? Math.round((paidTotal / monthlyTotal) * 100) : 0;
+  const sorted = [...activeSubs].sort((x, y) => (isPaidThisMonth(x) - isPaidThisMonth(y)) || (daysUntilDue(x) - daysUntilDue(y)));
+  const paused = state.subs.filter(sub => !sub.using);
+  const monthName = new Date(`${todayISO()}T12:00:00`).toLocaleDateString('pt-BR', { month: 'long' });
+
+  const row = (sub) => {
+    const paid = isPaidThisMonth(sub);
+    const d = daysUntilDue(sub);
+    const tone = paid ? 'primary' : d <= 3 ? 'amber' : 'dim';
+    return renderSwipeRow({
+      id: sub.id,
+      cls: paid || !sub.using ? 'is-done' : '',
+      surfaceAttrs: vidaEdit() ? `data-action="sub-edit" data-id="${esc(sub.id)}" role="button" tabindex="0"` : (sub.using ? `data-action="sub-paid" data-id="${esc(sub.id)}" role="button" tabindex="0" aria-pressed="${paid}"` : ''),
+      leadingHtml: sub.using && !vidaEdit() ? `<span class="chk ${paid ? 'on' : ''}" aria-hidden="true">${paid ? '✓' : ''}</span>` : '',
+      titleHtml: esc(sub.name),
+      metaHtml: sub.using
+        ? `<span class="${tone}">${paid ? 'Paga' : dueLabel(d)}</span><span class="meta-sep">·</span><span>Dia ${sub.day}</span>${sub.category ? `<span class="meta-sep">·</span><span>${esc(sub.category)}</span>` : ''}`
+        : `<span class="amber">Pausada</span>${sub.category ? `<span class="meta-sep">·</span><span>${esc(sub.category)}</span>` : ''}`,
+      trailingHtml: `<strong class="mono ${sub.using ? '' : 'dim'}" style="font-variant-numeric:tabular-nums">${money(sub.price)}</strong>${vidaEdit() ? `<button type="button" class="btn btn-xs btn-ghost" data-action="sub-toggle" data-id="${esc(sub.id)}">${sub.using ? 'Pausar' : 'Ativar'}</button>` : ''}`,
+      rightSwipe: sub.using && !vidaEdit() ? { label: paid ? 'Desfazer' : 'Paga', ico: 'check', tone: 'accent', action: 'sub-paid', attrs: { id: sub.id } } : null,
+      leftActions: editOnly([
+        { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'sub-edit', attrs: { id: sub.id } },
+        { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'sub-del', attrs: { id: sub.id } }
+      ])
+    });
+  };
 
   return `
-    <div class="between mb-3">
-      <div class="row" style="gap:8px">
-        <button type="button" class="btn btn-icon" data-action="vida-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-        <div class="sec-title">Finanças</div>
+    <section class="panel page-bobby-panel">
+      ${renderVidaHeader('financas')}
+      <div class="bobby-hero mb-3">
+        <div class="between">
+          <span class="tiny mono dim">CONTAS FIXAS · ${esc(monthName.toUpperCase())}</span>
+          <span class="tiny mono ${pct === 100 ? 'primary' : 'muted'}">${pct}% pago</span>
+        </div>
+        <div class="bobby-total mono primary">${money(monthlyTotal)}<span class="tiny muted">/mês</span></div>
+        <div class="prog mt-1"><i style="width:${pct}%"></i></div>
+        <div class="tiny mono dim mt-1">${money(paidTotal)} pago · ${money(monthlyTotal - paidTotal)} a pagar · ${money(monthlyTotal * 12)}/ano</div>
       </div>
-    </div>
-    <div class="grid-2">
-      <section class="panel page-bobby-panel">
-        <div class="bobby-hero mb-3">
-          <div class="between">
-            <span class="tiny mono dim">GASTO FIXO MENSAL</span>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="sub-add">+ Nova</button>
-          </div>
-          <div class="bobby-total mono primary">${money(monthlyTotal)}<span class="tiny muted">/mês</span></div>
-          <div class="tiny mono dim">${plural(activeSubs.length, 'ativa', 'ativas')} · ${money(monthlyTotal * 12)}/ano</div>
-        </div>
 
-        <div class="list-stack">
-          ${state.subs.map(sub => renderSwipeRow({
-            id: sub.id,
-            cls: sub.using ? '' : 'is-done',
-            surfaceAttrs: `data-action="sub-edit" data-id="${esc(sub.id)}" role="button" tabindex="0"`,
-            titleHtml: esc(sub.name),
-            metaHtml: `<span>Dia ${sub.day}</span>${sub.category ? `<span class="meta-sep">·</span><span>${esc(sub.category)}</span>` : ''}${!sub.using ? `<span class="meta-sep">·</span><span class="amber">Pausada</span>` : ''}`,
-            trailingHtml: `<strong class="mono ${sub.using ? 'primary' : 'dim'}" style="font-variant-numeric:tabular-nums">${money(sub.price)}</strong>`,
-            rightSwipe: {
-              label: sub.using ? 'Pausar' : 'Ativar',
-              ico: sub.using ? 'pause' : 'play',
-              tone: sub.using ? 'amber' : 'accent',
-              action: 'sub-toggle',
-              attrs: { id: sub.id }
-            },
-            leftActions: [
-              { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'sub-edit', attrs: { id: sub.id } },
-              { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'sub-del', attrs: { id: sub.id } }
-            ]
-          })).join('') || `
-            <div class="empty-state-box">
-              <div class="empty-state-title">Sem assinaturas</div>
-            </div>
-          `}
-        </div>
-      </section>
+      <div class="between mb-2">
+        <span class="label mb-0">Vencimentos</span>
+        ${vidaEdit() ? '<button type="button" class="btn btn-xs btn-primary" data-action="sub-add">+ Conta</button>' : '<span class="tiny muted">Toque para marcar como paga</span>'}
+      </div>
+      <div class="list-stack">
+        ${sorted.map(row).join('') || `
+          <div class="empty-state-box">
+            <div class="empty-state-title">Nenhuma conta fixa</div>
+            <div class="tiny muted">Assinaturas, aluguel, internet… Veja quanto sai por mês e marque o que já pagou.</div>
+            <button type="button" class="btn btn-sm btn-primary mt-2" data-action="sub-add">+ Conta</button>
+          </div>`}
+      </div>
+      ${paused.length ? `
+        <details class="vida-details mt-3">
+          <summary><span class="label mb-0">Pausadas</span><span class="tiny muted">${paused.length} · economia de ${money(paused.reduce((n, x) => n + (Number(x.price) || 0), 0))}/mês</span></summary>
+          <div class="list-stack mt-2">${paused.map(row).join('')}</div>
+        </details>` : ''}
+    </section>
 
-      <section class="panel">
-        <div class="between mb-3">
-          <div class="row" style="gap:8px">
-            <div class="sec-title">Freio de Impulso</div>
-            ${totalSaved ? `<span class="badge badge-cyan">${money(totalSaved)}</span>` : ''}
-          </div>
-          <button type="button" class="btn btn-sm btn-rose" data-action="open-impulse-modal">${icon('shield', 13)} Freio</button>
+    <section class="panel">
+      <div class="between mb-2">
+        <div class="row" style="gap:8px">
+          <div class="sec-title">Freio de impulso</div>
+          ${totalSaved ? `<span class="badge badge-cyan">${money(totalSaved)} poupados</span>` : ''}
         </div>
-
-        <div class="list-stack">
-          ${state.impulseHistory.map(entry => renderSwipeRow({
-            id: entry.id,
-            titleHtml: esc(entry.label),
-            metaHtml: fmtShortDate(entry.date),
-            trailingHtml: `<strong class="mono primary">${money(entry.amount)}</strong>`,
-            leftActions: [{ label: 'Apagar', ico: 'trash', tone: 'danger', action: 'imp-del', attrs: { id: entry.id } }]
-          })).join('') || `<p class="tiny muted">Use o Freio antes de compras por impulso.</p>`}
-        </div>
-      </section>
-    </div>
+        <button type="button" class="btn btn-sm btn-rose" data-action="open-impulse-modal">${icon('shield', 13)} Usar freio</button>
+      </div>
+      <p class="tiny muted mb-2">Antes de uma compra por impulso, use o freio: espere, pense e registre o que deixou de gastar.</p>
+      <div class="list-stack">
+        ${state.impulseHistory.map(entry => renderSwipeRow({
+          id: entry.id,
+          titleHtml: esc(entry.label),
+          metaHtml: fmtShortDate(entry.date),
+          trailingHtml: `<strong class="mono primary">${money(entry.amount)}</strong>${vidaEdit() ? `<button type="button" class="btn btn-icon danger" data-action="imp-del" data-id="${esc(entry.id)}" aria-label="Apagar ${esc(entry.label)}">${icon('trash', 13)}</button>` : ''}`,
+          leftActions: editOnly([{ label: 'Apagar', ico: 'trash', tone: 'danger', action: 'imp-del', attrs: { id: entry.id } }])
+        })).join('')}
+      </div>
+    </section>
   `;
 }
 
-export function renderVida(renderFn = () => {}) {
+export function renderVida() {
   const sub = state.subTabs.vida || 'hoje';
   if (sub === 'hoje') return renderVidaTodaySubTab();
-  if (sub === 'dados') {
-    const backBar = `
-      <div class="between mb-3">
-        <div class="row" style="gap:8px">
-          <button type="button" class="btn btn-icon" data-action="vida-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title">Dados & Hábitos</div>
-        </div>
-      </div>
-    `;
-    return backBar + renderDadosSection();
-  }
+  if (sub === 'dados') return `<section class="panel vida-head-only">${renderVidaHeader('dados', { pencil: false })}</section>${renderDadosSection()}`;
   if (sub === 'autoconhecimento') return renderAutoconhecimentoSubTab();
   if (sub === 'cuidados' || sub === 'saude' || sub === 'tracker') {
-    const backBar = `
-      <div class="between mb-3">
-        <div class="row" style="gap:8px">
-          <button type="button" class="btn btn-icon" data-action="vida-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title">Cuidados</div>
+    const care = careStatus();
+    return `
+      <section class="panel">
+        ${renderVidaHeader('cuidados')}
+        <div class="vida-care-sum">
+          <div><b class="mono">${care.medsTaken}/${care.meds}</b><span class="tiny muted">saúde hoje</span></div>
+          <div><b class="mono ${care.late.length ? 'amber' : ''}">${care.late.length}</b><span class="tiny muted">${care.late.length === 1 ? 'manutenção atrasada' : 'manutenções atrasadas'}</span></div>
+          <div><b class="mono">${care.nextMed?.timeHint ? esc(care.nextMed.timeHint) : '—'}</b><span class="tiny muted trunc-1">${care.nextMed ? esc(care.nextMed.name) : 'tudo em dia'}</span></div>
         </div>
-      </div>
-    `;
-    return backBar + renderSaudeSection() + renderTrackerSection();
+      </section>
+      ${renderSaudeSection()}${renderTrackerSection()}`;
   }
   if (sub === 'estantes') return renderEstantesSubTab();
   if (sub === 'financas') return renderFinancasSubTab();
@@ -1557,6 +1504,37 @@ function mergeImportedMedia(imported, sourceKey) {
 const CLICK_ACTIONS = {
   'vida-sub': (el, render) => {
     state.subTabs.vida = el.dataset.sub;
+    playSfx('click');
+    saveState();
+    render();
+    window.scrollTo({ top: 0 });
+    requestAnimationFrame(() => document.querySelector('.vida-nav-item.active')?.scrollIntoView({ inline: 'center', block: 'nearest' }));
+  },
+  'vida-toggle-edit': (_, render) => {
+    state.ui.vidaEditMode = !state.ui.vidaEditMode;
+    playSfx(state.ui.vidaEditMode ? 'toggle_on' : 'toggle_off');
+    haptic('light');
+    render();
+  },
+  'ev-done': (el, render) => {
+    const ev = state.vida.events.find(x => x.id === el.dataset.id);
+    if (!ev) return;
+    const prev = ev.status;
+    ev.status = 'Feito';
+    haptic('success');
+    playSfx('check');
+    saveState();
+    render();
+    toastUndo(`"${ev.title}" marcado como feito`, () => { ev.status = prev; saveState(); render(); });
+  },
+  'sub-paid': (el, render) => {
+    const sub = state.subs.find(x => x.id === el.dataset.id);
+    if (!sub) return;
+    sub.paid = sub.paid && typeof sub.paid === 'object' ? sub.paid : {};
+    const key = monthKey();
+    if (sub.paid[key]) delete sub.paid[key]; else sub.paid[key] = todayISO();
+    haptic(sub.paid[key] ? 'success' : 'light');
+    playSfx(sub.paid[key] ? 'check' : 'uncheck');
     saveState();
     render();
   },

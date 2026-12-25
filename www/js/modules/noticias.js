@@ -451,9 +451,9 @@ export function renderNoticiasSection(render) {
                 <article class="news-card ${isLead ? 'news-card-lead' : ''}">
                   <div class="news-meta">
                     ${isLead ? `<span class="badge badge-amber">Manchete</span>` : ''}
-                    <span class="badge badge-cyan">${esc(item.category || 'Geral')}</span>
+                    <span class="badge">${esc(item.category || 'Geral')}</span>
                     <span class="tiny mono muted news-source">${esc(item.source || 'Fonte')}</span>
-                    ${relTime ? `<span class="tiny mono dim">· ${esc(relTime)}</span>` : ''}
+                    ${relTime ? `<span class="tiny mono muted">· ${esc(relTime)}</span>` : ''}
                   </div>
 
                   ${href

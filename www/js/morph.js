@@ -14,15 +14,17 @@
 const FORM_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 
 function syncAttributes(from, to) {
+  // <details>: aberto/fechado é estado do usuário; o template só define o inicial.
+  const keep = from.tagName === 'DETAILS' ? 'open' : null;
   const toAttrs = to.attributes;
   for (let i = toAttrs.length - 1; i >= 0; i--) {
     const { name, value } = toAttrs[i];
-    if (from.getAttribute(name) !== value) from.setAttribute(name, value);
+    if (name !== keep && from.getAttribute(name) !== value) from.setAttribute(name, value);
   }
   const fromAttrs = from.attributes;
   for (let i = fromAttrs.length - 1; i >= 0; i--) {
     const { name } = fromAttrs[i];
-    if (!to.hasAttribute(name)) from.removeAttribute(name);
+    if (name !== keep && !to.hasAttribute(name)) from.removeAttribute(name);
   }
 }
 
