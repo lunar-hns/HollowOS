@@ -500,34 +500,33 @@ export async function openMusicModal(render = () => {}, { preserveScroll = false
     'Som & Música',
     `
       <div class="col" style="gap:12px">
-        <div class="calm-hero-player" style="background:${heroBg}">
-          <div class="calm-hero-content">
-            <div class="between" style="align-items:flex-start;gap:10px">
-              <div style="min-width:0">
-                <span class="calm-hero-kicker">${player.playing ? '● TOCANDO' : (musicOn ? 'OFFLINE' : 'MUDO')}</span>
-                <div class="calm-hero-title trunc-1">${player.playing ? esc(player.title) : 'Escolha um ambiente'}</div>
+        <div class="sound-modal-player ${player.playing ? 'is-playing' : ''}">
+          ${player.playing ? `
+            <div class="sound-now-row">
+              <div class="row" style="gap:10px;min-width:0;flex:1">
+                <span class="sound-now-dot" aria-hidden="true">
+                  <span class="eq-bars playing primary"><span></span><span></span><span></span></span>
+                </span>
+                <div style="min-width:0">
+                  <div class="tiny mono primary">TOCANDO</div>
+                  <div class="small bold trunc-1">${esc(player.title)}</div>
+                </div>
               </div>
-              <div class="row" style="gap:6px;flex-shrink:0">
-                <button type="button" class="btn btn-xs ${musicOn ? 'btn-cyan' : 'btn-ghost'}" data-action="music-master-toggle" aria-pressed="${musicOn}">${musicOn ? 'ON' : 'OFF'}</button>
-                ${player.playing
-                  ? `<button type="button" class="calm-hero-btn stop" data-action="music-stop" aria-label="Parar">${icon('pause', 16)}</button>`
-                  : `<button type="button" class="calm-hero-btn play" data-action="music-play-scene" data-scid="scene_lofi_rain" aria-label="Tocar">${icon('play', 16)}</button>`
-                }
-              </div>
+              <button type="button" class="btn btn-xs btn-rose" data-action="music-stop" aria-label="Parar">${icon('square', 11)} Parar</button>
             </div>
+          ` : ''}
 
-            <div class="calm-hero-controls">
-              <div class="row flex-1" style="gap:8px">
-                <span class="tiny mono" style="color:rgba(255,255,255,0.75)">VOL</span>
-                <input type="range" min="2" max="100" value="${volPct}" class="calm-vol-range flex-1" data-action="music-vol" aria-label="Volume da música">
-                <span class="tiny mono" id="music-vol-lbl" style="color:rgba(255,255,255,0.85);min-width:34px;text-align:right">${volPct}%</span>
-              </div>
-            </div>
+          <div class="sound-ctrl-row">
+            <button type="button" class="btn btn-xs ${musicOn ? 'btn-cyan' : 'btn-ghost'}" data-action="music-master-toggle" aria-pressed="${musicOn}">${musicOn ? 'Som ON' : 'Mudo'}</button>
+            <input type="range" min="2" max="100" value="${volPct}" class="sound-vol-range flex-1" data-action="music-vol" aria-label="Volume da música">
+            <span class="tiny mono muted" id="music-vol-lbl" style="min-width:34px;text-align:right">${volPct}%</span>
+          </div>
 
-            <div class="calm-sleep-strip">
-              <span class="tiny mono" style="color:rgba(255,255,255,0.68)">${sleepRemainMin ? `⏱ ${sleepRemainMin}m` : 'Timer'}</span>
+          <div class="sound-sleep-row">
+            <span class="tiny mono dim">${sleepRemainMin ? `⏱ ${sleepRemainMin}m` : 'Timer'}</span>
+            <div class="row" style="gap:4px">
               ${[0, 15, 30, 60].map(m => `
-                <button type="button" class="calm-sleep-chip ${player.sleepMinutes === m && m > 0 ? 'active' : ''}" data-action="music-sleep" data-min="${m}">${m === 0 ? 'OFF' : `${m}m`}</button>
+                <button type="button" class="sound-sleep-chip ${player.sleepMinutes === m && m > 0 ? 'active' : ''}" data-action="music-sleep" data-min="${m}">${m === 0 ? 'OFF' : `${m}m`}</button>
               `).join('')}
             </div>
           </div>

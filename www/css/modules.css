@@ -887,14 +887,15 @@ body.session-open .app-fab {
   box-shadow: none;
 }
 
-/* Auto-Hide (Modo Imersão): esconde controles após inatividade */
+/* Auto-Hide (Modo Imersão): esconde controles após inatividade e eleva o timer para foco total */
 .session-overlay .zen-topbar,
 .session-overlay .zen-dock,
 .session-overlay .zen-next-pill,
 .session-overlay .zen-context-pill,
 .session-overlay .zen-step-head,
+.session-overlay .zen-timer-shell,
 .session-overlay .zen-immersion-hint {
-  transition: opacity 0.55s ease, transform 0.55s ease;
+  transition: opacity 0.45s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .session-overlay.is-immersed .zen-seg-track,
@@ -904,6 +905,14 @@ body.session-open .app-fab {
 .session-overlay.is-immersed .zen-context-pill {
   opacity: 0;
   pointer-events: none;
+}
+
+.session-overlay.is-immersed .zen-step-head {
+  transform: translate3d(0, -24px, 0);
+}
+
+.session-overlay.is-immersed .zen-timer-shell {
+  transform: translate3d(0, -14px, 0) scale(1.07);
 }
 
 .session-overlay.is-immersed .zen-dock {
@@ -7252,4 +7261,742 @@ body:has(.kitchen-overlay:not(.hidden)) .fab-backdrop {
 .prj-bar-item:hover {
   border-color: var(--accent-line);
   background: var(--surface-3);
+}
+
+/* ==================== MENU DE SOM TEMÁTICO ==================== */
+.sound-modal-player {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 13px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+}
+
+.sound-modal-player.is-playing {
+  border-color: var(--accent-line);
+  background: color-mix(in srgb, var(--accent-soft) 42%, var(--surface-2));
+}
+
+.sound-now-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.sound-now-dot {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  border: 1px solid var(--accent-line);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sound-ctrl-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sound-vol-range {
+  accent-color: var(--accent);
+  height: 4px;
+  cursor: pointer;
+}
+
+.sound-sleep-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sound-sleep-chip {
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-1);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.sound-sleep-chip.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ==================== BADGE VERMELHO DE PENDÊNCIAS ==================== */
+.pending-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--danger);
+  color: #ffffff;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  margin-left: auto;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==================== HOJE: WIDGET ESTILO GOOGLE HEALTH ==================== */
+.gh-widget {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.gh-body {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.gh-rings-wrap {
+  position: relative;
+  width: 126px;
+  height: 126px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gh-rings-svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.gh-ring-bg {
+  fill: none;
+  stroke: var(--surface-3);
+  stroke-width: 8;
+}
+
+.gh-ring-fg {
+  fill: none;
+  stroke-width: 8;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.gh-rings-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.gh-score-val {
+  font-family: var(--mono);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.gh-score-sub {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.gh-metrics {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.gh-metric-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform 0.12s ease;
+}
+
+.gh-metric-btn:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+
+.gh-metric-btn:active {
+  transform: scale(0.97);
+}
+
+.gh-metric-btn.is-done {
+  border-color: var(--accent-line);
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface-2));
+}
+
+.gh-metric-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.gh-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.gh-metric-val {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.gh-timer-cta {
+  width: 100%;
+  justify-content: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+@media (max-width: 440px) {
+  .gh-body {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .gh-rings-wrap {
+    margin: 0 auto;
+  }
+}
+
+/* ==================== ROTINAS EM ÍCONES GRANDES (DESLIZÁVEIS) ==================== */
+.routine-icons-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.routine-icon-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.routine-icon-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.routine-icon-tile {
+  flex: 0 0 calc((100% - 20px) / 3);
+  min-width: 96px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 8px 12px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  position: relative;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform 0.14s ease;
+}
+
+.routine-icon-tile:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+
+.routine-icon-tile:active {
+  transform: scale(0.97);
+}
+
+.routine-icon-tile.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface-2));
+}
+
+.routine-icon-tile.is-done {
+  border-color: var(--accent-line);
+}
+
+.routine-icon-orb {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  color: var(--text);
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.routine-icon-tile.active .routine-icon-orb,
+.routine-icon-tile.is-done .routine-icon-orb {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+.routine-icon-name {
+  font-size: 12px;
+  font-weight: 600;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.routine-icon-meta {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.routine-icon-tile.is-add {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+}
+
+.routine-icon-tile.is-add .routine-icon-orb {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+}
+
+.routine-open-drawer {
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: hollowFadeIn 0.18s ease both;
+}
+
+/* ==================== SELETOR DE ÍCONES E CONFIG DE ROTINA ==================== */
+.icon-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(42px, 1fr));
+  gap: 6px;
+}
+
+.icon-pick-btn {
+  height: 40px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.icon-pick-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* ==================== STREAK DISCRETO (ABAS DE CORPO) ==================== */
+.body-streak-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  margin-top: 12px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-1);
+}
+
+.body-streak-days {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.body-streak-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.body-streak-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--dim);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.body-streak-dot.on {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.body-streak-dot.today {
+  box-shadow: 0 0 0 1.5px var(--accent);
+}
+
+.body-streak-lbl {
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--dim);
+}
+
+/* ==================== BOTÃO LÁPIS MODO EDIÇÃO (PROJETOS & MENTE) ==================== */
+.edit-pencil-btn {
+  color: var(--dim);
+  opacity: 0.62;
+  transition: color var(--dur-fast) ease, opacity var(--dur-fast) ease, background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.edit-pencil-btn.active {
+  color: var(--accent);
+  opacity: 1;
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+
+/* ==================== SELETOR DE TIMERS (ROTINAS EM DESTAQUE) ==================== */
+.session-routine-hero-btn {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform 0.12s ease;
+}
+
+.session-routine-hero-btn:hover {
+  border-color: var(--accent-line);
+  background: var(--surface-3);
+}
+
+.session-routine-hero-btn:active {
+  transform: scale(0.98);
+}
+
+.session-rt-ico {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* ==================== PROJETOS: CARDS PERSONALIZÁVEIS 2 EM 2 (DVD / DISQUETE / FOTO / PASTA) ==================== */
+.prj-shelf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.prj-card-wrap {
+  position: relative;
+}
+
+.prj-card-hit {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.prj-card-hit:active {
+  transform: scale(0.975);
+}
+
+.prj-bell-fab {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  z-index: 4;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(10, 12, 18, 0.54);
+  color: rgba(255, 255, 255, 0.78);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.prj-bell-fab.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.prj-cover {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.24);
+  display: flex;
+  flex-direction: column;
+  color: #f8fafc;
+}
+
+.prj-cover.is-light {
+  color: #18181b;
+  border-color: rgba(0, 0, 0, 0.14);
+}
+
+.prj-cover-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.22) 0%, rgba(0, 0, 0, 0.12) 45%, rgba(0, 0, 0, 0.72) 100%);
+  pointer-events: none;
+}
+
+.prj-cover-body {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px;
+}
+
+.prj-cover-top {
+  display: flex;
+  align-items: center;
+}
+
+.prj-cover-pct {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.42);
+  color: #ffffff;
+  backdrop-filter: blur(4px);
+}
+
+.prj-cover.is-light .prj-cover-pct {
+  background: rgba(0, 0, 0, 0.1);
+  color: #18181b;
+}
+
+.prj-cover-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.prj-cover-title {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.prj-cover-prog {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+}
+
+.prj-cover.is-light .prj-cover-prog {
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.prj-cover-prog > i {
+  display: block;
+  height: 100%;
+  background: var(--prj-accent, var(--accent));
+  border-radius: 999px;
+}
+
+/* Estilo 1: Capa de DVD (lombada plástica + faixa superior) */
+.prj-style-dvd {
+  border-radius: 6px 12px 12px 6px;
+}
+
+.prj-dvd-spine {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 11px;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.46), rgba(255, 255, 255, 0.14), rgba(0, 0, 0, 0.28));
+  z-index: 3;
+}
+
+.prj-dvd-bar {
+  position: relative;
+  z-index: 3;
+  height: 20px;
+  padding-left: 18px;
+  display: flex;
+  align-items: center;
+  background: rgba(0, 0, 0, 0.48);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  font-family: var(--mono);
+  font-size: 8.5px;
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.prj-style-dvd .prj-cover-body {
+  padding-left: 18px;
+}
+
+/* Estilo 2: Disquete (canto chanfrado + janela metálica) */
+.prj-style-floppy {
+  border-radius: 10px;
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
+}
+
+.prj-floppy-shutter {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 48%;
+  height: 36px;
+  border-radius: 0 0 8px 8px;
+  background: linear-gradient(180deg, rgba(226, 232, 240, 0.88), rgba(148, 163, 184, 0.72));
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-top: none;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 10px;
+}
+
+.prj-floppy-shutter > i {
+  width: 11px;
+  height: 20px;
+  border-radius: 2px;
+  background: rgba(15, 23, 42, 0.75);
+}
+
+/* Estilo 3: Foto / Polaroid (moldura limpa) */
+.prj-style-photo {
+  border: 6px solid rgba(255, 255, 255, 0.9);
+  border-bottom-width: 18px;
+  border-radius: 8px;
+}
+
+/* Estilo 4: Pasta / Dossiê (aba superior) */
+.prj-style-folder {
+  border-radius: 6px 14px 14px 14px;
+}
+
+.prj-folder-tab {
+  position: relative;
+  z-index: 2;
+  width: 46%;
+  height: 14px;
+  background: rgba(255, 255, 255, 0.16);
+  border-bottom-right-radius: 10px;
+}
+
+.prj-add-card {
+  aspect-ratio: 4 / 5;
+  border-radius: 14px;
+  border: 2px dashed var(--border-strong);
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) ease, color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+
+.prj-add-card:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
 }

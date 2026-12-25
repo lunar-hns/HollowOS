@@ -394,10 +394,10 @@ export function getTodayDynamicItems(dayKey = todayDayPT(), isoDate = todayISO()
       tag: 'Estudo',
       title: todayStudy.course
         ? `${todayStudy.course.name}${todayStudy.subject ? ` · ${todayStudy.subject.name}` : ''}`
-        : 'Foco & Estudos',
+        : 'Estudos de hoje',
       done: !!state.tracker.history?.[isoDate]?.study,
-      action: 'study-open-session',
-      actionLabel: 'Focar',
+      action: 'switch-tab',
+      actionLabel: 'Abrir →',
       meta: ''
     });
   }
@@ -473,9 +473,9 @@ export function getTodayDynamicItems(dayKey = todayDayPT(), isoDate = todayISO()
     tag: 'Notícias',
     title: 'Briefing Diário',
     done: state.news?.lastReadDate === isoDate,
-    action: 'session-start-news',
-    actionLabel: 'Ler',
-    meta: '5 min'
+    action: 'routine-sub',
+    actionLabel: 'Abrir →',
+    meta: ''
   });
 
   return items.map(it => ({

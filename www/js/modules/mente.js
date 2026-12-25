@@ -1,11 +1,26 @@
 import { state, saveState } from '../state.js';
-import { uid, esc, safeHref, toast, toastUndo, dispatchAction } from '../utils.js';
+import { uid, esc, safeHref, todayISO, toast, toastUndo, dispatchAction } from '../utils.js';
 import { openModal, closeModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
 import { startCustomSession } from '../services/session.js';
 import { renderSwipeRow } from '../services/swipe.js';
+import { renderBodyStreakWidget } from './rotina.js';
+
+function markMindToday() {
+  const today = todayISO();
+  state.tracker.history[today] = state.tracker.history[today] || {
+    water: state.tracker.waterBlocks,
+    routines: 0,
+    meds: 0,
+    meals: 0,
+    workout: state.tracker.workoutDoneDate === today,
+    study: false
+  };
+  state.tracker.history[today].mind = true;
+  saveState({ notify: false });
+}
 
 const ORB_PALETTES = [
   { glow: '#3ee8c0', ring: '#2dd4bf', bg: 'rgba(62, 232, 192, 0.16)' },
@@ -57,12 +72,23 @@ export function renderMente() {
 
   const mind = state.workout?.mind || { breathingPatterns: [], meditationLinks: [] };
   const patterns = mind.breathingPatterns || [];
+  const editMode = !!state.ui.mindEditMode;
 
   return `
     <section class="panel panel-hero page-mind-calm">
       <div class="between mb-3">
         <div class="sec-title">Mente</div>
-        <button type="button" class="btn btn-xs btn-ghost" data-action="mind-breath-add">+ Respiração</button>
+        <div class="row" style="gap:6px">
+          ${editMode ? `<button type="button" class="btn btn-xs btn-primary" data-action="mind-breath-add">+ Respiração</button>` : ''}
+          <button
+            type="button"
+            class="btn btn-icon edit-pencil-btn ${editMode ? 'active' : ''}"
+            data-action="mind-toggle-edit"
+            aria-pressed="${editMode}"
+            aria-label="Modo edição"
+            title="Editar"
+          >${icon('edit', 15)}</button>
+        </div>
       </div>
 
       <!-- Carrossel estilo Calm: Esferas translúcidas (1ª = Meditação Livre) -->
@@ -113,10 +139,12 @@ export function renderMente() {
                   <div class="calm-orb-name">${esc(pat.name)}</div>
                   <span class="calm-orb-cta">${icon('play', 12)} Respirar</span>
                 </button>
-                <div class="calm-orb-tools">
-                  <button type="button" class="btn btn-icon" data-action="mind-breath-edit" data-id="${esc(pat.id)}" aria-label="Editar">${icon('edit', 13)}</button>
-                  <button type="button" class="btn btn-icon danger" data-action="mind-breath-del" data-id="${esc(pat.id)}" aria-label="Apagar">${icon('trash', 13)}</button>
-                </div>
+                ${editMode ? `
+                  <div class="calm-orb-tools">
+                    <button type="button" class="btn btn-icon" data-action="mind-breath-edit" data-id="${esc(pat.id)}" aria-label="Editar">${icon('edit', 13)}</button>
+                    <button type="button" class="btn btn-icon danger" data-action="mind-breath-del" data-id="${esc(pat.id)}" aria-label="Apagar">${icon('trash', 13)}</button>
+                  </div>
+                ` : ''}
               </div>
             </div>
           `;
@@ -132,6 +160,7 @@ export function renderMente() {
         </button>
       </div>
     </section>
+    ${renderBodyStreakWidget('mind')}
   `;
 }
 
@@ -206,6 +235,12 @@ function openMindVideoModal(item, render) {
 }
 
 const CLICK_ACTIONS = {
+  'mind-toggle-edit': (_, render) => {
+    state.ui.mindEditMode = !state.ui.mindEditMode;
+    playSfx(state.ui.mindEditMode ? 'toggle_on' : 'toggle_off');
+    haptic('light');
+    render();
+  },
   'mind-view-videos': (_, render) => {
     state.ui.mindView = 'videos';
     playSfx('click');
@@ -218,6 +253,7 @@ const CLICK_ACTIONS = {
   },
   'mind-start-free': () => {
     haptic('medium');
+    markMindToday();
     startCustomSession({
       mode: 'mind',
       refId: 'free',
@@ -236,6 +272,7 @@ const CLICK_ACTIONS = {
     const pat = (state.workout?.mind?.breathingPatterns || []).find(p => p.id === el.dataset.id);
     if (!pat) return;
     haptic('medium');
+    markMindToday();
     startCustomSession({
       mode: 'mind',
       refId: pat.id,

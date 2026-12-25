@@ -20,12 +20,6 @@ export function openTabConfigModal(tabId, render = () => {}) {
         <div class="col">
           <div class="card between">
             <div>
-              <div class="small bold">Modo Lite</div>
-            </div>
-            <button type="button" class="btn btn-xs ${state.ui.lowBattery ? 'btn-amber' : 'btn-ghost'}" data-action="tcfg-toggle-lite">${state.ui.lowBattery ? 'Ativo' : 'OFF'}</button>
-          </div>
-          <div class="card between">
-            <div>
               <div class="small bold">Auto-timer nas sessões</div>
             </div>
             <button type="button" class="btn btn-xs ${state.ui.autoTimer ? 'btn-cyan' : 'btn-ghost'}" data-action="tcfg-toggle-autotimer">${state.ui.autoTimer ? 'ON' : 'OFF'}</button>

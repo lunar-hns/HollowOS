@@ -156,8 +156,22 @@ function renderSubNav(sub) {
   `;
 }
 
+function getCuidadosPendingCount() {
+  const today = todayISO();
+  const pendingMeds = (state.healthGroups || []).reduce(
+    (sum, g) => sum + (g.items || []).filter(i => !i.taken).length,
+    0
+  );
+  const dueMaint = (state.radar || []).filter(r => {
+    const last = r.history?.length ? r.history[r.history.length - 1] : null;
+    return last !== today && diffDaysFromToday(last) >= r.intervalDays;
+  }).length;
+  return pendingMeds + dueMaint;
+}
+
 function renderVidaTodaySubTab() {
   const mantra = (state.vida.selfKnowledge || []).find(b => b.kind === 'mantra') || (state.vida.selfKnowledge || [])[0];
+  const cuidadosPending = getCuidadosPendingCount();
 
   return `
     ${mantra ? `
@@ -172,6 +186,7 @@ function renderVidaTodaySubTab() {
         <span class="hub-tile-body">
           <span class="hub-tile-title">Cuidados</span>
         </span>
+        ${cuidadosPending > 0 ? `<span class="pending-badge">${cuidadosPending}</span>` : ''}
       </button>
       <button type="button" class="hub-tile" data-action="vida-sub" data-sub="dados">
         <span class="hub-tile-ico">${icon('barChart', 15)}</span>

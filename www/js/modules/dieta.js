@@ -8,6 +8,7 @@ import { RECIPE_POOL } from '../services/recipePool.js';
 import { openKitchenMode } from '../services/kitchen.js';
 import { haptic } from '../services/permissions.js';
 import { renderSwipeRow } from '../services/swipe.js';
+import { renderBodyStreakWidget } from './rotina.js';
 import {
   hasGeminiKey,
   callGeminiAPI,
@@ -505,10 +506,6 @@ function renderTodaySubTab() {
           <div class="sec-title">Dieta</div>
           <span class="${allMealsDone ? 'done-pill' : 'badge'}" id="diet-done-kicker">${allMealsDone ? 'Concluído ✓' : `${doneCount}/${state.diet.meals.length}`}</span>
         </div>
-        <div class="row" style="gap:5px;flex-shrink:0">
-          <button type="button" class="btn btn-xs btn-cyan" data-action="diet-quick-food-open">+ Alimento</button>
-          <button type="button" class="btn btn-xs btn-primary" data-action="open-kitchen-mode">${icon('flame', 12)} Cozinha</button>
-        </div>
       </div>
 
       <div id="diet-macro-wrap">
@@ -564,9 +561,7 @@ function renderTodaySubTab() {
               </button>
 
               <div class="diet-meal-side">
-                ${(!todayFoods.length && plannedCombo)
-                  ? `<button type="button" class="btn btn-icon" data-action="open-kitchen-mode" data-id="${esc(plannedCombo.id)}" aria-label="Cozinhar" title="Abrir na Cozinha">${icon('flame', 14)}</button>`
-                  : `<button type="button" class="btn btn-icon" data-action="meal-swap-sheet" data-id="${esc(meal.id)}" aria-label="Editar alimentos">${icon('plus', 14)}</button>`}
+                <button type="button" class="btn btn-icon" data-action="meal-swap-sheet" data-id="${esc(meal.id)}" aria-label="Editar alimentos">${icon('plus', 14)}</button>
               </div>
             </article>
           `;
@@ -604,6 +599,7 @@ function renderTodaySubTab() {
         </button>
       </div>
     </section>
+    ${renderBodyStreakWidget('diet')}
   `;
 }
 

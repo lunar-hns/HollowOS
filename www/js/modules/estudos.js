@@ -166,11 +166,12 @@ function renderExtraRow(ex) {
 }
 
 /* -------------------- POMODORO DE ESTUDOS -------------------- */
-const POMO_PHASES = [
-  { id: 'focus', label: 'Foco 25m', short: 'Foco', minutes: 25, tone: 'var(--accent)' },
-  { id: 'deep',  label: 'Deep 50m', short: 'Foco Profundo', minutes: 50, tone: '#c084fc' },
-  { id: 'short', label: 'Pausa 5m', short: 'Pausa Curta', minutes: 5, tone: '#38bdf8' },
-  { id: 'long',  label: 'Longa 15m', short: 'Pausa Longa', minutes: 15, tone: '#4ade80' }
+const POMO_DEFAULT_PHASES = [
+  { id: 'focus', label: 'Foco', minutes: 25, tone: 'var(--accent)', isBreak: false },
+  { id: 'deep',  label: 'Deep', minutes: 50, tone: '#c084fc', isBreak: false },
+  { id: 'sprint',label: 'Sprint', minutes: 15, tone: '#fbbf24', isBreak: false },
+  { id: 'short', label: 'Pausa Curta', minutes: 5, tone: '#38bdf8', isBreak: true },
+  { id: 'long',  label: 'Pausa Longa', minutes: 15, tone: '#4ade80', isBreak: true }
 ];
 const POMO_RING_CIRC = 2 * Math.PI * 68;
 
@@ -184,8 +185,13 @@ const pomo = {
   renderCb: null
 };
 
+function getAllPomoPhases() {
+  const custom = Array.isArray(state.studyPlan?.customPomoPresets) ? state.studyPlan.customPomoPresets : [];
+  return [...POMO_DEFAULT_PHASES, ...custom];
+}
+
 function getPomoPhaseMeta(id = pomo.phase) {
-  return POMO_PHASES.find(p => p.id === id) || POMO_PHASES[0];
+  return getAllPomoPhases().find(p => p.id === id) || POMO_DEFAULT_PHASES[0];
 }
 
 function getTodayPomoCount() {
@@ -231,7 +237,8 @@ function finishPomoPhase(render) {
   pomo.running = false;
   pomo.endAt = 0;
 
-  const wasFocus = pomo.phase === 'focus' || pomo.phase === 'deep';
+  const meta = getPomoPhaseMeta();
+  const wasFocus = !meta.isBreak;
   playSfx('timer_finish');
   haptic('success');
 
@@ -289,6 +296,84 @@ export function hydrateStudyPomodoro(render) {
   }
 }
 
+function openPomoConfigModal(render) {
+  const all = getAllPomoPhases();
+  const custom = Array.isArray(state.studyPlan?.customPomoPresets) ? state.studyPlan.customPomoPresets : [];
+
+  openModal(
+    'Configurar Pomodoro',
+    `
+      <div class="col" style="gap:14px">
+        <div class="col" style="gap:6px">
+          <div class="label mb-0">Tempos padrão</div>
+          <div class="grid-2" style="gap:7px">
+            ${all.map(p => `
+              <div class="row" style="gap:4px">
+                <button
+                  type="button"
+                  class="btn ${pomo.phase === p.id ? 'btn-primary' : 'btn-ghost'} flex-1"
+                  style="justify-content:space-between"
+                  data-pomo-pick="${esc(p.id)}"
+                >
+                  <span class="trunc-1">${esc(p.label)}</span>
+                  <span class="tiny mono">${p.minutes}m</span>
+                </button>
+                ${custom.some(c => c.id === p.id) ? `<button type="button" class="btn btn-icon danger" data-pomo-del="${esc(p.id)}" aria-label="Remover">${icon('trash', 13)}</button>` : ''}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="card col" style="gap:8px">
+          <div class="label mb-0">Adicionar tempo</div>
+          <div class="grid-2" style="gap:8px">
+            <input class="input" id="pomo-add-lbl" placeholder="Nome (ex: Revisão)">
+            <input class="input" type="number" min="1" max="180" id="pomo-add-min" placeholder="Minutos" value="30">
+          </div>
+          <button type="button" class="btn btn-sm btn-cyan" id="pomo-add-go">+ Adicionar e usar</button>
+        </div>
+      </div>
+    `,
+    '',
+    { noAutoFocus: true }
+  );
+
+  document.querySelectorAll('[data-pomo-pick]').forEach(btn => {
+    btn.onclick = () => {
+      setPomoPhase(btn.dataset.pomoPick, true);
+      haptic('light');
+      closeModal();
+      render();
+    };
+  });
+
+  document.querySelectorAll('[data-pomo-del]').forEach(btn => {
+    btn.onclick = () => {
+      const id = btn.dataset.pomoDel;
+      state.studyPlan = state.studyPlan || {};
+      state.studyPlan.customPomoPresets = (state.studyPlan.customPomoPresets || []).filter(c => c.id !== id);
+      if (pomo.phase === id) setPomoPhase('focus', false);
+      saveState();
+      openPomoConfigModal(render);
+      render();
+    };
+  });
+
+  document.getElementById('pomo-add-go')?.addEventListener('click', () => {
+    const mins = Math.max(1, Math.min(180, Number(document.getElementById('pomo-add-min')?.value) || 0));
+    const lbl = (document.getElementById('pomo-add-lbl')?.value || '').trim() || `Foco ${mins}m`;
+    const id = uid('pm');
+    state.studyPlan = state.studyPlan || {};
+    state.studyPlan.customPomoPresets = state.studyPlan.customPomoPresets || [];
+    state.studyPlan.customPomoPresets.push({ id, label: lbl, minutes: mins, tone: 'var(--accent)', isBreak: false });
+    setPomoPhase(id, true);
+    saveState();
+    closeModal();
+    render();
+    toast(`Tempo "${lbl}" (${mins}m) adicionado!`, 'emerald');
+  });
+}
+
 function renderStudyTodaySection() {
   const phase = getPomoPhaseMeta();
   const rem = getPomoRemainingSec();
@@ -297,25 +382,18 @@ function renderStudyTodaySection() {
   const doneCount = getTodayPomoCount();
   const cyclePos = doneCount % 4;
   const filledDots = doneCount > 0 && cyclePos === 0 ? 4 : cyclePos;
+  const openExtrasCount = (state.extraStudies || []).filter(e => !e.done).length;
 
   return `
     <section class="panel panel-hero page-study-studio pomo-widget" id="pomo-widget" style="--pomo-tone:${phase.tone}">
       <div class="between" style="gap:8px">
-        <div class="sec-title">Pomodoro</div>
-        ${doneCount > 0
-          ? `<span class="done-pill">${doneCount} ${doneCount === 1 ? 'ciclo' : 'ciclos'} ✓</span>`
-          : `<span class="tiny mono muted">${phase.minutes} min</span>`}
-      </div>
-
-      <div class="notes-tags-strip" role="radiogroup" aria-label="Modo do Pomodoro">
-        ${POMO_PHASES.map(p => `
-          <button
-            type="button"
-            class="notes-tag-pill ${pomo.phase === p.id ? 'active' : ''}"
-            data-action="pomo-phase"
-            data-phase="${p.id}"
-          >${esc(p.label)}</button>
-        `).join('')}
+        <div class="row" style="gap:8px">
+          <div class="sec-title">Pomodoro</div>
+          ${doneCount > 0 ? `<span class="done-pill">${doneCount} ✓</span>` : ''}
+        </div>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="pomo-config" aria-label="Configurar tempo do Pomodoro">
+          ${icon('sliders', 13)} ${phase.minutes}m
+        </button>
       </div>
 
       <div class="pomo-stage">
@@ -334,7 +412,7 @@ function renderStudyTodaySection() {
           </svg>
           <div class="pomo-ring-center">
             <div class="pomo-time" id="pomo-time">${fmtTimer(rem)}</div>
-            <div class="pomo-phase-lbl" id="pomo-phase-lbl">${esc(phase.short)}</div>
+            <div class="pomo-phase-lbl" id="pomo-phase-lbl">${esc(phase.label)}</div>
             <div class="pomo-cycles" aria-label="Ciclos concluídos hoje">
               ${[0, 1, 2, 3].map(i => `<span class="pomo-dot ${i < filledDots ? 'filled' : ''}"></span>`).join('')}
             </div>
@@ -369,6 +447,7 @@ function renderStudyTodaySection() {
         <span class="hub-tile-body">
           <span class="hub-tile-title">Revisões</span>
         </span>
+        ${openExtrasCount > 0 ? `<span class="pending-badge">${openExtrasCount}</span>` : ''}
       </button>
       <button type="button" class="hub-tile" data-action="study-open-session">
         <span class="hub-tile-ico">${icon('play', 15)}</span>
@@ -517,9 +596,14 @@ function renderCourseDetail(course) {
             surfaceAttrs: `data-action="subject-step" data-cid="${esc(course.id)}" data-sid="${esc(sub.id)}" data-delta="1" role="button" tabindex="0"`,
             titleHtml: `${esc(sub.name)}${mastered ? ' <span class="primary">★</span>' : ''}`,
             metaHtml: `<span class="primary">${done}/${tot} aulas (${subPct}%)</span>${sub.notes ? `<span class="dim">· ${esc(sub.notes)}</span>` : ''}`,
-            trailingHtml: !mastered
-              ? `<button type="button" class="btn btn-xs btn-cyan" data-action="subject-step" data-cid="${esc(course.id)}" data-sid="${esc(sub.id)}" data-delta="1">+1</button>`
-              : `<span class="tiny mono primary">100%</span>`,
+            trailingHtml: `
+              <div class="row" style="gap:4px">
+                <button type="button" class="btn btn-xs btn-ghost" data-action="subject-step" data-cid="${esc(course.id)}" data-sid="${esc(sub.id)}" data-delta="-1" ${done <= 0 ? 'disabled' : ''} aria-label="Reduzir 1 aula">−1</button>
+                ${!mastered
+                  ? `<button type="button" class="btn btn-xs btn-cyan" data-action="subject-step" data-cid="${esc(course.id)}" data-sid="${esc(sub.id)}" data-delta="1">+1</button>`
+                  : `<span class="tiny mono primary" style="padding:0 4px">100%</span>`}
+              </div>
+            `,
             rightSwipe: {
               label: '+1 Aula',
               ico: 'plus',
@@ -1020,6 +1104,10 @@ function openExtraModal(extra, render) {
 const findCourse = (id) => state.courses.find(c => c.id === id);
 
 const CLICK_ACTIONS = {
+  'pomo-config': (_, render) => {
+    playSfx('panel_open');
+    openPomoConfigModal(render);
+  },
   'pomo-phase': (el, render) => {
     setPomoPhase(el.dataset.phase || 'focus', true);
     haptic('light');
@@ -1053,8 +1141,8 @@ const CLICK_ACTIONS = {
     render();
   },
   'pomo-skip': (_, render) => {
-    const wasFocus = pomo.phase === 'focus' || pomo.phase === 'deep';
-    setPomoPhase(wasFocus ? 'short' : 'focus', true);
+    const meta = getPomoPhaseMeta();
+    setPomoPhase(!meta.isBreak ? 'short' : 'focus', true);
     haptic('light');
     render();
   },

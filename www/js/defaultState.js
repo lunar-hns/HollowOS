@@ -571,10 +571,11 @@ export function createDefaultState() {
           { id: 'med_2', title: 'Mindfulness para Ansiedade e Clareza Mental', url: 'https://www.youtube.com/results?search_query=mindfulness+guiado+ansiedade+portugues', durationMin: 10 }
         ],
         breathingPatterns: [
-          { id: 'br_box', name: 'Box Breathing (4-4-4-4)', desc: 'Equilíbrio mental e foco imediato.', inhale: 4, hold1: 4, exhale: 4, hold2: 4, cycles: 6 },
-          { id: 'br_478', name: 'Respiração 4-7-8', desc: 'Ativa o relaxamento parassimpático e reduz ansiedade.', inhale: 4, hold1: 7, exhale: 8, hold2: 0, cycles: 5 },
-          { id: 'br_sigh', name: 'Suspiro Fisiológico', desc: 'Inspire fundo + puxe mais um pouco e solte lento. Alívio rápido.', inhale: 4, hold1: 1, exhale: 7, hold2: 1, cycles: 6 },
-          { id: 'br_coh', name: 'Coerência Cardíaca (5-5)', desc: 'Ritmo suave e constante para clareza mental.', inhale: 5, hold1: 0, exhale: 5, hold2: 0, cycles: 8 }
+          { id: 'br_box', name: 'Calma', desc: 'Equilíbrio mental e foco imediato.', inhale: 4, hold1: 4, exhale: 4, hold2: 4, cycles: 6 },
+          { id: 'br_478', name: 'Sono', desc: 'Ativa o relaxamento profundo.', inhale: 4, hold1: 7, exhale: 8, hold2: 0, cycles: 5 },
+          { id: 'br_sigh', name: 'Alívio Rápido', desc: 'Desacelera tensão e ansiedade.', inhale: 4, hold1: 1, exhale: 7, hold2: 1, cycles: 6 },
+          { id: 'br_coh', name: 'Foco & Clareza', desc: 'Ritmo constante para clareza mental.', inhale: 5, hold1: 0, exhale: 5, hold2: 0, cycles: 8 },
+          { id: 'br_eng', name: 'Energia', desc: 'Ativa disposição e alerta natural.', inhale: 2, hold1: 0, exhale: 2, hold2: 0, cycles: 10 }
         ]
       },
       stretching: {

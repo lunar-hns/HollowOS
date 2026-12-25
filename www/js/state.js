@@ -230,13 +230,20 @@ export function normalizeState(parsed) {
     });
   }
 
+  const legacyBreathNames = {
+    'Box Breathing (4-4-4-4)': 'Calma',
+    'Respiração 4-7-8': 'Sono',
+    'Suspiro Fisiológico': 'Alívio Rápido',
+    'Coerência Cardíaca (5-5)': 'Foco & Clareza'
+  };
   const cleanMind = {
     meditationLinks: Array.isArray(migrated.workout?.mind?.meditationLinks)
       ? migrated.workout.mind.meditationLinks
       : defaults.workout.mind.meditationLinks,
-    breathingPatterns: Array.isArray(migrated.workout?.mind?.breathingPatterns)
+    breathingPatterns: (Array.isArray(migrated.workout?.mind?.breathingPatterns)
       ? migrated.workout.mind.breathingPatterns
       : defaults.workout.mind.breathingPatterns
+    ).map(p => (p && legacyBreathNames[p.name] ? { ...p, name: legacyBreathNames[p.name] } : p))
   };
 
   const customLocations = {};

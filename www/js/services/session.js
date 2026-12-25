@@ -1,5 +1,5 @@
 import { state, saveState } from '../state.js';
-import { esc, safeHref, safeImageUrl, extractYouTubeId, todayISO, fmtShortDate, fmtTimer, uid, toast, dispatchAction } from '../utils.js';
+import { esc, safeHref, safeImageUrl, extractYouTubeId, todayISO, todayDayPT, fmtShortDate, fmtTimer, uid, toast, dispatchAction } from '../utils.js';
 import { icon } from '../icons.js';
 import { closeModal } from '../ui.js';
 import { playSfx, playBreathCue } from './sound.js';
@@ -595,12 +595,53 @@ function flattenRoutineSteps(routineId, visited = new Set(), prefix = '') {
   const todayTasks = routine.tasks.filter(t => isTaskActiveToday(t));
   const essentialOnly = state.ui.lowBattery ? todayTasks.filter(task => task.essential) : todayTasks;
   const list = essentialOnly.length ? essentialOnly : todayTasks;
-  const routed = getRoutedItemsForRoutine(routine.id);
+  const breakSec = Math.max(0, Number(routine.breakSec) || 0);
+  const dayKey = todayDayPT();
   const out = [];
 
   for (let tIdx = 0; tIdx < list.length; tIdx++) {
     const task = list[tIdx];
-    const nextMainTitle = list[tIdx + 1]?.title || (routed[0]?.title || '');
+    const nextMainTitle = list[tIdx + 1]?.title || '';
+
+    if (tIdx > 0 && breakSec > 0) {
+      out.push({
+        id: `brk_${routine.id}_${tIdx}`,
+        routineId: routine.id,
+        kind: 'break',
+        badge: 'Pausa',
+        title: 'Pausa',
+        subtitle: `Próximo: ${task.title}`,
+        durationSec: breakSec
+      });
+    }
+
+    if (task.syncType === 'workout_item') {
+      const fixedVal = task.workoutMode === 'fixed' ? (task.workoutByDay?.[dayKey] || '') : '';
+      if (fixedVal && fixedVal.includes('::')) {
+        const [loc, splitId] = fixedVal.split('::');
+        const wSteps = buildBodyMindSteps([{ type: 'workout_auto', loc, splitId }]);
+        if (wSteps.length) {
+          wSteps.forEach((s, i) => out.push({
+            ...s,
+            sectionName: task.title || 'Treino',
+            sectionPos: `${i + 1}/${wSteps.length}`,
+            returnToTitle: nextMainTitle,
+            parentTaskId: task.id,
+            routineId: routine.id
+          }));
+          continue;
+        }
+      }
+      out.push({
+        id: task.id,
+        routineId: routine.id,
+        kind: 'routine',
+        badge: 'Treino',
+        title: task.title || 'Treino do dia',
+        durationSec: task.durationSec || 0
+      });
+      continue;
+    }
 
     if (task.syncType === 'subroutine' && task.syncTargetId) {
       const nested = flattenRoutineSteps(task.syncTargetId, new Set(visited), `${task.title} · `);
@@ -696,73 +737,6 @@ function flattenRoutineSteps(routineId, visited = new Set(), prefix = '') {
       badge: prefix ? prefix.replace(/\s·\s$/, '') : '',
       title: task.title,
       durationSec: task.durationSec || 0
-    });
-  }
-
-  // Inclui itens encaixados dinamicamente nesta rotina hoje (Sempre / Por Dia / Só Hoje)
-  for (let rIdx = 0; rIdx < routed.length; rIdx++) {
-    const it = routed[rIdx];
-    if (it.done) continue;
-    const nextAfter = routed[rIdx + 1]?.title || '';
-
-    if (it.kind === 'workout') {
-      const bmSteps = buildBodyMindSteps();
-      if (bmSteps.length) {
-        bmSteps.forEach((s, i) => out.push({
-          ...s,
-          badge: s.badge || 'Corpo & Mente',
-          sectionName: 'Corpo & Mente (Encaixado)',
-          sectionPos: `${i + 1}/${bmSteps.length}`,
-          returnToTitle: nextAfter,
-          routineId: routine.id
-        }));
-        continue;
-      }
-    }
-
-    if (it.kind === 'study') {
-      const sched = getTodayScheduledStudy();
-      if (!sched.isOff) {
-        const stSteps = buildStudySteps({
-          courseId: sched.course?.id || '',
-          subjectId: sched.subject?.id || '',
-          mode: sched.mode || state.studyPlan?.defaultMode || 'pomodoro'
-        });
-        if (stSteps.length) {
-          stSteps.forEach((s, i) => out.push({
-            ...s,
-            sectionName: 'Foco & Estudos (Encaixado)',
-            sectionPos: `${i + 1}/${stSteps.length}`,
-            returnToTitle: nextAfter,
-            routineId: routine.id
-          }));
-          continue;
-        }
-      }
-    }
-
-    if (it.kind === 'news') {
-      out.push({
-        id: `routed_${it.itemKey}`,
-        routineId: routine.id,
-        kind: 'news-briefing',
-        routedItem: it,
-        badge: `Notícias · ${it.assignment.scopeLabel}`,
-        title: 'Briefing Diário',
-        durationSec: 300
-      });
-      continue;
-    }
-
-    out.push({
-      id: `routed_${it.itemKey}`,
-      routineId: routine.id,
-      kind: 'routed-item',
-      routedItem: it,
-      badge: `${it.tag} · ${it.assignment.scopeLabel}`,
-      title: it.title,
-      subtitle: it.meta || '',
-      durationSec: it.kind === 'hobby' ? 900 : 0
     });
   }
 

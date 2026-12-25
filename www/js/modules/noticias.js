@@ -393,7 +393,6 @@ export function renderNoticiasSection(render) {
           </div>
           <div class="row" style="gap:6px">
             <button type="button" class="btn btn-xs btn-cyan" data-action="session-start-news" title="Modo foco (5m)">${icon('play', 11)} Foco</button>
-            <button type="button" class="btn btn-icon" data-action="route-item-open" data-key="news" data-label="Notícias: Briefing Diário" title="Encaixar na rotina" aria-label="Encaixar na rotina">${icon('layers', 14)}</button>
             <button type="button" class="btn btn-icon" data-action="news-manage-cats" aria-label="Categorias" title="Categorias">${icon('sliders', 14)}</button>
             <button type="button" class="btn btn-sm btn-primary" data-action="news-fetch-real" ${fetchingNews ? 'disabled' : ''}>
               ${icon('refresh', 13)} ${fetchingNews ? '...' : 'Atualizar'}

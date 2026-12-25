@@ -1,9 +1,9 @@
 import { state, saveState } from '../state.js';
-import { uid, esc, safeHref, todayISO, fmtShortDate, money, plural, toast, toastUndo, dispatchAction } from '../utils.js';
+import { uid, esc, safeHref, safeImageUrl, todayISO, fmtShortDate, money, plural, toast, toastUndo, dispatchAction, compressImageFileToDataUrl } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import { icon } from '../icons.js';
-import { hasGeminiKey, callGeminiAPI, openGeminiWebWithPrompt, buildTaskBreakdownPrompt } from '../services/ai.js';
 import { haptic } from '../services/permissions.js';
+import { playSfx } from '../services/sound.js';
 import { renderSwipeRow } from '../services/swipe.js';
 
 const PROJECT_STATUSES = ['Ativo', 'Planejando', 'Pausado', 'Concluído'];
@@ -11,6 +11,69 @@ const PROJECT_CATEGORIES = ['Pessoal', 'Saúde', 'Casa / Pets', 'Carreira', 'Est
 const INBOX_TAGS = ['Todos', 'Pessoal', 'Trabalho', 'Saúde', 'Casa', 'Pets', 'Geral'];
 const INBOX_ITEM_TAGS = ['Pessoal', 'Trabalho', 'Saúde', 'Casa', 'Pets', 'Geral'];
 const IDEA_STAGES = ['Ideia', 'Rascunho', 'Em andamento', 'Concluído'];
+
+const PROJECT_COVER_STYLES = [
+  { id: 'dvd',    label: 'Capa DVD' },
+  { id: 'floppy', label: 'Disquete' },
+  { id: 'photo',  label: 'Foto' },
+  { id: 'folder', label: 'Pasta' }
+];
+
+const PROJECT_COVER_BG = [
+  { id: 'slate',     accent: '#38bdf8', light: false, bg: 'linear-gradient(155deg, #0d1b2a 0%, #1d3557 58%, #09131e 100%)' },
+  { id: 'emerald',   accent: '#40eac4', light: false, bg: 'linear-gradient(155deg, #0b2924 0%, #164f46 58%, #071917 100%)' },
+  { id: 'violet',    accent: '#c084fc', light: false, bg: 'linear-gradient(155deg, #1f1135 0%, #42226d 58%, #11091f 100%)' },
+  { id: 'rose',      accent: '#fb7185', light: false, bg: 'linear-gradient(155deg, #33101d 0%, #611d36 58%, #1a0810 100%)' },
+  { id: 'amber',     accent: '#fbbf24', light: false, bg: 'linear-gradient(155deg, #2d1b0a 0%, #5c3a14 58%, #170e05 100%)' },
+  { id: 'obsidian',  accent: '#94a3b8', light: false, bg: 'linear-gradient(155deg, #16161b 0%, #272731 58%, #0d0d11 100%)' },
+  { id: 'cream',     accent: '#0f766e', light: true,  bg: 'linear-gradient(155deg, #f3ede0 0%, #e5dac5 58%, #d9cbb1 100%)' },
+  { id: 'blueprint', accent: '#60a5fa', light: false, bg: 'linear-gradient(155deg, #0a1f44 0%, #174082 58%, #07142d 100%)' }
+];
+
+function getProjectCoverPreset(project, idx = 0) {
+  if (project?.coverBg) {
+    const f = PROJECT_COVER_BG.find(c => c.id === project.coverBg);
+    if (f) return f;
+  }
+  return PROJECT_COVER_BG[idx % PROJECT_COVER_BG.length];
+}
+
+function getProjectCoverStyle(project, idx = 0) {
+  if (project?.coverStyle && PROJECT_COVER_STYLES.some(s => s.id === project.coverStyle)) {
+    return project.coverStyle;
+  }
+  return PROJECT_COVER_STYLES[idx % PROJECT_COVER_STYLES.length].id;
+}
+
+function renderProjectVisualCover(project, stats, idx = 0, { isPreview = false } = {}) {
+  const style = getProjectCoverStyle(project, idx);
+  const preset = getProjectCoverPreset(project, idx);
+  const imgUrl = safeImageUrl(project?.coverImage || '');
+  const lightCls = !imgUrl && preset.light ? 'is-light' : '';
+  const bgStyle = imgUrl
+    ? `background-image:url("${esc(imgUrl)}");background-size:cover;background-position:center`
+    : `background:${preset.bg}`;
+  const pct = stats ? stats.pct : 0;
+
+  return `
+    <div class="prj-cover prj-style-${style} ${lightCls} ${imgUrl ? 'has-photo' : ''}" style="${bgStyle};--prj-accent:${preset.accent}">
+      ${style === 'dvd' ? `<span class="prj-dvd-spine" aria-hidden="true"></span><span class="prj-dvd-bar" aria-hidden="true">DVD</span>` : ''}
+      ${style === 'floppy' ? `<span class="prj-floppy-shutter" aria-hidden="true"><i></i></span>` : ''}
+      ${style === 'folder' ? `<span class="prj-folder-tab" aria-hidden="true"></span>` : ''}
+      ${imgUrl ? `<span class="prj-cover-scrim" aria-hidden="true"></span>` : ''}
+
+      <div class="prj-cover-body">
+        <div class="prj-cover-top">
+          <span class="prj-cover-pct">${pct}%</span>
+        </div>
+        <div class="prj-cover-bottom">
+          <div class="prj-cover-title" ${isPreview ? 'id="prj-preview-title"' : ''}>${esc(project?.name || 'Novo Projeto')}</div>
+          <div class="prj-cover-prog"><i style="width:${pct}%"></i></div>
+        </div>
+      </div>
+    </div>
+  `;
+}
 
 /* -------------------- CÁLCULOS DE PROJETO -------------------- */
 function getProjectStats(project) {
@@ -177,6 +240,7 @@ function renderProjectsTodaySubTab() {
         <span class="hub-tile-body">
           <span class="hub-tile-title">Inbox</span>
         </span>
+        ${openInboxCount > 0 ? `<span class="pending-badge">${openInboxCount}</span>` : ''}
       </button>
       <button type="button" class="hub-tile hub-tile-wide" data-action="projects-sub" data-sub="ideias">
         <span class="hub-tile-ico">${icon('sparkles', 15)}</span>
@@ -189,10 +253,13 @@ function renderProjectsTodaySubTab() {
   `;
 }
 
-/* -------------------- RENDER: DETALHE DE UM PROJETO (LINEAR / THINGS 3) -------------------- */
+/* -------------------- RENDER: DETALHE DE UM PROJETO (LIMPO + MODO EDIÇÃO + ETAPAS MINIMIZÁVEIS) -------------------- */
 function renderProjectDetail(project) {
   const stats = getProjectStats(project);
   const driveHref = safeHref(project.driveUrl);
+  const editMode = !!state.ui.projectEditMode;
+  const collapsedMap = state.ui.collapsedMilestones || {};
+  const showBudget = !!project.showBudget;
 
   return `
     <section class="panel">
@@ -202,85 +269,91 @@ function renderProjectDetail(project) {
           <div class="sec-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(project.name)}</div>
         </div>
         <div class="row" style="gap:4px;flex-shrink:0">
-          <button type="button" class="btn btn-xs ${project.tracked ? 'btn-cyan' : 'btn-ghost'}" data-action="prj-toggle-track" data-id="${esc(project.id)}" aria-pressed="${!!project.tracked}" title="${project.tracked ? 'Rastreando em Hoje → Tarefas' : 'Ativar rastreio em Hoje → Tarefas'}">${icon('bell', 13)} ${project.tracked ? 'Rastreando' : 'Rastrear'}</button>
+          <button type="button" class="btn btn-icon ${project.tracked ? 'primary' : ''}" data-action="prj-toggle-track" data-id="${esc(project.id)}" aria-pressed="${!!project.tracked}" title="${project.tracked ? 'Rastreando em Hoje' : 'Rastrear em Hoje'}">${icon('bell', 15)}</button>
           ${driveHref ? `<a class="btn btn-xs btn-ghost" href="${esc(driveHref)}" target="_blank" rel="noopener noreferrer">Drive ↗</a>` : ''}
-          <button type="button" class="btn btn-icon" data-action="prj-edit" data-id="${esc(project.id)}" aria-label="Editar">${icon('edit', 14)}</button>
-          <button type="button" class="btn btn-xs btn-primary" data-action="ms-add" data-pid="${esc(project.id)}">+ Etapa</button>
+          <button type="button" class="btn btn-icon" data-action="prj-config-open" data-id="${esc(project.id)}" aria-label="Configurações do projeto" title="Configurações do projeto">${icon('sliders', 15)}</button>
+          <button
+            type="button"
+            class="btn btn-icon edit-pencil-btn ${editMode ? 'active' : ''}"
+            data-action="prj-toggle-edit"
+            aria-pressed="${editMode}"
+            aria-label="Modo edição"
+            title="Editar"
+          >${icon('edit', 15)}</button>
         </div>
       </div>
 
-      ${project.goal ? `<p class="small muted mb-3">${esc(project.goal)}</p>` : ''}
-
       <div class="macro-header mb-3">
         <div class="between">
-          <span class="tiny mono muted">${stats.doneTasks}/${stats.totalTasks} tarefas${stats.totalEstimated ? ` · ${money(stats.totalPaid)} / ${money(stats.totalEstimated)}` : ''}</span>
+          <span class="tiny mono muted">${stats.doneTasks}/${stats.totalTasks} tarefas${showBudget && stats.totalEstimated ? ` · ${money(stats.totalPaid)} / ${money(stats.totalEstimated)}` : ''}</span>
           <span class="mono bold primary">${stats.pct}%</span>
         </div>
         <div class="prog"><i style="width:${stats.pct}%"></i></div>
       </div>
 
-      <!-- PRÓXIMA AÇÃO -->
-      ${stats.nextAction ? `
-        <div class="mb-4">
-          <div class="notes-group-head"><span class="primary">Próxima ação</span></div>
-          ${renderSwipeRow({
-            id: `next_${stats.nextAction.task.id}`,
-            surfaceAttrs: `data-action="ptask-toggle" data-pid="${esc(project.id)}" data-mid="${esc(stats.nextAction.milestoneId)}" data-tid="${esc(stats.nextAction.task.id)}" role="button" tabindex="0"`,
-            leadingHtml: `<span class="chk" aria-hidden="true"></span>`,
-            titleHtml: esc(stats.nextAction.task.text),
-            metaHtml: esc(stats.nextAction.milestoneTitle),
-            rightSwipe: {
-              label: 'Feito',
-              ico: 'check',
-              tone: 'accent',
-              action: 'ptask-toggle',
-              attrs: { pid: project.id, mid: stats.nextAction.milestoneId, tid: stats.nextAction.task.id }
-            }
-          })}
+      ${editMode ? `
+        <div class="row mb-3" style="justify-content:flex-end">
+          <button type="button" class="btn btn-xs btn-primary" data-action="ms-add" data-pid="${esc(project.id)}">+ Etapa</button>
         </div>
-      ` : (stats.totalTasks > 0 ? `<div class="card done-card mb-3 small primary bold">★ Projeto concluído!</div>` : '')}
+      ` : ''}
 
-      <!-- ETAPAS & TAREFAS -->
-      <div class="col mb-3" style="gap:14px">
+      <!-- ETAPAS MINIMIZÁVEIS & TAREFAS -->
+      <div class="col mb-3" style="gap:10px">
         ${(project.milestones || []).map(ms => {
           const total = (ms.tasks || []).length;
           const done = (ms.tasks || []).filter(t => t.done).length;
+          const isFolded = !!collapsedMap[ms.id];
+          const msDone = total > 0 && done >= total;
           return `
-            <div class="col" style="gap:6px">
-              <div class="between">
-                <div class="row" style="gap:6px">
-                  <strong class="small">${esc(ms.title)}</strong>
-                  <span class="tiny mono dim">${done}/${total}</span>
-                </div>
-                <div class="row" style="gap:2px">
-                  <button type="button" class="btn btn-icon" data-action="ms-ai-break" data-pid="${esc(project.id)}" data-mid="${esc(ms.id)}" title="Quebrar com IA">${icon('sparkles', 14)}</button>
-                  <button type="button" class="btn btn-xs btn-ghost" data-action="ptask-add" data-pid="${esc(project.id)}" data-mid="${esc(ms.id)}">+ Tarefa</button>
-                  <button type="button" class="btn btn-icon" data-action="ms-edit" data-pid="${esc(project.id)}" data-mid="${esc(ms.id)}" aria-label="Editar etapa">${icon('edit', 13)}</button>
-                  <button type="button" class="btn btn-icon danger" data-action="ms-del" data-pid="${esc(project.id)}" data-mid="${esc(ms.id)}" aria-label="Excluir etapa">${icon('trash', 13)}</button>
-                </div>
+            <div class="card col" style="gap:8px;padding:10px 11px">
+              <div class="between" style="gap:6px">
+                <button
+                  type="button"
+                  class="row flex-1"
+                  style="background:none;border:none;color:inherit;padding:2px 0;text-align:left;cursor:pointer;gap:7px;min-width:0"
+                  data-action="ms-toggle-collapse"
+                  data-mid="${esc(ms.id)}"
+                  aria-expanded="${!isFolded}"
+                >
+                  <span class="dim" style="flex-shrink:0">${icon(isFolded ? 'chevronRight' : 'chevronDown', 14)}</span>
+                  <strong class="small trunc-1">${esc(ms.title)}</strong>
+                  ${msDone
+                    ? `<span class="done-pill">✓</span>`
+                    : `<span class="tiny mono dim" style="flex-shrink:0">${done}/${total}</span>`}
+                </button>
+                ${editMode ? `
+                  <div class="row" style="gap:2px;flex-shrink:0">
+                    <button type="button" class="btn btn-xs btn-ghost" data-action="ptask-add" data-pid="${esc(project.id)}" data-mid="${esc(ms.id)}">+ Tarefa</button>
+                    <button type="button" class="btn btn-icon" data-action="ms-edit" data-pid="${esc(project.id)}" data-mid="${esc(ms.id)}" aria-label="Editar etapa">${icon('edit', 13)}</button>
+                    <button type="button" class="btn btn-icon danger" data-action="ms-del" data-pid="${esc(project.id)}" data-mid="${esc(ms.id)}" aria-label="Excluir etapa">${icon('trash', 13)}</button>
+                  </div>
+                ` : ''}
               </div>
 
-              <div class="list-stack">
-                ${(ms.tasks || []).map(t => renderSwipeRow({
-                  id: t.id,
-                  cls: t.done ? 'is-done' : '',
-                  surfaceAttrs: `data-action="ptask-toggle" data-pid="${esc(project.id)}" data-mid="${esc(ms.id)}" data-tid="${esc(t.id)}" role="button" tabindex="0"`,
-                  leadingHtml: `<span class="chk ${t.done ? 'on' : ''}" aria-hidden="true">${t.done ? '✓' : ''}</span>`,
-                  titleHtml: esc(t.text),
-                  metaHtml: t.priority === 'Alta' && !t.done ? `<span class="danger">Prioridade alta</span>` : '',
-                  rightSwipe: {
-                    label: t.done ? 'Reabrir' : 'Feito',
-                    ico: 'check',
-                    tone: 'accent',
-                    action: 'ptask-toggle',
-                    attrs: { pid: project.id, mid: ms.id, tid: t.id }
-                  },
-                  leftActions: [
-                    { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'ptask-edit', attrs: { pid: project.id, mid: ms.id, tid: t.id } },
-                    { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'ptask-del', attrs: { pid: project.id, mid: ms.id, tid: t.id } }
-                  ]
-                })).join('') || `<p class="tiny dim" style="padding:4px 2px">Sem tarefas — toque em + Tarefa ou ✨.</p>`}
-              </div>
+              ${!isFolded ? `
+                <div class="list-stack">
+                  ${(ms.tasks || []).map(t => renderSwipeRow({
+                    id: t.id,
+                    cls: t.done ? 'is-done' : '',
+                    surfaceAttrs: `data-action="ptask-toggle" data-pid="${esc(project.id)}" data-mid="${esc(ms.id)}" data-tid="${esc(t.id)}" role="button" tabindex="0"`,
+                    leadingHtml: `<span class="chk ${t.done ? 'on' : ''}" aria-hidden="true">${t.done ? '✓' : ''}</span>`,
+                    titleHtml: esc(t.text),
+                    metaHtml: '',
+                    rightSwipe: {
+                      label: t.done ? 'Reabrir' : 'Feito',
+                      ico: 'check',
+                      tone: 'accent',
+                      action: 'ptask-toggle',
+                      attrs: { pid: project.id, mid: ms.id, tid: t.id }
+                    },
+                    leftActions: editMode ? [
+                      { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'ptask-edit', attrs: { pid: project.id, mid: ms.id, tid: t.id } },
+                      { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'ptask-del', attrs: { pid: project.id, mid: ms.id, tid: t.id } }
+                    ] : [],
+                    showDesktopMore: editMode
+                  })).join('') || `<p class="tiny dim" style="padding:4px 2px">Sem tarefas.</p>`}
+                </div>
+              ` : ''}
             </div>
           `;
         }).join('') || `
@@ -290,53 +363,206 @@ function renderProjectDetail(project) {
         `}
       </div>
 
-      <!-- ORÇAMENTO & NOTAS RECOLHÍVEIS -->
-      <details class="mt-3">
-        <summary class="notes-group-head" style="cursor:pointer;list-style:none">
-          <span>Orçamento (${(project.budget || []).length}) · ${money(stats.totalPaid)} / ${money(stats.totalEstimated)}</span>
-          <span class="dim">Abrir ▼</span>
-        </summary>
-        <div class="col mt-2" style="gap:8px">
-          <div class="between">
-            <span class="tiny dim">Custos vinculados</span>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="pbud-add" data-pid="${esc(project.id)}">+ Item</button>
+      <!-- ORÇAMENTO OPCIONAL (SÓ QUANDO ATIVADO NAS CONFIGURAÇÕES DO PROJETO) -->
+      ${showBudget ? `
+        <details class="mt-3">
+          <summary class="notes-group-head" style="cursor:pointer;list-style:none">
+            <span>Orçamento (${(project.budget || []).length}) · ${money(stats.totalPaid)} / ${money(stats.totalEstimated)}</span>
+            <span class="dim">Abrir ▼</span>
+          </summary>
+          <div class="col mt-2" style="gap:8px">
+            ${editMode ? `
+              <div class="row" style="justify-content:flex-end">
+                <button type="button" class="btn btn-xs btn-ghost" data-action="pbud-add" data-pid="${esc(project.id)}">+ Item</button>
+              </div>
+            ` : ''}
+            <div class="list-stack">
+              ${(project.budget || []).map(b => renderSwipeRow({
+                id: b.id,
+                cls: b.done ? 'is-done' : '',
+                surfaceAttrs: `data-action="pbud-toggle" data-pid="${esc(project.id)}" data-bid="${esc(b.id)}" role="button" tabindex="0"`,
+                leadingHtml: `<span class="chk ${b.done ? 'on' : ''}" aria-hidden="true">${b.done ? '✓' : ''}</span>`,
+                titleHtml: esc(b.item),
+                metaHtml: `${money(b.estimated)}${b.paid ? ` · pago ${money(b.paid)}` : ''}`,
+                rightSwipe: { label: b.done ? 'Pendente' : 'Pago', ico: 'check', tone: 'accent', action: 'pbud-toggle', attrs: { pid: project.id, bid: b.id } },
+                leftActions: editMode ? [
+                  { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'pbud-edit', attrs: { pid: project.id, bid: b.id } },
+                  { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'pbud-del', attrs: { pid: project.id, bid: b.id } }
+                ] : [],
+                showDesktopMore: editMode
+              })).join('') || `<p class="tiny dim">Sem custos registrados.</p>`}
+            </div>
           </div>
-          <div class="list-stack">
-            ${(project.budget || []).map(b => renderSwipeRow({
-              id: b.id,
-              cls: b.done ? 'is-done' : '',
-              surfaceAttrs: `data-action="pbud-toggle" data-pid="${esc(project.id)}" data-bid="${esc(b.id)}" role="button" tabindex="0"`,
-              leadingHtml: `<span class="chk ${b.done ? 'on' : ''}" aria-hidden="true">${b.done ? '✓' : ''}</span>`,
-              titleHtml: esc(b.item),
-              metaHtml: `${money(b.estimated)}${b.paid ? ` · pago ${money(b.paid)}` : ''}`,
-              rightSwipe: { label: b.done ? 'Pendente' : 'Pago', ico: 'check', tone: 'accent', action: 'pbud-toggle', attrs: { pid: project.id, bid: b.id } },
-              leftActions: [
-                { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'pbud-edit', attrs: { pid: project.id, bid: b.id } },
-                { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'pbud-del', attrs: { pid: project.id, bid: b.id } }
-              ]
-            })).join('') || `<p class="tiny dim">Sem custos registrados.</p>`}
-          </div>
-        </div>
-      </details>
+        </details>
+      ` : ''}
 
-      <details class="mt-2">
-        <summary class="notes-group-head" style="cursor:pointer;list-style:none">
-          <span>Notas & Referências</span>
-          <span class="dim">Abrir ▼</span>
-        </summary>
-        <div class="card mt-2 col" style="gap:8px">
-          <p class="small muted" style="white-space:pre-line">${esc(project.notes || 'Sem notas ainda.')}</p>
-          <div class="between">
-            <button type="button" class="btn btn-xs btn-ghost" data-action="prj-edit" data-id="${esc(project.id)}">Editar notas</button>
-            <button type="button" class="btn btn-xs btn-rose" data-action="prj-del" data-id="${esc(project.id)}">Excluir projeto</button>
+      ${project.notes ? `
+        <details class="mt-2">
+          <summary class="notes-group-head" style="cursor:pointer;list-style:none">
+            <span>Notas</span>
+            <span class="dim">Abrir ▼</span>
+          </summary>
+          <div class="card mt-2 col" style="gap:8px">
+            <p class="small muted" style="white-space:pre-line">${esc(project.notes)}</p>
           </div>
-        </div>
-      </details>
+        </details>
+      ` : ''}
     </section>
   `;
 }
 
-/* -------------------- RENDER: LISTA DE PROJETOS (LINEAR STYLE) -------------------- */
+/* -------------------- RENDER: PÁGINA DEDICADA CONFIGURAÇÕES / CRIAR PROJETO -------------------- */
+let projectDraft = null;
+
+function ensureProjectDraft() {
+  const editId = state.ui.projectConfigId || '';
+  if (projectDraft && projectDraft.id === editId) return projectDraft;
+  const existing = editId ? state.projects.find(p => p.id === editId) : null;
+  if (existing) {
+    projectDraft = {
+      id: existing.id,
+      name: existing.name || '',
+      status: existing.status || 'Ativo',
+      deadline: existing.deadline || '',
+      goal: existing.goal || '',
+      driveUrl: existing.driveUrl || '',
+      notes: existing.notes || '',
+      showBudget: !!existing.showBudget,
+      coverStyle: getProjectCoverStyle(existing, 0),
+      coverBg: getProjectCoverPreset(existing, 0).id,
+      coverImage: existing.coverImage || ''
+    };
+  } else {
+    const nextIdx = state.projects.length;
+    projectDraft = {
+      id: '',
+      name: '',
+      status: 'Ativo',
+      deadline: '',
+      goal: '',
+      driveUrl: '',
+      notes: '',
+      showBudget: false,
+      coverStyle: PROJECT_COVER_STYLES[nextIdx % PROJECT_COVER_STYLES.length].id,
+      coverBg: PROJECT_COVER_BG[nextIdx % PROJECT_COVER_BG.length].id,
+      coverImage: ''
+    };
+  }
+  return projectDraft;
+}
+
+function syncProjectDraftInputs() {
+  if (!projectDraft) return;
+  const n = document.getElementById('pcfg-name'); if (n) projectDraft.name = n.value;
+  const s = document.getElementById('pcfg-status'); if (s) projectDraft.status = s.value;
+  const d = document.getElementById('pcfg-deadline'); if (d) projectDraft.deadline = d.value;
+  const g = document.getElementById('pcfg-goal'); if (g) projectDraft.goal = g.value;
+  const u = document.getElementById('pcfg-drive'); if (u) projectDraft.driveUrl = u.value;
+  const no = document.getElementById('pcfg-notes'); if (no) projectDraft.notes = no.value;
+}
+
+function renderProjectConfigScreen() {
+  const draft = ensureProjectDraft();
+  const isEditing = !!draft.id;
+  const existing = isEditing ? state.projects.find(p => p.id === draft.id) : null;
+  const stats = existing ? getProjectStats(existing) : { pct: 0 };
+
+  return `
+    <section class="panel panel-hero">
+      <div class="between mb-3" style="gap:8px">
+        <div class="row" style="gap:8px;min-width:0">
+          <button type="button" class="btn btn-icon" data-action="prj-config-cancel" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+          <div class="sec-title">${isEditing ? 'Configurações do Projeto' : 'Novo Projeto'}</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" data-action="prj-config-save">Salvar</button>
+      </div>
+
+      <div class="nb-preview-stage mb-3">
+        <div style="width:168px">
+          ${renderProjectVisualCover(draft, stats, 0, { isPreview: true })}
+        </div>
+      </div>
+
+      <div class="col" style="gap:12px">
+        <div class="field mb-0">
+          <label class="label">Título do Projeto</label>
+          <input class="input" id="pcfg-name" data-action="pcfg-name-inp" value="${esc(draft.name)}" placeholder="Ex: App Novo, CNH, Reforma...">
+        </div>
+
+        <div class="col" style="gap:6px">
+          <label class="label mb-0">Formato do Card</label>
+          <div class="notes-tags-strip">
+            ${PROJECT_COVER_STYLES.map(st => `
+              <button type="button" class="notes-tag-pill ${draft.coverStyle === st.id ? 'active' : ''}" data-action="pcfg-style" data-style="${st.id}">${st.label}</button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="col" style="gap:6px">
+          <div class="between">
+            <label class="label mb-0">Fundo / Capa</label>
+            <div class="row" style="gap:6px">
+              ${draft.coverImage ? `<button type="button" class="btn btn-xs btn-ghost" data-action="pcfg-cover-clear">Remover foto</button>` : ''}
+              <label class="btn btn-xs btn-cyan" style="cursor:pointer">
+                ${icon('image', 12)} Foto
+                <input type="file" accept="image/*" class="hidden" data-action="pcfg-cover-img">
+              </label>
+            </div>
+          </div>
+          <div class="nb-swatch-grid">
+            ${PROJECT_COVER_BG.map(c => `
+              <button
+                type="button"
+                class="nb-swatch-btn ${!draft.coverImage && draft.coverBg === c.id ? 'active' : ''}"
+                style="background:${c.bg}"
+                data-action="pcfg-bg"
+                data-bg="${c.id}"
+                aria-label="${c.id}"
+              ></button>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field mb-0">
+            <label class="label">Status</label>
+            <select class="select" id="pcfg-status">
+              ${PROJECT_STATUSES.map(s => `<option ${draft.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field mb-0">
+            <label class="label">Prazo (opcional)</label>
+            <input class="input" type="date" id="pcfg-deadline" value="${esc(draft.deadline)}">
+          </div>
+        </div>
+
+        <div class="card between" style="padding:10px 12px">
+          <span class="small bold">Orçamento no projeto</span>
+          <button type="button" class="btn btn-xs ${draft.showBudget ? 'btn-cyan' : 'btn-ghost'}" data-action="pcfg-toggle-budget" aria-pressed="${draft.showBudget}">${draft.showBudget ? 'Ativado' : 'Desativado'}</button>
+        </div>
+
+        <div class="field mb-0">
+          <label class="label">Link / Drive (opcional)</label>
+          <input class="input" id="pcfg-drive" value="${esc(draft.driveUrl)}" placeholder="https://...">
+        </div>
+
+        <div class="field mb-0">
+          <label class="label">Notas (opcional)</label>
+          <textarea class="textarea" id="pcfg-notes">${esc(draft.notes)}</textarea>
+        </div>
+
+        <div class="between mt-2" style="gap:8px">
+          ${isEditing
+            ? `<button type="button" class="btn btn-xs btn-rose" data-action="prj-del-current">Excluir projeto</button>`
+            : `<span></span>`}
+          <button type="button" class="btn btn-sm btn-primary" data-action="prj-config-save">Salvar</button>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+/* -------------------- RENDER: ESTANTE DE PROJETOS (2 EM 2 PERSONALIZÁVEL, SÓ TÍTULO + % + SINO) -------------------- */
 function renderProjectsList() {
   const filter = state.ui.projectFilter || 'Ativo';
   const filtered = state.projects.filter(p => filter === 'Todos' || p.status === filter);
@@ -348,7 +574,6 @@ function renderProjectsList() {
           <button type="button" class="btn btn-icon" data-action="projects-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
           <div class="sec-title">Projetos (${state.projects.length})</div>
         </div>
-        <button type="button" class="btn btn-xs btn-primary" data-action="prj-add">+ Projeto</button>
       </div>
 
       <div class="notes-tags-strip mb-3">
@@ -357,38 +582,36 @@ function renderProjectsList() {
         `).join('')}
       </div>
 
-      <div class="list-stack">
-        ${filtered.map(project => {
+      <div class="prj-shelf-grid">
+        ${filtered.map((project, idx) => {
           const stats = getProjectStats(project);
-          const pipCls = project.status === 'Ativo'
-            ? 'pip-active'
-            : (project.status === 'Planejando' ? 'pip-plan' : (project.status === 'Concluído' ? 'pip-done' : 'pip-paused'));
-          const metaParts = [
-            `<span>${esc(project.category || 'Projeto')}</span>`,
-            `<span>${stats.doneTasks}/${stats.totalTasks} tarefas</span>`,
-            project.deadline ? `<span class="amber">${fmtShortDate(project.deadline)}</span>` : '',
-            stats.nextAction ? `<span class="dim">${esc(stats.nextAction.task.text)}</span>` : ''
-          ].filter(Boolean).join('<span class="meta-sep">·</span>');
+          return `
+            <div class="prj-card-wrap">
+              <button
+                type="button"
+                class="prj-card-hit"
+                data-action="prj-open"
+                data-id="${esc(project.id)}"
+                aria-label="Abrir projeto ${esc(project.name)}"
+              >
+                ${renderProjectVisualCover(project, stats, idx)}
+              </button>
+              <button
+                type="button"
+                class="prj-bell-fab ${project.tracked ? 'active' : ''}"
+                data-action="prj-toggle-track"
+                data-id="${esc(project.id)}"
+                aria-label="${project.tracked ? 'Parar de rastrear' : 'Rastrear em Hoje'}"
+                title="${project.tracked ? 'Rastreando em Hoje' : 'Rastrear em Hoje'}"
+              >${icon('bell', 14)}</button>
+            </div>
+          `;
+        }).join('')}
 
-          return renderSwipeRow({
-            id: project.id,
-            cls: project.status === 'Concluído' ? 'is-done' : '',
-            surfaceAttrs: `data-action="prj-open" data-id="${esc(project.id)}" role="button" tabindex="0"`,
-            leadingHtml: `<span class="linear-status-pip ${pipCls}" aria-hidden="true"></span>`,
-            titleHtml: esc(project.name),
-            metaHtml: metaParts,
-            trailingHtml: `<button type="button" class="btn btn-icon ${project.tracked ? 'primary' : ''}" data-action="prj-toggle-track" data-id="${esc(project.id)}" aria-label="${project.tracked ? 'Parar de rastrear' : 'Rastrear em Hoje'}" title="${project.tracked ? 'Rastreando em Hoje' : 'Rastrear em Hoje'}">${icon('bell', 14)}</button><span class="mono bold primary">${stats.pct}%</span><span class="dim">${icon('chevronRight', 14)}</span>`,
-            leftActions: [
-              { label: project.tracked ? 'Silenciar' : 'Rastrear', ico: 'bell', tone: 'accent', action: 'prj-toggle-track', attrs: { id: project.id } },
-              { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'prj-edit', attrs: { id: project.id } },
-              { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'prj-del', attrs: { id: project.id } }
-            ]
-          });
-        }).join('') || `
-          <div class="empty-state-box">
-            <div class="empty-state-title">Nenhum projeto</div>
-          </div>
-        `}
+        <button type="button" class="prj-add-card" data-action="prj-config-new" aria-label="Criar novo projeto">
+          <span class="nb-add-plus">${icon('plus', 24)}</span>
+          <span class="tiny mono muted">Novo</span>
+        </button>
       </div>
     </section>
   `;
@@ -489,6 +712,9 @@ function renderIdeasSubTab() {
 }
 
 export function renderProjetos() {
+  if (state.ui.projectConfigOpen) {
+    return renderProjectConfigScreen();
+  }
   const sub = state.subTabs.projects || 'hoje';
   if (sub === 'hoje') return renderProjectsTodaySubTab();
   if (sub === 'inbox') return renderInboxSubTab();
@@ -769,25 +995,163 @@ const CLICK_ACTIONS = {
   'prj-open': (el, render) => {
     state.subTabs.projects = 'ativos';
     state.ui.activeProjectId = el.dataset.id;
+    state.ui.projectEditMode = false;
     saveState();
     render();
+  },
+  'prj-toggle-edit': (_, render) => {
+    state.ui.projectEditMode = !state.ui.projectEditMode;
+    playSfx(state.ui.projectEditMode ? 'toggle_on' : 'toggle_off');
+    haptic('light');
+    render();
+  },
+  'ms-toggle-collapse': (el, render) => {
+    const mid = el.dataset.mid;
+    if (!mid) return;
+    state.ui.collapsedMilestones = state.ui.collapsedMilestones || {};
+    state.ui.collapsedMilestones[mid] = !state.ui.collapsedMilestones[mid];
+    playSfx('tap_soft');
+    render();
+  },
+  'prj-config-new': (_, render) => {
+    projectDraft = null;
+    state.ui.projectConfigId = '';
+    state.ui.projectConfigOpen = true;
+    playSfx('panel_open');
+    render();
+  },
+  'prj-config-open': (el, render) => {
+    projectDraft = null;
+    state.ui.projectConfigId = el.dataset.id || state.ui.activeProjectId || '';
+    state.ui.projectConfigOpen = true;
+    playSfx('panel_open');
+    render();
+  },
+  'prj-config-cancel': (_, render) => {
+    projectDraft = null;
+    state.ui.projectConfigOpen = false;
+    state.ui.projectConfigId = '';
+    playSfx('panel_close');
+    render();
+  },
+  'pcfg-style': (el, render) => {
+    const d = ensureProjectDraft();
+    syncProjectDraftInputs();
+    d.coverStyle = el.dataset.style || 'dvd';
+    playSfx('tap_soft');
+    render();
+  },
+  'pcfg-bg': (el, render) => {
+    const d = ensureProjectDraft();
+    syncProjectDraftInputs();
+    d.coverBg = el.dataset.bg || PROJECT_COVER_BG[0].id;
+    d.coverImage = '';
+    playSfx('tap_soft');
+    render();
+  },
+  'pcfg-cover-clear': (_, render) => {
+    const d = ensureProjectDraft();
+    syncProjectDraftInputs();
+    d.coverImage = '';
+    playSfx('tap_soft');
+    render();
+  },
+  'pcfg-toggle-budget': (_, render) => {
+    const d = ensureProjectDraft();
+    syncProjectDraftInputs();
+    d.showBudget = !d.showBudget;
+    playSfx(d.showBudget ? 'toggle_on' : 'toggle_off');
+    render();
+  },
+  'prj-config-save': (_, render) => {
+    const d = ensureProjectDraft();
+    syncProjectDraftInputs();
+    const name = d.name.trim();
+    if (!name) return toast('Informe o título do projeto.', 'amber');
+
+    const payload = {
+      name,
+      status: d.status || 'Ativo',
+      deadline: d.deadline || '',
+      goal: d.goal || '',
+      driveUrl: d.driveUrl || '',
+      notes: d.notes || '',
+      showBudget: !!d.showBudget,
+      coverStyle: d.coverStyle || 'dvd',
+      coverBg: d.coverBg || 'slate',
+      coverImage: d.coverImage || ''
+    };
+
+    if (d.id) {
+      const existing = findProject(d.id);
+      if (existing) Object.assign(existing, payload);
+      state.ui.activeProjectId = d.id;
+    } else {
+      const id = uid('prj');
+      state.projects.unshift({
+        id,
+        category: 'Pessoal',
+        ...payload,
+        milestones: [{ id: uid('ms'), title: '1. Primeiros Passos', tasks: [] }],
+        budget: []
+      });
+      state.subTabs.projects = 'ativos';
+      state.ui.activeProjectId = id;
+    }
+
+    projectDraft = null;
+    state.ui.projectConfigOpen = false;
+    state.ui.projectConfigId = '';
+    playSfx('task_complete');
+    haptic('success');
+    saveState();
+    render();
+    toast('Projeto salvo!', 'emerald');
+  },
+  'prj-del-current': (_, render) => {
+    const d = ensureProjectDraft();
+    if (!d.id) return;
+    confirmModal('Excluir Projeto', 'Remover este projeto e todas as etapas?', () => {
+      state.projects = state.projects.filter(p => p.id !== d.id);
+      if (state.ui.activeProjectId === d.id) state.ui.activeProjectId = '';
+      projectDraft = null;
+      state.ui.projectConfigOpen = false;
+      state.ui.projectConfigId = '';
+      saveState();
+      render();
+      toast('Projeto excluído.', 'amber');
+    });
   },
   'prj-toggle-track': (el, render) => {
     const p = findProject(el.dataset.id);
     if (!p) return;
     p.tracked = !p.tracked;
     haptic('light');
+    playSfx(p.tracked ? 'toggle_on' : 'toggle_off');
     saveState();
     render();
     toast(p.tracked ? `"${p.name}" agora aparece em Hoje → Tarefas` : `"${p.name}" silenciado em Hoje`, p.tracked ? 'emerald' : '');
   },
   'prj-back': (_, render) => {
     state.ui.activeProjectId = '';
+    state.ui.projectEditMode = false;
     saveState();
     render();
   },
-  'prj-add': (_, render) => openProjectModal(null, render),
-  'prj-edit': (el, render) => openProjectModal(findProject(el.dataset.id), render),
+  'prj-add': (_, render) => {
+    projectDraft = null;
+    state.ui.projectConfigId = '';
+    state.ui.projectConfigOpen = true;
+    playSfx('panel_open');
+    render();
+  },
+  'prj-edit': (el, render) => {
+    projectDraft = null;
+    state.ui.projectConfigId = el.dataset.id || state.ui.activeProjectId || '';
+    state.ui.projectConfigOpen = true;
+    playSfx('panel_open');
+    render();
+  },
   'prj-del': (el, render) => {
     confirmModal('Excluir Projeto', 'Remover este projeto, etapas e orçamento?', () => {
       state.projects = state.projects.filter(p => p.id !== el.dataset.id);
@@ -811,29 +1175,6 @@ const CLICK_ACTIONS = {
     p.milestones = p.milestones.filter(m => m.id !== el.dataset.mid);
     saveState();
     render();
-  },
-  'ms-ai-break': async (el, render) => {
-    const p = findProject(el.dataset.pid);
-    const ms = p?.milestones.find(m => m.id === el.dataset.mid);
-    if (!p || !ms) return;
-    if (!hasGeminiKey()) {
-      openGeminiWebWithPrompt(
-        `Me ajude a quebrar a etapa "${ms.title}" do meu projeto "${p.name}" (${p.goal || ''}) em 5 micro-tarefas pequenas, práticas e fáceis de começar.`
-      );
-      return;
-    }
-    toast('IA quebrando etapa em micro-passos...', '');
-    try {
-      const res = await callGeminiAPI(buildTaskBreakdownPrompt(p.name, p.goal, ms.title), { expectJson: true });
-      const tasks = Array.isArray(res?.tasks) ? res.tasks : [];
-      if (!tasks.length) throw new Error('Sem tarefas retornadas.');
-      tasks.forEach(text => ms.tasks.push({ id: uid('pt'), text: String(text), priority: 'Média', done: false }));
-      saveState();
-      render();
-      toast(`${tasks.length} micro-tarefas criadas pela IA!`, 'emerald');
-    } catch (err) {
-      toast(err.message || 'Falha na IA.', 'rose');
-    }
   },
   'ptask-toggle': (el, render) => {
     const t = findProject(el.dataset.pid)?.milestones.find(m => m.id === el.dataset.mid)?.tasks.find(x => x.id === el.dataset.tid);
@@ -964,4 +1305,29 @@ const CLICK_ACTIONS = {
 
 export function handleProjetosClick(act, el, render) {
   return dispatchAction(CLICK_ACTIONS, act, el, render);
+}
+
+export function handleProjetosChange(act, el, render) {
+  if (act === 'pcfg-cover-img' && el.files?.[0]) {
+    syncProjectDraftInputs();
+    compressImageFileToDataUrl(el.files[0], 640, 0.82).then((dataUrl) => {
+      const d = ensureProjectDraft();
+      d.coverImage = dataUrl;
+      playSfx('task_complete');
+      render();
+    }).catch(() => toast('Não foi possível ler esta imagem.', 'rose'));
+    return true;
+  }
+  return false;
+}
+
+export function handleProjetosInput(act, el) {
+  if (act === 'pcfg-name-inp') {
+    const d = ensureProjectDraft();
+    d.name = el.value;
+    const prev = document.getElementById('prj-preview-title');
+    if (prev) prev.textContent = el.value.trim() || 'Novo Projeto';
+    return true;
+  }
+  return false;
 }

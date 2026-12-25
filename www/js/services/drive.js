@@ -357,10 +357,6 @@ function renderSettingsPerfilTab() {
 
       <div class="card col">
         <div class="between">
-          <div class="small bold">Modo Lite</div>
-          <button type="button" class="btn btn-xs ${state.ui.lowBattery ? 'btn-amber' : 'btn-ghost'}" data-action="cfg-toggle-lite">${state.ui.lowBattery ? 'ON' : 'OFF'}</button>
-        </div>
-        <div class="between">
           <div class="small bold">Auto-timer nas sessões</div>
           <button type="button" class="btn btn-xs ${state.ui.autoTimer ? 'btn-cyan' : 'btn-ghost'}" data-action="cfg-toggle-autotimer">${state.ui.autoTimer ? 'ON' : 'OFF'}</button>
         </div>
