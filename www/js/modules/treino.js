@@ -1,6 +1,18 @@
 import { logError } from '../services/logger.js';
 import { state, saveState } from '../state.js';
-import { DAYS_PT, uid, esc, safeHref, todayISO, todayDayPT, fmtTimer, fmtDurationShort, plural, toast, toastUndo, dispatchAction } from '../utils.js';
+import {
+  DAYS_PT,
+  uid,
+  esc,
+  safeHref,
+  todayISO,
+  todayDayPT,
+  fmtTimer,
+  plural,
+  toast,
+  toastUndo,
+  dispatchAction
+} from '../utils.js';
 import { openModal, closeModal, confirmModal, openActionSheet } from '../ui.js';
 import { icon } from '../icons.js';
 import { restTimer, startRest, adjustRest, stopRest } from '../services/timer.js';

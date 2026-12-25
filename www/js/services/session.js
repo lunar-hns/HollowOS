@@ -19,8 +19,7 @@ import {
   buildBodyMindSteps,
   getTodayScheduledStudy,
   buildStudySteps,
-  isTaskActiveToday,
-  getRoutedItemsForRoutine
+  isTaskActiveToday
 } from './sessionBuilders.js';
 
 /* -------------------- GUIA EMBUTIDO DE MEDITAÇÃO & RESPIRAÇÃO -------------------- */

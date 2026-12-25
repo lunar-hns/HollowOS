@@ -442,7 +442,7 @@ export function renderExerciseDemoBlock(item, { compact = false, showRefetch = f
   const meta = getDemoMeta(item?.demoKey, item?.name);
   const resolved = resolveExerciseImages(item);
 
-  let visualHtml = '';
+  let visualHtml;
   if (resolved.kind === 'youtube' && !compact) {
     visualHtml = `
       <div class="yt-embed-wrap">

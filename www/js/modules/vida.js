@@ -136,26 +136,6 @@ async function populateWeatherBox(elId, cityQuery, isoDate) {
 }
 
 /* -------------------- SUB-NAV (5 ABAS LIMPAS — CUIDADOS UNIFICA SAÚDE + MANUTENÇÃO) -------------------- */
-function renderSubNav(sub) {
-  const norm = (sub === 'saude' || sub === 'tracker') ? 'cuidados' : sub;
-  const tabs = [
-    ['hoje', 'Hoje'],
-    ['cuidados', 'Cuidados'],
-    ['eventos', 'Eventos'],
-    ['estantes', 'Estantes'],
-    ['financas', 'Finanças']
-  ];
-  return `
-    <div class="tab-subbar">
-      <div class="sub-tabs" role="tablist" aria-label="Visões da aba Vida">
-        ${tabs.map(([id, lbl]) => `
-          <button type="button" role="tab" aria-selected="${norm === id}" class="sub-tab ${norm === id ? 'active' : ''}" data-action="vida-sub" data-sub="${id}">${lbl}</button>
-        `).join('')}
-      </div>
-    </div>
-  `;
-}
-
 function getCuidadosPendingCount() {
   const today = todayISO();
   const pendingMeds = (state.healthGroups || []).reduce(
@@ -512,10 +492,6 @@ function renderEventosSubTab() {
   const filter = state.ui.eventFilter || 'Todos';
   const events = state.vida.events || [];
   const filtered = events.filter(ev => filter === 'Todos' || ev.occasion === filter || ev.type === filter);
-  const plannedBudget = events
-    .filter(item => item.status !== 'Feito')
-    .reduce((sum, item) => sum + (Number(item.budget) || 0), 0);
-
   return `
     <section class="panel">
       <div class="between mb-3">
@@ -586,9 +562,6 @@ function renderEstantesSubTab() {
 
   const consumingList = items.filter(i => i.status === 'Consumindo');
   const consumingCount = consumingList.length;
-  const doneCount = items.filter(i => i.status === 'Concluído').length;
-  const queueCount = items.filter(i => i.status === 'Na fila').length;
-
   return `
     <section class="panel page-shelf-gallery">
       <div class="between mb-3">

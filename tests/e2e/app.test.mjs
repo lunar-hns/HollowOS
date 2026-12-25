@@ -28,6 +28,41 @@ test('abre sem erros, com fontes locais', async () => {
   await ctx.close();
 });
 
+test('todas as abas e sub-abas renderizam sem erro', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 412, height: 900 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  const visited = await page.evaluate(async () => {
+    const S = await import('./js/state.js');
+    const app = await import(document.querySelector('script[type=module]').getAttribute('src'));
+    const main = document.getElementById('app-main');
+    const seen = [];
+    for (const tab of ['01', '02', '03', '04', '05', '06', '07', '08']) {
+      S.state.activeTab = tab;
+      app.render();
+      if (main.innerHTML.trim().length < 50) throw new Error(`aba ${tab} vazia`);
+      seen.push(tab);
+      // Explora em largura os botões de sub-aba (a navegação muda depois de cada clique).
+      const keyOf = (b) => `${b.dataset.action}|${b.dataset.sub || b.dataset.tab || ''}|${b.dataset.mod || ''}`;
+      const done = new Set();
+      for (let guard = 0; guard < 60; guard++) {
+        const next = [...main.querySelectorAll('[data-action$="-sub"], [data-action="goto-tab-sub"]')].find((b) => !done.has(keyOf(b)));
+        if (!next) break;
+        const key = keyOf(next);
+        done.add(key);
+        next.click();
+        await new Promise((r) => setTimeout(r, 30));
+        if (S.state.activeTab !== tab) { S.state.activeTab = tab; app.render(); continue; }
+        if (main.innerHTML.trim().length < 50) throw new Error(`aba ${tab} / ${key} vazia`);
+        seen.push(`${tab}:${key.split('|')[1]}`);
+      }
+    }
+    return seen;
+  });
+  assert.ok(visited.length >= 15, `visitou só ${visited.length} telas: ${visited.join(' ')}`);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('imagens grandes vão para o IndexedDB e voltam ao recarregar', async () => {
   const ctx = await browser.newContext();
   const { page, errors } = await openApp(ctx, server.url);
@@ -160,6 +195,16 @@ test('digitar no meio da busca mantém foco e cursor', async () => {
   await page.keyboard.type('X');
   const focus = await page.evaluate(() => [document.activeElement?.id, document.activeElement?.value, document.activeElement?.selectionStart]);
   assert.deepEqual(focus, ['diet-rec-search', 'arXroz', 3]);
+  await ctx.close();
+});
+
+test('primeira visita: service worker assume sem recarregar a página', async () => {
+  const ctx = await browser.newContext();
+  const { page } = await openApp(ctx, server.url);
+  await page.evaluate(() => { window.__semReload = true; });
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 15000 });
+  await page.waitForTimeout(1000);
+  assert.equal(await page.evaluate(() => window.__semReload === true), true, 'a página foi recarregada');
   await ctx.close();
 });
 

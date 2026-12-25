@@ -20,7 +20,7 @@ import {
   isMusicPlaying
 } from './services/musicPlayer.js';
 import { kitchen, closeKitchenMode, handleKitchenClick, handleKitchenChange } from './services/kitchen.js';
-import { renderTrackerAndRoutines, handleRotinaClick, getPendingTasksCount } from './modules/rotina.js';
+import { renderTrackerAndRoutines, handleRotinaClick } from './modules/rotina.js';
 import { renderNoticiasSection, handleNoticiasClick, startDailyNewsScheduler } from './modules/noticias.js';
 import { handleSaudeClick } from './modules/saude.js';
 import { renderDieta, handleDietaClick, handleDietaChange, handleDietaInput } from './modules/dieta.js';
@@ -541,7 +541,7 @@ function restoreFocus(container, snap) {
   const selector = snap.tag.toLowerCase() + snap.attrs
     .map(([a, v]) => `[${a}="${CSS.escape(v)}"]`)
     .join('');
-  let target = null;
+  let target;
   try { target = container.querySelector(selector); } catch (err) { return; }
   if (!target || target.disabled) return;
   try {
@@ -1553,8 +1553,11 @@ document.addEventListener('keydown', (event) => {
 installGlobalErrorHandlers();
 if ('serviceWorker' in navigator) {
   let reloading = false;
+  // Só recarrega quando uma versão NOVA assume. Na primeira visita não havia controlador:
+  // o SW assumir a página (clients.claim) não pode recarregar o app no meio do uso.
+  const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloading) return;
+    if (!hadController || reloading) return;
     reloading = true;
     window.location.reload();
   });

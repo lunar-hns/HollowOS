@@ -1,16 +1,12 @@
 import { state, saveState } from '../state.js';
 import {
-  DAYS_PT,
   uid,
   esc,
   safeHref,
   todayISO,
-  todayDayPT,
   isoDaysAgo,
-  fmtShortDate,
   fmtTimer,
   fmtMinutesHours,
-  plural,
   toast,
   toastUndo,
   dispatchAction
@@ -93,23 +89,6 @@ function markStudyToday() {
 }
 
 /* -------------------- RENDER SUB-NAV (3 ABAS LIMPAS: HOJE · SEMANA · ACERVO) -------------------- */
-function renderSubNav(sub) {
-  const tabs = [
-    ['hoje', 'Hoje'],
-    ['agenda', 'Semana'],
-    ['acervo', 'Acervo']
-  ];
-  return `
-    <div class="tab-subbar">
-      <div class="sub-tabs" role="tablist" aria-label="Visões de estudos">
-        ${tabs.map(([id, lbl]) => `
-          <button type="button" role="tab" aria-selected="${sub === id}" class="sub-tab ${sub === id ? 'active' : ''}" data-action="studies-sub" data-sub="${id}">${lbl}</button>
-        `).join('')}
-      </div>
-    </div>
-  `;
-}
-
 function renderHobbyRow(hb) {
   const st = getHobbyStats(hb);
   const goal = Math.max(1, Number(hb.weeklyGoal) || 3);
@@ -708,65 +687,6 @@ function renderExtrasSection() {
       <div class="list-stack">
         ${state.extraStudies.map(renderExtraRow).join('') || `<p class="tiny muted">Nenhum estudo extra pendente.</p>`}
       </div>
-    </section>
-  `;
-}
-
-function renderStudyAgendaSection() {
-  const todayDay = todayDayPT();
-  const sched = state.studyWeekSchedule || {};
-  const courses = state.courses || [];
-
-  return `
-    <section class="panel">
-      <div class="between mb-3">
-        <div class="sec-title">Agenda Semanal</div>
-        <button type="button" class="btn btn-sm btn-primary" data-action="study-open-session">${icon('play', 12)} Focar</button>
-      </div>
-
-      <div class="col" style="gap:8px">
-        ${DAYS_PT.map(day => {
-          const entry = sched[day] || { courseId: '', mode: 'pomodoro' };
-          const isToday = day === todayDay;
-          return `
-            <div class="week-day-row ${isToday ? 'is-today' : ''}">
-              <div class="week-day-badge ${isToday ? 'primary' : 'muted'}">
-                <strong>${day}</strong>
-                ${isToday ? `<span class="tiny">Hoje</span>` : ''}
-              </div>
-              <select class="select flex-1" aria-label="Curso de ${day}" data-action="study-sched-course" data-day="${day}">
-                <option value="off" ${entry.courseId === 'off' ? 'selected' : ''}>Folga / Livre</option>
-                <option value="" ${entry.courseId === '' ? 'selected' : ''}>Automático (1º curso)</option>
-                ${courses.map(c => `<option value="${esc(c.id)}" ${entry.courseId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
-              </select>
-              <select class="select" style="width:108px;flex-shrink:0" aria-label="Ritmo de ${day}" data-action="study-sched-mode" data-day="${day}">
-                ${Object.entries(STUDY_MODES).map(([k, m]) => `<option value="${k}" ${(entry.mode || 'pomodoro') === k ? 'selected' : ''}>${esc(m.label.split(' ')[0])}</option>`).join('')}
-              </select>
-            </div>
-          `;
-        }).join('')}
-      </div>
-
-      ${state.hobbies.length ? `
-        <div class="mt-4">
-          <div class="label">Hobbies na Semana (Dias Fixos ou Flexíveis)</div>
-          <div class="grid-2">
-            ${state.hobbies.map(hb => {
-              const mode = hb.scheduleMode === 'fixed' ? 'fixed' : 'flexible';
-              const days = Array.isArray(hb.scheduleDays) ? hb.scheduleDays : [];
-              return `
-                <div class="card between">
-                  <div>
-                    <div class="small bold">${esc(hb.name)}</div>
-                    <div class="tiny muted">${mode === 'fixed' ? (days.length ? `Dias fixos: ${days.join(', ')}` : 'Nenhum dia fixo marcado') : `Flexível: ${hb.weeklyGoal || 1}× na semana (sem dia fixo)`}</div>
-                  </div>
-                  <button type="button" class="btn btn-xs btn-ghost" data-action="studies-sub" data-sub="acervo">Ajustar</button>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-      ` : ''}
     </section>
   `;
 }

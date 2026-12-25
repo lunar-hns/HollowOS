@@ -1,5 +1,17 @@
 import { state, saveState } from '../state.js';
-import { uid, esc, safeHref, safeImageUrl, todayISO, fmtShortDate, money, plural, toast, toastUndo, dispatchAction, compressImageFileToDataUrl } from '../utils.js';
+import {
+  uid,
+  esc,
+  safeHref,
+  safeImageUrl,
+  todayISO,
+  fmtShortDate,
+  money,
+  toast,
+  toastUndo,
+  dispatchAction,
+  compressImageFileToDataUrl
+} from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { haptic } from '../services/permissions.js';
@@ -7,7 +19,6 @@ import { playSfx } from '../services/sound.js';
 import { renderSwipeRow } from '../services/swipe.js';
 
 const PROJECT_STATUSES = ['Ativo', 'Planejando', 'Pausado', 'Concluído'];
-const PROJECT_CATEGORIES = ['Pessoal', 'Saúde', 'Casa / Pets', 'Carreira', 'Estudos', 'Finanças', 'Criativo'];
 const INBOX_TAGS = ['Todos', 'Pessoal', 'Trabalho', 'Saúde', 'Casa', 'Pets', 'Geral'];
 const INBOX_ITEM_TAGS = ['Pessoal', 'Trabalho', 'Saúde', 'Casa', 'Pets', 'Geral'];
 const IDEA_STAGES = ['Ideia', 'Rascunho', 'Em andamento', 'Concluído'];
@@ -99,20 +110,6 @@ function getProjectStats(project) {
 }
 
 /* -------------------- RENDER SUB-NAV -------------------- */
-function renderSubNav(sub) {
-  const openInbox = state.inbox.filter(i => !i.done).length;
-  return `
-    <div class="tab-subbar">
-      <div class="sub-tabs" role="tablist" aria-label="Visões de projetos">
-        <button type="button" role="tab" aria-selected="${sub === 'hoje'}" class="sub-tab ${sub === 'hoje' ? 'active' : ''}" data-action="projects-sub" data-sub="hoje">Hoje</button>
-        <button type="button" role="tab" aria-selected="${sub === 'ativos'}" class="sub-tab ${sub === 'ativos' ? 'active' : ''}" data-action="projects-sub" data-sub="ativos">Projetos (${state.projects.length})</button>
-        <button type="button" role="tab" aria-selected="${sub === 'inbox'}" class="sub-tab ${sub === 'inbox' ? 'active' : ''}" data-action="projects-sub" data-sub="inbox">Inbox (${openInbox})</button>
-        <button type="button" role="tab" aria-selected="${sub === 'ideias'}" class="sub-tab ${sub === 'ideias' ? 'active' : ''}" data-action="projects-sub" data-sub="ideias">Ideias</button>
-      </div>
-    </div>
-  `;
-}
-
 function renderInboxRow(item) {
   const metaParts = [
     `<span>${esc(item.tag || 'Geral')}</span>`,
@@ -727,72 +724,6 @@ export function renderProjetos() {
 }
 
 /* -------------------- MODAIS -------------------- */
-function openProjectModal(project, render) {
-  openModal(
-    project ? 'Editar Projeto' : 'Novo Projeto',
-    `
-      <div class="field"><label class="label">Nome do Projeto</label><input class="input" id="fprj-n" value="${esc(project ? project.name : '')}" placeholder="Ex: Tirar a CNH, Reformar Quarto, Saúde em Dia"></div>
-      <div class="grid-3">
-        <div class="field">
-          <label class="label">Categoria</label>
-          <select class="select" id="fprj-c">
-            ${PROJECT_CATEGORIES.map(c => `<option ${project?.category === c ? 'selected' : ''}>${c}</option>`).join('')}
-          </select>
-        </div>
-        <div class="field">
-          <label class="label">Status</label>
-          <select class="select" id="fprj-s">
-            ${PROJECT_STATUSES.map(s => `<option ${project?.status === s ? 'selected' : ''}>${s}</option>`).join('')}
-          </select>
-        </div>
-        <div class="field">
-          <label class="label">Prazo (opcional)</label>
-          <input class="input" type="date" id="fprj-d" value="${esc(project ? project.deadline : '')}">
-        </div>
-      </div>
-      <div class="field"><label class="label">Objetivo (o que significa "concluído"?)</label><input class="input" id="fprj-g" value="${esc(project ? project.goal : '')}"></div>
-      <div class="field"><label class="label">📁 Pasta no Google Drive / Link (opcional)</label><input class="input" id="fprj-u" value="${esc(project ? project.driveUrl : '')}" placeholder="https://drive.google.com/..."></div>
-      <div class="field mb-0"><label class="label">Notas & Contatos</label><textarea class="textarea" id="fprj-no">${esc(project ? project.notes : '')}</textarea></div>
-    `,
-    `
-      <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
-      <button type="button" class="btn btn-primary" id="fprj-save">Salvar</button>
-    `
-  );
-
-  document.getElementById('fprj-save').onclick = () => {
-    const name = document.getElementById('fprj-n').value.trim();
-    if (!name) return toast('Informe o nome do projeto.', 'amber');
-    const payload = {
-      name,
-      category: document.getElementById('fprj-c').value,
-      status: document.getElementById('fprj-s').value,
-      deadline: document.getElementById('fprj-d').value,
-      goal: document.getElementById('fprj-g').value.trim(),
-      driveUrl: document.getElementById('fprj-u').value.trim(),
-      notes: document.getElementById('fprj-no').value.trim()
-    };
-
-    if (project) {
-      Object.assign(project, payload);
-    } else {
-      const id = uid('prj');
-      state.projects.unshift({
-        id,
-        ...payload,
-        milestones: [{ id: uid('ms'), title: '1. Primeiros Passos', tasks: [] }],
-        budget: []
-      });
-      state.ui.activeProjectId = id;
-    }
-
-    saveState();
-    closeModal();
-    render();
-    toast('Projeto salvo!', 'emerald');
-  };
-}
-
 function openMilestoneModal(project, ms, render) {
   openModal(
     ms ? 'Editar Etapa / Marco' : 'Nova Etapa / Marco',

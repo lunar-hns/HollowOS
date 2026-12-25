@@ -1,4 +1,3 @@
-import { state, saveState } from '../state.js';
 import { uid, esc, toast, dispatchAction } from '../utils.js';
 import { icon } from '../icons.js';
 import { openModal } from '../ui.js';
@@ -374,15 +373,11 @@ export async function openMusicModal(render = () => {}, { preserveScroll = false
   const volPct = Math.round(audioManager.getMusicVolume() * 100);
   const tab = player.uiTab || 'scenes';
   const activeLayersCount = audioManager.getActiveMusicLayerIds().filter(id => OFFLINE_STATIONS.some(s => s.id === id)).length;
-  const heroBg = player.playing && player.coverBg
-    ? player.coverBg
-    : 'linear-gradient(150deg, #0b1c2d 0%, #1b284d 55%, #09131e 100%)';
-
   const sleepRemainMin = player.sleepEndMs > Date.now()
     ? Math.max(1, Math.ceil((player.sleepEndMs - Date.now()) / 60000))
     : 0;
 
-  let bodyTabHtml = '';
+  let bodyTabHtml;
 
   if (tab === 'scenes') {
     bodyTabHtml = `

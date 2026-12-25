@@ -1,6 +1,5 @@
 import { state, saveState } from '../state.js';
 import { esc, toast, dispatchAction } from '../utils.js';
-import { icon } from '../icons.js';
 import { openModal, closeModal } from '../ui.js';
 import { playSfx } from './sound.js';
 

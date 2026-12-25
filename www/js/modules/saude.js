@@ -4,7 +4,6 @@ import {
   esc,
   todayISO,
   diffDaysFromToday,
-  fmtShortDate,
   nowHHMM,
   toast,
   toastUndo,

@@ -9,7 +9,7 @@ export { createDefaultState };
 export const STORAGE_KEY = 'hollowos_v30_state';
 const LEGACY_STORAGE_KEY = 'hollowos_v26_state';
 
-let saveListeners = [];
+const saveListeners = [];
 export function onStateSaved(cb) {
   if (typeof cb === 'function') saveListeners.push(cb);
 }
@@ -174,7 +174,7 @@ export function normalizeState(parsed) {
   if (!parsed || typeof parsed !== 'object') return defaults;
 
   const isOldV2 = !parsed.version || String(parsed.version).startsWith('2.');
-  let migrated = isOldV2 ? migrateLegacyToV3(parsed, defaults) : { ...parsed };
+  const migrated = isOldV2 ? migrateLegacyToV3(parsed, defaults) : { ...parsed };
   if (migrated.version === '3.0') {
     upgradeDefaultWorkoutsV30ToV35(migrated, defaults);
   }
@@ -731,7 +731,7 @@ snapshotToday();
 let lastFingerprint = computeFingerprint(state);
 
 export function loadState() {
-  let raw = null;
+  let raw;
   try {
     raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
   } catch (err) {

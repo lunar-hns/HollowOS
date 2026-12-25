@@ -5,7 +5,6 @@ import { icon } from '../icons.js';
 import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
 import {
-  hasGeminiKey,
   fetchLiveNewsDetailed,
   buildInAppNewsSummary,
   openGeminiWebWithPrompt,
@@ -374,13 +373,7 @@ export function renderNoticiasSection(render) {
     ? allItems
     : allItems.filter(i => i.category === activeReaderCat);
 
-  const updatedLabel = activeBrief?.fetchedAtMs
-    ? `Atualizado ${formatRelativeTime(activeBrief.fetchedAtMs)}`
-    : (activeBrief?.fetchAt ? `às ${activeBrief.fetchAt}` : 'Sem cache ainda');
-
   const showWarning = lastFetchMeta.usedFallback || lastFetchMeta.failedCategories.length > 0 || lastFetchMeta.error;
-  const readMins = Math.max(1, Math.min(8, Math.ceil(visibleItems.length * 0.45)));
-
   return `
     ${renderCompactContextBar(render)}
 

@@ -1,12 +1,24 @@
 import { logError } from '../services/logger.js';
 import { state, saveState } from '../state.js';
-import { DAYS_PT, uid, esc, safeHref, todayISO, todayDayPT, fmtShortDate, nowHHMM, plural, safeCopy, toast, toastUndo, dispatchAction } from '../utils.js';
+import {
+  DAYS_PT,
+  uid,
+  esc,
+  safeHref,
+  todayISO,
+  todayDayPT,
+  fmtShortDate,
+  nowHHMM,
+  safeCopy,
+  toast,
+  toastUndo,
+  dispatchAction
+} from '../utils.js';
 import { openModal, closeModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { reflectSyncToTasks } from '../services/sync.js';
 import { playSfx } from '../services/sound.js';
 import { RECIPE_POOL } from '../services/recipePool.js';
-import { openKitchenMode } from '../services/kitchen.js';
 import { haptic } from '../services/permissions.js';
 import { renderSwipeRow } from '../services/swipe.js';
 import { renderBodyStreakWidget } from './rotina.js';
@@ -472,25 +484,6 @@ function renderNutritionSummaryCard(nut, title = 'Hoje') {
 }
 
 /* ==================== SUB-NAV (4 ABAS CLARAS: HOJE · PRATOS · SEMANA · COMPRAS) ==================== */
-function renderSubNav(activeSubTab) {
-  const norm = activeSubTab === 'recipes' ? 'cardapio' : activeSubTab;
-  const tabs = [
-    ['today', 'Hoje'],
-    ['cardapio', 'Pratos'],
-    ['plan', 'Semana'],
-    ['prep', 'Compras']
-  ];
-  return `
-    <div class="tab-subbar">
-      <div class="sub-tabs" role="tablist" aria-label="Visões da dieta">
-        ${tabs.map(([id, lbl]) => `
-          <button type="button" role="tab" aria-selected="${norm === id}" class="sub-tab ${norm === id ? 'active' : ''}" data-action="diet-sub" data-sub="${id}">${lbl}</button>
-        `).join('')}
-      </div>
-    </div>
-  `;
-}
-
 /* ==================== SUB-ABA 1: HUB PRINCIPAL DE DIETA (VISUAL RICO + BARRAS AO VIVO) ==================== */
 function renderTodaySubTab() {
   const todayDay = todayDayPT();
@@ -531,8 +524,6 @@ function renderTodaySubTab() {
 
       <div class="diet-meal-list">
         ${state.diet.meals.map((meal, idx) => {
-          const plannedCombo = meal.slotKey ? getComboForTodaySlot(meal.slotKey) : null;
-          const todayFoods = getMealTodayFoods(meal);
           const nut = estimateMealNutrition(meal);
           const hasNut = nut.kcal > 0;
           const summaryName = getMealSummaryLabel(meal);
@@ -864,11 +855,6 @@ function renderCardapioSubTab(subNav) {
       `}
     </section>
   `;
-}
-
-function renderRecipesSubTab(subNav) {
-  state.ui.dietPratosMode = 'explore';
-  return renderCardapioSubTab(subNav);
 }
 
 /* ==================== SUB-ABA 5: COMPRAS (ESTILO APPLE REMINDERS) ==================== */
@@ -1831,11 +1817,6 @@ const CLICK_ACTIONS = {
     playSfx('pop');
     render();
     toast('Semana preenchida!', 'emerald');
-  },
-  'diet-toggle-edit': (_, render) => {
-    state.ui.dietEditMode = !state.ui.dietEditMode;
-    playSfx('click');
-    render();
   },
   'combo-add': (_, render) => openComboModal(null, render),
   'combo-edit': (el, render) => openComboModal(state.diet.combos.find(c => c.id === el.dataset.id), render),

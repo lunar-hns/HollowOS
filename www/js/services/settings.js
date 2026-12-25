@@ -690,7 +690,7 @@ export function openSettingsModal(render = lastRenderFn, { resetScroll = false }
   setDriveRenderFn(render);
   const tab = state.ui.settingsTab || 'perfil';
 
-  let bodyHtml = '';
+  let bodyHtml;
   if (tab === 'aparencia') bodyHtml = renderSettingsAparenciaTab();
   else if (tab === 'som') bodyHtml = renderSettingsSomTab();
   else if (tab === 'notificacoes') bodyHtml = renderSettingsNotificacoesTab();
@@ -1226,7 +1226,7 @@ const CLICK_ACTIONS = {
         try {
           parsed = stripProtoPollution(JSON.parse(snap.raw));
         } catch (err) {
-          throw new Error('Esta cópia está corrompida e não pode ser restaurada automaticamente. Use ↓ para baixar o arquivo.');
+          throw new Error('Esta cópia está corrompida e não pode ser restaurada automaticamente. Use ↓ para baixar o arquivo.', { cause: err });
         }
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Cópia inválida.');
         await trySaveSnapshot('before-restore', serializeState());

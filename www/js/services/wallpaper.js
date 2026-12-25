@@ -59,7 +59,7 @@ export const WALLPAPER_PRESETS = [
 ];
 
 function hash2d(x, y, seed) {
-  let n = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453123;
+  const n = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453123;
   return n - Math.floor(n);
 }
 
