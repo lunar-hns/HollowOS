@@ -23,8 +23,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  test:
+    name: Verificação e testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Instalar dependências
+        run: npm install
+
+      - name: Verificação estática (sintaxe, imports, cache offline, versão)
+        run: node scripts/check.mjs
+
+      - name: Testes de unidade
+        run: npm test
+
+      - name: Instalar Chromium (Playwright)
+        run: npx playwright install --with-deps chromium
+
+      - name: Testes ponta a ponta
+        run: npm run test:e2e
+
   build:
     name: Compilar APK + Web PWA
+    needs: test
     runs-on: ubuntu-latest
 
     steps:

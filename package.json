@@ -8,7 +8,12 @@
     "cap:sync": "npx cap sync android",
     "cap:open": "npx cap open android",
     "version:sync": "node scripts/sync-version.mjs",
-    "version": "node scripts/sync-version.mjs && git add www/js/version.js www/index.html www/sw.js"
+    "version": "node scripts/sync-version.mjs && git add www/js/version.js www/index.html www/sw.js",
+    "check": "node scripts/check.mjs",
+    "test": "node --test tests/unit/",
+    "test:e2e": "node --test --test-concurrency=1 tests/e2e/",
+    "test:all": "npm run check && npm test && npm run test:e2e",
+    "serve": "node -e \"import('./tests/helpers/server.mjs').then(async m => { const s = await m.startServer(); console.log('HollowOS em', s.url); })\""
   },
   "dependencies": {
     "@capacitor/camera": "^8.0.0",
@@ -18,6 +23,7 @@
   },
   "devDependencies": {
     "@capacitor/android": "^8.6.0",
-    "@capacitor/cli": "^8.6.0"
+    "@capacitor/cli": "^8.6.0",
+    "playwright": "^1.66.1"
   }
 }

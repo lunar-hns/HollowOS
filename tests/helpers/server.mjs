@@ -1,0 +1,45 @@
+/** Servidor estático mínimo para a pasta www/ (testes ponta a ponta). */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { WWW } from './env.mjs';
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
+  '.otf': 'font/otf', '.mp3': 'audio/mpeg', '.gif': 'image/gif', '.webp': 'image/webp'
+};
+
+export function startServer() {
+  const server = http.createServer((req, res) => {
+    const urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    let file = path.join(WWW, urlPath);
+    if (!file.startsWith(WWW)) { res.writeHead(403).end(); return; }
+    if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
+    if (!fs.existsSync(file)) { res.writeHead(404).end('not found'); return; }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => resolve({
+      url: `http://127.0.0.1:${server.address().port}/`,
+      close: () => new Promise((r) => server.close(r))
+    }));
+  });
+}
+
+/** Abre o app e espera a tela principal renderizar. Junta erros de JS em `errors`. */
+export async function openApp(context, url) {
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+  await page.goto(url);
+  await waitForApp(page);
+  return { page, errors };
+}
+
+export async function waitForApp(page) {
+  await page.waitForFunction(() => document.getElementById('app-main')?.innerHTML.trim().length > 100, null, { timeout: 15000 });
+  await page.waitForTimeout(600);
+}
