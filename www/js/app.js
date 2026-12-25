@@ -33,6 +33,7 @@ import { renderProjetos, handleProjetosClick, handleProjetosChange, handleProjet
 import { renderVida, handleVidaClick, handleVidaChange } from './modules/vida.js';
 import { handleContatoClick } from './modules/contato.js';
 import { handleRevisaoClick } from './modules/revisao.js';
+import { morphInnerHTML } from './morph.js';
 import { handleTabConfigClick } from './services/tabConfig.js';
 
 /* -------------------- MAPA DE ABAS -------------------- */
@@ -577,6 +578,8 @@ function restoreFocus(container, snap) {
   } catch (err) { logError('app.js:554', err); }
 }
 
+const MORPH_TABS = new Set(['01', '02', '03', '06', '07', '08']);
+
 export function render() {
   closeAllSwipes(false);
   renderNav();
@@ -605,7 +608,10 @@ export function render() {
 
     const focusSnap = isSameTab ? captureFocus(main) : null;
     const dirtyFields = isSameTab ? captureDirtyFields(main) : [];
-    main.innerHTML = renderGroupSwitcher() + renderTab();
+    // Mesma tela: reconcilia (só o que mudou). Treino e Cadernos anexam eventos direto nos
+    // elementos (editor, arrastar exercícios), então continuam sendo recriados por inteiro.
+    if (isSameTab && MORPH_TABS.has(state.activeTab)) morphInnerHTML(main, renderGroupSwitcher() + renderTab());
+    else main.innerHTML = renderGroupSwitcher() + renderTab();
     restoreDirtyFields(main, dirtyFields);
     restoreFocus(main, focusSnap);
     hydrateVisibleExerciseGifs(main);
