@@ -789,3 +789,6 @@
 .footer-link:hover {
   color: var(--accent);
 }
+
+/* O título recebe foco ao abrir o modal (acessibilidade), mas não é um controle. */
+.modal-title:focus { outline: none; }

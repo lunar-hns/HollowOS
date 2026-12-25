@@ -1,3 +1,4 @@
+import { logError } from './services/logger.js';
 import { esc } from './utils.js';
 import { haptic } from './services/permissions.js';
 import { playSfx } from './services/sound.js';
@@ -102,6 +103,52 @@ function attachSheetDrag(backdrop, box) {
 }
 
 /* -------------------- MODAL & BOTTOM SHEET REUTILIZÁVEL (PRESERVA SCROLL EM ATUALIZAÇÕES) -------------------- */
+/* -------------------- ACESSIBILIDADE DO MODAL --------------------
+ * Ao abrir: guarda quem abriu, deixa o fundo inerte (Tab e leitor de tela não saem do modal)
+ * e move o foco para dentro. Ao fechar: devolve o foco para quem abriu.
+ */
+const INERT_WHEN_MODAL = ['.topbar', '#desktop-nav', '#app-main', '.app-footer', '#mobile-nav', '#app-fab', '#music-mini-bar', '.skip-link'];
+let modalOpener = null;
+
+function setBackgroundInert(on) {
+  INERT_WHEN_MODAL.forEach((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return;
+    if (on) el.setAttribute('inert', '');
+    else el.removeAttribute('inert');
+  });
+}
+
+function focusIntoModal(box, preferInput) {
+  const target = (preferInput && box.querySelector('input:not([type="hidden"]):not([type="file"]), textarea, select'))
+    || box.querySelector('.modal-title');
+  if (target) setTimeout(() => target.focus({ preventScroll: true }), 60);
+}
+
+/** Mantém o Tab circulando dentro do modal (fallback para navegadores sem `inert`). */
+function trapTabKey(ev) {
+  if (ev.key !== 'Tab') return;
+  const box = document.getElementById('modal-box');
+  const backdrop = document.getElementById('modal-backdrop');
+  if (!box || !backdrop || backdrop.classList.contains('hidden')) return;
+  const focusables = [...box.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+    .filter((el) => el.offsetParent !== null || el === document.activeElement);
+  if (!focusables.length) return;
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  if (!box.contains(document.activeElement)) {
+    ev.preventDefault();
+    first.focus();
+  } else if (ev.shiftKey && document.activeElement === first) {
+    ev.preventDefault();
+    last.focus();
+  } else if (!ev.shiftKey && document.activeElement === last) {
+    ev.preventDefault();
+    first.focus();
+  }
+}
+if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('keydown', trapTabKey);
+
 export function openModal(title, bodyHtml, footHtml = '', options = {}) {
   const backdrop = document.getElementById('modal-backdrop');
   const box = document.getElementById('modal-box');
@@ -122,7 +169,7 @@ export function openModal(title, bodyHtml, footHtml = '', options = {}) {
 
   activeCleanup = typeof options.onClose === 'function' ? options.onClose : null;
   currentModalTitle = title;
-  backdrop.setAttribute('aria-label', title);
+
 
   // Atualização in-place do mesmo modal: preserva scrollTop (mobile #modal-body e desktop .modal-box)
   if (isSameModalUpdate) {
@@ -162,26 +209,32 @@ export function openModal(title, bodyHtml, footHtml = '', options = {}) {
   box.style.transition = '';
   backdrop.style.backgroundColor = '';
 
+  if (!alreadyOpen) {
+    const active = document.activeElement;
+    modalOpener = active && active !== document.body && !box.contains(active) ? active : null;
+  }
+
   box.innerHTML = `
     <div class="sheet-handle-wrap" aria-hidden="true"><span class="sheet-handle"></span></div>
     <div class="modal-head">
-      <div class="modal-title">${esc(title)}</div>
+      <div class="modal-title" id="modal-title" tabindex="-1">${esc(title)}</div>
       <button type="button" class="btn btn-icon" data-action="close-modal" aria-label="Fechar">✕</button>
     </div>
     <div id="modal-body">${bodyHtml}</div>
     ${footHtml ? `<div class="modal-foot">${footHtml}</div>` : ''}
   `;
 
+  backdrop.removeAttribute('aria-label');
+  backdrop.setAttribute('aria-labelledby', 'modal-title');
   backdrop.classList.remove('hidden');
   document.body.classList.add('modal-open');
+  setBackgroundInert(true);
   if (!alreadyOpen) playSfx('panel_open');
 
   attachSheetDrag(backdrop, box);
 
-  if (!options.noAutoFocus) {
-    const firstInput = box.querySelector('input:not([type="hidden"]), textarea, select');
-    if (firstInput) setTimeout(() => firstInput.focus({ preventScroll: true }), 60);
-  }
+  // Com noAutoFocus o foco vai para o título (não abre o teclado no celular, mas sai do fundo).
+  focusIntoModal(box, !options.noAutoFocus);
 }
 
 export function openSheet(title, bodyHtml, footHtml = '', options = {}) {
@@ -199,7 +252,13 @@ export function closeModal() {
   const wasOpen = !!backdrop && !backdrop.classList.contains('hidden');
   if (backdrop) backdrop.classList.add('hidden');
   document.body.classList.remove('modal-open');
+  setBackgroundInert(false);
   if (wasOpen) playSfx('panel_close');
+  const opener = modalOpener;
+  modalOpener = null;
+  if (wasOpen && opener && document.body.contains(opener) && typeof opener.focus === 'function') {
+    try { opener.focus({ preventScroll: true }); } catch (err) { logError('ui.js:closeModal', err); }
+  }
 }
 
 export function isModalOpen() {

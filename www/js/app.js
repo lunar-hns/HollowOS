@@ -32,6 +32,7 @@ import { renderDiario, hydrateDiaryView, handleDiarioClick, handleDiarioChange, 
 import { renderProjetos, handleProjetosClick, handleProjetosChange, handleProjetosInput } from './modules/projetos.js';
 import { renderVida, handleVidaClick, handleVidaChange } from './modules/vida.js';
 import { handleContatoClick } from './modules/contato.js';
+import { handleRevisaoClick } from './modules/revisao.js';
 import { handleTabConfigClick } from './services/tabConfig.js';
 
 /* -------------------- MAPA DE ABAS -------------------- */
@@ -536,6 +537,28 @@ function captureFocus(container) {
   return { tag: el.tagName, attrs, selStart, selEnd, scrollTop: el.scrollTop };
 }
 
+/*
+ * Texto digitado e ainda não salvo sobrevive a um render (ex.: notícias terminando de carregar
+ * em segundo plano). Regra: se o valor original do campo no template não mudou, o dado por trás
+ * também não mudou — então o que o usuário digitou continua valendo.
+ */
+const EDITABLE_SELECTOR = 'input[id]:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="button"]), textarea[id]';
+
+function captureDirtyFields(container) {
+  const dirty = [];
+  container.querySelectorAll(EDITABLE_SELECTOR).forEach((el) => {
+    if (el.value !== el.defaultValue) dirty.push({ id: el.id, value: el.value, original: el.defaultValue });
+  });
+  return dirty;
+}
+
+function restoreDirtyFields(container, dirty) {
+  dirty.forEach(({ id, value, original }) => {
+    const el = container.querySelector(`#${CSS.escape(id)}`);
+    if (el && el.matches(EDITABLE_SELECTOR) && el.defaultValue === original) el.value = value;
+  });
+}
+
 function restoreFocus(container, snap) {
   if (!snap) return;
   const selector = snap.tag.toLowerCase() + snap.attrs
@@ -581,7 +604,9 @@ export function render() {
     const prevScrollY = isSameTab ? window.scrollY : 0;
 
     const focusSnap = isSameTab ? captureFocus(main) : null;
+    const dirtyFields = isSameTab ? captureDirtyFields(main) : [];
     main.innerHTML = renderGroupSwitcher() + renderTab();
+    restoreDirtyFields(main, dirtyFields);
     restoreFocus(main, focusSnap);
     hydrateVisibleExerciseGifs(main);
     hydrateDiaryView(main, render);
@@ -1414,6 +1439,7 @@ const CLICK_HANDLERS = [
   handleKitchenClick,
   handleMusicClick,
   handleContatoClick,
+  handleRevisaoClick,
   handleRotinaClick,
   handleNoticiasClick,
   handleSaudeClick,

@@ -339,6 +339,7 @@ export function normalizeState(parsed) {
     // Estados antigos não tinham dataUpdatedAt: usa updatedAt para não parecer "aparelho vazio" no sync.
     dataUpdatedAt: String(migrated.dataUpdatedAt || migrated.updatedAt || ''),
     syncMeta: { ...defaults.syncMeta, ...(migrated.syncMeta || {}) },
+    weeklyReviews: Array.isArray(migrated.weeklyReviews) ? migrated.weeklyReviews : [],
     routineRouting: {
       rules: Array.isArray(migrated.routineRouting?.rules) ? migrated.routineRouting.rules : [],
       todayOverrides: {

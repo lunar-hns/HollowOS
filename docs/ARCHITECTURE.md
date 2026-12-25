@@ -40,6 +40,7 @@ www/
     │   ├── drive.js           # Google Drive: token, sync em três vias, conflito, anexos dos Cadernos
     │   ├── settings.js        # Tela de Configurações (Perfil, Aparência, Som, Alertas, Sync, Sobre)
     │   ├── localBackup.js     # Cópias de segurança automáticas
+    │   ├── backupPreview.js   # Valida e compara um backup antes de importar
     │   ├── mediaStore.js      # Imagens grandes no IndexedDB
     │   ├── diaryMedia.js      # Anexos dos Cadernos no IndexedDB
     │   ├── logger.js          # logError() + captura de erros não tratados
@@ -50,7 +51,7 @@ www/
     │   ├── themes.js, wallpaper.js, swipe.js, touchFx.js, tabConfig.js
     │   ├── ai.js, ocr.js, weather.js, trackers.js
     │   └── exercisePool.js, exerciseDemos.js, recipePool.js, sync.js
-    └── modules/            # Uma tela por arquivo: rotina, saude, noticias, dieta, estudos, treino, mente, diario, projetos, vida, contato
+    └── modules/            # Uma tela por arquivo: rotina, saude, noticias, dieta, estudos, treino, mente, diario, projetos, vida, contato, revisao (revisão semanal)
 ```
 
 ## Desenvolvimento

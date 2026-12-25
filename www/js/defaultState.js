@@ -16,6 +16,8 @@ export function createDefaultState() {
     dataUpdatedAt: '',
     /** Referência da última sincronização com o Drive (base da detecção de conflito). */
     syncMeta: { baseDataTs: '', remoteModifiedTime: '' },
+    /** Revisões semanais: { week (segunda ISO), worked, blocked, focus, metrics, savedAt } */
+    weeklyReviews: [],
     lastDate: today,
     activeTab: '01',
     profile: {

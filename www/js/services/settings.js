@@ -14,6 +14,7 @@ import {
   whenMediaReady
 } from '../state.js';
 import { APP_VERSION } from '../version.js';
+import { validateBackup, compareWithCurrent, backupDate } from './backupPreview.js';
 import {
   trySaveSnapshot,
   listSnapshots,
@@ -778,6 +779,53 @@ async function downloadAllMusicOffline() {
   return { fetched, failed };
 }
 
+/* -------------------- PRÉVIA ANTES DE IMPORTAR -------------------- */
+function openImportPreview(parsed, fileName, render) {
+  const { rows, losing } = compareWithCurrent(parsed, state);
+  const date = backupDate(parsed);
+  const newerHere = date && state.dataUpdatedAt && Date.parse(state.dataUpdatedAt) > Date.parse(date);
+  openModal(
+    'Importar backup?',
+    `
+      <div class="col" style="gap:10px">
+        <div class="tiny muted">
+          <div><b>${esc(fileName)}</b></div>
+          <div>Última alteração no arquivo: <span class="mono">${esc(date ? fmtSyncTs(date) : 'desconhecida')}</span></div>
+          <div>Neste aparelho: <span class="mono">${esc(state.dataUpdatedAt ? fmtSyncTs(state.dataUpdatedAt) : 'sem alterações')}</span></div>
+        </div>
+        <table class="import-preview-table">
+          <thead><tr><th scope="col"></th><th scope="col">Arquivo</th><th scope="col">Atual</th></tr></thead>
+          <tbody>
+            ${rows.map(r => `
+              <tr class="${r.current > r.backup ? 'is-losing' : ''}">
+                <th scope="row">${esc(r.label)}</th><td>${esc(r.backup)}</td><td>${esc(r.current)}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+        ${newerHere ? '<div class="tiny amber">⚠ Os dados deste aparelho são mais recentes que o arquivo.</div>' : ''}
+        ${losing.length ? `<div class="tiny amber">⚠ Você tem mais ${esc(losing.map(r => r.label.toLowerCase()).join(', '))} aqui do que no arquivo.</div>` : ''}
+        <div class="tiny muted">Importar substitui os dados deste aparelho. Uma cópia dos dados atuais fica em Sync › Cópias de segurança. Sua chave Gemini e o Client ID são mantidos.</div>
+      </div>
+    `,
+    `
+      <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="import-confirm">Substituir dados</button>
+    `,
+    { noAutoFocus: true }
+  );
+  document.getElementById('import-confirm')?.addEventListener('click', async () => {
+    const saved = await trySaveSnapshot('before-import', serializeState());
+    if (!saved && !window.confirm('Não foi possível guardar uma cópia dos dados atuais. Importar mesmo assim?')) return;
+    applyBackupData(parsed);
+    checkRollover();
+    applyThemePreferences();
+    saveState({ immediate: true });
+    closeModal();
+    render();
+    toast('Backup importado!', 'emerald');
+  }, { once: true });
+}
+
 function fmtBytes(n) {
   const v = Number(n) || 0;
   if (v >= 1024 * 1024) return `${(v / 1024 / 1024).toFixed(1)} MB`;
@@ -1378,24 +1426,25 @@ export function handleSettingsChange(act, el, render) {
 
   if (act === 'drive-import' && el.files?.[0]) {
     const reader = new FileReader();
-    reader.onload = async () => {
+    const fileName = el.files[0].name || 'backup.json';
+    reader.onload = () => {
+      let parsed;
       try {
-        const parsed = stripProtoPollution(JSON.parse(String(reader.result)));
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('inválido');
-        const saved = await trySaveSnapshot('before-import', serializeState());
-        if (!saved && !window.confirm('Não foi possível guardar uma cópia dos dados atuais. Importar mesmo assim?')) return;
-        applyBackupData(parsed);
-        checkRollover();
-        applyThemePreferences();
-        saveState({ immediate: true });
-        closeModal();
-        render();
-        toast('Backup importado!', 'emerald');
+        parsed = stripProtoPollution(JSON.parse(String(reader.result)));
       } catch (err) {
-        toast('Arquivo JSON inválido.', 'rose');
+        toast('Arquivo JSON inválido (não foi possível ler).', 'rose');
+        return;
       }
+      const check = validateBackup(parsed);
+      if (!check.ok) {
+        toast(check.reason, 'rose');
+        return;
+      }
+      openImportPreview(parsed, fileName, render);
     };
+    reader.onerror = () => toast('Não foi possível ler o arquivo.', 'rose');
     reader.readAsText(el.files[0]);
+    el.value = '';
     return true;
   }
   return false;

@@ -22,6 +22,7 @@ import { haptic } from '../services/permissions.js';
 import { applyTaskSync, syncLabel } from '../services/sync.js';
 import { icon } from '../icons.js';
 import { renderSwipeRow } from '../services/swipe.js';
+import { renderWeeklyReviewCard } from './revisao.js';
 import {
   getWorkoutModalityLabel,
   isTaskActiveToday,
@@ -1660,7 +1661,7 @@ function renderRoutineDetailScreen(routine) {
 }
 
 export function renderDadosSection() {
-  return renderStatisticsView() + renderWeeklyTracker();
+  return renderWeeklyReviewCard() + renderStatisticsView() + renderWeeklyTracker();
 }
 
 export function renderBodyStreakWidget(kind = 'workout') {

@@ -208,6 +208,26 @@ test('primeira visita: service worker assume sem recarregar a página', async ()
   await ctx.close();
 });
 
+test('texto digitado sobrevive a um render em segundo plano', async () => {
+  const ctx = await browser.newContext();
+  const { page } = await openApp(ctx, server.url);
+  await page.evaluate(async () => {
+    const S = await import('./js/state.js');
+    S.state.activeTab = '02'; S.state.subTabs.diet = 'cardapio'; S.state.ui.dietPratosMode = 'mine';
+    (await import(document.querySelector('script[type=module]').getAttribute('src'))).render();
+  });
+  // Digita sem disparar o handler de input (como num campo sem data-action) e redesenha.
+  const value = await page.evaluate(async () => {
+    const el = document.getElementById('diet-rec-search');
+    el.value = 'texto não salvo';
+    el.blur();
+    (await import(document.querySelector('script[type=module]').getAttribute('src'))).render();
+    return document.getElementById('diet-rec-search').value;
+  });
+  assert.equal(value, 'texto não salvo');
+  await ctx.close();
+});
+
 test('abre offline pelo service worker', async () => {
   const ctx = await browser.newContext();
   const { page } = await openApp(ctx, server.url);
