@@ -29,7 +29,7 @@ www/
 ├── index.html, manifest.json
 ├── sw.js                  # Service worker: núcleo pré-cacheado; músicas em cache persistente sob demanda
 ├── fonts/                 # fonts.css + woff2 auto-hospedados (OFL) e fontes da marca
-├── css/                   # tokens.css, layout.css, modules.css
+├── css/                   # tokens.css, layout.css e modules/1…5-*.css (carregados em ordem; a cascata depende dela)
 └── js/
     ├── app.js             # Entrada: render, navegação, delegação global de eventos, boot
     ├── state.js           # Estado único, migrações, persistência, imagens fora do localStorage, rollover, payloads de sync/export

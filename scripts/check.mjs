@@ -94,6 +94,12 @@ for (const file of mustCache) {
   if (!listed.has(p)) fail(`sw.js não pré-cacheia "./${p}" (o app quebra offline)`);
 }
 
+const indexHtml = fs.readFileSync(path.join(www, 'index.html'), 'utf8');
+for (const file of walk(path.join(www, 'css'), '.css')) {
+  const p = path.relative(www, file).split(path.sep).join('/');
+  if (!indexHtml.includes(`href="./${p}"`)) fail(`index.html não carrega "./${p}"`);
+}
+
 /* ---------- 4. versão ---------- */
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
 const checks = [
