@@ -1,0 +1,72 @@
+# HollowOS — Mapa do Código
+
+PWA em **HTML + CSS + JavaScript puro (ES Modules)**, sem framework nem etapa de build, empacotado para Android com **Capacitor 8**. Tudo fica no aparelho; o Google Drive (`appDataFolder`) é opcional.
+
+## Onde ficam os dados
+
+| O quê | Onde | Observação |
+|---|---|---|
+| Estado do app (rotinas, dieta, cadernos…) | `localStorage` → `hollowos_v30_state` | Imagens grandes viram `hmedia:<chave>` ao gravar |
+| Imagens grandes (wallpaper, avatar, capas) | IndexedDB `hollowos_media_v1` | `services/mediaStore.js` |
+| Fotos e áudios dos Cadernos | IndexedDB `hollowos_diary_media_v1` | `services/diaryMedia.js` |
+| Cópias de segurança automáticas (até 10) | IndexedDB `hollowos_snapshots_v1` | `services/localBackup.js` |
+| Registro de erros (últimos 60) | `localStorage` → `hollowos_error_log_v1` | `services/logger.js` |
+| Backup na nuvem | Drive `appDataFolder` | `hollowos_v3_sync.json`, `…_prev.json` (versão substituída), `hollowos_media_<id>` (anexos) |
+
+Segredos (`geminiApiKey`, `driveClientId`) **nunca** saem do aparelho: não vão para o Drive nem para backups exportados.
+
+## Regras que o código garante
+
+- **Nada é sobrescrito em silêncio.** Estado ilegível na abertura → gravação bloqueada até guardar uma cópia. Baixar do Drive, importar, resetar ou restaurar → cópia local antes.
+- **Sync em três vias.** `dataUpdatedAt` só muda com edição real (navegação e virada do dia não contam); `syncMeta` guarda a base da última sincronização. Só um lado mudou → aplica; os dois → pergunta. Auto-sync nunca sobrescreve outro aparelho.
+- **Virada do dia** acontece também com o app aberto (relógio e volta ao app).
+- **Lembretes no Android** são alarmes do sistema para 7 dias (funcionam com o app fechado); o de hoje é pulado se já foi feito.
+
+## Estrutura
+
+```text
+www/
+├── index.html, manifest.json
+├── sw.js                  # Service worker: núcleo pré-cacheado; músicas em cache persistente sob demanda
+├── fonts/                 # fonts.css + woff2 auto-hospedados (OFL) e fontes da marca
+├── css/                   # tokens.css, layout.css, modules.css
+└── js/
+    ├── app.js             # Entrada: render, navegação, delegação global de eventos, boot
+    ├── state.js           # Estado único, migrações, persistência, imagens fora do localStorage, rollover, payloads de sync/export
+    ├── defaultState.js    # Estado inicial
+    ├── version.js         # Gerado a partir do package.json (scripts/sync-version.mjs)
+    ├── ui.js, utils.js, icons.js
+    ├── services/
+    │   ├── drive.js           # Google Drive: token, sync em três vias, conflito, anexos dos Cadernos
+    │   ├── settings.js        # Tela de Configurações (Perfil, Aparência, Som, Alertas, Sync, Sobre)
+    │   ├── localBackup.js     # Cópias de segurança automáticas
+    │   ├── mediaStore.js      # Imagens grandes no IndexedDB
+    │   ├── diaryMedia.js      # Anexos dos Cadernos no IndexedDB
+    │   ├── logger.js          # logError() + captura de erros não tratados
+    │   ├── notifications.js   # Notificações e lembretes agendados (LocalNotifications)
+    │   ├── permissions.js     # Permissões Android/Web e ponte nativa
+    │   ├── session.js, sessionBuilders.js, timer.js, kitchen.js   # Sessões guiadas e timers
+    │   ├── audioManager.js, musicPlayer.js, sound.js              # Efeitos e música
+    │   ├── themes.js, wallpaper.js, swipe.js, touchFx.js, tabConfig.js
+    │   ├── ai.js, ocr.js, weather.js, trackers.js
+    │   └── exercisePool.js, exerciseDemos.js, recipePool.js, sync.js
+    └── modules/            # Uma tela por arquivo: rotina, saude, noticias, dieta, estudos, treino, mente, diario, projetos, vida, contato
+```
+
+## Desenvolvimento
+
+```bash
+npm install                 # Capacitor + Playwright
+npm run serve               # servidor local da pasta www/
+npm run check               # sintaxe, imports nomeados, cache offline e versão
+npm test                    # testes de unidade (node:test, sem navegador)
+npx playwright install chromium && npm run test:e2e   # testes no Chromium
+```
+
+- **Arquivo novo em `www/js`?** Adicione-o à lista `APP_SHELL` do `sw.js` — o `npm run check` acusa se esquecer.
+- **Erro esperado que não deve interromper o app?** `catch (err) { logError('arquivo.js:linha', err); }` — nunca `catch {}` vazio. Os erros aparecem em *Configurações › Sobre › Registro de erros*.
+- **Lançar versão:** `npm version patch && git push --follow-tags` (ver README).
+
+## Histórico
+
+Planos e auditorias anteriores ficam em [`docs/archive/`](archive/).

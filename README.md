@@ -87,11 +87,19 @@ O cérebro com TDAH esquece o que não está visível — e trava quando a inter
 Por usar ES Modules nativos e Service Worker, sirva a pasta `www/` via HTTP local:
 
 ```bash
-cd www
-python3 -m http.server 8000
+npm install
+npm run serve        # ou: cd www && python3 -m http.server 8000
 ```
 
-Abra `http://localhost:8000` no navegador.
+### Testes
+
+```bash
+npm run check                                   # sintaxe, imports, cache offline e versão
+npm test                                        # testes de unidade (sem navegador)
+npx playwright install chromium && npm run test:e2e   # testes no Chromium
+```
+
+O CI roda tudo isso antes de compilar o APK. Mapa do código e regras de dados: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ### Build Android (APK)
 O projeto usa **Capacitor 8**. O GitHub Actions compila a cada push na `main` (APK fica nos *artifacts*) e **publica uma Release só quando você cria uma tag `v*`**:
