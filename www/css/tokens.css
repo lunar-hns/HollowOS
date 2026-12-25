@@ -174,6 +174,9 @@
 /* ==================== MODO CLARO ==================== */
 :root[data-mode="light"] {
   color-scheme: light;
+  /* Âmbar e vermelho escuros o bastante para TEXTO sobre fundo claro (WCAG AA ≥ 4.5). */
+  --warn: #9a5b00;
+  --danger: #b91c1c;
   --border-subtle: rgba(18, 18, 16, 0.06);
   --border-default: rgba(18, 18, 16, 0.11);
   --border-strong: rgba(18, 18, 16, 0.20);
@@ -681,3 +684,8 @@ textarea {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* Contraste (WCAG AA): chips que usam a cor da refeição como texto ficam escuros no tema claro. */
+:root[data-mode="light"] .workout-calm-pill { color: color-mix(in srgb, var(--orb-ring, var(--accent)) 50%, #000); }
+:root[data-mode="light"] .diet-kcal-chip { color: color-mix(in srgb, var(--meal-color, var(--accent)) 45%, #000); }
+.calm-orb-core .dim { color: color-mix(in srgb, var(--text) 85%, transparent); }

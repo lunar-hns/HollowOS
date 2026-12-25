@@ -1697,7 +1697,7 @@
   height: 20px;
   padding: 0 6px;
   border-radius: var(--radius-pill);
-  background: var(--danger);
+  background: color-mix(in srgb, var(--danger) 78%, #000);
   color: #ffffff;
   font-family: var(--mono);
   font-size: 10.5px;
