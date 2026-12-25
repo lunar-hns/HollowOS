@@ -91,14 +91,27 @@
                 android:textSize="34sp" />
         </FrameLayout>
 
-        <TextView
-            android:id="@+id/hw_status"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+        <ImageView
+            android:id="@+id/hw_btn_toggle"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:layout_marginStart="8dp"
-            android:text="Toque para abrir"
-            android:textColor="#8FA8A2"
-            android:textSize="12sp" />
+            android:padding="9dp"
+            android:background="@drawable/hollow_widget_btn_bg"
+            android:src="@drawable/ic_hw_pause"
+            android:contentDescription="Pausar ou continuar"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/hw_btn_skip"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="8dp"
+            android:padding="9dp"
+            android:background="@drawable/hollow_widget_btn_bg"
+            android:src="@drawable/ic_hw_skip"
+            android:contentDescription="Pular passo"
+            android:visibility="gone" />
     </LinearLayout>
 
     <ProgressBar
@@ -118,9 +131,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
-        android:textColor="#6F8A84"
+        android:text="Toque para abrir"
+        android:textColor="#8FA8A2"
         android:textSize="11sp"
         android:maxLines="1"
-        android:ellipsize="end"
-        android:visibility="gone" />
+        android:ellipsize="end" />
 </LinearLayout>

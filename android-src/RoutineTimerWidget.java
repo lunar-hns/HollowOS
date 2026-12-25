@@ -1,35 +1,60 @@
 package com.hollowns.hollowos;
 
 import android.app.AlarmManager;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
 import android.widget.RemoteViews;
-import org.json.JSONObject;
+import java.lang.ref.WeakReference;
 import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
- * Widget de tela inicial com o cronômetro da rotina em andamento.
+ * Widget de tela inicial com o cronômetro da rotina em andamento, com botões Pausar e Pular.
  *
  * O WebView manda uma foto do estado (via HollowWidget.update) a cada mudança:
  * início, pausa, troca de passo ou fim. O tempo corre num Chronometer nativo,
  * então o widget continua contando com o app em segundo plano ou fechado.
+ *
+ * Botões: o widget atualiza na hora por conta própria (otimista) e, se o app está vivo,
+ * repassa o comando ao JS (window.hollowWidgetCommand), que aplica de verdade e devolve
+ * o estado oficial. Com o app fechado, o estado calculado fica marcado como pendente e o
+ * app o adota ao abrir (HollowWidget.takePending).
  *
  * Copiado para android/app/src/main/java/... por scripts/patch-android-manifest.mjs.
  */
 public class RoutineTimerWidget extends AppWidgetProvider {
     private static final String PREFS = "hollowos_routine_widget";
     private static final String KEY_STATE = "state";
+    private static final String KEY_DIRTY = "dirty";
     private static final String ACTION_REFRESH = "com.hollowns.hollowos.ROUTINE_WIDGET_REFRESH";
+    private static final String ACTION_TOGGLE = "com.hollowns.hollowos.ROUTINE_WIDGET_TOGGLE";
+    private static final String ACTION_SKIP = "com.hollowns.hollowos.ROUTINE_WIDGET_SKIP";
+    /** Ids das notificações da sessão em notifications.js / session.js */
+    private static final int SESSION_END_NOTIF_ID = 9001;
+    private static final int ONGOING_NOTIF_ID = 9002;
     /** Sessão sem notícias do app há mais que isso é tratada como encerrada. */
     private static final long STALE_MS = 6L * 3600 * 1000;
+
+    private static WeakReference<WebView> liveWebView = new WeakReference<>(null);
+
+    /** MainActivity registra o WebView vivo (null ao ser destruída). */
+    public static void attachWebView(WebView webView) {
+        liveWebView = new WeakReference<>(webView);
+    }
 
     @Override
     public void onUpdate(Context ctx, AppWidgetManager mgr, int[] ids) {
@@ -39,18 +64,45 @@ public class RoutineTimerWidget extends AppWidgetProvider {
     @Override
     public void onReceive(Context ctx, Intent intent) {
         super.onReceive(ctx, intent);
-        if (ACTION_REFRESH.equals(intent.getAction())) refreshAll(ctx);
+        String action = intent.getAction();
+        if (ACTION_REFRESH.equals(action)) {
+            refreshAll(ctx);
+        } else if (ACTION_TOGGLE.equals(action)) {
+            handleButton(ctx, "toggle");
+        } else if (ACTION_SKIP.equals(action)) {
+            handleButton(ctx, "skip");
+        }
     }
 
     @Override
     public void onDisabled(Context ctx) {
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
-        if (am != null) am.cancel(refreshIntent(ctx));
+        if (am != null) am.cancel(actionIntent(ctx, ACTION_REFRESH, 0));
     }
 
+    private static SharedPreferences prefs(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    private static JSONObject loadState(Context ctx) {
+        try {
+            return new JSONObject(prefs(ctx).getString(KEY_STATE, "{}"));
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
+    /** Estado oficial vindo do app: limpa qualquer mudança pendente feita pelo widget. */
     static void saveState(Context ctx, String json) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_STATE, json).apply();
+        prefs(ctx).edit().putString(KEY_STATE, json).putBoolean(KEY_DIRTY, false).apply();
         refreshAll(ctx);
+    }
+
+    static String takePending(Context ctx) {
+        SharedPreferences p = prefs(ctx);
+        if (!p.getBoolean(KEY_DIRTY, false)) return "";
+        p.edit().putBoolean(KEY_DIRTY, false).apply();
+        return p.getString(KEY_STATE, "");
     }
 
     static int[] widgetIds(Context ctx) {
@@ -63,10 +115,114 @@ public class RoutineTimerWidget extends AppWidgetProvider {
         AppWidgetManager.getInstance(ctx).updateAppWidget(ids, build(ctx));
     }
 
-    private static PendingIntent refreshIntent(Context ctx) {
-        Intent i = new Intent(ctx, RoutineTimerWidget.class).setAction(ACTION_REFRESH);
-        return PendingIntent.getBroadcast(ctx, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    private static PendingIntent actionIntent(Context ctx, String action, int requestCode) {
+        Intent i = new Intent(ctx, RoutineTimerWidget.class).setAction(action);
+        return PendingIntent.getBroadcast(ctx, requestCode, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
+
+    /* ---------------------------- BOTÕES ---------------------------- */
+
+    private static void handleButton(Context ctx, String cmd) {
+        JSONObject st = loadState(ctx);
+        if (!st.optBoolean("enabled", true) || !st.optBoolean("active", false)) return;
+        try {
+            if (!applyCommand(st, cmd)) return;
+        } catch (Exception e) {
+            return;
+        }
+        prefs(ctx).edit().putString(KEY_STATE, st.toString()).putBoolean(KEY_DIRTY, true).apply();
+        // O aviso "tempo encerrado" agendado pelo app ficou errado; o app reagenda se estiver vivo.
+        cancelSessionEndAlarm(ctx);
+        if (!st.optBoolean("running", false)) {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(ONGOING_NOTIF_ID);
+        }
+        refreshAll(ctx);
+
+        final WebView wv = liveWebView.get();
+        if (wv != null) {
+            new Handler(Looper.getMainLooper()).post(() -> {
+                try {
+                    wv.evaluateJavascript("window.hollowWidgetCommand && window.hollowWidgetCommand('" + cmd + "')", null);
+                } catch (Exception ignored) {}
+            });
+        }
+    }
+
+    /** Aplica Pausar/Continuar ou Pular no estado do widget. false = nada a fazer. */
+    private static boolean applyCommand(JSONObject st, String cmd) throws Exception {
+        long now = System.currentTimeMillis();
+        String timer = st.optString("timer", "none");
+        boolean running = st.optBoolean("running", false);
+
+        if ("toggle".equals(cmd)) {
+            if ("countdown".equals(timer)) {
+                if (running) {
+                    long left = (long) Math.ceil(Math.max(0, st.optLong("endAt", 0) - now) / 1000.0);
+                    st.put("sec", left).put("endAt", 0).put("running", false);
+                } else {
+                    long sec = st.optLong("sec", 0);
+                    if (sec <= 0) return false;
+                    st.put("endAt", now + sec * 1000).put("running", true);
+                }
+            } else if ("stopwatch".equals(timer)) {
+                if (running) {
+                    long sec = Math.max(0, now - st.optLong("startAt", now)) / 1000;
+                    st.put("sec", sec).put("startAt", 0).put("running", false);
+                } else {
+                    st.put("startAt", now - st.optLong("sec", 0) * 1000).put("running", true);
+                }
+            } else {
+                return false;
+            }
+        } else if ("skip".equals(cmd)) {
+            JSONArray queue = st.optJSONArray("queue");
+            st.put("pos", st.optInt("pos", 1) + 1);
+            if (queue == null || queue.length() == 0) {
+                st.put("active", false).put("done", true);
+            } else {
+                JSONObject n = queue.getJSONObject(0);
+                JSONArray rest = new JSONArray();
+                for (int i = 1; i < queue.length(); i++) rest.put(queue.get(i));
+                long d = Math.max(0, n.optLong("d", 0));
+                boolean sw = n.optBoolean("sw", false);
+                String kind = n.optString("k", "");
+                boolean breathing = "b".equals(kind);
+                // Mesmas regras do app (loadSessionStep): respiração e guia começam sozinhos
+                boolean run = breathing || "g".equals(kind) || (st.optBoolean("auto", true) && (d > 0 || sw));
+                String nextTimer = breathing ? "none" : (sw ? "stopwatch" : (d > 0 ? "countdown" : "none"));
+                st.put("queue", rest)
+                    .put("step", n.optString("t", ""))
+                    .put("next", rest.length() > 0 ? rest.getJSONObject(0).optString("t", "") : "")
+                    .put("timer", nextTimer)
+                    .put("running", run && (breathing || !"none".equals(nextTimer)))
+                    .put("sec", "countdown".equals(nextTimer) ? d : 0)
+                    .put("endAt", "countdown".equals(nextTimer) && run ? now + d * 1000 : 0)
+                    .put("startAt", "stopwatch".equals(nextTimer) && run ? now : 0);
+            }
+        } else {
+            return false;
+        }
+        st.put("savedAt", now);
+        return true;
+    }
+
+    /** Cancela o alarme do aviso "tempo encerrado" agendado pelo plugin LocalNotifications. */
+    private static void cancelSessionEndAlarm(Context ctx) {
+        try {
+            Intent i = new Intent().setClassName(ctx, "com.capacitorjs.plugins.localnotifications.TimedNotificationPublisher");
+            int flags = PendingIntent.FLAG_NO_CREATE;
+            if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
+            PendingIntent pi = PendingIntent.getBroadcast(ctx, SESSION_END_NOTIF_ID, i, flags);
+            if (pi != null) {
+                AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+                if (am != null) am.cancel(pi);
+                pi.cancel();
+            }
+        } catch (Exception ignored) {}
+    }
+
+    /* ---------------------------- DESENHO ---------------------------- */
 
     private static String fmt(long sec) {
         if (sec < 0) sec = 0;
@@ -85,21 +241,18 @@ public class RoutineTimerWidget extends AppWidgetProvider {
             v.setOnClickPendingIntent(R.id.hw_root, PendingIntent.getActivity(
                 ctx, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         }
+        v.setOnClickPendingIntent(R.id.hw_btn_toggle, actionIntent(ctx, ACTION_TOGGLE, 1));
+        v.setOnClickPendingIntent(R.id.hw_btn_skip, actionIntent(ctx, ACTION_SKIP, 2));
 
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
-        if (am != null) am.cancel(refreshIntent(ctx));
+        PendingIntent refresh = actionIntent(ctx, ACTION_REFRESH, 0);
+        if (am != null) am.cancel(refresh);
 
-        JSONObject st;
-        try {
-            st = new JSONObject(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_STATE, "{}"));
-        } catch (Exception e) {
-            st = new JSONObject();
-        }
-
+        JSONObject st = loadState(ctx);
         long now = System.currentTimeMillis();
         boolean enabled = st.optBoolean("enabled", true);
-        boolean active = st.optBoolean("active", false)
-            && now - st.optLong("savedAt", 0) < STALE_MS;
+        boolean fresh = now - st.optLong("savedAt", 0) < STALE_MS;
+        boolean active = st.optBoolean("active", false) && fresh;
 
         // Estado neutro (sem rotina, ou desligado nas configurações)
         v.setViewVisibility(R.id.hw_chrono, View.GONE);
@@ -107,19 +260,21 @@ public class RoutineTimerWidget extends AppWidgetProvider {
         v.setViewVisibility(R.id.hw_time, View.VISIBLE);
         v.setTextColor(R.id.hw_time, 0xFF5C7570);
         v.setViewVisibility(R.id.hw_progress, View.GONE);
-        v.setViewVisibility(R.id.hw_next, View.GONE);
+        v.setViewVisibility(R.id.hw_btn_toggle, View.GONE);
+        v.setViewVisibility(R.id.hw_btn_skip, View.GONE);
         v.setTextViewText(R.id.hw_pos, "");
         v.setTextViewText(R.id.hw_title, "HollowOS");
         v.setTextViewText(R.id.hw_time, "--:--");
 
         if (!enabled) {
             v.setTextViewText(R.id.hw_step, "Widget desligado");
-            v.setTextViewText(R.id.hw_status, "Ative nas Configurações");
+            v.setTextViewText(R.id.hw_next, "Ative em Configurações › Notificações");
             return v;
         }
         if (!active) {
-            v.setTextViewText(R.id.hw_step, "Nenhuma rotina em andamento");
-            v.setTextViewText(R.id.hw_status, "Toque para abrir");
+            boolean done = st.optBoolean("done", false) && fresh;
+            v.setTextViewText(R.id.hw_step, done ? "Rotina concluída" : "Nenhuma rotina em andamento");
+            v.setTextViewText(R.id.hw_next, "Toque para abrir");
             return v;
         }
 
@@ -129,41 +284,51 @@ public class RoutineTimerWidget extends AppWidgetProvider {
         v.setTextViewText(R.id.hw_step, st.optString("step", ""));
         v.setViewVisibility(R.id.hw_progress, View.VISIBLE);
         v.setProgressBar(R.id.hw_progress, total, pos, false);
-        String next = st.optString("next", "");
-        if (!next.isEmpty()) {
-            v.setViewVisibility(R.id.hw_next, View.VISIBLE);
-            v.setTextViewText(R.id.hw_next, "A seguir: " + next);
-        }
+        v.setViewVisibility(R.id.hw_btn_skip, View.VISIBLE);
 
         boolean running = st.optBoolean("running", false);
         String timer = st.optString("timer", "none");
         long endAt = st.optLong("endAt", 0), startAt = st.optLong("startAt", 0), sec = st.optLong("sec", 0);
         long elapsedNow = SystemClock.elapsedRealtime();
+        String status;
+        boolean canToggle = false;
 
-        if ("countdown".equals(timer) && running && endAt > now && Build.VERSION.SDK_INT >= 24) {
-            showChrono(v, elapsedNow + (endAt - now), true);
-            v.setTextViewText(R.id.hw_status, "Em andamento");
+        if ("countdown".equals(timer) && running && endAt > now) {
+            if (Build.VERSION.SDK_INT >= 24) {
+                showChrono(v, elapsedNow + (endAt - now), true);
+            } else {
+                setStatic(v, fmt((endAt - now) / 1000), true);
+            }
+            status = "Em andamento";
+            canToggle = true;
             // Ao zerar, redesenha mostrando "concluída" em vez de tempo negativo
-            if (am != null) am.set(AlarmManager.RTC, endAt + 500, refreshIntent(ctx));
-        } else if ("countdown".equals(timer) && running && endAt > now) {
-            setStatic(v, fmt((endAt - now) / 1000), true);
-            v.setTextViewText(R.id.hw_status, "Em andamento");
+            if (am != null) am.set(AlarmManager.RTC, endAt + 500, refresh);
         } else if ("countdown".equals(timer) && (running || sec <= 0)) {
             setStatic(v, "00:00", true);
-            v.setTextViewText(R.id.hw_status, "Etapa concluída");
+            status = "Etapa concluída";
         } else if ("countdown".equals(timer)) {
             setStatic(v, fmt(sec), false);
-            v.setTextViewText(R.id.hw_status, "Pausado");
+            status = "Pausado";
+            canToggle = true;
         } else if ("stopwatch".equals(timer) && running && startAt > 0) {
             showChrono(v, elapsedNow - Math.max(0, now - startAt), false);
-            v.setTextViewText(R.id.hw_status, "Cronômetro");
+            status = "Cronômetro";
+            canToggle = true;
         } else if ("stopwatch".equals(timer)) {
             setStatic(v, fmt(sec), false);
-            v.setTextViewText(R.id.hw_status, "Pausado");
+            status = "Pausado";
+            canToggle = true;
         } else {
             setStatic(v, "—", false);
-            v.setTextViewText(R.id.hw_status, running ? "Em andamento" : "Sem cronômetro");
+            status = running ? "Em andamento" : "Sem cronômetro";
         }
+
+        if (canToggle) {
+            v.setViewVisibility(R.id.hw_btn_toggle, View.VISIBLE);
+            v.setImageViewResource(R.id.hw_btn_toggle, running ? R.drawable.ic_hw_pause : R.drawable.ic_hw_play);
+        }
+        String next = st.optString("next", "");
+        v.setTextViewText(R.id.hw_next, next.isEmpty() ? status + " · último passo" : status + " · A seguir: " + next);
         return v;
     }
 
@@ -190,6 +355,11 @@ public class RoutineTimerWidget extends AppWidgetProvider {
         @JavascriptInterface
         public void update(String json) {
             try { saveState(ctx, json); } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
+        public String takePending() {
+            try { return RoutineTimerWidget.takePending(ctx); } catch (Exception e) { return ""; }
         }
 
         @JavascriptInterface

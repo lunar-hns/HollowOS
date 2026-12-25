@@ -119,6 +119,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
                 WebView webView = getBridge().getWebView();
                 webView.addJavascriptInterface(new HollowPermsBridge(), "HollowAndroidPerms");
                 webView.addJavascriptInterface(new RoutineTimerWidget.JsBridge(this), "HollowWidget");
+                RoutineTimerWidget.attachWebView(webView);
             }
         } catch (Exception ignored) {}
 
@@ -188,6 +189,12 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
                 }
             } catch (Exception ignored) {}
         });
+    }
+
+    @Override
+    public void onDestroy() {
+        RoutineTimerWidget.attachWebView(null);
+        super.onDestroy();
     }
 
     @Override

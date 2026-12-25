@@ -13,7 +13,7 @@ import {
   clearOngoingSessionNotification
 } from './notifications.js';
 import { applyTaskSync } from './sync.js';
-import { setWidgetSnapshotProvider, refreshRoutineWidget } from './routineWidget.js';
+import { setWidgetSnapshotProvider, refreshRoutineWidget, takePendingWidgetState, setWidgetCommandHandler } from './routineWidget.js';
 import { renderExerciseDemoBlock, preloadExerciseMedia, upgradeExerciseGifInDom } from './exerciseDemos.js';
 import { isMusicPlaying, getMusicTitle, toggleQuickMusic, openMusicModal } from './musicPlayer.js';
 import {
@@ -73,6 +73,7 @@ function persistActiveSession() {
       savedAt: Date.now(),
       mode: session.mode,
       refId: session.refId,
+      sid: session.sid,
       title: session.title,
       steps: safeSteps,
       idx: session.idx,
@@ -98,6 +99,15 @@ function buildWidgetSnapshot() {
   const next = session.steps[session.idx + 1];
   const snap = {
     active: true,
+    sid: session.sid,
+    auto: !!state.ui.autoTimer,
+    // Próximos passos: deixam o widget pular sozinho com o app fechado
+    queue: session.steps.slice(session.idx + 1, session.idx + 31).map(s => ({
+      t: s.title || '',
+      d: Math.max(0, Number(s.durationSec) || 0),
+      sw: !!s.stopwatch,
+      k: s.kind === 'breathing' ? 'b' : (s.kind === 'guided-cue' ? 'g' : '')
+    })),
     title: session.title || 'HollowOS',
     step: step.title || '',
     pos: session.idx + 1,
@@ -122,6 +132,57 @@ function buildWidgetSnapshot() {
   return snap;
 }
 setWidgetSnapshotProvider(buildWidgetSnapshot);
+
+/** Botões Pausar/Pular do widget com o app vivo (em primeiro ou segundo plano). */
+function handleWidgetCommand(cmd) {
+  if (session.active && !session.finished && session.steps[session.idx]) {
+    if (cmd === 'toggle') {
+      if (session.running) clearSessionTimer();
+      else startSessionTimer();
+      syncSessionTimerButtonDom();
+    } else if (cmd === 'skip') {
+      loadSessionStep(session.idx + 1);
+    }
+    persistActiveSession();
+  }
+  takePendingWidgetState(); // o app já aplicou: descarta a versão calculada pelo widget
+  refreshRoutineWidget(true);
+}
+setWidgetCommandHandler(handleWidgetCommand);
+
+/**
+ * Se o widget pausou/pulou com o app fechado, adota o que ele mostra
+ * (mesmo passo, mesmo tempo) para o app e o widget não discordarem.
+ */
+export function applyPendingWidgetState() {
+  const w = takePendingWidgetState();
+  if (!w || !session.active || session.finished || Number(w.sid) !== Number(session.sid)) return;
+  const idx = Number(w.pos) - 1;
+  if (!(idx >= 0)) return;
+  if (idx >= session.steps.length) {
+    finishSession();
+    return;
+  }
+  if (idx !== session.idx) loadSessionStep(idx);
+  const step = session.steps[session.idx];
+  clearSessionTimer();
+  const now = Date.now();
+  if (w.timer === 'countdown') {
+    session.secLeft = w.running
+      ? Math.max(0, Math.ceil((Number(w.endAt) - now) / 1000))
+      : Math.max(0, Number(w.sec) || 0);
+  } else if (w.timer === 'stopwatch') {
+    session.stopwatchSec = w.running
+      ? Math.max(0, Math.floor((now - Number(w.startAt)) / 1000))
+      : Math.max(0, Number(w.sec) || 0);
+  }
+  if (w.running && (step.kind === 'breathing' || w.timer === 'stopwatch' || session.secLeft > 0)) {
+    startSessionTimer();
+  }
+  renderSessionOverlay();
+  persistActiveSession();
+  refreshRoutineWidget(true);
+}
 
 function syncMediaSessionAndNotification() {
   refreshRoutineWidget();
@@ -186,6 +247,7 @@ export function restoreActiveSessionIfAny() {
     session.active = true;
     session.mode = snap.mode || 'routine';
     session.refId = snap.refId || null;
+    session.sid = Number(snap.sid) || Number(snap.savedAt) || Date.now();
     session.title = snap.title || 'Sessão';
     session.steps = snap.steps;
     session.idx = Math.max(0, Math.min(snap.steps.length - 1, Number(snap.idx) || 0));
@@ -292,6 +354,7 @@ export const session = {
   active: false,
   mode: 'routine', // 'routine' | 'workout' | 'study' | 'mind' | 'stretch'
   refId: null,
+  sid: 0, // identifica a sessão (o widget só aplica mudanças da mesma sessão)
   title: '',
   steps: [],
   idx: 0,
@@ -570,8 +633,9 @@ if (typeof document !== 'undefined') {
     if (document.visibilityState === 'hidden') {
       persistActiveSession();
       if (session.running) syncMediaSessionAndNotification();
-    } else if (document.visibilityState === 'visible' && session.running) {
-      tickSessionNow();
+    } else if (document.visibilityState === 'visible') {
+      applyPendingWidgetState();
+      if (session.running) tickSessionNow();
     }
   });
 }
@@ -583,6 +647,7 @@ export function startCustomSession({ mode, refId, title, steps }) {
     return;
   }
   session.active = true;
+  session.sid = Date.now();
   session.mode = mode;
   session.refId = refId;
   session.title = title;

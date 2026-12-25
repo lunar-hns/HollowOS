@@ -6,7 +6,7 @@ import { getOrderedNavGroups, getGroupForTab, NAV_GROUPS, DAYS_PT, todayISO, tod
 import { icon } from './icons.js';
 import { openModal, closeModal, isModalOpen, initThemedSelects } from './ui.js';
 import { applyThemePreferences, handleSettingsClick, handleSettingsChange, handleSettingsInput } from './services/settings.js';
-import { handleSessionClick, session, restoreActiveSessionIfAny, startCustomSession } from './services/session.js';
+import { handleSessionClick, session, restoreActiveSessionIfAny, startCustomSession, applyPendingWidgetState } from './services/session.js';
 import { buildBodyMindSteps, buildStudySteps, getWorkoutModalityLabel } from './services/sessionBuilders.js';
 import { refreshRoutineWidget } from './services/routineWidget.js';
 import { startNotificationScheduler, scheduleNativeRemindersSoon } from './services/notifications.js';
@@ -1692,7 +1692,8 @@ startNotificationScheduler();
 startDailyNewsScheduler(render);
 render();
 restoreActiveSessionIfAny();
-refreshRoutineWidget(); // widget da tela inicial volta ao estado real ao abrir o app
+applyPendingWidgetState(); // o widget pode ter pausado/pulado com o app fechado
+refreshRoutineWidget(true); // widget da tela inicial volta ao estado real ao abrir o app
 handleStartupIssue();
 setDriveRenderFn(render);
 // Depois da primeira tela: a sincronização não atrasa a abertura do app.

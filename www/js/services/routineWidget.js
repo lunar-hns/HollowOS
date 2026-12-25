@@ -32,15 +32,18 @@ export function setWidgetSnapshotProvider(fn) {
   snapshotProvider = typeof fn === 'function' ? fn : null;
 }
 
-/** Reenvia o estado atual ao widget (sem custo se nada mudou). */
-export function refreshRoutineWidget() {
+/**
+ * Reenvia o estado atual ao widget (sem custo se nada mudou).
+ * force: manda mesmo igual ao último envio (o widget pode ter mudado sozinho pelos botões).
+ */
+export function refreshRoutineWidget(force = false) {
   const b = bridge();
   if (!b) return;
   try {
     const snap = (snapshotProvider && snapshotProvider()) || { active: false };
     const payload = { enabled: widgetEnabled(), ...snap };
     const json = JSON.stringify(payload);
-    if (json === lastSent) return;
+    if (!force && json === lastSent) return;
     lastSent = json;
     b.update(JSON.stringify({ ...payload, savedAt: Date.now() }));
   } catch (err) { logError('routineWidget.js:refresh', err); }
@@ -61,4 +64,26 @@ export function requestPinWidget() {
     logError('routineWidget.js:pin', err);
     return false;
   }
+}
+
+/**
+ * Estado que o widget calculou sozinho depois de um toque em Pausar/Pular enquanto o
+ * app estava fechado (null se nada mudou). Ler descarta: o app passa a ser a fonte.
+ */
+export function takePendingWidgetState() {
+  try {
+    const raw = bridge()?.takePending();
+    return raw ? JSON.parse(raw) : null;
+  } catch (err) {
+    logError('routineWidget.js:pending', err);
+    return null;
+  }
+}
+
+/** Botões do widget com o app vivo: o lado nativo chama window.hollowWidgetCommand('toggle' | 'skip'). */
+export function setWidgetCommandHandler(fn) {
+  if (typeof window === 'undefined') return;
+  window.hollowWidgetCommand = (cmd) => {
+    try { fn(String(cmd)); } catch (err) { logError('routineWidget.js:command', err); }
+  };
 }
