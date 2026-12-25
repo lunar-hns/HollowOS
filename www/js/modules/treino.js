@@ -1,5 +1,5 @@
 import { state, saveState } from '../state.js';
-import { DAYS_PT, uid, esc, todayISO, todayDayPT, fmtTimer, fmtDurationShort, plural, toast, toastUndo, dispatchAction } from '../utils.js';
+import { DAYS_PT, uid, esc, safeHref, todayISO, todayDayPT, fmtTimer, fmtDurationShort, plural, toast, toastUndo, dispatchAction } from '../utils.js';
 import { openModal, closeModal, confirmModal, openActionSheet } from '../ui.js';
 import { icon } from '../icons.js';
 import { restTimer, startRest, adjustRest, stopRest } from '../services/timer.js';
@@ -21,7 +21,7 @@ import { renderBodyStreakWidget } from './rotina.js';
 
 const POOL_GROUPS = [
   'Todos', 'Peitoral', 'Costas', 'Ombro', 'Bíceps', 'Tríceps',
-  'Quadríceps', 'Posterior', 'Panturrilha', 'Core'
+  'Quadríceps', 'Posterior', 'Panturrilha', 'Core', 'Alongamento'
 ];
 
 /* Paletas luminosas alinhadas ao visual Calm da aba Mente */
@@ -34,9 +34,10 @@ const GROUP_PALETTES = [
 ];
 
 const DEFAULT_GROUP_META = {
-  academia: { label: 'Academia', subtitle: 'Hipertrofia & força · ABC 3×1', ico: 'dumbbell', tone: 'emerald' },
-  casa: { label: 'Casa', subtitle: 'Sem equipamentos · Peso corporal', ico: 'home', tone: 'violet' },
-  praca: { label: 'Praça', subtitle: 'Calistenia · Barras e paralelas', ico: 'trees', tone: 'cyan' }
+  academia: { label: 'Academia', subtitle: 'Hipertrofia & força', ico: 'dumbbell', tone: 'emerald' },
+  casa: { label: 'Sem Equipamento', subtitle: 'Peso corporal', ico: 'home', tone: 'violet' },
+  praca: { label: 'Calistênicos', subtitle: 'Barras e paralelas', ico: 'trees', tone: 'cyan' },
+  alongamento: { label: 'Alongamento', subtitle: 'Mobilidade & relaxamento', ico: 'activity', tone: 'amber' }
 };
 
 function getPaletteByTone(tone, idx = 0) {
@@ -47,7 +48,8 @@ function getPaletteByTone(tone, idx = 0) {
 
 function getWorkoutGroups() {
   const locs = state.workout?.locations || {};
-  const orderedKeys = ['academia', 'casa', 'praca', ...Object.keys(locs).filter(k => !['academia', 'casa', 'praca'].includes(k))];
+  const builtInOrder = ['academia', 'casa', 'praca', 'alongamento'];
+  const orderedKeys = [...builtInOrder, ...Object.keys(locs).filter(k => !builtInOrder.includes(k))];
   const groups = [];
 
   orderedKeys.forEach((locKey, idx) => {
@@ -65,22 +67,8 @@ function getWorkoutGroups() {
       palette: getPaletteByTone(loc.coverTone || def?.tone, idx),
       splitsCount: splits.length,
       totalExercises,
-      isBuiltIn: ['academia', 'casa', 'praca'].includes(locKey)
+      isBuiltIn: builtInOrder.includes(locKey)
     });
-  });
-
-  const stretchRoutines = state.workout?.stretching?.routines || [];
-  const stretchMoves = stretchRoutines.reduce((sum, r) => sum + (r.items?.length || 0), 0);
-  groups.push({
-    id: 'alongamento',
-    kind: 'stretch',
-    label: 'Alongamentos',
-    subtitle: 'Mobilidade pré-treino & relaxamento',
-    ico: 'activity',
-    palette: getPaletteByTone('amber', 3),
-    splitsCount: stretchRoutines.length,
-    totalExercises: stretchMoves,
-    isBuiltIn: true
   });
 
   return groups;
@@ -102,15 +90,15 @@ function getSplitByLocAndId(locKey, splitId) {
 }
 
 function getOpenWorkoutContext() {
+  if (state.ui.workoutView === 'exercises') return { view: 'exercises', locKey: '', split: null };
+  if (state.ui.workoutView === 'contents') return { view: 'contents', locKey: '', split: null };
   const openLoc = state.ui.openWorkoutLoc || '';
   const openSplitId = state.ui.openWorkoutSplitId || '';
-  if (openLoc === 'alongamento') return { view: 'stretch', locKey: 'alongamento', split: null };
   if (openLoc && openSplitId) {
     const split = getSplitByLocAndId(openLoc, openSplitId);
     if (split) return { view: 'split', locKey: openLoc, split };
   }
   const openGroup = state.ui.openWorkoutGroupId || '';
-  if (openGroup === 'alongamento') return { view: 'stretch', locKey: 'alongamento', split: null };
   if (openGroup && state.workout?.locations?.[openGroup]) {
     return { view: 'group', locKey: openGroup, split: null };
   }
@@ -119,7 +107,12 @@ function getOpenWorkoutContext() {
 
 function resolvePoolItem(poolItem) {
   const override = state.workout?.poolMediaOverrides?.[poolItem.id];
-  return override ? { ...poolItem, mediaUrl: override } : poolItem;
+  const custom = state.workout?.poolCustomMeta?.[poolItem.id];
+  return {
+    ...poolItem,
+    ...(custom || {}),
+    ...(override ? { mediaUrl: override } : {})
+  };
 }
 
 function resolveNameEn(item) {
@@ -333,8 +326,8 @@ async function autoCreateExerciseInSplit(name, split, locKey, render) {
   toast(mediaUrl ? `"${cleanName}" criado com GIF fluido!` : `"${cleanName}" criado!`, 'emerald');
 }
 
-/* -------------------- RENDER: CARD DE EXERCÍCIO (GIF FLUIDO SEMPRE À MOSTRA + PT/EN) -------------------- */
-function renderVisualExerciseCard(ex, idx, total) {
+/* -------------------- RENDER: CARD DE EXERCÍCIO (COM DRAG & DROP NO MODO LÁPIS) -------------------- */
+function renderVisualExerciseCard(ex, idx, total, editMode = false) {
   const done = isExerciseDoneToday(ex.id);
   const altLabel = resolveAltNames(ex);
   const shortGrp = shortGroupLabel(ex.group);
@@ -345,7 +338,7 @@ function renderVisualExerciseCard(ex, idx, total) {
   ].filter(Boolean).join('<span class="meta-sep">·</span>');
 
   return `
-    <article class="ex-visual-card ${done ? 'is-done' : ''}" data-ex-id="${esc(ex.id)}">
+    <article class="ex-visual-card ${done ? 'is-done' : ''} ${editMode ? 'is-editing' : ''}" data-ex-id="${esc(ex.id)}" ${editMode ? 'draggable="true"' : ''}>
       <button
         type="button"
         class="ex-thumb-btn"
@@ -358,14 +351,16 @@ function renderVisualExerciseCard(ex, idx, total) {
 
       <div class="ex-visual-body">
         <div class="ex-visual-head">
-          <button
-            type="button"
-            class="chk ${done ? 'on' : ''}"
-            data-action="ex-check-today"
-            data-id="${esc(ex.id)}"
-            aria-label="Marcar ${esc(ex.name)}"
-            aria-pressed="${done}"
-          >${done ? '✓' : ''}</button>
+          ${!editMode ? `
+            <button
+              type="button"
+              class="chk ${done ? 'on' : ''}"
+              data-action="ex-check-today"
+              data-id="${esc(ex.id)}"
+              aria-label="Marcar ${esc(ex.name)}"
+              aria-pressed="${done}"
+            >${done ? '✓' : ''}</button>
+          ` : `<span class="tiny mono dim" style="padding:0 2px" title="Arraste para reordenar">⋮⋮</span>`}
           <button type="button" class="ex-title-btn" data-action="ex-demo" data-id="${esc(ex.id)}">
             <span class="ex-name-pt">${esc(ex.name)}</span>
             ${altLabel ? `<span class="ex-name-en">${esc(altLabel)}</span>` : ''}
@@ -374,23 +369,21 @@ function renderVisualExerciseCard(ex, idx, total) {
 
         <div class="ex-visual-foot">
           <div class="ex-meta-line">${metaParts}</div>
-          <div class="row" style="gap:4px;flex-shrink:0">
-            <button
-              type="button"
-              class="btn btn-xs btn-ghost ex-load-pill"
-              data-action="ex-log"
-              data-id="${esc(ex.id)}"
-              title="Registrar carga"
-            >${ex.load ? esc(ex.load) : '+kg'}</button>
-            <button
-              type="button"
-              class="btn btn-icon ex-more-btn"
-              data-action="ex-menu"
-              data-id="${esc(ex.id)}"
-              data-idx="${idx}"
-              data-total="${total}"
-              aria-label="Mais opções"
-            >${icon('moreVert', 15)}</button>
+          <div class="row" style="gap:3px;flex-shrink:0">
+            ${editMode ? `
+              <button type="button" class="btn btn-icon ex-more-btn" data-action="ex-move" data-id="${esc(ex.id)}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} aria-label="Subir">${icon('chevronUp', 13)}</button>
+              <button type="button" class="btn btn-icon ex-more-btn" data-action="ex-move" data-id="${esc(ex.id)}" data-dir="1" ${idx === total - 1 ? 'disabled' : ''} aria-label="Descer">${icon('chevronDown', 13)}</button>
+              <button type="button" class="btn btn-icon ex-more-btn" data-action="ex-edit" data-id="${esc(ex.id)}" aria-label="Editar">${icon('edit', 13)}</button>
+              <button type="button" class="btn btn-icon ex-more-btn danger" data-action="ex-del" data-id="${esc(ex.id)}" aria-label="Apagar">${icon('trash', 13)}</button>
+            ` : `
+              <button
+                type="button"
+                class="btn btn-xs btn-ghost ex-load-pill"
+                data-action="ex-log"
+                data-id="${esc(ex.id)}"
+                title="Registrar carga"
+              >${ex.load ? esc(ex.load) : '+kg'}</button>
+            `}
           </div>
         </div>
       </div>
@@ -398,47 +391,54 @@ function renderVisualExerciseCard(ex, idx, total) {
   `;
 }
 
-/* ==================== NÍVEL 1: HUB DE TREINO (ESTILO CALM EM GRADE 2x2 DE GRUPOS DE TREINO) ==================== */
+/* ==================== NÍVEL 1: HUB DE TREINO (GRUPOS 2x2 + EXERCÍCIOS + CONTEÚDOS + LÁPIS) ==================== */
 function renderWorkoutHub() {
   const today = todayISO();
   const workoutDone = state.tracker.workoutDoneDate === today;
   const sched = getTodayScheduledWorkout();
   const groups = getWorkoutGroups();
   const todayPal = !sched.isOff && sched.split ? getSplitPalette(sched.split, 0) : GROUP_PALETTES[3];
+  const editMode = !!state.ui.workoutEditMode;
 
   return `
     <section class="panel panel-hero page-mind-calm page-workout-calm">
       <div class="between mb-3">
         <div class="sec-title">Treino</div>
-        <div class="row" style="gap:4px">
-          <button type="button" class="btn btn-icon" data-action="workout-open-schedule" aria-label="Agenda semanal" title="Agenda semanal">${icon('calendar', 15)}</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="workout-group-add">+ Grupo</button>
+        <div class="row" style="gap:6px">
+          ${editMode ? `<button type="button" class="btn btn-xs btn-primary" data-action="workout-group-add">+ Grupo</button>` : ''}
+          <button
+            type="button"
+            class="btn btn-icon edit-pencil-btn ${editMode ? 'active' : ''}"
+            data-action="workout-toggle-edit"
+            aria-pressed="${editMode}"
+            aria-label="Modo edição"
+            title="Editar"
+          >${icon('edit', 15)}</button>
         </div>
       </div>
 
-      <!-- Strip limpa do treino de hoje -->
-      <div
-        class="workout-calm-today mb-3"
-        style="--orb-glow:${todayPal.glow};--orb-ring:${todayPal.ring};--orb-bg:${todayPal.bg}"
-      >
-        <div class="workout-calm-today-left">
-          <span class="workout-calm-pill">${esc(sched.day)} · ${sched.isOff ? 'DESCANSO' : (workoutDone ? 'FEITO ✓' : 'HOJE')}</span>
-          <strong class="workout-calm-today-title trunc-1">${!sched.isOff && sched.split ? esc(sched.split.name.split('—')[0].trim()) : 'Descanso'}</strong>
+      ${!editMode ? `
+        <div
+          class="workout-calm-today mb-3"
+          style="--orb-glow:${todayPal.glow};--orb-ring:${todayPal.ring};--orb-bg:${todayPal.bg}"
+        >
+          <div class="workout-calm-today-left">
+            <span class="workout-calm-pill">${esc(sched.day)} · ${sched.isOff ? 'DESCANSO' : (workoutDone ? 'FEITO ✓' : 'HOJE')}</span>
+            <strong class="workout-calm-today-title trunc-1">${!sched.isOff && sched.split ? esc(sched.split.name.split('—')[0].trim()) : 'Descanso'}</strong>
+          </div>
+          ${!sched.isOff && sched.split ? `
+            <button type="button" class="calm-orb-cta" style="margin:0;padding:7px 14px" data-action="workout-start-today">${icon('play', 11)} Treinar</button>
+          ` : `
+            <button type="button" class="calm-orb-cta" style="margin:0;padding:7px 14px" data-action="workout-open-group" data-group="alongamento">${icon('activity', 11)} Alongar</button>
+          `}
         </div>
-        ${!sched.isOff && sched.split ? `
-          <button type="button" class="calm-orb-cta" style="margin:0;padding:7px 14px" data-action="workout-start-today">${icon('play', 11)} Treinar</button>
-        ` : `
-          <button type="button" class="calm-orb-cta" style="margin:0;padding:7px 14px" data-action="workout-open-group" data-group="alongamento">${icon('activity', 11)} Alongar</button>
-        `}
-      </div>
+      ` : ''}
 
-      <!-- Grade 2×2 estilo Calm: Cards de Grupos de Treinos -->
+      <!-- Grade 2×2 estilo Calm: Todos os Grupos de Treinos (incluindo Alongamento) -->
       <div class="workout-group-grid" role="region" aria-label="Grupos de treinos">
         ${groups.map(grp => {
           const isTodayGroup = !sched.isOff && sched.loc === grp.id;
-          const countLbl = grp.kind === 'stretch'
-            ? plural(grp.splitsCount, 'rotina', 'rotinas')
-            : plural(grp.splitsCount, 'treino', 'treinos');
+          const countLbl = plural(grp.splitsCount, 'treino', 'treinos');
 
           return `
             <div class="calm-orb-wrap">
@@ -458,15 +458,32 @@ function renderWorkoutHub() {
                 <div class="workout-group-name">${esc(grp.label)}</div>
                 <div class="workout-group-count">${esc(countLbl)}</div>
               </button>
-              ${!grp.isBuiltIn ? `
+              ${editMode ? `
                 <div class="calm-orb-tools">
                   <button type="button" class="btn btn-icon" data-action="workout-group-edit" data-group="${esc(grp.id)}" aria-label="Editar grupo">${icon('edit', 13)}</button>
-                  <button type="button" class="btn btn-icon danger" data-action="workout-group-del" data-group="${esc(grp.id)}" aria-label="Apagar grupo">${icon('trash', 13)}</button>
+                  ${!grp.isBuiltIn ? `<button type="button" class="btn btn-icon danger" data-action="workout-group-del" data-group="${esc(grp.id)}" aria-label="Apagar grupo">${icon('trash', 13)}</button>` : ''}
                 </div>
               ` : ''}
             </div>
           `;
         }).join('')}
+      </div>
+
+      <div class="hub-grid mt-3">
+        <button type="button" class="hub-tile" data-action="workout-open-exercises">
+          <span class="hub-tile-ico">${icon('dumbbell', 15)}</span>
+          <span class="hub-tile-body">
+            <span class="hub-tile-title">Exercícios</span>
+          </span>
+          <span class="dim">${icon('chevronRight', 14)}</span>
+        </button>
+        <button type="button" class="hub-tile" data-action="workout-open-contents">
+          <span class="hub-tile-ico">${icon('link', 15)}</span>
+          <span class="hub-tile-body">
+            <span class="hub-tile-title">Conteúdos</span>
+          </span>
+          <span class="dim">${icon('chevronRight', 14)}</span>
+        </button>
       </div>
     </section>
     ${renderBodyStreakWidget('workout')}
@@ -480,9 +497,9 @@ function renderGroupDetailView(locKey) {
 
   const def = DEFAULT_GROUP_META[locKey];
   const groupLabel = loc.label || def?.label || locKey;
-  const groupSub = loc.subtitle || def?.subtitle || 'Escolha um treino para ver os exercícios';
   const splits = Array.isArray(loc.splits) ? loc.splits : [];
   const sched = getTodayScheduledWorkout();
+  const editMode = !!state.ui.workoutEditMode;
 
   return `
     <section class="panel panel-hero page-mind-calm page-workout-calm">
@@ -492,8 +509,15 @@ function renderGroupDetailView(locKey) {
           <div class="sec-title trunc-1">${esc(groupLabel)}</div>
         </div>
         <div class="row" style="gap:5px;flex-shrink:0">
-          <button type="button" class="btn btn-xs btn-cyan" data-action="split-add" data-loc="${esc(locKey)}">+ Treino</button>
-          <button type="button" class="btn btn-icon" data-action="workout-group-edit" data-group="${esc(locKey)}" aria-label="Editar grupo">${icon('edit', 14)}</button>
+          ${editMode ? `<button type="button" class="btn btn-xs btn-primary" data-action="split-add" data-loc="${esc(locKey)}">+ Treino</button>` : ''}
+          <button
+            type="button"
+            class="btn btn-icon edit-pencil-btn ${editMode ? 'active' : ''}"
+            data-action="workout-toggle-edit"
+            aria-pressed="${editMode}"
+            aria-label="Modo edição"
+            title="Editar"
+          >${icon('edit', 15)}</button>
         </div>
       </div>
 
@@ -524,44 +548,46 @@ function renderGroupDetailView(locKey) {
               >
                 <div class="workout-split-orb-mini" aria-hidden="true">
                   <span class="workout-split-orb-ring"></span>
-                  <span class="workout-split-orb-core" style="color:${pal.ring}">${icon('dumbbell', 18)}</span>
+                  <span class="workout-split-orb-core" style="color:${pal.ring}">${icon(loc.icon || def?.ico || 'dumbbell', 18)}</span>
                 </div>
                 <div class="workout-split-info">
                   <div class="row" style="gap:6px;min-width:0">
                     <strong class="workout-split-title trunc-1">${esc(shortTitle)}</strong>
                     ${isToday ? `<span class="badge badge-cyan">HOJE</span>` : ''}
                   </div>
-                  <div class="tiny muted trunc-1">${esc(focusTitle || 'Treino personalizado')}</div>
+                  <div class="tiny muted trunc-1">${esc(focusTitle || 'Treino')}</div>
                   <div class="tiny mono dim" style="margin-top:2px">
-                    ${plural(totalEx, 'exercício', 'exercícios')} · ${totalSets} séries${doneToday > 0 ? ` · <span class="primary">${doneToday}/${totalEx} feitos</span>` : ''}
+                    ${plural(totalEx, 'exercício', 'exercícios')} · ${totalSets} séries${doneToday > 0 ? ` · <span class="primary">${doneToday}/${totalEx}</span>` : ''}
                   </div>
                 </div>
               </button>
               <div class="workout-split-actions">
-                <button
-                  type="button"
-                  class="btn btn-icon workout-split-play"
-                  data-action="workout-start-split"
-                  data-loc="${esc(locKey)}"
-                  data-sid="${esc(split.id)}"
-                  aria-label="Começar ${esc(shortTitle)}"
-                  title="Começar treino"
-                >${icon('play', 14)}</button>
-                <button
-                  type="button"
-                  class="btn btn-icon"
-                  data-action="split-menu"
-                  data-loc="${esc(locKey)}"
-                  data-id="${esc(split.id)}"
-                  aria-label="Opções do treino"
-                >${icon('moreVert', 15)}</button>
+                ${!editMode ? `
+                  <button
+                    type="button"
+                    class="btn btn-icon workout-split-play"
+                    data-action="workout-start-split"
+                    data-loc="${esc(locKey)}"
+                    data-sid="${esc(split.id)}"
+                    aria-label="Começar ${esc(shortTitle)}"
+                    title="Começar treino"
+                  >${icon('play', 14)}</button>
+                ` : `
+                  <button
+                    type="button"
+                    class="btn btn-icon"
+                    data-action="split-menu"
+                    data-loc="${esc(locKey)}"
+                    data-id="${esc(split.id)}"
+                    aria-label="Opções do treino"
+                  >${icon('moreVert', 15)}</button>
+                `}
               </div>
             </div>
           `;
         }).join('') || `
           <div class="empty-state-box">
             <div class="empty-state-title">Nenhum treino neste grupo</div>
-            <button type="button" class="btn btn-sm btn-primary mt-2" data-action="split-add" data-loc="${esc(locKey)}">+ Novo Treino</button>
           </div>
         `}
       </div>
@@ -569,7 +595,7 @@ function renderGroupDetailView(locKey) {
   `;
 }
 
-/* ==================== NÍVEL 3: DENTRO DE UM TREINO -> EXERCÍCIOS COM GIFS FLUIDOS ==================== */
+/* ==================== NÍVEL 3: DENTRO DE UM TREINO -> EXERCÍCIOS + MODO LÁPIS + DRAG & DROP ==================== */
 function renderSplitDetailView(locKey, split) {
   const today = todayISO();
   const workoutDone = state.tracker.workoutDoneDate === today;
@@ -577,6 +603,7 @@ function renderSplitDetailView(locKey, split) {
   const exercises = split.exercises || [];
   const exDoneCount = exercises.filter(ex => isExerciseDoneToday(ex.id)).length;
   const pal = getSplitPalette(split, 0);
+  const editMode = !!state.ui.workoutEditMode;
 
   return `
     <section class="panel panel-hero page-mind-calm page-workout-panel">
@@ -586,39 +613,50 @@ function renderSplitDetailView(locKey, split) {
           <div class="sec-title trunc-1">${esc(split.name)}</div>
           <span class="${exercises.length > 0 && exDoneCount >= exercises.length ? 'done-pill' : 'badge'}" id="workout-done-count">${exercises.length > 0 && exDoneCount >= exercises.length ? 'Concluído ✓' : `${exDoneCount}/${exercises.length}`}</span>
         </div>
-        <div class="row" style="gap:4px;flex-shrink:0">
-          <button type="button" class="btn btn-xs btn-cyan" data-action="open-ex-library">+ Exercício</button>
-          <button type="button" class="btn btn-xs btn-primary" data-action="workout-start-open">${icon('play', 11)} Treinar</button>
-          <button type="button" class="btn btn-icon" data-action="split-menu" data-loc="${esc(locKey)}" data-id="${esc(split.id)}" aria-label="Opções do treino">${icon('moreVert', 16)}</button>
-        </div>
-      </div>
-
-      <!-- BARRA COMPACTA DE DESCANSO + CONCLUIR -->
-      <div class="workout-rest-unified mb-3 ${restActive ? 'active' : ''}" style="border-color:color-mix(in srgb, ${pal.ring} 28%, var(--border-subtle))">
-        <div class="row" style="gap:8px">
-          <span class="tiny mono dim">DESCANSO</span>
-          <strong class="workout-rest-clock ${restActive ? 'primary' : ''}" id="rest-val">${fmtTimer(restTimer.sec)}</strong>
-        </div>
-        <div class="row" style="gap:4px">
-          ${restActive ? `
-            <button type="button" class="btn btn-xs btn-ghost" data-action="rest-adj" data-delta="-15">−15s</button>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="rest-adj" data-delta="15">+15s</button>
-            <button type="button" class="btn btn-xs btn-rose" data-action="rest-stop">Parar</button>
+        <div class="row" style="gap:5px;flex-shrink:0">
+          ${editMode ? `
+            <button type="button" class="btn btn-xs btn-primary" data-action="open-ex-library">+ Exercício</button>
+            <button type="button" class="btn btn-icon" data-action="split-menu" data-loc="${esc(locKey)}" data-id="${esc(split.id)}" aria-label="Opções do treino">${icon('moreVert', 16)}</button>
           ` : `
-            <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="60">60s</button>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="90">90s</button>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="120">2m</button>
-            <button type="button" class="btn btn-xs ${workoutDone ? 'btn-cyan' : 'btn-ghost'}" data-action="workout-toggle-today">${workoutDone ? '✓' : 'Concluir'}</button>
+            <button type="button" class="btn btn-xs btn-primary" data-action="workout-start-open">${icon('play', 11)} Treinar</button>
           `}
+          <button
+            type="button"
+            class="btn btn-icon edit-pencil-btn ${editMode ? 'active' : ''}"
+            data-action="workout-toggle-edit"
+            aria-pressed="${editMode}"
+            aria-label="Modo edição"
+            title="Editar"
+          >${icon('edit', 15)}</button>
         </div>
       </div>
 
-      <!-- LISTA DE EXERCÍCIOS COM GIF FLUIDO SEMPRE VISÍVEL + PT/EN -->
-      <div class="ex-visual-list">
-        ${exercises.map((ex, idx) => renderVisualExerciseCard(ex, idx, exercises.length)).join('') || `
+      ${!editMode ? `
+        <div class="workout-rest-unified mb-3 ${restActive ? 'active' : ''}" style="border-color:color-mix(in srgb, ${pal.ring} 28%, var(--border-subtle))">
+          <div class="row" style="gap:8px">
+            <span class="tiny mono dim">DESCANSO</span>
+            <strong class="workout-rest-clock ${restActive ? 'primary' : ''}" id="rest-val">${fmtTimer(restTimer.sec)}</strong>
+          </div>
+          <div class="row" style="gap:4px">
+            ${restActive ? `
+              <button type="button" class="btn btn-xs btn-ghost" data-action="rest-adj" data-delta="-15">−15s</button>
+              <button type="button" class="btn btn-xs btn-ghost" data-action="rest-adj" data-delta="15">+15s</button>
+              <button type="button" class="btn btn-xs btn-rose" data-action="rest-stop">Parar</button>
+            ` : `
+              <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="60">60s</button>
+              <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="90">90s</button>
+              <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="120">2m</button>
+              <button type="button" class="btn btn-xs ${workoutDone ? 'btn-cyan' : 'btn-ghost'}" data-action="workout-toggle-today">${workoutDone ? '✓' : 'Concluir'}</button>
+            `}
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="ex-visual-list" id="ex-visual-list" data-loc="${esc(locKey)}" data-sid="${esc(split.id)}" data-edit="${editMode ? '1' : '0'}">
+        ${exercises.map((ex, idx) => renderVisualExerciseCard(ex, idx, exercises.length, editMode)).join('') || `
           <div class="empty-state-box">
             <div class="empty-state-title">Treino vazio</div>
-            <button type="button" class="btn btn-sm btn-primary mt-2" data-action="open-ex-library">+ Abrir Biblioteca</button>
+            ${editMode ? `<button type="button" class="btn btn-sm btn-primary mt-2" data-action="open-ex-library">+ Exercício</button>` : ''}
           </div>
         `}
       </div>
@@ -626,97 +664,285 @@ function renderSplitDetailView(locKey, split) {
   `;
 }
 
-/* -------------------- RENDER: GRUPO ALONGAMENTOS -------------------- */
-function renderAlongamentoSubTab() {
-  const stretch = state.workout.stretching;
-  const stretchPool = EXERCISE_POOL.filter(p => p.env === 'alongamento');
+/* ==================== TELA UNIFICADA: EXERCÍCIOS (VISUALIZAÇÃO & EDIÇÃO — TUDO FUNDIDO) ==================== */
+function renderUnifiedExercisesItemsHtml() {
+  const q = String(state.ui.exBrowseSearch || '').trim().toLowerCase();
+  const grp = state.ui.exBrowseGroup || 'Todos';
+  const items = EXERCISE_POOL.map(resolvePoolItem).filter(item => {
+    if (grp !== 'Todos' && item.group !== grp) return false;
+    if (!q) return true;
+    const hay = `${item.name} ${item.nameEn || ''} ${(item.aliases || []).join(' ')} ${item.group}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (!items.length) {
+    return `<div class="empty-state-box"><div class="empty-state-title">Nenhum exercício encontrado</div></div>`;
+  }
+
+  return items.map(item => `
+    <article class="ex-visual-card">
+      <button type="button" class="ex-thumb-btn" data-action="pool-demo" data-pid="${esc(item.id)}" aria-label="Ver ${esc(item.name)}">
+        ${renderExerciseThumb(item)}
+      </button>
+      <div class="ex-visual-body">
+        <div class="ex-visual-head">
+          <button type="button" class="ex-title-btn" data-action="pool-demo" data-pid="${esc(item.id)}">
+            <span class="ex-name-pt">${esc(item.name)}</span>
+            ${item.nameEn ? `<span class="ex-name-en">${esc(item.nameEn)}</span>` : ''}
+          </button>
+        </div>
+        <div class="ex-visual-foot">
+          <div class="ex-meta-line"><span class="primary">${esc(item.group || 'Geral')}</span></div>
+          <button type="button" class="btn btn-icon ex-more-btn" data-action="pool-edit-meta" data-pid="${esc(item.id)}" aria-label="Editar exercício">${icon('edit', 13)}</button>
+        </div>
+      </div>
+    </article>
+  `).join('');
+}
+
+function renderUnifiedExercisesScreen() {
+  const grp = state.ui.exBrowseGroup || 'Todos';
+  const q = state.ui.exBrowseSearch || '';
 
   return `
-    <section class="panel panel-hero page-mind-calm page-workout-panel">
+    <section class="panel panel-hero">
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
-          <button type="button" class="btn btn-icon" data-action="workout-close-group" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title">Alongamentos</div>
+          <button type="button" class="btn btn-icon" data-action="workout-view-hub" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+          <div class="sec-title">Exercícios</div>
         </div>
-        <button type="button" class="btn btn-xs btn-cyan" data-action="str-routine-add">+ Rotina</button>
+        <span class="tiny mono muted">${EXERCISE_POOL.length}</span>
       </div>
 
-      <div class="col" style="gap:16px">
-        ${stretch.routines.map(rt => {
-          const pickerOpen = state.ui.stretchPickerRoutineId === rt.id;
-          return `
-            <div class="col" style="gap:8px">
-              <div class="between">
-                <div style="min-width:0">
-                  <strong class="small trunc-1">${esc(rt.name)}</strong>
-                  <span class="tiny dim mono" style="margin-left:6px">${rt.items.length} mov.</span>
-                </div>
-                <div class="row" style="gap:4px;flex-shrink:0">
-                  <button type="button" class="btn btn-xs btn-ghost" data-action="str-toggle-picker" data-rid="${esc(rt.id)}">${pickerOpen ? 'Fechar' : '+ Mov.'}</button>
-                  <button type="button" class="btn btn-xs btn-primary" data-action="str-routine-run" data-id="${esc(rt.id)}">${icon('play', 11)} Seguir</button>
-                </div>
-              </div>
+      <input class="input mb-2" id="ex-browse-search" data-action="ex-browse-search" value="${esc(q)}" placeholder="Buscar exercício ou alongamento...">
 
-              <div class="ex-visual-list">
-                ${rt.items.map(item => {
-                  const nameEn = resolveNameEn(item);
-                  return `
-                    <article class="ex-visual-card">
-                      <button type="button" class="ex-thumb-btn" data-action="str-item-demo" data-rid="${esc(rt.id)}" data-id="${esc(item.id)}" aria-label="Ver ${esc(item.name)}">
-                        ${renderExerciseThumb(item)}
-                      </button>
-                      <div class="ex-visual-body">
-                        <div class="ex-visual-head">
-                          <button type="button" class="ex-title-btn" data-action="str-item-demo" data-rid="${esc(rt.id)}" data-id="${esc(item.id)}">
-                            <span class="ex-name-pt">${esc(item.name)}</span>
-                            ${nameEn ? `<span class="ex-name-en">${esc(nameEn)}</span>` : ''}
-                          </button>
-                        </div>
-                        <div class="ex-visual-foot">
-                          <div class="ex-meta-line"><span class="primary bold">${fmtDurationShort(item.durationSec)}</span></div>
-                          <div class="row" style="gap:2px">
-                            <button type="button" class="btn btn-icon ex-more-btn" data-action="str-item-edit" data-rid="${esc(rt.id)}" data-id="${esc(item.id)}" aria-label="Editar">${icon('edit', 13)}</button>
-                            <button type="button" class="btn btn-icon ex-more-btn danger" data-action="str-item-del" data-rid="${esc(rt.id)}" data-id="${esc(item.id)}" aria-label="Apagar">${icon('trash', 13)}</button>
-                          </div>
-                        </div>
-                      </div>
-                    </article>
-                  `;
-                }).join('') || `<p class="tiny dim">Sem movimentos ainda.</p>`}
-              </div>
+      <div class="notes-tags-strip mb-3">
+        ${POOL_GROUPS.map(g => `
+          <button type="button" class="notes-tag-pill ${grp === g ? 'active' : ''}" data-action="ex-browse-group" data-group="${esc(g)}">${esc(g)}</button>
+        `).join('')}
+      </div>
 
-              ${pickerOpen ? `
-                <div class="col mt-1" style="padding:10px;background:var(--surface-0);border:1px solid var(--border-subtle);border-radius:var(--radius-md);gap:6px">
-                  <div class="between mb-1">
-                    <span class="tiny mono primary">CATÁLOGO DE ALONGAMENTOS</span>
-                    <div class="row" style="gap:4px">
-                      <button type="button" class="btn btn-xs btn-ghost" data-action="str-item-add" data-rid="${esc(rt.id)}">+ Manual</button>
-                      <button type="button" class="btn btn-xs btn-rose" data-action="str-routine-del" data-id="${esc(rt.id)}">Excluir</button>
-                    </div>
-                  </div>
-                  ${stretchPool.map(p => `
-                    <div class="ex-lib-row">
-                      <button type="button" class="ex-lib-thumb-btn" data-action="pool-demo" data-pid="${esc(p.id)}">${renderExerciseThumb(resolvePoolItem(p))}</button>
-                      <div class="flex-1" style="min-width:0">
-                        <div class="small bold trunc-1">${esc(p.name)}</div>
-                        <div class="tiny dim trunc-1">${esc(p.nameEn)}</div>
-                      </div>
-                      <button type="button" class="btn btn-xs btn-primary" data-action="str-pick-from-pool" data-rid="${esc(rt.id)}" data-pid="${esc(p.id)}">+ Add</button>
-                    </div>
-                  `).join('')}
-                </div>
-              ` : ''}
-            </div>
-          `;
-        }).join('')}
+      <div class="ex-visual-list" id="ex-browse-list">
+        ${renderUnifiedExercisesItemsHtml()}
       </div>
     </section>
   `;
 }
 
+/* ==================== TELA DE CONTEÚDOS / REFERÊNCIAS (TREINO) ==================== */
+function renderWorkoutContentsScreen() {
+  const links = state.workout?.contentLinks || [];
+  return `
+    <section class="panel panel-hero">
+      <div class="between mb-3" style="gap:8px">
+        <div class="row" style="gap:8px;min-width:0">
+          <button type="button" class="btn btn-icon" data-action="workout-view-hub" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+          <div class="sec-title">Conteúdos</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" data-action="workout-link-add">+ Conteúdo</button>
+      </div>
+
+      <div class="col" style="gap:8px">
+        ${links.map(item => `
+          <div class="card between" style="padding:10px 12px;gap:10px">
+            <div class="col flex-1" style="gap:2px;min-width:0">
+              <strong class="small trunc-1">${esc(item.title)}</strong>
+              ${item.tag ? `<span class="tiny dim">${esc(item.tag)}</span>` : ''}
+            </div>
+            <div class="row" style="gap:4px;flex-shrink:0">
+              ${safeHref(item.url) ? `<a class="btn btn-xs btn-cyan" href="${esc(safeHref(item.url))}" target="_blank" rel="noopener noreferrer">Abrir ↗</a>` : ''}
+              <button type="button" class="btn btn-icon" data-action="workout-link-edit" data-id="${esc(item.id)}" aria-label="Editar">${icon('edit', 13)}</button>
+              <button type="button" class="btn btn-icon danger" data-action="workout-link-del" data-id="${esc(item.id)}" aria-label="Apagar">${icon('trash', 13)}</button>
+            </div>
+          </div>
+        `).join('') || `
+          <div class="empty-state-box">
+            <div class="empty-state-title">Nenhum conteúdo salvo</div>
+            <button type="button" class="btn btn-sm btn-primary mt-2" data-action="workout-link-add">+ Adicionar referência</button>
+          </div>
+        `}
+      </div>
+    </section>
+  `;
+}
+
+function openWorkoutLinkModal(item, render) {
+  openModal(
+    item ? 'Editar Conteúdo' : 'Novo Conteúdo',
+    `
+      <div class="field"><label class="label">Título</label><input class="input" id="wlk-t" value="${esc(item?.title || '')}" placeholder="Ex: Guia de execução, Vídeo de mobilidade..."></div>
+      <div class="field"><label class="label">Link (URL)</label><input class="input" id="wlk-u" value="${esc(item?.url || '')}" placeholder="https://..."></div>
+      <div class="field mb-0"><label class="label">Categoria (opcional)</label><input class="input" id="wlk-g" value="${esc(item?.tag || '')}" placeholder="Ex: Técnica, Mobilidade, Artigo"></div>
+    `,
+    `<button type="button" class="btn btn-primary" id="wlk-save">Salvar</button>`
+  );
+  document.getElementById('wlk-save').onclick = () => {
+    const title = document.getElementById('wlk-t').value.trim();
+    const url = document.getElementById('wlk-u').value.trim();
+    if (!title) return toast('Informe o título.', 'amber');
+    const data = { title, url, tag: document.getElementById('wlk-g').value.trim() };
+    state.workout.contentLinks = state.workout.contentLinks || [];
+    if (item) Object.assign(item, data);
+    else state.workout.contentLinks.unshift({ id: uid('wlk'), ...data });
+    saveState();
+    closeModal();
+    render();
+    toast('Conteúdo salvo!', 'emerald');
+  };
+}
+
+function openPoolMetaEditModal(pid, render) {
+  const raw = EXERCISE_POOL.find(p => p.id === pid);
+  if (!raw) return;
+  const item = resolvePoolItem(raw);
+  openModal(
+    'Editar Exercício',
+    `
+      <div class="field"><label class="label">Nome</label><input class="input" id="pm-n" value="${esc(item.name || '')}"></div>
+      <div class="field"><label class="label">Grupo</label>
+        <select class="select" id="pm-g">
+          ${POOL_GROUPS.filter(g => g !== 'Todos').map(g => `<option ${item.group === g ? 'selected' : ''}>${g}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field"><label class="label">Observações</label><textarea class="textarea" id="pm-no">${esc(item.note || '')}</textarea></div>
+      <button type="button" class="btn btn-xs btn-cyan" id="pm-gif">${icon('refresh', 12)} Trocar GIF</button>
+    `,
+    `<button type="button" class="btn btn-primary" id="pm-save">Salvar</button>`
+  );
+  document.getElementById('pm-gif').onclick = () => {
+    openRefetchMediaModal(item.name, item.nameEn || item.name, (url) => {
+      state.workout.poolMediaOverrides = state.workout.poolMediaOverrides || {};
+      state.workout.poolMediaOverrides[pid] = url;
+      saveState();
+      render();
+    });
+  };
+  document.getElementById('pm-save').onclick = () => {
+    const name = document.getElementById('pm-n').value.trim() || raw.name;
+    const group = document.getElementById('pm-g').value || raw.group;
+    const note = document.getElementById('pm-no').value.trim();
+    state.workout.poolCustomMeta = state.workout.poolCustomMeta || {};
+    state.workout.poolCustomMeta[pid] = { name, group, note };
+    saveState();
+    closeModal();
+    render();
+    toast('Exercício atualizado!', 'emerald');
+  };
+}
+
+/* ==================== DRAG & DROP DE EXERCÍCIOS (MODO LÁPIS) ==================== */
+export function hydrateTreinoView(mainEl, render) {
+  const list = mainEl?.querySelector?.('#ex-visual-list[data-edit="1"]');
+  if (!list || list.dataset.dndReady) return;
+  list.dataset.dndReady = '1';
+
+  const locKey = list.dataset.loc;
+  const sid = list.dataset.sid;
+  const reorder = (fromId, toId) => {
+    if (!fromId || !toId || fromId === toId) return;
+    const split = getSplitByLocAndId(locKey, sid);
+    if (!split) return;
+    const i = split.exercises.findIndex(x => x.id === fromId);
+    const j = split.exercises.findIndex(x => x.id === toId);
+    if (i < 0 || j < 0) return;
+    const [moved] = split.exercises.splice(i, 1);
+    split.exercises.splice(j, 0, moved);
+    saveState();
+    haptic('light');
+    playSfx('swipe');
+    render();
+  };
+
+  let dragId = null;
+  list.addEventListener('dragstart', (e) => {
+    const card = e.target.closest('.ex-visual-card[data-ex-id]');
+    if (!card) return;
+    dragId = card.dataset.exId;
+    card.classList.add('dragging');
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', dragId);
+    }
+  });
+  list.addEventListener('dragover', (e) => {
+    const card = e.target.closest('.ex-visual-card[data-ex-id]');
+    if (!card || !dragId || card.dataset.exId === dragId) return;
+    e.preventDefault();
+    list.querySelectorAll('.ex-visual-card.drag-over').forEach(el => el.classList.remove('drag-over'));
+    card.classList.add('drag-over');
+  });
+  list.addEventListener('drop', (e) => {
+    const card = e.target.closest('.ex-visual-card[data-ex-id]');
+    if (!card || !dragId) return;
+    e.preventDefault();
+    const targetId = card.dataset.exId;
+    list.querySelectorAll('.dragging, .drag-over').forEach(el => el.classList.remove('dragging', 'drag-over'));
+    reorder(dragId, targetId);
+    dragId = null;
+  });
+  list.addEventListener('dragend', () => {
+    dragId = null;
+    list.querySelectorAll('.dragging, .drag-over').forEach(el => el.classList.remove('dragging', 'drag-over'));
+  });
+
+  // Mobile touch drag & drop (toque longo 280ms)
+  let holdTimer = null;
+  let touchDragId = null;
+  let touchHoverId = null;
+  let startX = 0;
+  let startY = 0;
+  const clearTouch = () => {
+    if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+    touchDragId = null;
+    touchHoverId = null;
+    list.querySelectorAll('.dragging, .drag-over').forEach(el => el.classList.remove('dragging', 'drag-over'));
+  };
+  list.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    const card = e.target.closest('.ex-visual-card[data-ex-id]');
+    if (!card) return;
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    const id = card.dataset.exId;
+    holdTimer = setTimeout(() => {
+      touchDragId = id;
+      card.classList.add('dragging');
+      haptic('medium');
+      playSfx('tap_primary');
+    }, 280);
+  }, { passive: true });
+  list.addEventListener('touchmove', (e) => {
+    const t = e.touches?.[0];
+    if (!t) return;
+    if (!touchDragId) {
+      if (holdTimer && (Math.abs(t.clientX - startX) > 8 || Math.abs(t.clientY - startY) > 8)) {
+        clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+      return;
+    }
+    const over = document.elementFromPoint(t.clientX, t.clientY)?.closest?.('.ex-visual-card[data-ex-id]');
+    list.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+    if (over && over.dataset.exId !== touchDragId) {
+      touchHoverId = over.dataset.exId;
+      over.classList.add('drag-over');
+    } else {
+      touchHoverId = null;
+    }
+  }, { passive: true });
+  list.addEventListener('touchend', () => {
+    if (touchDragId && touchHoverId && touchDragId !== touchHoverId) {
+      reorder(touchDragId, touchHoverId);
+    }
+    clearTouch();
+  }, { passive: true });
+  list.addEventListener('touchcancel', clearTouch, { passive: true });
+}
+
 export function renderTreino() {
   const ctx = getOpenWorkoutContext();
-  if (ctx.view === 'stretch') return renderAlongamentoSubTab();
+  if (ctx.view === 'exercises') return renderUnifiedExercisesScreen();
+  if (ctx.view === 'contents') return renderWorkoutContentsScreen();
   if (ctx.view === 'split' && ctx.split) return renderSplitDetailView(ctx.locKey, ctx.split);
   if (ctx.view === 'group' && ctx.locKey) return renderGroupDetailView(ctx.locKey);
   return renderWorkoutHub();
@@ -1185,8 +1411,9 @@ const CLICK_ACTIONS = {
   'workout-open-group': (el, render) => {
     const grp = el.dataset.group || 'academia';
     state.ui.openWorkoutGroupId = grp;
-    state.ui.openWorkoutLoc = grp === 'alongamento' ? 'alongamento' : '';
+    state.ui.openWorkoutLoc = '';
     state.ui.openWorkoutSplitId = '';
+    state.ui.workoutView = '';
     haptic('light');
     playSfx('click');
     render();
@@ -1464,6 +1691,54 @@ const CLICK_ACTIONS = {
     const { ex } = findSplitAndExercise(el.dataset.id);
     if (ex) openLoadLogModal(ex, render);
   },
+  'workout-toggle-edit': (_, render) => {
+    state.ui.workoutEditMode = !state.ui.workoutEditMode;
+    playSfx(state.ui.workoutEditMode ? 'toggle_on' : 'toggle_off');
+    haptic('light');
+    render();
+  },
+  'workout-open-exercises': (_, render) => {
+    state.ui.workoutView = 'exercises';
+    state.ui.workoutEditMode = false;
+    playSfx('tap_soft');
+    render();
+  },
+  'workout-open-contents': (_, render) => {
+    state.ui.workoutView = 'contents';
+    state.ui.workoutEditMode = false;
+    playSfx('tap_soft');
+    render();
+  },
+  'workout-view-hub': (_, render) => {
+    state.ui.workoutView = '';
+    playSfx('tap_soft');
+    render();
+  },
+  'ex-browse-group': (el, render) => {
+    state.ui.exBrowseGroup = el.dataset.group || 'Todos';
+    playSfx('tap_soft');
+    render();
+  },
+  'pool-edit-meta': (el, render) => openPoolMetaEditModal(el.dataset.pid, render),
+  'workout-link-add': (_, render) => openWorkoutLinkModal(null, render),
+  'workout-link-edit': (el, render) => {
+    const it = (state.workout?.contentLinks || []).find(x => x.id === el.dataset.id);
+    if (it) openWorkoutLinkModal(it, render);
+  },
+  'workout-link-del': (el, render) => {
+    const list = state.workout?.contentLinks || [];
+    const idx = list.findIndex(x => x.id === el.dataset.id);
+    if (idx < 0) return;
+    const [removed] = list.splice(idx, 1);
+    haptic('warning');
+    saveState();
+    render();
+    toastUndo(`"${removed.title}" removido`, () => {
+      list.splice(Math.min(idx, list.length), 0, removed);
+      saveState();
+      render();
+    });
+  },
   /* --- Alongamento --- */
   'str-toggle-picker': (el, render) => {
     state.ui.stretchPickerRoutineId = state.ui.stretchPickerRoutineId === el.dataset.rid ? '' : el.dataset.rid;
@@ -1526,6 +1801,15 @@ export function handleTreinoChange(act, el, render) {
 }
 
 export function handleTreinoInput(act, el) {
+  if (act === 'ex-browse-search') {
+    state.ui.exBrowseSearch = el.value;
+    const list = document.getElementById('ex-browse-list');
+    if (list) {
+      list.innerHTML = renderUnifiedExercisesItemsHtml();
+      hydrateVisibleExerciseGifs(list);
+    }
+    return true;
+  }
   if (act !== 'pool-search') return false;
   state.ui.poolSearch = el.value;
   const list = document.getElementById('pool-inline-list');

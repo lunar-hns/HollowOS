@@ -23,7 +23,7 @@ import { renderNoticiasSection, handleNoticiasClick, startDailyNewsScheduler } f
 import { handleSaudeClick } from './modules/saude.js';
 import { renderDieta, handleDietaClick, handleDietaChange, handleDietaInput } from './modules/dieta.js';
 import { renderEstudos, hydrateStudyPomodoro, handleEstudosClick, handleEstudosChange } from './modules/estudos.js';
-import { renderTreino, handleTreinoClick, handleTreinoChange, handleTreinoInput } from './modules/treino.js';
+import { renderTreino, hydrateTreinoView, handleTreinoClick, handleTreinoChange, handleTreinoInput } from './modules/treino.js';
 import { hydrateVisibleExerciseGifs } from './services/exerciseDemos.js';
 import { renderMente, handleMenteClick } from './modules/mente.js';
 import { renderDiario, hydrateDiaryView, handleDiarioClick, handleDiarioChange, handleDiarioInput } from './modules/diario.js';
@@ -56,7 +56,6 @@ function renderTopActions() {
   if (!bar) return;
   const playing = isMusicPlaying();
   bar.innerHTML = `
-    <button type="button" class="btn btn-ghost btn-sm top-act-btn" data-action="open-session-picker" aria-label="Iniciar sessão" title="Sessões guiadas">${icon('play', 14)} <span class="hide-md">Sessão</span></button>
     <button type="button" class="btn btn-ghost btn-sm top-act-btn music-pill-btn" data-action="open-music-modal" aria-label="Som e música" title="Som & Música">
       <span id="top-music-eq" class="eq-bars ${playing ? 'playing primary' : ''}" aria-hidden="true"><span></span><span></span><span></span></span>
       <span class="hide-md">Som</span>
@@ -349,36 +348,29 @@ function getFabActions() {
   }
 
   if (tab === '04') {
+    if (state.ui.workoutEditMode || state.ui.workoutView === 'exercises') return [];
+    if (state.ui.workoutView === 'contents') {
+      return [{ action: 'workout-link-add', label: 'Novo conteúdo', ico: 'link', tone: 'accent' }];
+    }
     const openGroup = state.ui.openWorkoutGroupId || '';
     const openLoc = state.ui.openWorkoutLoc || '';
     const openSid = state.ui.openWorkoutSplitId || '';
-    if (openGroup === 'alongamento' || openLoc === 'alongamento') {
-      return [
-        { action: 'str-routine-add', label: 'Nova rotina', ico: 'activity', tone: 'accent' },
-        { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'violet' },
-        { action: 'sleep-log-open', label: 'Registrar sono', ico: 'moon', tone: 'cyan' }
-      ];
-    }
     if (openLoc && openSid) {
       return [
-        { action: 'open-ex-library', label: 'Biblioteca de exercícios', ico: 'dumbbell', tone: 'accent' },
-        { action: 'ex-add', label: 'Exercício manual', ico: 'plus', tone: 'cyan' },
-        { action: 'workout-start-open', label: 'Começar treino', ico: 'play', tone: 'amber' },
+        { action: 'workout-start-open', label: 'Começar treino', ico: 'play', tone: 'accent' },
         { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'violet' }
       ];
     }
     if (openGroup) {
       return [
-        { action: 'split-add', label: 'Novo treino neste grupo', ico: 'dumbbell', tone: 'accent', dataset: { loc: openGroup } },
-        { action: 'workout-start-today', label: 'Treino de hoje', ico: 'play', tone: 'amber' },
+        { action: 'workout-start-today', label: 'Treino de hoje', ico: 'play', tone: 'accent' },
         { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'violet' }
       ];
     }
     return [
-      { action: 'workout-group-add', label: 'Novo grupo de treino', ico: 'layers', tone: 'accent' },
-      { action: 'workout-start-today', label: 'Começar treino de hoje', ico: 'play', tone: 'amber' },
-      { action: 'workout-open-stretch', label: 'Alongamentos', ico: 'activity', tone: 'violet' },
-      { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'cyan' }
+      { action: 'workout-start-today', label: 'Começar treino de hoje', ico: 'play', tone: 'accent' },
+      { action: 'workout-open-exercises', label: 'Exercícios', ico: 'dumbbell', tone: 'cyan' },
+      { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'violet' }
     ];
   }
 
@@ -526,7 +518,7 @@ export function render() {
       : state.activeTab === '03'
         ? `${state.ui.activeCourseId || ''}`
         : state.activeTab === '04'
-          ? `${state.ui.openWorkoutGroupId || ''}:${state.ui.openWorkoutLoc || ''}:${state.ui.openWorkoutSplitId || ''}`
+          ? `${state.ui.workoutView || ''}:${state.ui.openWorkoutGroupId || ''}:${state.ui.openWorkoutLoc || ''}:${state.ui.openWorkoutSplitId || ''}`
           : state.activeTab === '05'
             ? `${state.ui.diaryView || 'shelf'}:${state.ui.openDiaryBookId || ''}:${state.ui.openDiaryEntryId || ''}`
             : state.activeTab === '06'
@@ -542,6 +534,7 @@ export function render() {
     hydrateVisibleExerciseGifs(main);
     hydrateDiaryView(main, render);
     if (state.activeTab === '03') hydrateStudyPomodoro(render);
+    if (state.activeTab === '04') hydrateTreinoView(main, render);
 
     if (!isSameTab) {
       lastRenderedTabKey = tabKey;
@@ -1057,6 +1050,9 @@ function resetAllSubViews() {
   state.ui.openWorkoutGroupId = '';
   state.ui.openWorkoutLoc = '';
   state.ui.openWorkoutSplitId = '';
+  state.ui.workoutView = '';
+  state.ui.workoutEditMode = false;
+  state.ui.dietEditMode = false;
   state.ui.diaryView = 'shelf';
   state.ui.openDiaryBookId = '';
   state.ui.openDiaryEntryId = '';
@@ -1146,6 +1142,12 @@ function handleHardwareBack() {
 
   // 04: Treino
   if (tab === '04') {
+    if (state.ui.workoutView) {
+      state.ui.workoutView = '';
+      playSfx('tap_soft');
+      render();
+      return true;
+    }
     if (state.ui.openWorkoutSplitId) {
       state.ui.openWorkoutSplitId = '';
       state.ui.openWorkoutLoc = '';
@@ -1154,7 +1156,7 @@ function handleHardwareBack() {
       render();
       return true;
     }
-    if (state.ui.openWorkoutGroupId || state.ui.openWorkoutLoc === 'alongamento') {
+    if (state.ui.openWorkoutGroupId) {
       state.ui.openWorkoutGroupId = '';
       state.ui.openWorkoutLoc = '';
       playSfx('tap_soft');

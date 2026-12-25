@@ -249,7 +249,7 @@ export function normalizeState(parsed) {
   const customLocations = {};
   if (migrated.workout?.locations && typeof migrated.workout.locations === 'object') {
     Object.entries(migrated.workout.locations).forEach(([k, v]) => {
-      if (!['academia', 'casa', 'praca'].includes(k) && v && typeof v === 'object') {
+      if (!['academia', 'casa', 'praca', 'alongamento'].includes(k) && v && typeof v === 'object') {
         customLocations[k] = {
           label: v.label || k,
           subtitle: v.subtitle || '',
@@ -261,10 +261,51 @@ export function normalizeState(parsed) {
     });
   }
 
+  const migratedCasa = migrated.workout?.locations?.casa ? { ...migrated.workout.locations.casa } : {};
+  if (migratedCasa.label === 'Casa (Sem Equipamentos)' || migratedCasa.label === 'Casa') {
+    migratedCasa.label = 'Sem Equipamento';
+  }
+  const migratedPraca = migrated.workout?.locations?.praca ? { ...migrated.workout.locations.praca } : {};
+  if (migratedPraca.label === 'Praça (Calistenia)' || migratedPraca.label === 'Praça') {
+    migratedPraca.label = 'Calistênicos';
+  }
+
+  // Migra alongamentos antigos (stretching.routines) para o grupo normal locations.alongamento se ainda não existir
+  let migratedAlongamento = migrated.workout?.locations?.alongamento || null;
+  if (!migratedAlongamento && Array.isArray(migrated.workout?.stretching?.routines) && migrated.workout.stretching.routines.length) {
+    migratedAlongamento = {
+      ...defaults.workout.locations.alongamento,
+      splits: migrated.workout.stretching.routines.map((rt, idx) => ({
+        id: rt.id || `sp_al_${idx}`,
+        name: rt.name || 'Alongamento',
+        coverTone: idx % 2 === 0 ? 'amber' : 'emerald',
+        exercises: (rt.items || []).map(it => ({
+          id: it.id || `ex_al_${Math.random().toString(36).slice(2, 6)}`,
+          name: it.name || 'Movimento',
+          nameEn: it.nameEn || '',
+          group: 'Alongamento',
+          sets: 2,
+          reps: it.durationSec ? `${it.durationSec}s` : '45s',
+          restSec: 15,
+          note: it.note || '',
+          load: 'Peso corporal',
+          demoKey: it.demoKey || 'stretch',
+          fdbId: it.fdbId || '',
+          mediaUrl: it.mediaUrl || '',
+          history: []
+        }))
+      }))
+    };
+  }
+
   const workout = {
     poolMediaOverrides: migrated.workout?.poolMediaOverrides || {},
+    poolCustomMeta: migrated.workout?.poolCustomMeta || {},
     gifCache: migrated.workout?.gifCache || {},
     mediaMigratedV3: !!migrated.workout?.mediaMigratedV3,
+    contentLinks: Array.isArray(migrated.workout?.contentLinks)
+      ? migrated.workout.contentLinks
+      : defaults.workout.contentLinks,
     weekSchedule: {
       ...defaults.workout.weekSchedule,
       ...(migrated.workout?.weekSchedule || {})
@@ -284,11 +325,15 @@ export function normalizeState(parsed) {
       },
       casa: {
         ...defaults.workout.locations.casa,
-        ...(migrated.workout?.locations?.casa || {})
+        ...migratedCasa
       },
       praca: {
         ...defaults.workout.locations.praca,
-        ...(migrated.workout?.locations?.praca || {})
+        ...migratedPraca
+      },
+      alongamento: {
+        ...defaults.workout.locations.alongamento,
+        ...(migratedAlongamento || {})
       },
       ...customLocations
     }
@@ -432,6 +477,7 @@ export function normalizeState(parsed) {
       ...defaults.diet,
       ...(migrated.diet || {}),
       targets: { ...defaults.diet.targets, ...(migrated.diet?.targets || {}) },
+      contentLinks: Array.isArray(migrated.diet?.contentLinks) ? migrated.diet.contentLinks : [],
       bioimpedance: Array.isArray(migrated.diet?.bioimpedance) ? migrated.diet.bioimpedance : [],
       weekPlan,
       meals: Array.isArray(migrated.diet?.meals) && migrated.diet.meals.length

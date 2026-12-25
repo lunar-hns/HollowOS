@@ -8000,3 +8000,184 @@ body:has(.kitchen-overlay:not(.hidden)) .fab-backdrop {
   color: var(--accent);
   background: var(--accent-soft);
 }
+
+/* ==================== BOTÃO LITE BRILHANDO AMARELO ==================== */
+.lite-glow-btn {
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--muted);
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.25s ease;
+}
+
+.lite-glow-btn.active {
+  background: rgba(251, 191, 36, 0.2);
+  border-color: #fbbf24;
+  color: #fbbf24;
+  font-weight: 700;
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.45), inset 0 0 8px rgba(251, 191, 36, 0.16);
+}
+
+/* ==================== CARDS DE ROTINA REFINADOS (3 VISÍVEIS, DESLIZÁVEIS) ==================== */
+.rt-pill-card {
+  flex: 0 0 calc((100% - 16px) / 3);
+  min-width: 102px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 11px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform 0.12s ease;
+}
+
+.rt-pill-card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-3);
+}
+
+.rt-pill-card:active {
+  transform: scale(0.975);
+}
+
+.rt-pill-card.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 65%, var(--surface-2));
+}
+
+.rt-pill-card.is-done {
+  border-color: var(--accent-line);
+}
+
+.rt-pill-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.rt-pill-ico {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--surface-1);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rt-pill-card.active .rt-pill-ico,
+.rt-pill-card.is-done .rt-pill-ico {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.rt-pill-cnt {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.rt-pill-card.is-done .rt-pill-cnt {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.rt-pill-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rt-pill-bar {
+  height: 3px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+
+.rt-pill-bar > i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+/* ==================== BOLHAS DE CUIDADO ESTILO DIGIMON (TAREFAS) ==================== */
+@keyframes careFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+.care-alerts-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.care-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px 5px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  animation: careFloat 2.6s ease-in-out infinite;
+  transition: transform 0.14s ease, border-color 0.15s ease;
+}
+
+.care-bubble:active {
+  transform: scale(0.94);
+}
+
+.care-bubble.tone-rose { border-color: rgba(251, 113, 133, 0.45); background: rgba(251, 113, 133, 0.12); color: #fb7185; }
+.care-bubble.tone-amber { border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.12); color: #fbbf24; }
+.care-bubble.tone-cyan { border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.12); color: #38bdf8; }
+.care-bubble.tone-violet { border-color: rgba(192, 132, 252, 0.45); background: rgba(192, 132, 252, 0.12); color: #c084fc; }
+.care-bubble.tone-accent { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); }
+
+.care-bubble-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.care-bubble-cnt {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==================== DRAG & DROP DE EXERCÍCIOS (MODO EDIÇÃO TREINO) ==================== */
+.ex-visual-card.is-editing {
+  border-style: dashed;
+  border-color: var(--border-strong);
+  cursor: grab;
+}
+
+.ex-visual-card.dragging {
+  opacity: 0.45;
+  transform: scale(0.98);
+}
+
+.ex-visual-card.drag-over {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}

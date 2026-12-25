@@ -1,5 +1,5 @@
 import { state, saveState } from '../state.js';
-import { DAYS_PT, uid, esc, todayISO, todayDayPT, fmtShortDate, nowHHMM, plural, safeCopy, toast, toastUndo, dispatchAction } from '../utils.js';
+import { DAYS_PT, uid, esc, safeHref, todayISO, todayDayPT, fmtShortDate, nowHHMM, plural, safeCopy, toast, toastUndo, dispatchAction } from '../utils.js';
 import { openModal, closeModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { reflectSyncToTasks } from '../services/sync.js';
@@ -498,6 +498,7 @@ function renderTodaySubTab() {
   const allMealsDone = state.diet.meals.length > 0 && doneCount >= state.diet.meals.length;
   const consumedNut = sumNutrition(doneMeals.map(estimateMealNutrition));
   const titleLabel = `${todayDay} · ${doneCount}/${state.diet.meals.length}`;
+  const editMode = !!state.ui.dietEditMode;
 
   return `
     <section class="panel panel-hero page-diet-panel page-diet-luminous">
@@ -505,6 +506,17 @@ function renderTodaySubTab() {
         <div class="row" style="gap:8px;min-width:0">
           <div class="sec-title">Dieta</div>
           <span class="${allMealsDone ? 'done-pill' : 'badge'}" id="diet-done-kicker">${allMealsDone ? 'Concluído ✓' : `${doneCount}/${state.diet.meals.length}`}</span>
+        </div>
+        <div class="row" style="gap:6px;flex-shrink:0">
+          ${editMode ? `<button type="button" class="btn btn-xs btn-primary" data-action="meal-add">+ Refeição</button>` : ''}
+          <button
+            type="button"
+            class="btn btn-icon edit-pencil-btn ${editMode ? 'active' : ''}"
+            data-action="diet-toggle-edit"
+            aria-pressed="${editMode}"
+            aria-label="Modo edição"
+            title="Editar"
+          >${icon('edit', 15)}</button>
         </div>
       </div>
 
@@ -514,7 +526,6 @@ function renderTodaySubTab() {
 
       <div class="between mb-2">
         <span class="label mb-0">Refeições de Hoje</span>
-        <button type="button" class="btn btn-xs btn-ghost" data-action="meal-add">+ Refeição</button>
       </div>
 
       <div class="diet-meal-list">
@@ -561,7 +572,12 @@ function renderTodaySubTab() {
               </button>
 
               <div class="diet-meal-side">
-                <button type="button" class="btn btn-icon" data-action="meal-swap-sheet" data-id="${esc(meal.id)}" aria-label="Editar alimentos">${icon('plus', 14)}</button>
+                ${editMode ? `
+                  <button type="button" class="btn btn-icon" data-action="meal-edit" data-id="${esc(meal.id)}" aria-label="Editar refeição">${icon('edit', 13)}</button>
+                  <button type="button" class="btn btn-icon danger" data-action="meal-del" data-id="${esc(meal.id)}" aria-label="Remover refeição">${icon('trash', 13)}</button>
+                ` : `
+                  <button type="button" class="btn btn-icon" data-action="meal-swap-sheet" data-id="${esc(meal.id)}" aria-label="Editar alimentos">${icon('plus', 14)}</button>
+                `}
               </div>
             </article>
           `;
@@ -591,16 +607,86 @@ function renderTodaySubTab() {
           </span>
         </button>
 
-        <button type="button" class="hub-tile" data-action="diet-open-generator">
+        <button type="button" class="hub-tile" data-action="diet-sub" data-sub="conteudos">
+          <span class="hub-tile-ico">${icon('link', 15)}</span>
+          <span class="hub-tile-body">
+            <span class="hub-tile-title">Conteúdos</span>
+          </span>
+        </button>
+
+        <button type="button" class="hub-tile hub-tile-wide" data-action="diet-open-generator">
           <span class="hub-tile-ico">${icon('sparkles', 15)}</span>
           <span class="hub-tile-body">
             <span class="hub-tile-title">Gerar Plano</span>
           </span>
+          <span class="dim" style="margin-left:auto">${icon('chevronRight', 14)}</span>
         </button>
       </div>
     </section>
     ${renderBodyStreakWidget('diet')}
   `;
+}
+
+/* ==================== SUB-ABA: CONTEÚDOS / REFERÊNCIAS (DIETA) ==================== */
+function renderDietContentsSubTab() {
+  const links = state.diet?.contentLinks || [];
+  return `
+    <section class="panel panel-hero">
+      <div class="between mb-3" style="gap:8px">
+        <div class="row" style="gap:8px;min-width:0">
+          <button type="button" class="btn btn-icon" data-action="diet-sub" data-sub="today" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+          <div class="sec-title">Conteúdos</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" data-action="diet-link-add">+ Conteúdo</button>
+      </div>
+
+      <div class="col" style="gap:8px">
+        ${links.map(item => `
+          <div class="card between" style="padding:10px 12px;gap:10px">
+            <div class="col flex-1" style="gap:2px;min-width:0">
+              <strong class="small trunc-1">${esc(item.title)}</strong>
+              ${item.tag ? `<span class="tiny dim">${esc(item.tag)}</span>` : ''}
+            </div>
+            <div class="row" style="gap:4px;flex-shrink:0">
+              ${safeHref(item.url) ? `<a class="btn btn-xs btn-cyan" href="${esc(safeHref(item.url))}" target="_blank" rel="noopener noreferrer">Abrir ↗</a>` : ''}
+              <button type="button" class="btn btn-icon" data-action="diet-link-edit" data-id="${esc(item.id)}" aria-label="Editar">${icon('edit', 13)}</button>
+              <button type="button" class="btn btn-icon danger" data-action="diet-link-del" data-id="${esc(item.id)}" aria-label="Apagar">${icon('trash', 13)}</button>
+            </div>
+          </div>
+        `).join('') || `
+          <div class="empty-state-box">
+            <div class="empty-state-title">Nenhum conteúdo salvo</div>
+            <button type="button" class="btn btn-sm btn-primary mt-2" data-action="diet-link-add">+ Adicionar referência</button>
+          </div>
+        `}
+      </div>
+    </section>
+  `;
+}
+
+function openDietLinkModal(item, render) {
+  openModal(
+    item ? 'Editar Conteúdo' : 'Novo Conteúdo',
+    `
+      <div class="field"><label class="label">Título</label><input class="input" id="dlk-t" value="${esc(item?.title || '')}" placeholder="Ex: Receita proteica, Artigo de nutrição..."></div>
+      <div class="field"><label class="label">Link (URL)</label><input class="input" id="dlk-u" value="${esc(item?.url || '')}" placeholder="https://..."></div>
+      <div class="field mb-0"><label class="label">Categoria (opcional)</label><input class="input" id="dlk-g" value="${esc(item?.tag || '')}" placeholder="Ex: Receita, Artigo, Vídeo"></div>
+    `,
+    `<button type="button" class="btn btn-primary" id="dlk-save">Salvar</button>`
+  );
+  document.getElementById('dlk-save').onclick = () => {
+    const title = document.getElementById('dlk-t').value.trim();
+    const url = document.getElementById('dlk-u').value.trim();
+    if (!title) return toast('Informe o título.', 'amber');
+    const data = { title, url, tag: document.getElementById('dlk-g').value.trim() };
+    state.diet.contentLinks = state.diet.contentLinks || [];
+    if (item) Object.assign(item, data);
+    else state.diet.contentLinks.unshift({ id: uid('dlk'), ...data });
+    saveState();
+    closeModal();
+    render();
+    toast('Conteúdo salvo!', 'emerald');
+  };
 }
 
 /* ==================== SUB-ABA 2: SEMANA (DIA A DIA LIMPO SEM 7 COLUNAS ESPREMIDAS) ==================== */
@@ -965,6 +1051,7 @@ export function renderDieta() {
   if (rawSub === 'cardapio' || rawSub === 'recipes') return renderCardapioSubTab('');
   if (rawSub === 'plan' || rawSub === 'week') return renderPlanSubTab('');
   if (rawSub === 'prep') return renderPrepSubTab('');
+  if (rawSub === 'conteudos') return renderDietContentsSubTab();
   return renderTodaySubTab();
 }
 
@@ -1853,6 +1940,31 @@ const CLICK_ACTIONS = {
       return;
     }
     render();
+  },
+  'diet-toggle-edit': (_, render) => {
+    state.ui.dietEditMode = !state.ui.dietEditMode;
+    playSfx(state.ui.dietEditMode ? 'toggle_on' : 'toggle_off');
+    haptic('light');
+    render();
+  },
+  'diet-link-add': (_, render) => openDietLinkModal(null, render),
+  'diet-link-edit': (el, render) => {
+    const it = (state.diet?.contentLinks || []).find(x => x.id === el.dataset.id);
+    if (it) openDietLinkModal(it, render);
+  },
+  'diet-link-del': (el, render) => {
+    const list = state.diet?.contentLinks || [];
+    const idx = list.findIndex(x => x.id === el.dataset.id);
+    if (idx < 0) return;
+    const [removed] = list.splice(idx, 1);
+    haptic('warning');
+    saveState();
+    render();
+    toastUndo(`"${removed.title}" removido`, () => {
+      list.splice(Math.min(idx, list.length), 0, removed);
+      saveState();
+      render();
+    });
   },
   'meal-add': (_, render) => openMealModal(null, render),
   'meal-edit': (el, render) => openMealModal(state.diet.meals.find(x => x.id === el.dataset.id), render),

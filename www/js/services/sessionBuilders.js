@@ -55,9 +55,10 @@ export const GUIDED_MEDITATIONS = [
 ];
 
 export const LOC_META = {
-  academia: { label: 'Academia', short: 'Academia', tag: 'ABC 3×1 · Laércio' },
-  casa: { label: 'Casa', short: 'Casa', tag: 'Sem Equipamentos' },
-  praca: { label: 'Praça', short: 'Praça', tag: 'Calistenia' },
+  academia: { label: 'Academia', short: 'Academia', tag: 'ABC 3×1' },
+  casa: { label: 'Sem Equipamento', short: 'Sem Equipamento', tag: 'Peso Corporal' },
+  praca: { label: 'Calistênicos', short: 'Calistênicos', tag: 'Barras & Paralelas' },
+  alongamento: { label: 'Alongamento', short: 'Alongamento', tag: 'Mobilidade' },
   off: { label: 'Descanso (Off)', short: 'Descanso', tag: 'Recuperação' }
 };
 

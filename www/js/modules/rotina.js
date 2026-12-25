@@ -176,32 +176,95 @@ function renderDynamicTaskRow(it, isDone = false) {
   });
 }
 
-/* -------------------- PAINEL DE TAREFAS (AVULSAS + RECORRENTES + ITENS FORA DA ROTINA) -------------------- */
+/* -------------------- PAINEL DE TAREFAS (COM ALERTAS ESTILO DIGIMON, SEM ÁGUA/SONO/TREINO/DIETA) -------------------- */
+function getEligibleDynamicTasks(dayKey, today) {
+  // Inclui tudo (mesmo se estiver em rotina), mas EXCLUI água, sono, treino e dieta (já estão no widget Hoje)
+  return getTodayDynamicItems(dayKey, today).filter(
+    it => it.kind !== 'workout' && it.kind !== 'meal'
+  );
+}
+
+function renderCareAlertsStrip(pendingDynamic, nextProjectActions) {
+  const medsPending = pendingDynamic.filter(i => i.kind === 'med');
+  const maintPending = pendingDynamic.filter(i => i.kind === 'maint');
+  const studyPending = pendingDynamic.filter(i => i.kind === 'study' || i.kind === 'hobby');
+  const newsPending = pendingDynamic.filter(i => i.kind === 'news');
+
+  const bubbles = [];
+  if (medsPending.length) {
+    bubbles.push({
+      ico: 'heart',
+      label: 'Saúde',
+      count: medsPending.length,
+      tone: 'rose',
+      attrs: `data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="cuidados"`
+    });
+  }
+  if (maintPending.length) {
+    bubbles.push({
+      ico: 'shield',
+      label: 'Cuidados',
+      count: maintPending.length,
+      tone: 'amber',
+      attrs: `data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="cuidados"`
+    });
+  }
+  if (studyPending.length) {
+    bubbles.push({
+      ico: 'book',
+      label: 'Estudo',
+      count: studyPending.length,
+      tone: 'cyan',
+      attrs: `data-action="switch-tab" data-tab="03"`
+    });
+  }
+  if (newsPending.length) {
+    bubbles.push({
+      ico: 'globe',
+      label: 'Notícias',
+      count: newsPending.length,
+      tone: 'violet',
+      attrs: `data-action="routine-sub" data-sub="noticias"`
+    });
+  }
+  if (nextProjectActions.length) {
+    bubbles.push({
+      ico: 'folder',
+      label: 'Projetos',
+      count: nextProjectActions.length,
+      tone: 'accent',
+      attrs: `data-action="switch-tab" data-tab="06"`
+    });
+  }
+
+  if (!bubbles.length) return '';
+
+  return `
+    <div class="care-alerts-strip" role="region" aria-label="Avisos pendentes">
+      ${bubbles.map(b => `
+        <button type="button" class="care-bubble tone-${b.tone}" ${b.attrs} title="${esc(b.label)} (${b.count})">
+          <span class="care-bubble-ico">${icon(b.ico, 14)}</span>
+          <span class="care-bubble-cnt">${b.count}</span>
+        </button>
+      `).join('')}
+    </div>
+  `;
+}
+
 function renderOutOfRoutineRadar(today) {
   const dayKey = todayDayPT();
-  const allDynamic = getTodayDynamicItems(dayKey, today);
+  const allDynamic = getEligibleDynamicTasks(dayKey, today);
   const showDone = !!state.ui.showCompletedTasksToday;
 
-  // Tarefas avulsas / recorrentes fora da rotina
+  // Tarefas avulsas / recorrentes
   const activeStandalone = (state.standaloneTasks || []).filter(t => isStandaloneTaskActiveToday(t, dayKey, today));
   const pendingStandalone = activeStandalone.filter(t => !isStandaloneTaskDoneToday(t, today));
   const doneStandalone = activeStandalone.filter(t => isStandaloneTaskDoneToday(t, today));
 
-  // Só mostra no topo o que está FORA de qualquer rotina hoje!
-  const unroutedPending = allDynamic.filter(it => !it.assignment.routineId && !it.done);
-  const unroutedDone = allDynamic.filter(it => !it.assignment.routineId && !!it.done);
+  const filteredPending = allDynamic.filter(it => !it.done);
+  const unroutedDone = allDynamic.filter(it => !!it.done);
 
-  // Evita poluir com todas as 4 refeições de uma vez — mostra só a próxima refeição não encaixada
-  let mealShown = false;
-  const filteredPending = unroutedPending.filter(it => {
-    if (it.kind === 'meal') {
-      if (mealShown) return false;
-      mealShown = true;
-    }
-    return true;
-  });
-
-  // Próximas ações APENAS de projetos rastreados pelo sino (opt-in)
+  // Próximas ações de projetos rastreados pelo sino (opt-in)
   const nextProjectActions = [];
   const doneProjectActionsToday = [];
   (state.projects || []).filter(p => p.status === 'Ativo' && !!p.tracked).forEach(p => {
@@ -221,7 +284,6 @@ function renderOutOfRoutineRadar(today) {
   // Itens da Estante rastreados pelo sino (opt-in)
   const trackedMedia = (state.vida?.mediaItems || []).filter(m => !!m.tracked && m.status !== 'Concluído');
 
-  const routedCount = allDynamic.filter(it => !!it.assignment.routineId).length;
   const totalItems = pendingStandalone.length + filteredPending.length + nextProjectActions.length + trackedMedia.length;
   const doneCount = doneStandalone.length + unroutedDone.length + doneProjectActionsToday.length;
 
@@ -238,6 +300,7 @@ function renderOutOfRoutineRadar(today) {
   ` : '';
 
   const allDone = totalItems === 0;
+  const careStripHtml = renderCareAlertsStrip(filteredPending, nextProjectActions);
 
   if (allDone && !showDone) {
     return `
@@ -281,6 +344,8 @@ function renderOutOfRoutineRadar(today) {
           <button type="button" class="btn btn-icon" data-action="standalone-task-add" aria-label="Nova tarefa" title="Nova tarefa">${icon('plus', 15)}</button>
         </div>
       </div>
+
+      ${careStripHtml}
 
       ${!collapsed ? `
         <div class="mt-2">
@@ -378,16 +443,7 @@ export function getPendingTasksCount() {
   const dayKey = todayDayPT();
   const activeStandalone = (state.standaloneTasks || []).filter(t => isStandaloneTaskActiveToday(t, dayKey, today));
   const pendingStandalone = activeStandalone.filter(t => !isStandaloneTaskDoneToday(t, today)).length;
-  const allDynamic = getTodayDynamicItems(dayKey, today);
-  let mealSeen = false;
-  const unroutedPending = allDynamic.filter(it => {
-    if (it.assignment.routineId || it.done) return false;
-    if (it.kind === 'meal') {
-      if (mealSeen) return false;
-      mealSeen = true;
-    }
-    return true;
-  }).length;
+  const allDynamic = getEligibleDynamicTasks(dayKey, today).filter(it => !it.done).length;
   let projCount = 0;
   (state.projects || []).filter(p => p.status === 'Ativo' && !!p.tracked).forEach(p => {
     for (const ms of (p.milestones || [])) {
@@ -398,7 +454,7 @@ export function getPendingTasksCount() {
     }
   });
   const trackedMedia = (state.vida?.mediaItems || []).filter(m => !!m.tracked && m.status !== 'Concluído').length;
-  return pendingStandalone + unroutedPending + projCount + trackedMedia;
+  return pendingStandalone + allDynamic + projCount + trackedMedia;
 }
 
 /* -------------------- MODAL: REGISTRAR SONO DO DIA -------------------- */
@@ -550,15 +606,7 @@ function renderTodayStrip(today) {
           <div class="sec-title trunc-1">${userName ? `Olá, ${esc(userName)}` : 'Hoje'}</div>
           ${streak > 0 ? `<span class="badge badge-cyan">${streak}d</span>` : ''}
         </div>
-        <div class="row" style="gap:6px;flex-shrink:0">
-          <button
-            type="button"
-            class="btn btn-xs ${state.ui.lowBattery ? 'btn-amber' : 'btn-ghost'}"
-            data-action="toggle-low-battery"
-            aria-pressed="${!!state.ui.lowBattery}"
-            title="Modo Lite"
-          >Lite${state.ui.lowBattery ? ' ON' : ''}</button>
-        </div>
+        <button type="button" class="btn btn-xs btn-primary" data-action="open-session-picker">${icon('play', 12)} Iniciar</button>
       </div>
 
       <div class="gh-body">
@@ -594,7 +642,7 @@ function renderTodayStrip(today) {
             <span class="gh-metric-val">${waterFull ? '3.0L ✓' : `${(waterBlocks * 0.5).toFixed(1)}/3L`}</span>
           </button>
 
-          <button type="button" class="gh-metric-btn ${mealsAll ? 'is-done' : ''}" data-action="switch-tab" data-tab="02" aria-label="Dieta">
+          <button type="button" class="gh-metric-btn ${mealsAll ? 'is-done' : ''}" data-action="hoje-meals-modal" aria-label="Concluir refeições">
             <span class="gh-metric-head"><i class="gh-dot" style="background:#3ee8c0"></i>Dieta</span>
             <span class="gh-metric-val">${mealsAll ? `${doneMeals}/${totalMeals} ✓` : `${doneMeals}/${totalMeals}`}</span>
           </button>
@@ -610,12 +658,49 @@ function renderTodayStrip(today) {
           </button>
         </div>
       </div>
-
-      <button type="button" class="btn btn-primary gh-timer-cta" data-action="open-session-picker">
-        ${icon('play', 14)} Iniciar Timer / Sessão
-      </button>
     </section>
   `;
+}
+
+function openHojeMealsModal(render) {
+  const meals = state.diet?.meals || [];
+  openModal(
+    'Refeições de Hoje',
+    `
+      <div class="col" style="gap:8px">
+        ${meals.map(m => `
+          <button
+            type="button"
+            class="session-routine-hero-btn ${m.done ? 'is-done' : ''}"
+            style="${m.done ? 'opacity:0.72;border-color:var(--accent-line)' : ''}"
+            data-hoje-meal="${esc(m.id)}"
+          >
+            <span class="chk ${m.done ? 'on' : ''}" aria-hidden="true">${m.done ? '✓' : ''}</span>
+            <span class="col flex-1" style="gap:1px;min-width:0;text-align:left">
+              <strong class="small trunc-1 ${m.done ? 'strike' : ''}">${esc(m.name)}</strong>
+              <span class="tiny dim">${esc(m.time || '')}</span>
+            </span>
+            <span class="tiny mono ${m.done ? 'primary bold' : 'dim'}">${m.done ? 'Concluído ✓' : 'Marcar'}</span>
+          </button>
+        `).join('') || `<p class="tiny muted">Nenhuma refeição configurada.</p>`}
+      </div>
+    `,
+    `<button type="button" class="btn btn-sm btn-ghost" data-action="switch-tab" data-tab="02" onclick="document.getElementById('modal-backdrop')?.classList.add('hidden')">Abrir Dieta ↗</button>`,
+    { noAutoFocus: true }
+  );
+
+  document.querySelectorAll('[data-hoje-meal]').forEach(btn => {
+    btn.onclick = () => {
+      const meal = (state.diet?.meals || []).find(x => x.id === btn.dataset.hojeMeal);
+      if (!meal) return;
+      meal.done = !meal.done;
+      haptic(meal.done ? 'success' : 'light');
+      playSfx(meal.done ? 'task_complete' : 'toggle_off');
+      saveState();
+      render();
+      openHojeMealsModal(render);
+    };
+  });
 }
 
 /* -------------------- RENDER: TRACKER SEMANAL APRIMORADO -------------------- */
@@ -1063,7 +1148,8 @@ function getRoutineShiftIcon(routineOrName = '') {
 function renderCompactRoutineCard(today) {
   const dayKey = todayDayPT();
   const list = state.routines || [];
-  const openId = state.ui.hojeRoutineExpanded ? (state.ui.activeRoutineId || '') : '';
+  const sectionCollapsed = !!state.ui.hojeRoutinesCollapsed;
+  const openId = !sectionCollapsed && state.ui.hojeRoutineExpanded ? (state.ui.activeRoutineId || '') : '';
   const openRoutine = openId ? list.find(r => r.id === openId) : null;
 
   let drawerHtml = '';
@@ -1085,9 +1171,8 @@ function renderCompactRoutineCard(today) {
               ? `<span class="done-pill">Concluído ✓</span>`
               : `<span class="badge">${doneCount}/${totalShown}</span>`}
           </div>
-          <div class="row" style="gap:4px;flex-shrink:0">
+          <div class="row" style="gap:5px;flex-shrink:0">
             <button type="button" class="btn btn-icon" data-action="routine-open-detail" data-id="${esc(openRoutine.id)}" aria-label="Configurar rotina" title="Configurar rotina">${icon('sliders', 14)}</button>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="routine-item-new" data-rid="${esc(openRoutine.id)}">+ Item</button>
             <button type="button" class="btn btn-xs btn-primary" data-action="session-start-routine" data-id="${esc(openRoutine.id)}">${icon('play', 11)} Iniciar</button>
           </div>
         </div>
@@ -1103,45 +1188,63 @@ function renderCompactRoutineCard(today) {
   return `
     <section class="panel routine-icons-panel" id="hoje-routine-card">
       <div class="between" style="gap:8px">
-        <div class="sec-title">Rotinas</div>
-        <button type="button" class="btn btn-xs btn-ghost" data-action="routine-add">+ Rotina</button>
+        <button
+          type="button"
+          class="row flex-1"
+          style="background:none;border:none;color:inherit;padding:0;cursor:pointer;gap:7px;min-width:0"
+          data-action="rotinas-section-toggle"
+          aria-expanded="${!sectionCollapsed}"
+        >
+          <span class="sec-title">Rotinas</span>
+          <span class="dim">${icon(sectionCollapsed ? 'chevronDown' : 'chevronUp', 15)}</span>
+        </button>
+
+        <div class="row" style="gap:6px;flex-shrink:0">
+          <button
+            type="button"
+            class="btn btn-xs lite-glow-btn ${state.ui.lowBattery ? 'active' : ''}"
+            data-action="toggle-low-battery"
+            aria-pressed="${!!state.ui.lowBattery}"
+            title="Modo Lite"
+          >Lite</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="routine-add">+ Rotina</button>
+        </div>
       </div>
 
-      <div class="routine-icon-strip" role="tablist" aria-label="Suas rotinas">
-        ${list.map(rt => {
-          const rTasks = rt.tasks.filter(t => isTaskActiveToday(t, dayKey, today));
-          const vis = state.ui.lowBattery ? rTasks.filter(t => t.essential) : rTasks;
-          const rTotal = vis.length;
-          const rDone = vis.filter(t => t.done).length;
-          const isDone = rt.completedDate === today || (rTotal > 0 && rDone >= rTotal);
-          const isOpen = openRoutine && openRoutine.id === rt.id;
-          const icoName = getRoutineShiftIcon(rt);
+      ${!sectionCollapsed ? `
+        <div class="routine-icon-strip" role="tablist" aria-label="Suas rotinas">
+          ${list.map(rt => {
+            const rTasks = rt.tasks.filter(t => isTaskActiveToday(t, dayKey, today));
+            const vis = state.ui.lowBattery ? rTasks.filter(t => t.essential) : rTasks;
+            const rTotal = vis.length;
+            const rDone = vis.filter(t => t.done).length;
+            const rPct = rTotal ? Math.round((rDone / rTotal) * 100) : (rt.completedDate === today ? 100 : 0);
+            const isDone = rt.completedDate === today || (rTotal > 0 && rDone >= rTotal);
+            const isOpen = openRoutine && openRoutine.id === rt.id;
+            const icoName = getRoutineShiftIcon(rt);
 
-          return `
-            <button
-              type="button"
-              role="tab"
-              aria-selected="${!!isOpen}"
-              class="routine-icon-tile ${isOpen ? 'active' : ''} ${isDone ? 'is-done' : ''}"
-              data-action="routine-icon-tap"
-              data-id="${esc(rt.id)}"
-            >
-              <span class="routine-icon-orb">${icon(isDone ? 'check' : icoName, 26)}</span>
-              <span class="routine-icon-name">${esc(rt.name)}</span>
-              <span class="routine-icon-meta">${isDone ? 'Concluído ✓' : `${rDone}/${rTotal}`}</span>
-            </button>
-          `;
-        }).join('')}
-        ${list.length < 3 ? `
-          <button type="button" class="routine-icon-tile is-add" data-action="routine-add" aria-label="Nova rotina">
-            <span class="routine-icon-orb">${icon('plus', 24)}</span>
-            <span class="routine-icon-name">Nova</span>
-            <span class="routine-icon-meta">Rotina</span>
-          </button>
-        ` : ''}
-      </div>
+            return `
+              <button
+                type="button"
+                role="tab"
+                aria-selected="${!!isOpen}"
+                class="rt-pill-card ${isOpen ? 'active' : ''} ${isDone ? 'is-done' : ''}"
+                data-action="routine-icon-tap"
+                data-id="${esc(rt.id)}"
+              >
+                <div class="rt-pill-top">
+                  <span class="rt-pill-ico">${icon(isDone ? 'check' : icoName, 18)}</span>
+                  <span class="rt-pill-cnt">${isDone ? '✓' : `${rDone}/${rTotal}`}</span>
+                </div>
+                <div class="rt-pill-name">${esc(rt.name)}</div>
+                <div class="rt-pill-bar"><i style="width:${rPct}%"></i></div>
+              </button>
+            `;
+          }).join('')}
+        </div>
 
-      ${drawerHtml}
+        ${drawerHtml}
+      ` : ''}
     </section>
   `;
 }
@@ -1794,7 +1897,7 @@ export function renderTrackerAndRoutines(view = 'hoje') {
   if (view === 'rotinas') {
     return renderRoutinesSection(today);
   }
-  return renderTodayStrip(today) + renderCompactRoutineCard(today) + renderOutOfRoutineRadar(today) + renderCompactHabitsCard(today) + renderHojeNoticiasButton();
+  return renderTodayStrip(today) + renderCompactRoutineCard(today) + renderOutOfRoutineRadar(today) + renderHojeNoticiasButton();
 }
 
 /* -------------------- MODAL: ENCAIXAR ITEM EM ROTINA (SEMPRE / DIAS / SÓ HOJE) -------------------- */
@@ -2351,6 +2454,16 @@ const CLICK_ACTIONS = {
       saveState();
       render();
     });
+  },
+  'hoje-meals-modal': (_, render) => {
+    playSfx('panel_open');
+    openHojeMealsModal(render);
+  },
+  'rotinas-section-toggle': (_, render) => {
+    state.ui.hojeRoutinesCollapsed = !state.ui.hojeRoutinesCollapsed;
+    playSfx('tap_soft');
+    saveState({ notify: false });
+    render();
   },
   'routine-icon-tap': (el, render) => {
     const id = el.dataset.id;

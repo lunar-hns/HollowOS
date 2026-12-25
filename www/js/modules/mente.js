@@ -30,7 +30,7 @@ const ORB_PALETTES = [
   { glow: '#fb7185', ring: '#f43f5e', bg: 'rgba(251, 113, 133, 0.15)' }
 ];
 
-/* -------------------- SUB-TELA: SESSÕES EM VÍDEO (ANTIGO "OPCIONAL") -------------------- */
+/* -------------------- SUB-TELA: CONTEÚDOS / REFERÊNCIAS -------------------- */
 function renderVideosScreen() {
   const links = state.workout?.mind?.meditationLinks || [];
   return `
@@ -38,16 +38,16 @@ function renderVideosScreen() {
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px">
           <button type="button" class="btn btn-icon" data-action="mind-view-home" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title">Sessões em Vídeo</div>
+          <div class="sec-title">Conteúdos</div>
         </div>
-        <button type="button" class="btn btn-sm btn-primary" data-action="mind-video-add">+ Vídeo</button>
+        <button type="button" class="btn btn-sm btn-primary" data-action="mind-video-add">+ Conteúdo</button>
       </div>
 
       <div class="list-stack">
         ${links.map(item => renderSwipeRow({
           id: item.id,
           titleHtml: esc(item.title),
-          metaHtml: `${item.durationMin || 10} min · YouTube`,
+          metaHtml: item.durationMin ? `${item.durationMin} min` : 'Link',
           trailingHtml: `<a class="btn btn-xs btn-cyan" href="${esc(safeHref(item.url) || '#')}" target="_blank" rel="noopener noreferrer">Abrir ↗</a>`,
           leftActions: [
             { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'mind-video-edit', attrs: { id: item.id } },
@@ -55,8 +55,8 @@ function renderVideosScreen() {
           ]
         })).join('') || `
           <div class="empty-state-box">
-            <div class="empty-state-title">Nenhum vídeo salvo</div>
-            <button type="button" class="btn btn-sm btn-primary mt-2" data-action="mind-video-add">+ Adicionar Vídeo</button>
+            <div class="empty-state-title">Nenhum conteúdo salvo</div>
+            <button type="button" class="btn btn-sm btn-primary mt-2" data-action="mind-video-add">+ Adicionar referência</button>
           </div>
         `}
       </div>
@@ -110,7 +110,7 @@ export function renderMente() {
               </span>
             </div>
             <div class="calm-orb-name">Meditação Livre</div>
-            <span class="calm-orb-cta">${icon('play', 12)} Iniciar</span>
+            ${!editMode ? `<span class="calm-orb-cta">${icon('play', 12)} Iniciar</span>` : ''}
           </button>
         </div>
 
@@ -137,7 +137,7 @@ export function renderMente() {
                     </span>
                   </div>
                   <div class="calm-orb-name">${esc(pat.name)}</div>
-                  <span class="calm-orb-cta">${icon('play', 12)} Respirar</span>
+                  ${!editMode ? `<span class="calm-orb-cta">${icon('play', 12)} Respirar</span>` : ''}
                 </button>
                 ${editMode ? `
                   <div class="calm-orb-tools">
@@ -151,11 +151,11 @@ export function renderMente() {
         }).join('')}
       </div>
 
-      <!-- Hub de Atalhos (Botão dedicado para Vídeos) -->
+      <!-- Hub de Atalhos (Conteúdos / Referências) -->
       <div class="hub-grid mt-4">
         <button type="button" class="hub-tile hub-tile-wide" data-action="mind-view-videos">
-          <span class="hub-tile-ico">${icon('play', 16)}</span>
-          <strong class="small">Vídeos</strong>
+          <span class="hub-tile-ico">${icon('link', 16)}</span>
+          <strong class="small">Conteúdos</strong>
           <span class="dim" style="margin-left:auto">${icon('chevronRight', 15)}</span>
         </button>
       </div>
@@ -210,11 +210,11 @@ function openMindBreathingModal(pat, render) {
 
 function openMindVideoModal(item, render) {
   openModal(
-    item ? 'Editar Vídeo' : 'Novo Vídeo',
+    item ? 'Editar Conteúdo' : 'Novo Conteúdo',
     `
-      <div class="field"><label class="label">Título</label><input class="input" id="mv-t" value="${esc(item?.title || '')}" placeholder="Ex: Relaxamento guiado 10m"></div>
-      <div class="field"><label class="label">Link (YouTube)</label><input class="input" id="mv-u" value="${esc(item?.url || '')}" placeholder="https://www.youtube.com/watch?v=..."></div>
-      <div class="field mb-0"><label class="label">Duração (min)</label><input class="input" type="number" min="1" id="mv-d" value="${esc(item?.durationMin || 10)}"></div>
+      <div class="field"><label class="label">Título</label><input class="input" id="mv-t" value="${esc(item?.title || '')}" placeholder="Ex: Meditação guiada, Artigo, Podcast..."></div>
+      <div class="field"><label class="label">Link (URL)</label><input class="input" id="mv-u" value="${esc(item?.url || '')}" placeholder="https://..."></div>
+      <div class="field mb-0"><label class="label">Duração em min (opcional)</label><input class="input" type="number" min="0" id="mv-d" value="${esc(item?.durationMin || '')}"></div>
     `,
     `<button type="button" class="btn btn-primary" id="mv-save">Salvar</button>`
   );
@@ -223,14 +223,14 @@ function openMindVideoModal(item, render) {
     const title = document.getElementById('mv-t').value.trim();
     const url = document.getElementById('mv-u').value.trim();
     if (!title) return;
-    const data = { title, url, durationMin: Math.max(1, Number(document.getElementById('mv-d').value) || 10) };
+    const data = { title, url, durationMin: Math.max(0, Number(document.getElementById('mv-d').value) || 0) };
     state.workout.mind.meditationLinks = state.workout.mind.meditationLinks || [];
     if (item) Object.assign(item, data);
     else state.workout.mind.meditationLinks.push({ id: uid('ml'), ...data });
     saveState();
     closeModal();
     render();
-    toast('Vídeo salvo!', 'emerald');
+    toast('Conteúdo salvo!', 'emerald');
   };
 }
 
@@ -252,6 +252,7 @@ const CLICK_ACTIONS = {
     render();
   },
   'mind-start-free': () => {
+    if (state.ui.mindEditMode) return;
     haptic('medium');
     markMindToday();
     startCustomSession({
@@ -269,6 +270,7 @@ const CLICK_ACTIONS = {
     });
   },
   'mind-start-breath': (el) => {
+    if (state.ui.mindEditMode) return;
     const pat = (state.workout?.mind?.breathingPatterns || []).find(p => p.id === el.dataset.id);
     if (!pat) return;
     haptic('medium');

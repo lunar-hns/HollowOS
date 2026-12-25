@@ -658,7 +658,7 @@ export function createDefaultState() {
           ]
         },
         casa: {
-          label: 'Casa (Sem Equipamentos)',
+          label: 'Sem Equipamento',
           subtitle: 'Full Body 3×/semana — Peso corporal',
           rules: 'Controle a fase excêntrica (3s descendo).',
           splits: [
@@ -700,7 +700,7 @@ export function createDefaultState() {
           ]
         },
         praca: {
-          label: 'Praça (Calistenia)',
+          label: 'Calistênicos',
           subtitle: 'Barras & Paralelas — Progressão de força',
           rules: 'Descanse ~2 min nos exercícios compostos para técnica limpa.',
           splits: [
@@ -741,8 +741,42 @@ export function createDefaultState() {
               ]
             }
           ]
+        },
+        alongamento: {
+          label: 'Alongamento',
+          subtitle: 'Mobilidade articular & relaxamento',
+          icon: 'activity',
+          coverTone: 'amber',
+          rules: 'Respire fundo e mantenha cada posição sem dor aguda.',
+          splits: [
+            {
+              id: 'sp_al_din',
+              name: 'Mobilidade Dinâmica — Pré-Treino',
+              coverTone: 'amber',
+              exercises: [
+                { id: 'ex_al1', name: 'Rotação de ombros', nameEn: 'Arm Circles', group: 'Alongamento', sets: 2, reps: '45s', restSec: 15, note: 'Círculos amplos para frente e para trás.', load: 'Peso corporal', demoKey: 'stretch', fdbId: 'Arm_Circles', mediaUrl: '', history: [] },
+                { id: 'ex_al2', name: 'Gato-Camelo', nameEn: 'Cat Stretch', group: 'Alongamento', sets: 2, reps: '60s', restSec: 15, note: 'Alterne arredondando e arqueando a coluna.', load: 'Peso corporal', demoKey: 'stretch', fdbId: 'Cat_Stretch', mediaUrl: '', history: [] },
+                { id: 'ex_al3', name: 'Flexores do quadril', nameEn: 'Kneeling Hip Flexor Stretch', group: 'Alongamento', sets: 2, reps: '60s', restSec: 15, note: 'Empurre o quadril à frente mantendo abdômen firme.', load: 'Peso corporal', demoKey: 'stretch', fdbId: 'Kneeling_Hip_Flexor', mediaUrl: '', history: [] },
+                { id: 'ex_al4', name: 'Mobilidade Global', nameEn: 'World\'s Greatest Stretch', group: 'Alongamento', sets: 2, reps: '60s', restSec: 15, note: 'Avanço fundo + rotação torácica abrindo o braço.', load: 'Peso corporal', demoKey: 'stretch', fdbId: 'Worlds_Greatest_Stretch', mediaUrl: '', history: [] }
+              ]
+            },
+            {
+              id: 'sp_al_pos',
+              name: 'Alongamento Completo — Relaxamento',
+              coverTone: 'emerald',
+              exercises: [
+                { id: 'ex_al5', name: 'Peitoral na parede', nameEn: 'Chest & Shoulder Stretch', group: 'Alongamento', sets: 2, reps: '45s', restSec: 15, note: 'Braço a 90° apoiado, abra o peito suavemente.', load: 'Peso corporal', demoKey: 'stretch', fdbId: 'Chest_And_Front_Of_Shoulder_Stretch', mediaUrl: '', history: [] },
+                { id: 'ex_al6', name: 'Posterior de coxa', nameEn: 'Hamstring Stretch', group: 'Alongamento', sets: 2, reps: '60s', restSec: 15, note: 'Coluna alinhada inclinando a partir do quadril.', load: 'Peso corporal', demoKey: 'hinge', fdbId: 'Hamstring_Stretch', mediaUrl: '', history: [] },
+                { id: 'ex_al7', name: 'Glúteo / Piriforme', nameEn: 'Seated Glute Stretch', group: 'Alongamento', sets: 2, reps: '60s', restSec: 15, note: 'Solte bem a tensão do quadril.', load: 'Peso corporal', demoKey: 'stretch', fdbId: 'Seated_Glute', mediaUrl: '', history: [] },
+                { id: 'ex_al8', name: 'Postura da criança', nameEn: 'Child\'s Pose', group: 'Alongamento', sets: 2, reps: '60s', restSec: 15, note: 'Respire fundo expandindo as costelas.', load: 'Peso corporal', demoKey: 'core', fdbId: 'Childs_Pose', mediaUrl: '', history: [] }
+              ]
+            }
+          ]
         }
-      }
+      },
+      contentLinks: [
+        { id: 'wlk_1', title: 'Mobilidade Articular Completa', url: 'https://www.youtube.com/results?search_query=mobilidade+articular+completa', tag: 'Mobilidade' }
+      ]
     },
 
     /* -------------------- ABA 05: CADERNOS & NOTAS -------------------- */
