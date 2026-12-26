@@ -23,7 +23,37 @@ export function scoreOf(items) {
 export const moduleItems = (today) => modulesToday(today).map((i) => ({ ...i, label: getModule(i.mod).label }));
 
 const act = (action, data = {}) => `data-action="${action}" ${Object.entries(data).map(([k, v]) => `data-${k}="${esc(String(v))}"`).join(' ')}`;
-const go = (sub) => act('goto-tab-sub', { tab: '07', mod: 'vida', sub });
+
+/** Toque num item de módulo: marca na hora ou, com `open`, leva à página dele (`tab` = outra aba do app). */
+export function moduleItemAction(it) {
+  if (!it.open) return { action: 'day-toggle', attrs: { mod: it.mod, id: it.id } };
+  return it.tab
+    ? { action: 'switch-tab', attrs: { tab: it.tab } }
+    : { action: 'goto-tab-sub', attrs: { tab: '07', mod: 'vida', sub: it.mod } };
+}
+
+/** Minutos do dia em "08:00", "8h30" (texto inteiro) ou no primeiro "HH:MM" dentro do texto; senão, null. */
+export function minutesOf(text) {
+  const raw = String(text || '').trim().toLowerCase();
+  const m = /^(\d{1,2})\s*[:h]\s*(\d{2})?\s*h?$/.exec(raw) || /\b(\d{1,2}):(\d{2})\b/.exec(raw);
+  const total = m ? Number(m[1]) * 60 + Number(m[2] || 0) : NaN;
+  return total >= 0 && total < 1440 ? total : null;
+}
+
+/** Peso para ordenar pendências: atrasado (com hora antes de sem hora), depois com horário, depois o resto. */
+export function urgency(it, now = new Date()) {
+  const at = minutesOf(it.time || it.sub || it.meta);
+  const late = it.late === true || /atrasad|vencid|venceu/i.test(it.sub || '') || (at !== null && at < now.getHours() * 60 + now.getMinutes());
+  return { late, rank: (late ? 0 : at !== null ? 10000 : 20000) + (at ?? 5000) };
+}
+
+/** Pendências em ordem de urgência; empate mantém a ordem original. */
+export const byUrgency = (items, now = new Date()) => items
+  .map((it) => ({ it, rank: urgency(it, now).rank }))
+  .sort((a, b) => a.rank - b.rank)
+  .map((x) => x.it);
+
+const moduleItemAttrs = (i) => { const a = moduleItemAction(i); return act(a.action, a.attrs); };
 
 /** De cada tipo: ícone, nome do grupo, se o toque abre outra tela, e a ação. */
 const DYNAMIC = {
@@ -37,7 +67,7 @@ const DYNAMIC = {
 };
 
 /**
- * Itens de hoje que contam para os 100%: { key, ico, group, title, sub, done, part, nav, attrs }.
+ * Itens de hoje que contam para os 100%: { key, ico, group, title, sub, time, late, done, part, nav, attrs }.
  * Próximas ações de projeto e itens da biblioteca ficam de fora: são convites, não têm fim no dia.
  */
 export function dayItems(today = todayISO()) {
@@ -49,10 +79,10 @@ export function dayItems(today = todayISO()) {
     const tasks = (rt.tasks || []).filter((t) => isTaskActiveToday(t, dayKey, today) && (!lite || t.essential));
     if (!tasks.length) return;
     const n = tasks.filter((t) => t.done).length;
-    out.push({ key: `rt_${rt.id}`, ico: 'play', group: 'Rotina', title: rt.name, sub: `${n}/${tasks.length}`, done: rt.completedDate === today || n === tasks.length, part: n / tasks.length, nav: true, attrs: act('session-start-routine', { id: rt.id }) });
+    out.push({ key: `rt_${rt.id}`, ico: 'play', group: 'Rotinas', title: rt.name, sub: `${n}/${tasks.length}`, done: rt.completedDate === today || n === tasks.length, part: n / tasks.length, nav: true, attrs: act('session-start-routine', { id: rt.id }) });
   });
   (state.standaloneTasks || []).filter((t) => isStandaloneTaskActiveToday(t, dayKey, today)).forEach((t) => {
-    out.push({ key: `task_${t.id}`, ico: 'target', group: 'Tarefa', title: t.title, done: isStandaloneTaskDoneToday(t, today), attrs: act('standalone-task-toggle', { id: t.id }) });
+    out.push({ key: `task_${t.id}`, ico: 'target', group: 'Tarefas', title: t.title, done: isStandaloneTaskDoneToday(t, today), attrs: act('standalone-task-toggle', { id: t.id }) });
   });
   getTodayDynamicItems(dayKey, today).forEach((i) => {
     if (i.kind === 'news' && isHidden('noticias')) return;
@@ -60,9 +90,9 @@ export function dayItems(today = todayISO()) {
     out.push({ key: i.itemKey, ico, group, title: i.title, sub: i.meta, done: !!i.done, nav, attrs: attrs(i) });
   });
   const water = Math.min(WATER_GOAL, Number(state.tracker.waterBlocks) || 0);
-  out.push({ key: 'water', ico: 'droplet', group: 'Água', title: 'Beber água', sub: `${String(water * 0.5).replace('.', ',')} de 3 L`, done: water >= WATER_GOAL, part: water / WATER_GOAL, attrs: act('water-quick-inc') });
-  out.push({ key: 'sleep', ico: 'moon', group: 'Sono', title: 'Anotar o sono', done: Number(state.tracker.sleepHours) > 0, nav: true, attrs: act('sleep-log-open') });
-  if (!isHidden('bemestar')) habitsOn(today).forEach((h) => out.push({ key: `habit_${h.id}`, ico: h.ico, group: 'Hábito', title: h.label, done: h.done, attrs: act('habit-toggle', { id: h.id }) }));
-  moduleItems(today).forEach((i) => out.push({ key: `${i.mod}_${i.id}`, ico: i.ico, group: i.label, title: i.title, sub: i.sub, done: !!i.done, part: i.part, nav: !!i.open, attrs: i.open ? go(i.mod) : act('day-toggle', { mod: i.mod, id: i.id }) }));
+  out.push({ key: 'water', ico: 'droplet', group: 'Água e sono', title: 'Beber água', sub: `${String(water * 0.5).replace('.', ',')} de 3 L`, done: water >= WATER_GOAL, part: water / WATER_GOAL, attrs: act('water-quick-inc') });
+  out.push({ key: 'sleep', ico: 'moon', group: 'Água e sono', title: 'Anotar o sono', done: Number(state.tracker.sleepHours) > 0, nav: true, attrs: act('sleep-log-open') });
+  if (!isHidden('bemestar')) habitsOn(today).forEach((h) => out.push({ key: `habit_${h.id}`, ico: h.ico, group: 'Hábitos', title: h.label, done: h.done, attrs: act('habit-toggle', { id: h.id }) }));
+  moduleItems(today).forEach((i) => out.push({ key: `${i.mod}_${i.id}`, ico: i.ico, group: i.label, title: i.title, sub: i.sub, time: i.time, late: i.late, done: !!i.done, part: i.part, nav: !!i.open, attrs: moduleItemAttrs(i) }));
   return out;
 }

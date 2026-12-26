@@ -27,10 +27,10 @@ import { calcCurrentStreak, renderWeeklyTracker, renderStatisticsView, renderDad
 import { renderScale } from './bemestar.js';
 import { LEVELS, suggestNow, wellnessDay } from '../services/wellness.js';
 import { isStandaloneTaskActiveToday, isStandaloneTaskDoneToday } from '../services/standaloneTasks.js';
-import { dayItems, moduleItems, scoreOf } from '../services/dayPlan.js';
+import { byUrgency, dayItems, moduleItemAction, moduleItems, scoreOf, urgency } from '../services/dayPlan.js';
 import { habitsOn, toggleHabit } from '../services/habits.js';
 import { isHidden } from '../services/registry.js';
-import { openSleepModal, openHojeMealsModal, openStandaloneTaskModal, openRoutineModal } from './rotinaModais.js';
+import { openSleepModal, openHojeMealsModal, openStandaloneTaskModal, openRoutineModal, openMoodModal, openQuickActionsModal } from './rotinaModais.js';
 
 /* -------------------- HELPERS: TAREFAS AVULSAS / RECORRENTES (FORA DA ROTINA) -------------------- */
 function standaloneRecurrenceLabel(task) {
@@ -72,8 +72,7 @@ function renderStandaloneTaskRow(task, doneToday) {
 
 /** Linha de um item vindo de um módulo: com `open`, o toque leva à página; sem, marca na hora. */
 function renderModuleRow(it) {
-  const action = it.open ? 'goto-tab-sub' : 'day-toggle';
-  const attrs = it.open ? { tab: '07', mod: 'vida', sub: it.mod } : { mod: it.mod, id: it.id };
+  const { action, attrs } = moduleItemAction(it);
   const attrStr = Object.entries(attrs).map(([k, v]) => `data-${k}="${esc(String(v))}"`).join(' ');
   return renderSwipeRow({
     id: `mod_${it.mod}_${it.id}`,
@@ -220,6 +219,54 @@ function renderCareAlertsStrip(pendingDynamic, nextProjectActions) {
   `;
 }
 
+const renderProjectActionRow = (pa) => renderSwipeRow({
+  id: pa.task.id,
+  surfaceAttrs: `data-action="ptask-toggle" data-pid="${esc(pa.pid)}" data-mid="${esc(pa.mid)}" data-tid="${esc(pa.task.id)}" role="button" tabindex="0"`,
+  leadingHtml: `<span class="chk" aria-hidden="true"></span>`,
+  titleHtml: esc(pa.task.text),
+  metaHtml: `<span class="primary">Projeto</span><span class="meta-sep">·</span><span>${esc(pa.projectName)}</span>`,
+  rightSwipe: {
+    label: 'Feito',
+    ico: 'check',
+    tone: 'accent',
+    action: 'ptask-toggle',
+    attrs: { pid: pa.pid, mid: pa.mid, tid: pa.task.id }
+  },
+  leftActions: [{
+    label: 'Silenciar',
+    ico: 'bell',
+    tone: 'neutral',
+    action: 'prj-toggle-track',
+    attrs: { id: pa.pid }
+  }]
+});
+
+const renderTrackedMediaRow = (m) => renderSwipeRow({
+  id: `tr_media_${m.id}`,
+  surfaceAttrs: `data-action="media-sheet" data-id="${esc(m.id)}" role="button" tabindex="0"`,
+  leadingHtml: `<span class="chk" aria-hidden="true">${icon('bell', 11)}</span>`,
+  titleHtml: esc(m.title),
+  metaHtml: `<span class="primary">${esc(m.type || 'Estante')}</span><span class="meta-sep">·</span><span>${m.progress || 0}${m.total ? `/${m.total}` : ''} ${esc(m.unit || '')}</span>`,
+  trailingHtml: `<button type="button" class="btn btn-xs btn-cyan" data-action="media-step" data-id="${esc(m.id)}" data-delta="1">+1</button>`,
+  rightSwipe: {
+    label: '+1',
+    ico: 'plus',
+    tone: 'accent',
+    action: 'media-step',
+    attrs: { id: m.id, delta: '1' }
+  },
+  leftActions: [{
+    label: 'Silenciar',
+    ico: 'bell',
+    tone: 'neutral',
+    action: 'media-toggle-track',
+    attrs: { id: m.id }
+  }]
+});
+
+const TASKS_SHOWN = 6;
+let tasksExpanded = false;
+
 function renderOutOfRoutineRadar(today) {
   const dayKey = todayDayPT();
   const allDynamic = getEligibleDynamicTasks(dayKey, today);
@@ -257,6 +304,19 @@ function renderOutOfRoutineRadar(today) {
   const fromModules = moduleItems(today);
   const pendingModules = fromModules.filter(i => !i.done);
   const doneModules = fromModules.filter(i => i.done);
+
+  // Um só lugar para tudo que falta: atrasado, com horário, resto (projetos e estante por último, são convites).
+  const pendingRows = [
+    ...byUrgency([
+      ...pendingStandalone.map(t => ({ html: () => renderStandaloneTaskRow(t, false) })),
+      ...pendingModules.map(i => ({ sub: i.sub, time: i.time, late: i.late, html: () => renderModuleRow(i) })),
+      ...filteredPending.map(i => ({ time: i.kind === 'med' ? i.meta : '', html: () => renderDynamicTaskRow(i, false) }))
+    ]),
+    ...nextProjectActions.map(pa => ({ html: () => renderProjectActionRow(pa) })),
+    ...trackedMedia.map(m => ({ html: () => renderTrackedMediaRow(m) }))
+  ];
+  const foldable = pendingRows.length > TASKS_SHOWN + 1; // "Ver mais 1" ocuparia o lugar da própria linha
+  const shownRows = foldable && !tasksExpanded ? pendingRows.slice(0, TASKS_SHOWN) : pendingRows;
 
   const totalItems = pendingStandalone.length + pendingModules.length + filteredPending.length + nextProjectActions.length + trackedMedia.length;
   const doneCount = doneStandalone.length + doneModules.length + unroutedDone.length + doneProjectActionsToday.length;
@@ -325,55 +385,9 @@ function renderOutOfRoutineRadar(today) {
         <div class="mt-2">
           ${totalItems ? `
             <div class="list-stack">
-              ${pendingStandalone.map(t => renderStandaloneTaskRow(t, false)).join('')}
-              ${pendingModules.map(renderModuleRow).join('')}
-              ${filteredPending.map(it => renderDynamicTaskRow(it, false)).join('')}
-
-              ${nextProjectActions.map(pa => renderSwipeRow({
-                id: pa.task.id,
-                surfaceAttrs: `data-action="ptask-toggle" data-pid="${esc(pa.pid)}" data-mid="${esc(pa.mid)}" data-tid="${esc(pa.task.id)}" role="button" tabindex="0"`,
-                leadingHtml: `<span class="chk" aria-hidden="true"></span>`,
-                titleHtml: esc(pa.task.text),
-                metaHtml: `<span class="primary">Projeto</span><span class="meta-sep">·</span><span>${esc(pa.projectName)}</span>`,
-                rightSwipe: {
-                  label: 'Feito',
-                  ico: 'check',
-                  tone: 'accent',
-                  action: 'ptask-toggle',
-                  attrs: { pid: pa.pid, mid: pa.mid, tid: pa.task.id }
-                },
-                leftActions: [{
-                  label: 'Silenciar',
-                  ico: 'bell',
-                  tone: 'neutral',
-                  action: 'prj-toggle-track',
-                  attrs: { id: pa.pid }
-                }]
-              })).join('')}
-
-              ${trackedMedia.map(m => renderSwipeRow({
-                id: `tr_media_${m.id}`,
-                surfaceAttrs: `data-action="media-sheet" data-id="${esc(m.id)}" role="button" tabindex="0"`,
-                leadingHtml: `<span class="chk" aria-hidden="true">${icon('bell', 11)}</span>`,
-                titleHtml: esc(m.title),
-                metaHtml: `<span class="primary">${esc(m.type || 'Estante')}</span><span class="meta-sep">·</span><span>${m.progress || 0}${m.total ? `/${m.total}` : ''} ${esc(m.unit || '')}</span>`,
-                trailingHtml: `<button type="button" class="btn btn-xs btn-cyan" data-action="media-step" data-id="${esc(m.id)}" data-delta="1">+1</button>`,
-                rightSwipe: {
-                  label: '+1',
-                  ico: 'plus',
-                  tone: 'accent',
-                  action: 'media-step',
-                  attrs: { id: m.id, delta: '1' }
-                },
-                leftActions: [{
-                  label: 'Silenciar',
-                  ico: 'bell',
-                  tone: 'neutral',
-                  action: 'media-toggle-track',
-                  attrs: { id: m.id }
-                }]
-              })).join('')}
+              ${shownRows.map(r => r.html()).join('')}
             </div>
+            ${foldable ? `<button type="button" class="btn btn-ghost mt-2" style="width:100%" data-action="tasks-more" aria-expanded="${tasksExpanded}">${tasksExpanded ? 'Ver menos' : `Ver mais ${pendingRows.length - TASKS_SHOWN}`}</button>` : ''}
           ` : ''}
 
           ${showDone ? `
@@ -463,22 +477,35 @@ function renderHabitsRow(today) {
     </section>`;
 }
 
+const LATE = 'Atrasados';
+
 /** Tudo que falta para os 100%, com um toque para resolver ou abrir. */
 function openDayLeftModal() {
   dayLeftOpen = true;
   const today = todayISO();
   const items = dayItems(today);
-  const left = items.filter((i) => !i.done);
+  const left = byUrgency(items.filter((i) => !i.done));
+  const late = left.filter((i) => urgency(i).late);
+  const rest = left.filter((i) => !late.includes(i));
+  // Grupos na ordem de sempre (rotinas, tarefas, remédios…); dentro de cada um, o que tem hora vem antes.
+  const names = [...new Set(items.map((i) => i.group))].filter((g) => rest.some((i) => i.group === g));
+  const groups = [...(late.length ? [[LATE, late]] : []), ...names.map((g) => [g, rest.filter((i) => i.group === g)])];
+  const meta = (i, name) => {
+    const text = [name === LATE ? i.group : '', i.sub].filter(Boolean).join(' · ');
+    return text ? `<span class="tiny muted">${esc(text)}</span>` : '';
+  };
   openModal(`Hoje: ${scoreOf(items)}%`, `
     ${left.length ? `<p class="small muted mb-3">${left.length === 1 ? 'Falta 1 item' : `Faltam ${left.length} itens`} para fechar o dia.</p>` : '<p class="small mb-3">Tudo de hoje está feito.</p>'}
-    <div class="list-stack">
-      ${left.map((i) => `
+    ${groups.map(([name, list]) => `
+      <div class="day-left-group ${name === LATE ? 'is-late' : ''}"><span>${esc(name)}</span><span>${list.length}</span></div>
+      <div class="list-stack">
+        ${list.map((i) => `
         <button type="button" class="diet-pick-row day-left-row" ${i.nav ? 'data-nav="1"' : ''} ${i.attrs}>
           <span class="hub-tile-ico">${icon(i.ico, 15)}</span>
-          <span class="flex-1" style="min-width:0;text-align:left"><strong class="small trunc-1">${esc(i.title)}</strong><span class="tiny muted">${esc(i.group)}${i.sub ? ` · ${esc(i.sub)}` : ''}</span></span>
+          <span class="flex-1" style="min-width:0;text-align:left"><strong class="small trunc-1">${esc(i.title)}</strong>${meta(i, name)}</span>
           <span class="dim">${icon(i.nav ? 'chevronRight' : 'check', 15)}</span>
         </button>`).join('')}
-    </div>`,
+      </div>`).join('')}`,
   `<button type="button" class="btn w-full day-left-nav" data-nav="1" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="dados">Ver histórico</button>`, { noAutoFocus: true, preserveScroll: true, onClose: () => { dayLeftOpen = false; } });
 }
 
@@ -544,6 +571,17 @@ function renderNowCard(today) {
     </section>`;
 }
 
+/** Som ao fechar o dia: só na passagem para 100% com o app aberto, uma vez por dia. */
+let lastScore = null;
+let celebratedOn = '';
+function celebrateOnce(today, score) {
+  const reached = lastScore?.day === today && lastScore.score < 100 && score === 100;
+  lastScore = { day: today, score };
+  if (!reached || celebratedOn === today) return;
+  celebratedOn = today;
+  setTimeout(() => playSfx('complete'), 350); // depois do som do próprio item
+}
+
 /* -------------------- RENDER: WIDGET PRINCIPAL ESTILO GOOGLE HEALTH (HOJE) -------------------- */
 function renderTodayStrip(today) {
   const waterBlocks = Math.max(0, Math.min(6, Number(state.tracker.waterBlocks) || 0));
@@ -564,18 +602,19 @@ function renderTodayStrip(today) {
   const sleepText = sleepHours > 0 ? `${String(sleepHours.toFixed(1)).replace(/\.0$/, '')}h` : '—';
   const mealsPct = totalMeals ? Math.round((doneMeals / totalMeals) * 100) : 0;
 
-  // 3 anéis concêntricos estilo Google Health (Água, Dieta, Sono/Treino)
-  const r1 = 54; const c1 = 2 * Math.PI * r1;
-  const r2 = 42; const c2 = 2 * Math.PI * r2;
-  const r3 = 30; const c3 = 2 * Math.PI * r3;
-  const thirdPct = workoutDone ? 100 : sleepPct;
+  // 3 anéis: o de fora é o dia inteiro (mesmo número do centro); dentro, dieta e água.
+  const full = scoreToday === 100;
+  celebrateOnce(today, scoreToday);
+  const r1 = 59; const c1 = 2 * Math.PI * r1;
+  const r2 = 50; const c2 = 2 * Math.PI * r2;
+  const r3 = 41; const c3 = 2 * Math.PI * r3;
 
-  const off1 = (c1 * (1 - waterPct / 100)).toFixed(2);
+  const off1 = (c1 * (1 - scoreToday / 100)).toFixed(2);
   const off2 = (c2 * (1 - mealsPct / 100)).toFixed(2);
-  const off3 = (c3 * (1 - thirdPct / 100)).toFixed(2);
+  const off3 = (c3 * (1 - waterPct / 100)).toFixed(2);
 
   return `
-    <section class="panel panel-hero gh-widget">
+    <section class="panel panel-hero gh-widget ${full ? 'is-full' : ''}">
       <div class="between" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
           ${state.profile?.avatarUrl
@@ -597,17 +636,17 @@ function renderTodayStrip(today) {
         >
           <svg class="gh-rings-svg" viewBox="0 0 128 128" aria-hidden="true">
             <circle class="gh-ring-bg" cx="64" cy="64" r="${r1}"></circle>
-            <circle class="gh-ring-fg" cx="64" cy="64" r="${r1}" stroke="#38bdf8" stroke-dasharray="${c1.toFixed(2)}" stroke-dashoffset="${off1}"></circle>
+            <circle class="gh-ring-fg" cx="64" cy="64" r="${r1}" stroke="${full ? 'var(--accent)' : 'var(--text)'}" stroke-dasharray="${c1.toFixed(2)}" stroke-dashoffset="${off1}"></circle>
 
             <circle class="gh-ring-bg" cx="64" cy="64" r="${r2}"></circle>
             <circle class="gh-ring-fg" cx="64" cy="64" r="${r2}" stroke="#3ee8c0" stroke-dasharray="${c2.toFixed(2)}" stroke-dashoffset="${off2}"></circle>
 
             <circle class="gh-ring-bg" cx="64" cy="64" r="${r3}"></circle>
-            <circle class="gh-ring-fg" cx="64" cy="64" r="${r3}" stroke="#c084fc" stroke-dasharray="${c3.toFixed(2)}" stroke-dashoffset="${off3}"></circle>
+            <circle class="gh-ring-fg" cx="64" cy="64" r="${r3}" stroke="#38bdf8" stroke-dasharray="${c3.toFixed(2)}" stroke-dashoffset="${off3}"></circle>
           </svg>
           <div class="gh-rings-center">
             <span class="gh-score-val">${scoreToday}%</span>
-            <span class="gh-score-sub">${left ? `${left === 1 ? 'FALTA' : 'FALTAM'} ${left}` : 'TUDO FEITO'}</span>
+            <span class="gh-score-sub">${left ? `${left === 1 ? 'FALTA' : 'FALTAM'} ${left}` : 'FEITO'}</span>
           </div>
         </button>
 
@@ -1352,6 +1391,9 @@ const findRoutine = (id) => state.routines.find(item => item.id === id);
 
 const CLICK_ACTIONS = {
   'day-left-open': () => openDayLeftModal(),
+  'tasks-more': (_, render) => { tasksExpanded = !tasksExpanded; playSfx('tap_soft'); render(); },
+  'quick-mood': () => openMoodModal(),
+  'quick-edit': (_, render) => openQuickActionsModal(render),
   'habit-toggle': (el, render) => {
     const on = toggleHabit(el.dataset.id, todayISO());
     haptic('light');

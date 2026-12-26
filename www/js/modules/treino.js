@@ -9,6 +9,8 @@ import {
   todayDayPT,
   fmtTimer,
   plural,
+  fmtShortDate,
+  isoDaysAgo,
   toast,
   toastUndo,
   dispatchAction
@@ -30,6 +32,11 @@ import { playSfx } from '../services/sound.js';
 import { getTodayScheduledWorkout } from '../services/sessionBuilders.js';
 import { haptic } from '../services/permissions.js';
 import { renderBodyStreakWidget } from './dados.js';
+import {
+  PLAN_GROUP, PLAN_TEMPLATES, allSeries, applyPlan, commonRest, dropAutoLoad, entryLabel, exerciseLoadLabel, exerciseSeries,
+  fmtKg, isTimed, logLoad, parseKg, parseReps, planSplits, recentRecords, removeLoad, renameLoads, repeatLastLoad, scheduledDays,
+  weekProgress, weekVolume
+} from '../services/models/evolucao.js';
 
 const POOL_GROUPS = [
   'Todos', 'Peitoral', 'Costas', 'Ombro', 'Bíceps', 'Tríceps',
@@ -377,14 +384,203 @@ function renderVisualExerciseCard(ex, idx, total, editMode = false) {
                 class="btn btn-xs btn-ghost ex-load-pill"
                 data-action="ex-log"
                 data-id="${esc(ex.id)}"
-                title="Registrar carga"
-              >${ex.load ? esc(ex.load) : '+kg'}</button>
+                aria-label="Registrar carga de ${esc(ex.name)}"
+              ><span data-load-of="${esc(ex.id)}">${esc(exerciseLoadLabel(state.workout, ex) || '+kg')}</span></button>
             `}
           </div>
         </div>
       </div>
     </article>
   `;
+}
+
+/* ==================== META DA SEMANA, EVOLUÇÃO E MODELOS ==================== */
+function renderWeekGoal() {
+  const { done, goal } = weekProgress(state.workout, state.tracker, todayISO());
+  return `
+    <button type="button" class="treino-goal" data-action="workout-goal" aria-label="${plural(done, 'treino', 'treinos')} na semana, meta de ${goal}. Mudar meta">
+      <span class="treino-goal-dots" aria-hidden="true">${Array.from({ length: goal }, (_, i) => `<i class="${i < done ? 'on' : ''}"></i>`).join('')}</span>
+      <span class="tiny"><b class="mono">${done}/${goal}</b> na semana</span>
+    </button>`;
+}
+
+function openGoalModal(render) {
+  const { goal } = weekProgress(state.workout, state.tracker, todayISO());
+  const auto = !Number(state.workout.weekGoal);
+  const days = scheduledDays(state.workout);
+  openModal('Meta da semana', `
+    <div class="label">Treinos por semana</div>
+    <div class="treino-opts">
+      ${[1, 2, 3, 4, 5, 6, 7].map((n) => `<button type="button" class="btn ${goal === n ? 'btn-primary' : 'btn-ghost'}" data-goal="${n}" aria-pressed="${goal === n}">${n}</button>`).join('')}
+    </div>
+    ${days ? `<button type="button" class="btn btn-sm ${auto ? 'btn-cyan' : 'btn-ghost'} mt-3" data-goal="0" aria-pressed="${auto}">Seguir a agenda (${days})</button>` : ''}
+  `, '', { noAutoFocus: true });
+  document.querySelectorAll('[data-goal]').forEach((btn) => {
+    btn.onclick = () => {
+      state.workout.weekGoal = Number(btn.dataset.goal);
+      haptic('light');
+      saveState();
+      closeModal();
+      render();
+    };
+  });
+}
+
+/** Linha simples de um exercício. Sem carga (peso do corpo), a linha é das repetições. */
+function loadLine(entries, { w = 64, h = 24, big = false } = {}) {
+  const list = entries.slice(big ? -30 : -12);
+  if (list.length < 2) return '';
+  const metric = list.some((e) => e.kg) ? 'kg' : 'reps';
+  const vals = list.map((e) => e[metric]);
+  const min = Math.min(...vals);
+  const span = Math.max(...vals) - min;
+  const pad = big ? 10 : 4;
+  const pts = vals.map((v, i) => [pad + (i / (vals.length - 1)) * (w - pad * 2), span ? h - pad - ((v - min) / span) * (h - pad * 2) : h / 2].map((n) => Math.round(n * 10) / 10));
+  const [lx, ly] = pts.at(-1);
+  return `
+    <svg class="treino-line ${big ? 'is-big' : ''}" viewBox="0 0 ${w} ${h}" ${big ? 'role="img" aria-label="Evolução da carga"' : 'aria-hidden="true"'}>
+      <polyline points="${pts.map((p) => p.join(',')).join(' ')}" />
+      <circle cx="${lx}" cy="${ly}" r="${big ? 4 : 2.5}" />
+      ${big ? pts.map(([x, y], i) => `<circle class="hit" cx="${x}" cy="${y}" r="10"><title>${fmtShortDate(list[i].date)}: ${esc(entryLabel(list[i]))}</title></circle>`).join('') : ''}
+    </svg>`;
+}
+
+const evoRow = (s) => `
+  <button type="button" class="diet-pick-row" data-action="workout-evo-open" data-name="${esc(s.name)}">
+    <span class="flex-1" style="min-width:0">
+      <span class="small bold trunc-1" style="display:block">${esc(s.name)}</span>
+      <span class="tiny muted">Última ${esc(entryLabel(s.last))}</span>
+      <span class="tiny muted" style="display:block">Melhor ${esc(entryLabel(s.best))}</span>
+    </span>
+    ${loadLine(s.entries)}
+  </button>`;
+
+function renderEvolution() {
+  const all = allSeries(state.workout);
+  if (!all.length) {
+    return `
+      <details class="vida-details mt-3" id="treino-evo">
+        <summary><span class="label mb-0">Evolução</span><span class="tiny muted">sem cargas ainda</span></summary>
+        <p class="small muted">Toque em +kg em um exercício para começar.</p>
+      </details>`;
+  }
+  const { now, prev } = weekVolume(state.workout, todayISO());
+  const records = recentRecords(state.workout, isoDaysAgo(30));
+  const vol = (v) => (v.kg ? fmtKg(v.kg) : v.sets ? plural(v.sets, 'série', 'séries') : 'Nada ainda');
+  const box = (label, v) => `
+    <div class="card col" style="gap:2px;padding:10px 12px">
+      <span class="tiny muted">${label}</span>
+      <strong class="mono small">${vol(v)}</strong>
+      ${v.kg ? `<span class="tiny muted">${plural(v.sets, 'série', 'séries')}</span>` : ''}
+    </div>`;
+  return `
+    <details class="vida-details mt-3" id="treino-evo">
+      <summary><span class="label mb-0">Evolução</span><span class="tiny muted">${records.length ? `${plural(records.length, 'recorde', 'recordes')} em 30 dias` : plural(all.length, 'exercício', 'exercícios')}</span></summary>
+      <div class="hub-grid mb-3">${box('Esta semana', now)}${box('Semana passada', prev)}</div>
+      ${records.length ? `
+        <div class="label">Recordes</div>
+        <div class="col mb-3" style="gap:2px">
+          ${records.slice(0, 3).map((r) => `
+            <button type="button" class="treino-rec" data-action="workout-evo-open" data-name="${esc(r.name)}">
+              <span class="primary" aria-hidden="true">${icon('star', 13)}</span>
+              <span class="small flex-1 trunc-1">${esc(r.name)}</span>
+              <span class="tiny mono">${esc(entryLabel(r.best))}</span>
+            </button>`).join('')}
+        </div>` : ''}
+      <div class="label">Por exercício</div>
+      <div class="list-stack">${all.slice(0, 5).map(evoRow).join('')}</div>
+      ${all.length > 5 ? `<button type="button" class="btn btn-sm btn-ghost mt-2" style="width:100%" data-action="workout-evo-all">Ver todos (${all.length})</button>` : ''}
+    </details>`;
+}
+
+function openEvolutionModal(name, render) {
+  const s = exerciseSeries(state.workout, name);
+  if (!s.entries.length) return closeModal();
+  openModal(s.name, `
+    <div class="hub-grid mb-2">
+      <div class="card col" style="gap:2px;padding:10px 12px"><span class="tiny muted">Melhor</span><strong class="mono small">${esc(entryLabel(s.best))}</strong><span class="tiny muted">${fmtShortDate(s.best.date)}</span></div>
+      <div class="card col" style="gap:2px;padding:10px 12px"><span class="tiny muted">Última</span><strong class="mono small">${esc(entryLabel(s.last))}</strong><span class="tiny muted">${fmtShortDate(s.last.date)}</span></div>
+    </div>
+    ${loadLine(s.entries, { w: 320, h: 96, big: true })}
+    <div class="col mt-2" style="gap:0">
+      ${s.entries.slice(-8).reverse().map((e) => `
+        <div class="between treino-evo-row">
+          <span class="tiny muted">${fmtShortDate(e.date)}</span>
+          <span class="small mono flex-1">${esc(entryLabel(e))}${e.sets > 1 ? ` · ${e.sets} séries` : ''}</span>
+          <button type="button" class="btn btn-sm btn-ghost" data-evo-del="${esc(e.date)}" aria-label="Apagar registro de ${fmtShortDate(e.date)}">Apagar</button>
+        </div>`).join('')}
+    </div>
+  `, '<button type="button" class="btn btn-primary" data-action="close-modal">Fechar</button>', { noAutoFocus: true });
+  document.querySelectorAll('[data-evo-del]').forEach((btn) => {
+    btn.onclick = () => {
+      const undo = removeLoad(state.workout, s.name, btn.dataset.evoDel);
+      haptic('warning');
+      saveState();
+      render();
+      closeModal();
+      toastUndo('Registro apagado', () => { undo(); saveState(); render(); });
+    };
+  });
+}
+
+const planDays = (tpl) => tpl.days.join(', ');
+
+function openPlansModal() {
+  const current = state.workout.locations?.[PLAN_GROUP]?.label;
+  openModal('Modelos de plano', `
+    <div class="list-stack">
+      ${PLAN_TEMPLATES.map((t) => `
+        <button type="button" class="diet-pick-row" data-action="workout-plan-preview" data-id="${t.id}">
+          <span class="flex-1" style="min-width:0">
+            <span class="small bold" style="display:block">${esc(t.name)}</span>
+            <span class="tiny muted">${t.days.length}x por semana · ${esc(t.hint)}</span>
+          </span>
+          ${current === t.name ? '<span class="badge badge-cyan">Em uso</span>' : `<span class="dim">${icon('chevronRight', 14)}</span>`}
+        </button>`).join('')}
+    </div>
+  `, '<button type="button" class="btn btn-ghost" data-action="close-modal">Fechar</button>', { noAutoFocus: true });
+}
+
+function openPlanPreview(tpl) {
+  const splits = planSplits(tpl, EXERCISE_POOL.map(resolvePoolItem), uid);
+  const current = state.workout.locations?.[PLAN_GROUP];
+  openModal(tpl.name, `
+    <div class="small mb-2">${planDays(tpl)}</div>
+    <div class="col" style="gap:8px">
+      ${splits.map((sp, i) => `
+        <div class="card col" style="gap:4px;padding:10px 12px">
+          <div class="between"><strong class="small">${esc(sp.name)}</strong><span class="tiny mono muted">${tpl.days[i] || ''}</span></div>
+          <span class="tiny muted">${sp.exercises.map((e) => esc(e.name)).join(', ')}</span>
+        </div>`).join('')}
+    </div>
+    <p class="tiny muted mt-3 mb-0">${current ? `Substitui o plano "${esc(current.label)}" e` : 'Substitui'} os dias da agenda. Seus outros treinos continuam guardados.</p>
+  `, `
+    <button type="button" class="btn btn-ghost" data-action="workout-plans">Voltar</button>
+    <button type="button" class="btn btn-primary" data-action="workout-plan-apply" data-id="${tpl.id}">Usar este plano</button>
+  `, { noAutoFocus: true, preserveScroll: false });
+}
+
+/** Tempo de descanso de todos os exercícios do treino aberto. Cada exercício ainda pode ter o seu. */
+function openRestModal(split, render) {
+  const cur = commonRest(split.exercises);
+  const opts = [[0, 'Livre'], [30, '30 s'], [45, '45 s'], [60, '1 min'], [90, '1:30'], [120, '2 min'], [180, '3 min'], [240, '4 min']];
+  openModal('Descanso entre séries', `
+    <div class="treino-opts">
+      ${opts.map(([s, l]) => `<button type="button" class="btn ${cur === s ? 'btn-primary' : 'btn-ghost'}" data-rest="${s}" aria-pressed="${cur === s}">${l}</button>`).join('')}
+    </div>
+    <p class="tiny muted mt-3 mb-0">Vale para todos os exercícios deste treino.</p>
+  `, '', { noAutoFocus: true });
+  document.querySelectorAll('[data-rest]').forEach((btn) => {
+    btn.onclick = () => {
+      const before = split.exercises.map((e) => [e, e.restSec]);
+      split.exercises.forEach((e) => { e.restSec = Number(btn.dataset.rest); });
+      haptic('light');
+      saveState();
+      closeModal();
+      render();
+      toastUndo(`Descanso: ${btn.textContent}`, () => { before.forEach(([e, r]) => { e.restSec = r; }); saveState(); render(); });
+    };
+  });
 }
 
 /* ==================== NÍVEL 1: HUB DE TREINO (GRUPOS 2x2 + EXERCÍCIOS + CONTEÚDOS + LÁPIS) ==================== */
@@ -401,7 +597,7 @@ function renderWorkoutHub() {
       <div class="between mb-3">
         <div class="sec-title">Treino</div>
         <div class="row" style="gap:6px">
-          ${editMode ? `<button type="button" class="btn btn-xs btn-primary" data-action="workout-group-add">+ Grupo</button>` : ''}
+          ${editMode ? `<button type="button" class="btn btn-xs btn-primary" data-action="workout-group-add">+ Grupo</button>` : renderWeekGoal()}
           <button
             type="button"
             class="btn btn-icon edit-pencil-btn ${editMode ? 'active' : ''}"
@@ -480,7 +676,22 @@ function renderWorkoutHub() {
           </span>
           <span class="dim">${icon('chevronRight', 14)}</span>
         </button>
+        <button type="button" class="hub-tile" data-action="workout-open-schedule">
+          <span class="hub-tile-ico">${icon('calendar', 15)}</span>
+          <span class="hub-tile-body">
+            <span class="hub-tile-title">Semana</span>
+          </span>
+          <span class="dim">${icon('chevronRight', 14)}</span>
+        </button>
+        <button type="button" class="hub-tile" data-action="workout-plans">
+          <span class="hub-tile-ico">${icon('layers', 15)}</span>
+          <span class="hub-tile-body">
+            <span class="hub-tile-title">Modelos</span>
+          </span>
+          <span class="dim">${icon('chevronRight', 14)}</span>
+        </button>
       </div>
+      ${renderEvolution()}
     </section>
     ${renderBodyStreakWidget('workout')}
   `;
@@ -600,6 +811,8 @@ function renderSplitDetailView(locKey, split) {
   const exDoneCount = exercises.filter(ex => isExerciseDoneToday(ex.id)).length;
   const pal = getSplitPalette(split, 0);
   const editMode = !!state.ui.workoutEditMode;
+  const rest = commonRest(exercises);
+  const quickRests = [60, 90, 120].includes(rest) || !rest ? [60, 90, 120] : [rest, ...[60, 90, 120].filter((s) => s !== rest).slice(0, 2)].sort((a, b) => a - b);
 
   return `
     <section class="panel panel-hero page-mind-calm page-workout-panel">
@@ -629,19 +842,17 @@ function renderSplitDetailView(locKey, split) {
 
       ${!editMode ? `
         <div class="workout-rest-unified mb-3 ${restActive ? 'active' : ''}" style="border-color:color-mix(in srgb, ${pal.ring} 28%, var(--border-subtle))">
-          <div class="row" style="gap:8px">
+          <button type="button" class="treino-rest-cfg" data-action="workout-rest-cfg" aria-label="Mudar descanso entre séries">
             <span class="tiny mono dim">DESCANSO</span>
-            <strong class="workout-rest-clock ${restActive ? 'primary' : ''}" id="rest-val">${fmtTimer(restTimer.sec)}</strong>
-          </div>
+            <strong class="workout-rest-clock ${restActive ? 'primary' : ''}" id="rest-val">${restActive || rest ? fmtTimer(restActive ? restTimer.sec : rest) : 'livre'}</strong>
+          </button>
           <div class="row" style="gap:4px">
             ${restActive ? `
               <button type="button" class="btn btn-xs btn-ghost" data-action="rest-adj" data-delta="-15">−15s</button>
               <button type="button" class="btn btn-xs btn-ghost" data-action="rest-adj" data-delta="15">+15s</button>
               <button type="button" class="btn btn-xs btn-rose" data-action="rest-stop">Parar</button>
             ` : `
-              <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="60">60s</button>
-              <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="90">90s</button>
-              <button type="button" class="btn btn-xs btn-ghost" data-action="rest-start" data-sec="120">2m</button>
+              ${quickRests.map((s) => `<button type="button" class="btn btn-xs ${s === rest ? 'btn-cyan' : 'btn-ghost'}" data-action="rest-start" data-sec="${s}">${s >= 120 && s % 60 === 0 ? `${s / 60}m` : `${s}s`}</button>`).join('')}
               <button type="button" class="btn btn-xs ${workoutDone ? 'btn-cyan' : 'btn-ghost'}" data-action="workout-toggle-today">${workoutDone ? '✓' : 'Concluir'}</button>
             `}
           </div>
@@ -1323,7 +1534,11 @@ function openExerciseModal(split, exercise, render) {
       demoKey: document.getElementById('fex-dk').value,
       mediaUrl
     };
-    if (exercise && exercise.id) Object.assign(exercise, payload);
+    if (exercise && exercise.id) {
+      const oldName = exercise.name;
+      Object.assign(exercise, payload);
+      renameLoads(state.workout, oldName, name);
+    }
     else split.exercises.push({ id: uid('ex'), load: '', fdbId: '', history: [], ...payload });
     saveState();
     closeModal();
@@ -1331,25 +1546,53 @@ function openExerciseModal(split, exercise, render) {
   };
 }
 
+/** Registro rápido: já vem com a última carga; o caminho comum é só tocar em Registrar. */
 function openLoadLogModal(exercise, render) {
-  openModal(
-    `Carga — ${exercise.name}`,
-    `
-      <div class="grid-2">
-        <div class="field mb-0"><label class="label">Carga</label><input class="input" id="fl-c" value="${esc(exercise.load || '')}" placeholder="Ex: 22kg"></div>
-        <div class="field mb-0"><label class="label">Reps feitas</label><input class="input" id="fl-r" value="${esc(exercise.reps || '')}" placeholder="Ex: 10"></div>
+  const today = todayISO();
+  const s = exerciseSeries(state.workout, exercise.name);
+  const kg = s.last ? s.last.kg : parseKg(exercise.load);
+  const reps = s.last?.reps || parseReps(exercise.reps) || 10;
+  const sets = s.last && s.last.sets > 1 ? s.last.sets : Number(exercise.sets) || 3;
+  const timed = isTimed(exercise.reps);
+  const step = (id, label, value, by) => `
+    <div class="between treino-step">
+      <label class="small" for="${id}">${label}</label>
+      <div class="row" style="gap:6px">
+        <button type="button" class="btn btn-ghost" data-step="${id}" data-by="${-by}" aria-label="Menos ${label}">−</button>
+        <input class="input mono" id="${id}" type="number" inputmode="decimal" min="0" step="any" value="${value}">
+        <button type="button" class="btn btn-ghost" data-step="${id}" data-by="${by}" aria-label="Mais ${label}">+</button>
       </div>
-    `,
-    `<button type="button" class="btn btn-primary" id="fl-save">Registrar</button>`
-  );
+    </div>`;
+  openModal(exercise.name, `
+    ${step('fl-c', 'Carga (kg)', kg, 2.5)}
+    ${step('fl-r', timed ? 'Segundos' : 'Repetições', reps, timed ? 5 : 1)}
+    ${step('fl-s', 'Séries', sets, 1)}
+    ${s.last ? `<div class="tiny muted mt-2">${s.last.date === today ? 'Hoje' : 'Última'}: ${esc(entryLabel(s.last))} · Melhor: ${esc(entryLabel(s.best))}</div>` : ''}
+  `, `<button type="button" class="btn btn-primary" id="fl-save">Registrar</button>`, { noAutoFocus: true });
+  document.querySelectorAll('[data-step]').forEach((btn) => {
+    btn.onclick = () => {
+      const inp = document.getElementById(btn.dataset.step);
+      const min = btn.dataset.step === 'fl-c' ? 0 : 1;
+      inp.value = Math.max(min, Math.round((Number(inp.value) + Number(btn.dataset.by)) * 100) / 100);
+      haptic('light');
+    };
+  });
   document.getElementById('fl-save').onclick = () => {
-    exercise.load = document.getElementById('fl-c').value.trim();
-    exercise.history = exercise.history || [];
-    exercise.history.push({ id: uid('h'), date: todayISO(), load: exercise.load, reps: document.getElementById('fl-r').value.trim() });
+    const v = (id) => document.getElementById(id).value;
+    const hadBest = s.best;
+    const entry = logLoad(state.workout, { name: exercise.name, kg: v('fl-c'), reps: v('fl-r'), sets: v('fl-s'), unit: timed ? 's' : '' }, today);
+    if (!entry) return toast('Informe a carga ou as repetições.', 'amber');
+    exercise.load = entry.kg ? fmtKg(entry.kg) : '';
+    haptic('success');
     saveState();
     closeModal();
     render();
-    toast('Carga salva!', 'emerald');
+    // A sessão guiada fica por cima da tela e não é redesenhada pelo render.
+    document.querySelectorAll('[data-load-of]').forEach((el) => {
+      if (el.dataset.loadOf === exercise.id) el.textContent = exerciseLoadLabel(state.workout, exercise);
+    });
+    const record = hadBest && (entry.kg > hadBest.kg || (entry.kg === hadBest.kg && entry.reps > hadBest.reps));
+    toast(record ? `Novo recorde: ${entryLabel(entry)}` : 'Carga registrada', 'emerald');
   };
 }
 
@@ -1436,6 +1679,39 @@ const CLICK_ACTIONS = {
       render();
       toast('Grupo removido.', '');
     });
+  },
+  'workout-goal': (_, render) => openGoalModal(render),
+  'workout-plans': () => openPlansModal(),
+  'workout-plan-preview': (el) => {
+    const tpl = PLAN_TEMPLATES.find(t => t.id === el.dataset.id);
+    if (tpl) openPlanPreview(tpl);
+  },
+  'workout-plan-apply': (el, render) => {
+    const tpl = PLAN_TEMPLATES.find(t => t.id === el.dataset.id);
+    if (!tpl) return;
+    const undo = applyPlan(state.workout, tpl, EXERCISE_POOL.map(resolvePoolItem), uid);
+    haptic('success');
+    playSfx('complete');
+    saveState();
+    closeModal();
+    render();
+    toastUndo(`Plano em uso: ${tpl.name}`, () => {
+      undo();
+      state.ui.openWorkoutGroupId = '';
+      state.ui.openWorkoutLoc = '';
+      state.ui.openWorkoutSplitId = '';
+      saveState();
+      render();
+    });
+  },
+  'workout-evo-open': (el, render) => openEvolutionModal(el.dataset.name, render),
+  'workout-evo-all': () => {
+    openModal('Evolução', `<div class="list-stack">${allSeries(state.workout).map(evoRow).join('')}</div>`,
+      '<button type="button" class="btn btn-primary" data-action="close-modal">Fechar</button>', { noAutoFocus: true });
+  },
+  'workout-rest-cfg': (_, render) => {
+    const { split } = getOpenWorkoutContext();
+    if (split?.exercises?.length) openRestModal(split, render);
   },
   'workout-open-schedule': (_, render) => openWorkoutScheduleModal(render),
   'workout-open-card': (el, render) => {
@@ -1598,6 +1874,10 @@ const CLICK_ACTIONS = {
     state.tracker.workoutExDone[today] = state.tracker.workoutExDone[today] || {};
     const next = !state.tracker.workoutExDone[today][ex.id];
     state.tracker.workoutExDone[today][ex.id] = next;
+    if (next) repeatLastLoad(state.workout, ex, today);
+    else dropAutoLoad(state.workout, ex.name, today);
+    // Treino inteiro marcado conta para a meta da semana, sem precisar de "Concluir".
+    if (next && split?.exercises.every(x => isExerciseDoneToday(x.id))) state.tracker.workoutDoneDate = today;
     haptic(next ? 'success' : 'light');
     playSfx(next ? 'check' : 'uncheck');
     saveState();

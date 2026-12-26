@@ -1,8 +1,10 @@
 import { logError } from './logger.js';
-import { buildDateReminders } from './lifeModel.js';
-import { modulesAgenda } from './registry.js';
+import { addDays, buildAgenda, buildDateReminders } from './lifeModel.js';
+import { isHidden, modulesAgenda } from './registry.js';
+import { WATER_GOAL, dayItems } from './dayPlan.js';
+import { habitsOn } from './habits.js';
 import { state, onStateSaved } from '../state.js';
-import { todayISO, nowHHMM, toast } from '../utils.js';
+import { todayISO, toast } from '../utils.js';
 import { playSfx } from './sound.js';
 import {
   getCachedNotificationStatus,
@@ -185,6 +187,8 @@ const REMINDER_CHANNEL_ID = 'hollowos_reminders';
 const REMINDER_ID_BASE = 500000;
 const REMINDER_ID_MAX = 500999;
 const REMINDER_DAYS_AHEAD = 7;
+/** O Android aceita no máximo 500 alarmes por app; a folga é dos cronômetros. Os mais próximos têm prioridade. */
+const REMINDER_LIMIT = 450;
 const REMINDER_SIG_KEY = 'hollowos_reminders_sig_v1';
 
 let reminderChannelReady = false;
@@ -228,75 +232,103 @@ export function parseReminderTime(value) {
   return { hour, minute };
 }
 
+/** O que cada interruptor vale quando a pessoa nunca mexeu nele: o que já existia ligado, o que é novo desligado. */
+const REMINDER_DEFAULTS = {
+  routinesEnabled: true,
+  medsEnabled: true,
+  waterEveryHours: 0,
+  habitsEnabled: false, habitsTime: '20:00',
+  billsEnabled: false, billsTime: '09:00',
+  datesEnabled: true, datesTime: '09:00',
+  closeEnabled: false, closeTime: '21:00'
+};
+
+export const reminderConfig = (src = state) => ({ ...REMINDER_DEFAULTS, ...(src.notifications || {}) });
+
+const timeOr = (value, fallback) => parseReminderTime(value) || parseReminderTime(fallback);
+
+/** Avisos que se repetem todo dia, no dia `iso`; `isToday` liga as contas de "já foi feito". */
+function dailyReminders(src, cfg, iso, isToday) {
+  const today = todayISO();
+  const out = [];
+  const add = (key, time, title, body, done = false) => { if (time && !(isToday && done)) out.push({ key, ...time, title, body }); };
+
+  if (cfg.routinesEnabled) {
+    (src.routines || []).forEach((rt) => add(`rt_${rt.id}`, parseReminderTime(rt.reminderTime), `Rotina: ${rt.name}`, 'Hora de iniciar sua rotina no HollowOS.', rt.completedDate === today));
+  }
+  if (cfg.medsEnabled && !isHidden('saude')) {
+    (src.healthGroups || []).forEach((g) => (g.items || []).forEach((item) => add(`med_${item.id}`, parseReminderTime(item.timeHint), `Saúde: ${item.name}`, item.dose ? `Dose: ${item.dose}` : 'Lembrete programado', !!item.taken)));
+  }
+  const waterHours = Number(cfg.waterEveryHours) || 0;
+  if (waterHours > 0) {
+    const done = (Number(src.tracker?.waterBlocks) || 0) >= WATER_GOAL;
+    for (let hour = 8; hour <= 22; hour += waterHours) add(`water_${hour}`, { hour, minute: 0 }, 'Hidratação', 'Hora de mais 500ml de água!', done);
+  }
+  if (cfg.habitsEnabled && !isHidden('bemestar')) {
+    const list = habitsOn(iso, src);
+    const left = list.filter((h) => !h.done).length;
+    if (list.length) add('habits', timeOr(cfg.habitsTime, REMINDER_DEFAULTS.habitsTime), 'Hábitos', isToday ? (left === 1 ? 'Falta 1 hábito hoje.' : `Faltam ${left} hábitos hoje.`) : 'Veja os hábitos de hoje.', !left);
+  }
+  if (cfg.closeEnabled) {
+    // O número só existe para hoje; nos próximos dias o texto é geral e ganha o número quando o app abrir.
+    const left = isToday ? dayItems(today).filter((i) => !i.done).length : 0;
+    add('close', timeOr(cfg.closeTime, REMINDER_DEFAULTS.closeTime), 'Fechamento do dia', isToday ? `${left === 1 ? 'Falta 1' : `Faltam ${left}`} para fechar o dia.` : 'Veja o que falta para fechar o dia.', !left);
+  }
+  return out;
+}
+
+const isBill = (i) => i.kind === 'conta' || i.sub === 'dinheiro';
+
+/** Véspera (19:00) e dia, no horário escolhido: contas a vencer e demais datas, sem seções escondidas. */
+function dateReminders(src, cfg, iso, days) {
+  const v = src.vida || {};
+  const mods = modulesAgenda(iso, days + 1).filter((i) => i.remind);
+  // Dois módulos podem usar o mesmo id, e um item pode se repetir na semana: a chave leva a origem e a data.
+  const own = (i, prefix) => ({ ...i, id: `${prefix}_${i.id}_${i.date}` });
+  const at = (list, time) => list.map((r) => (r.key.endsWith('_d') ? { ...r, ...time } : r));
+  const out = [];
+  if (cfg.datesEnabled) {
+    const vida = {
+      events: isHidden('eventos') ? [] : v.events,
+      people: isHidden('relacoes') ? [] : v.people,
+      documents: isHidden('documentos') ? [] : v.documents
+    };
+    out.push(...at(buildDateReminders({ vida }, iso, days, mods.filter((i) => !isBill(i)).map((i) => own(i, i.kind))), timeOr(cfg.datesTime, REMINDER_DEFAULTS.datesTime)));
+  }
+  if (cfg.billsEnabled && !isHidden('dinheiro')) {
+    const bills = [...buildAgenda({ subs: src.subs }, iso, days + 1), ...mods.filter(isBill)].map((i) => ({ ...own(i, 'conta'), remind: true, time: '' }));
+    out.push(...at(buildDateReminders({}, iso, days, bills), timeOr(cfg.billsTime, REMINDER_DEFAULTS.billsTime)).map((r) => ({ ...r, body: 'Conta a vencer' })));
+  }
+  // A mesma data pode chegar por dois caminhos (tela antiga e módulo): avisa uma vez.
+  const seen = new Set();
+  return out.filter((r) => { const k = `${r.date}|${r.title.trim().toLowerCase()}`; return !seen.has(k) && seen.add(k); });
+}
+
+const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 /**
  * Lista o que deve estar agendado: [{ key, at: Date, title, body }].
  * Exportada para testes. `now` injetável.
  */
 export function buildReminderPlan(src = state, now = new Date()) {
-  const cfg = src.notifications || {};
+  const cfg = reminderConfig(src);
   if (!cfg.enabled) return [];
 
-  const today = todayISO();
-  const daily = [];
-
-  (src.routines || []).forEach(rt => {
-    const t = parseReminderTime(rt.reminderTime);
-    if (!t) return;
-    daily.push({
-      key: `rt_${rt.id}`, ...t,
-      title: `Rotina: ${rt.name}`,
-      body: 'Hora de iniciar sua rotina no HollowOS.',
-      doneToday: rt.completedDate === today
-    });
-  });
-
-  if (cfg.medsEnabled) {
-    (src.healthGroups || []).forEach(g => {
-      (g.items || []).forEach(item => {
-        const t = parseReminderTime(item.timeHint);
-        if (!t) return;
-        daily.push({
-          key: `med_${item.id}`, ...t,
-          title: `Saúde: ${item.name}`,
-          body: item.dose ? `Dose: ${item.dose}` : 'Lembrete programado',
-          doneToday: !!item.taken
-        });
-      });
-    });
-  }
-
-  const waterHours = Number(cfg.waterEveryHours) || 0;
-  if (waterHours > 0) {
-    const waterDone = (Number(src.tracker?.waterBlocks) || 0) >= 6;
-    for (let hour = 8; hour <= 22; hour += waterHours) {
-      daily.push({
-        key: `water_${hour}`, hour, minute: 0,
-        title: 'Hidratação',
-        body: 'Hora de mais 500ml de água!',
-        doneToday: waterDone
-      });
-    }
-  }
-
   const plan = [];
-  for (let d = 0; d < REMINDER_DAYS_AHEAD; d++) {
-    daily.forEach(r => {
-      if (d === 0 && r.doneToday) return;
-      const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + d, r.hour, r.minute, 0, 0);
-      if (at.getTime() <= now.getTime() + 15000) return;
-      plan.push({ key: `${r.key}_${d}`, at, title: r.title, body: r.body });
-    });
-  }
-  // Véspera e dia de eventos, aniversários e documentos da Vida.
-  const nowIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  buildDateReminders(src, nowIso, REMINDER_DAYS_AHEAD, modulesAgenda(nowIso, REMINDER_DAYS_AHEAD + 1)).forEach(r => {
-    const [y, m, d] = r.date.split('-').map(Number);
+  const push = (key, iso, r) => {
+    const [y, m, d] = iso.split('-').map(Number);
     const at = new Date(y, m - 1, d, r.hour, r.minute, 0, 0);
-    if (at.getTime() > now.getTime() + 15000) plan.push({ key: r.key, at, title: r.title, body: r.body });
-  });
+    if (at.getTime() > now.getTime() + 15000) plan.push({ key, at, title: r.title, body: r.body });
+  };
+  const nowIso = isoOf(now);
+  for (let d = 0; d < REMINDER_DAYS_AHEAD; d++) {
+    const iso = addDays(nowIso, d);
+    dailyReminders(src, cfg, iso, d === 0).forEach((r) => push(`${r.key}_${d}`, iso, r));
+  }
+  dateReminders(src, cfg, nowIso, REMINDER_DAYS_AHEAD).forEach((r) => push(r.key, r.date, r));
 
   plan.sort((a, b) => a.at - b.at);
-  return plan.slice(0, REMINDER_ID_MAX - REMINDER_ID_BASE + 1);
+  return plan.slice(0, Math.min(REMINDER_LIMIT, REMINDER_ID_MAX - REMINDER_ID_BASE + 1));
 }
 
 async function ensureReminderChannel(nativeLN) {
@@ -305,7 +337,7 @@ async function ensureReminderChannel(nativeLN) {
     await nativeLN.createChannel({
       id: REMINDER_CHANNEL_ID,
       name: 'Lembretes',
-      description: 'Rotinas, medicação e hidratação nos horários definidos.',
+      description: 'Rotinas, remédios, hábitos, contas e compromissos nos horários definidos.',
       importance: 4, // HIGH: aparece no topo e toca
       visibility: 1,
       vibration: true,
@@ -382,64 +414,22 @@ export function scheduleNativeRemindersSoon(delayMs = 1500, force = false) {
   reminderTimer = setTimeout(() => { syncNativeReminders({ force }); }, delayMs);
 }
 
+/** Com o app aberto no navegador: dispara o que vence neste minuto, pelas mesmas regras do Android. */
 function checkScheduledReminders() {
-  const cfg = state.notifications;
-  if (!cfg?.enabled) return;
+  const cfg = reminderConfig();
+  if (!cfg.enabled) return;
   // No Android os alarmes do sistema já cuidam disso: evita notificação duplicada.
   if (nativeRemindersActive()) return;
 
   const today = todayISO();
-  const hhmm = nowHHMM();
   const now = new Date();
-  const hour = now.getHours();
-  const minute = now.getMinutes();
-
-  // 1. Lembretes de Rotinas
-  (state.routines || []).forEach(rt => {
-    if (!rt.reminderTime || rt.completedDate === today) return;
-    if (rt.reminderTime === hhmm) {
-      const key = `rt_${rt.id}_${today}_${hhmm}`;
-      if (!firedKeys.has(key)) {
-        firedKeys.add(key);
-        fireSystemNotification(`Rotina: ${rt.name}`, 'Hora de iniciar sua rotina no HollowOS.');
-      }
-    }
-  });
-
-  // 2. Lembretes de Saúde (Medicação / Suplementos)
-  if (cfg.medsEnabled) {
-    (state.healthGroups || []).forEach(g => {
-      (g.items || []).forEach(item => {
-        if (item.taken || !item.timeHint) return;
-        if (item.timeHint.trim() === hhmm) {
-          const key = `med_${item.id}_${today}_${hhmm}`;
-          if (!firedKeys.has(key)) {
-            firedKeys.add(key);
-            fireSystemNotification(`Saúde: ${item.name}`, `${item.dose || 'Lembrete programado'}`);
-          }
-        }
-      });
-    });
-  }
-
-  // 3. Eventos, aniversários e documentos (véspera e no dia)
-  buildDateReminders(state, today, 1, modulesAgenda(today, 2)).forEach(r => {
-    if (r.date !== today || r.hour !== hour || r.minute !== minute || firedKeys.has(r.key)) return;
-    firedKeys.add(r.key);
+  [...dailyReminders(state, cfg, today, true), ...dateReminders(state, cfg, today, 1).filter((r) => r.date === today)].forEach((r) => {
+    if (r.hour !== now.getHours() || r.minute !== now.getMinutes()) return;
+    const key = `${r.key}_${today}_${r.hour}:${r.minute}`;
+    if (firedKeys.has(key)) return;
+    firedKeys.add(key);
     fireSystemNotification(r.title, r.body);
   });
-
-  // 4. Lembrete periódico de Água (ex: a cada 2h entre 08h e 22h)
-  const waterHours = Number(cfg.waterEveryHours) || 0;
-  if (waterHours > 0 && state.tracker.waterBlocks < 6 && hour >= 8 && hour <= 22 && minute === 0) {
-    if ((hour - 8) % waterHours === 0) {
-      const key = `water_${today}_${hour}`;
-      if (!firedKeys.has(key)) {
-        firedKeys.add(key);
-        fireSystemNotification('Hidratação', `Você bebeu ${(state.tracker.waterBlocks * 0.5).toFixed(1)}L hoje. Hora de mais 500ml!`);
-      }
-    }
-  }
 }
 
 let reminderHooksBound = false;

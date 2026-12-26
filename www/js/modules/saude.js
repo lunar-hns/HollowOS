@@ -1,155 +1,106 @@
+/** Remédios (state.healthGroups) e cuidados com intervalo (state.radar): listas, formulários e marcações. */
 import { state, saveState } from '../state.js';
-import {
-  uid,
-  esc,
-  todayISO,
-  diffDaysFromToday,
-  nowHHMM,
-  toast,
-  toastUndo,
-  dispatchAction
-} from '../utils.js';
-import { openModal, closeModal, confirmModal } from '../ui.js';
-import { icon } from '../icons.js';
+import { uid, esc, todayISO, nowHHMM, plural, dispatchAction } from '../utils.js';
 import { reflectSyncToTasks } from '../services/sync.js';
 import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
 import { renderSwipeRow } from '../services/swipe.js';
-import { renderBioimpedancePanel } from './dieta.js';
-import { vidaEdit, editOnly } from './vidaShell.js';
+import { careInfo, logDose, newStock, stockInfo } from '../services/models/saude.js';
+import { countdownLabel } from '../services/lifeModel.js';
+import { addBtn, byId, empty, field, input, num, openForm, select, val } from './formKit.js';
 
-const RADAR_CATEGORIES = ['Todos', 'Beleza', 'Casa', 'Pets', 'Geral'];
-const RADAR_ITEM_CATEGORIES = ['Beleza', 'Casa', 'Pets', 'Geral'];
+const CARE_CATEGORIES = ['Beleza', 'Casa', 'Pets', 'Geral'];
+const dec = (n) => String(n).replace('.', ',');
 
-/* -------------------- RENDER: SAÚDE (APPLE REMINDERS + SWIPE) -------------------- */
-export function renderSaudeSection() {
-  return `
-    <section class="panel">
-      <div class="between mb-3">
-        <div class="sec-title">Saúde</div>
-        ${vidaEdit() ? '<button type="button" class="btn btn-xs btn-primary" data-action="hg-add">+ Grupo</button>' : ''}
-      </div>
+/** Botão de marcar com alvo de toque grande; o resto da linha abre para editar. */
+const checkBtn = (attrs, on, name) => `<button type="button" class="sd-check" ${attrs} aria-pressed="${on}" aria-label="${esc(name)}"><span class="chk ${on ? 'on' : ''}" aria-hidden="true">${on ? '✓' : ''}</span></button>`;
 
-      <div class="col" style="gap:16px">
-        ${state.healthGroups.map(group => `
-          <div class="col" style="gap:6px">
-            <div class="between">
-              <div class="notes-group-head" style="padding:0">
-                <span>${esc(group.name)}</span>
-                <span class="dim" style="margin-left:6px">${group.items.filter(i => i.taken).length}/${group.items.length}</span>
-              </div>
-              ${vidaEdit() ? `
-              <div class="row" style="gap:2px">
-                <button type="button" class="btn btn-xs btn-ghost" data-action="med-add" data-gid="${esc(group.id)}">+ Item</button>
-                <button type="button" class="btn btn-icon" data-action="hg-edit" data-id="${esc(group.id)}" aria-label="Renomear grupo ${esc(group.name)}">${icon('edit', 13)}</button>
-                <button type="button" class="btn btn-icon danger" data-action="hg-del" data-id="${esc(group.id)}" aria-label="Excluir grupo ${esc(group.name)}">${icon('trash', 13)}</button>
-              </div>` : ''}
-            </div>
-
-            <div class="list-stack">
-              ${group.items.map(item => {
-                const metaParts = [
-                  item.dose ? esc(item.dose) : '',
-                  item.timeHint ? esc(item.timeHint) : '',
-                  item.takenAt ? `<span class="primary">✓ ${esc(item.takenAt)}</span>` : ''
-                ].filter(Boolean).join('<span class="meta-sep">·</span>');
-
-                return renderSwipeRow({
-                  id: item.id,
-                  cls: item.taken ? 'is-done' : '',
-                  surfaceAttrs: `data-action="med-toggle" data-gid="${esc(group.id)}" data-id="${esc(item.id)}" role="button" tabindex="0"`,
-                  leadingHtml: `<span class="chk ${item.taken ? 'on' : ''}" aria-hidden="true">${item.taken ? '✓' : ''}</span>`,
-                  titleHtml: esc(item.name),
-                  metaHtml: metaParts,
-                  rightSwipe: {
-                    label: item.taken ? 'Desfazer' : 'Feito',
-                    ico: 'check',
-                    tone: 'accent',
-                    action: 'med-toggle',
-                    attrs: { gid: group.id, id: item.id }
-                  },
-                  leftActions: editOnly([
-                    { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'med-edit', attrs: { gid: group.id, id: item.id } },
-                    { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'med-del', attrs: { gid: group.id, id: item.id } }
-                  ]),
-                  showMoreAlways: vidaEdit()
-                });
-              }).join('') || `<p class="tiny dim" style="padding:4px 2px">${vidaEdit() ? 'Sem itens. Use “+ Item”.' : 'Sem itens neste grupo.'}</p>`}
-            </div>
-          </div>
-        `).join('')}
-      </div>
-    </section>
-    ${renderBioimpedancePanel()}
-  `;
+/* -------------------- RENDER: REMÉDIOS E VITAMINAS -------------------- */
+function medRow(group, item, today) {
+  const stock = stockInfo(item, today);
+  const attrs = { gid: group.id, id: item.id };
+  const data = `data-gid="${esc(group.id)}" data-id="${esc(item.id)}"`;
+  const left = stock && (stock.left ? `${stock.left === 1 ? 'resta' : 'restam'} ${dec(stock.left)}${stock.low ? `, ${stock.days ? `dá para ${plural(stock.days, 'dia', 'dias')}` : 'não dá para uma vez'}` : ''}` : 'acabou');
+  return renderSwipeRow({
+    id: item.id,
+    cls: item.taken ? 'is-done' : '',
+    surfaceAttrs: `data-action="med-edit" ${data} role="button" tabindex="0"`,
+    titleHtml: esc(item.name),
+    metaHtml: [
+      item.timeHint ? esc(item.timeHint) : '',
+      item.dose ? esc(item.dose) : '',
+      item.takenAt ? `<span class="primary">✓ ${esc(item.takenAt)}</span>` : '',
+      stock ? `<span class="${stock.low ? 'amber' : ''}">${left}</span>` : ''
+    ].filter(Boolean).join('<span class="meta-sep">·</span>'),
+    trailingHtml: checkBtn(`data-action="med-toggle" ${data}`, !!item.taken, `Tomei ${item.name}`),
+    rightSwipe: { label: item.taken ? 'Desfazer' : 'Feito', ico: 'check', tone: 'accent', action: 'med-toggle', attrs }
+  });
 }
 
-/* -------------------- RENDER: MANUTENÇÃO PERIÓDICA (APPLE REMINDERS + SWIPE) -------------------- */
+export function renderSaudeSection() {
+  const today = todayISO();
+  const groups = state.healthGroups;
+  return `
+    <section class="panel" id="sd-meds">
+      <div class="between mb-3"><div class="sec-title">Remédios de hoje</div>${groups.length ? addBtn('med-add', 'Remédio') : ''}</div>
+      <div class="col" style="gap:12px">
+        ${groups.map((g) => `
+          <div class="col" style="gap:4px">
+            <button type="button" class="sd-group" data-action="hg-edit" data-id="${esc(g.id)}" aria-label="Editar grupo ${esc(g.name)}">
+              <span class="label mb-0 trunc-1">${esc(g.name)}</span>
+              <span class="tiny mono muted">${g.items.length ? `${g.items.filter((i) => i.taken).length}/${g.items.length}` : 'vazio'}</span>
+            </button>
+            ${g.items.length ? `<div class="list-stack">${g.items.map((i) => medRow(g, i, today)).join('')}</div>` : ''}
+          </div>`).join('') || empty('Nenhum remédio ou vitamina', 'O que você cadastrar aqui aparece no seu dia.', 'med-add', 'Remédio')}
+      </div>
+    </section>`;
+}
+
+/* -------------------- RENDER: CUIDADOS COM INTERVALO -------------------- */
+function careRow(entry, info) {
+  const status = info.done ? '<span class="primary">Feito hoje</span>'
+    : info.never ? 'Ainda não feito'
+      : info.left < 0 ? `<span class="amber">Passou ${plural(-info.left, 'dia', 'dias')}</span>`
+        : info.left === 0 ? '<span class="amber">É hoje</span>' : `De novo ${countdownLabel(info.left)}`;
+  return renderSwipeRow({
+    id: entry.id,
+    cls: info.done ? 'is-done' : '',
+    surfaceAttrs: `data-action="radar-edit" data-id="${esc(entry.id)}" role="button" tabindex="0"`,
+    titleHtml: esc(entry.name),
+    metaHtml: [status, entry.intervalDays === 1 ? 'todo dia' : `a cada ${Number(entry.intervalDays)} dias`, esc(entry.category || '')].filter(Boolean).join('<span class="meta-sep">·</span>'),
+    trailingHtml: checkBtn(`data-action="radar-toggle" data-id="${esc(entry.id)}"`, info.done, `Fiz ${entry.name}`),
+    rightSwipe: { label: info.done ? 'Desfazer' : 'Feito', ico: 'check', tone: 'accent', action: 'radar-toggle', attrs: { id: entry.id } }
+  });
+}
+
 export function renderTrackerSection() {
   const today = todayISO();
-  const filtered = state.radar.filter(
-    item => state.ui.radarFilter === 'Todos' || item.category === state.ui.radarFilter
-  );
-
+  const cats = ['Todos', ...CARE_CATEGORIES.filter((c) => state.radar.some((r) => r.category === c))];
+  const filter = cats.includes(state.ui.radarFilter) ? state.ui.radarFilter : 'Todos';
+  const rows = state.radar.filter((r) => filter === 'Todos' || r.category === filter)
+    .map((entry) => ({ entry, info: careInfo(entry, today) }))
+    .sort((a, b) => a.info.left - b.info.left);
+  const now = rows.filter(({ info }) => info.done || info.left <= 1);
+  const later = rows.filter((r) => !now.includes(r));
+  const list = (l) => `<div class="list-stack">${l.map(({ entry, info }) => careRow(entry, info)).join('')}</div>`;
   return `
-    <section class="panel">
-      <div class="between mb-3">
-        <div class="sec-title">Manutenção</div>
-        ${vidaEdit() ? '<button type="button" class="btn btn-xs btn-primary" data-action="radar-add">+ Item</button>' : ''}
-      </div>
-
-      <div class="notes-tags-strip mb-3">
-        ${RADAR_CATEGORIES.map(category => `
-          <button
-            type="button"
-            class="notes-tag-pill ${state.ui.radarFilter === category ? 'active' : ''}"
-            data-action="radar-filter"
-            data-cat="${category}"
-          >${category}</button>
-        `).join('')}
-      </div>
-
-      <div class="list-stack">
-        ${filtered.map(item => {
-          const last = item.history?.length ? item.history[item.history.length - 1] : null;
-          const days = diffDaysFromToday(last);
-          const doneToday = last === today;
-          const isLate = !doneToday && days >= item.intervalDays;
-          const isSoon = !doneToday && !isLate && days >= item.intervalDays - 1;
-          const statusTone = doneToday ? 'primary' : (isLate ? 'danger' : (isSoon ? 'amber' : 'dim'));
-          const statusLabel = doneToday ? 'Feito hoje' : (isLate ? 'Atrasado' : (isSoon ? 'Próximo' : 'Em dia'));
-          const lastText = !last ? 'Nunca' : (doneToday ? 'Hoje' : (days === 1 ? 'Ontem' : `Há ${days}d`));
-
-          return renderSwipeRow({
-            id: item.id,
-            cls: doneToday ? 'is-done' : '',
-            surfaceAttrs: `data-action="radar-toggle" data-id="${esc(item.id)}" role="button" tabindex="0"`,
-            leadingHtml: `<span class="chk ${doneToday ? 'on' : ''}" aria-hidden="true">${doneToday ? '✓' : ''}</span>`,
-            titleHtml: esc(item.name),
-            metaHtml: `<span class="${statusTone}">${statusLabel}</span><span class="meta-sep">·</span><span>${esc(item.category)}</span><span class="meta-sep">·</span><span>a cada ${item.intervalDays}d</span>`,
-            trailingHtml: `<span class="tiny mono ${statusTone}">${lastText}</span>`,
-            rightSwipe: {
-              label: doneToday ? 'Desfazer' : 'Feito',
-              ico: 'check',
-              tone: 'accent',
-              action: 'radar-toggle',
-              attrs: { id: item.id }
-            },
-            leftActions: editOnly([
-              { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'radar-edit', attrs: { id: item.id } },
-              { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'radar-del', attrs: { id: item.id } }
-            ]),
-            showMoreAlways: vidaEdit()
-          });
-        }).join('') || `<p class="tiny muted">Nenhum item neste filtro.</p>`}
-      </div>
-    </section>
-  `;
+    <section class="panel" id="sd-care">
+      <div class="between mb-3"><div class="sec-title">Cuidados</div>${state.radar.length ? addBtn('radar-add', 'Cuidado') : ''}</div>
+      ${cats.length > 2 ? `
+        <div class="notes-tags-strip mb-3">
+          ${cats.map((c) => `<button type="button" class="notes-tag-pill ${filter === c ? 'active' : ''}" data-action="radar-filter" data-cat="${c}" aria-pressed="${filter === c}">${c}</button>`).join('')}
+        </div>` : ''}
+      ${rows.length ? '' : empty('Nenhum cuidado', 'Trocar o lençol, cortar o cabelo, limpar o filtro.', 'radar-add', 'Cuidado')}
+      ${now.length ? list(now) : rows.length ? '<p class="small muted">Tudo em dia.</p>' : ''}
+      ${later.length ? `
+        <details class="vida-details mt-2" id="sd-care-later">
+          <summary><span class="label mb-0">Em dia</span><span class="tiny muted sd-block-sum">${later.length} · próximo ${countdownLabel(later[0].info.left)}</span></summary>
+          ${list(later)}
+        </details>` : ''}
+    </section>`;
 }
 
-export const renderRadarSection = renderTrackerSection;
-
-/* -------------------- MODAIS & VÍNCULO COM ROTINAS -------------------- */
+/* -------------------- VÍNCULO COM ROTINAS -------------------- */
 function linkItemToRoutine(routineId, { syncType, syncTargetId, title, durationSec, essential }) {
   if (!routineId) return;
   const routine = state.routines.find(item => item.id === routineId);
@@ -173,210 +124,112 @@ function linkItemToRoutine(routineId, { syncType, syncTargetId, title, durationS
   });
 }
 
-function routineSelectOptions() {
-  return state.routines
-    .map(routine => `<option value="${esc(routine.id)}">${esc(routine.name)}</option>`)
-    .join('');
+const routineField = (id) => (state.routines.length ? field('Pôr numa rotina (opcional)', `
+  <select class="select" id="${id}"><option value="">Não</option>${state.routines.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('')}</select>`, true) : '');
+
+/* -------------------- FORMULÁRIOS -------------------- */
+function openHealthGroupForm(group, render) {
+  openForm({
+    title: 'Editar grupo',
+    body: field('Nome', input('fg-nm', group.name), true),
+    list: state.healthGroups, item: group, render,
+    read: () => (val('fg-nm') ? { name: val('fg-nm') } : 'Dê um nome para o grupo.')
+  });
 }
 
-function openHealthGroupModal(group, render) {
-  openModal(
-    group ? 'Editar Grupo' : 'Novo Grupo',
-    `
-      <div class="field">
-        <label class="label">Nome</label>
-        <input class="input" id="fg-nm" value="${esc(group ? group.name : '')}">
+function openHealthItemForm(group, item, render) {
+  const today = todayISO();
+  const stock = stockInfo(item, today);
+  const groups = state.healthGroups;
+  const id = item?.id || uid('m');
+  openForm({
+    title: item ? 'Editar remédio ou vitamina' : 'Novo remédio ou vitamina',
+    body: `
+      ${field('Nome', input('fm-nm', item?.name))}
+      <div class="grid-2">
+        ${field('Dose (opcional)', input('fm-ds', item?.dose, 'placeholder="Como está na receita"'))}
+        ${field('Hora do lembrete', input('fm-hr', item?.timeHint, 'placeholder="08:00 (opcional)"'))}
       </div>
-    `,
-    `<button type="button" class="btn btn-primary" id="fg-save">Salvar</button>`
-  );
-
-  document.getElementById('fg-save').onclick = () => {
-    const name = document.getElementById('fg-nm').value.trim();
-    if (!name) return;
-
-    if (group) group.name = name;
-    else state.healthGroups.push({ id: uid('hg'), name, items: [] });
-
-    saveState();
-    closeModal();
-    render();
-  };
-}
-
-function openHealthItemModal(group, item, render) {
-  openModal(
-    item ? 'Editar Item de Saúde' : 'Novo Item de Saúde',
-    `
-      <div class="field">
-        <label class="label">Nome</label>
-        <input class="input" id="fm-nm" value="${esc(item ? item.name : '')}">
+      <div class="field"><label class="label" for="fm-gr">Grupo</label>
+        <select class="select" id="fm-gr">
+          ${groups.map((g) => `<option value="${esc(g.id)}" ${g === group ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}
+          <option value="">+ Novo grupo</option>
+        </select>
+        <input class="input mt-2 ${groups.length ? 'hidden' : ''}" id="fm-gn" placeholder="Nome do grupo. Ex: Manhã" aria-label="Nome do novo grupo">
       </div>
       <div class="grid-2">
-        <div class="field">
-          <label class="label">Dose</label>
-          <input class="input" id="fm-ds" value="${esc(item ? item.dose : '')}">
-        </div>
-        <div class="field">
-          <label class="label">Horário sugerido</label>
-          <input class="input" id="fm-hr" inputmode="numeric" placeholder="08:00" value="${esc(item ? item.timeHint : '')}">
-          <div class="tiny muted mt-1">Use HH:MM (ex.: 08:00) para receber lembrete.</div>
-        </div>
+        ${field('Tenho em casa', input('fm-st', stock ? stock.left : '', 'type="number" min="0" step="any" inputmode="decimal" placeholder="Opcional"'))}
+        ${field('Baixa por vez', input('fm-pr', item?.stock?.per ?? '', 'type="number" min="0" step="any" inputmode="decimal" placeholder="1"'))}
       </div>
-      <div class="field">
-        <label class="label">Vincular à rotina (opcional)</label>
-        <select class="select" id="fm-rt">
-          <option value="">— Não vincular —</option>
-          ${routineSelectOptions()}
-        </select>
-      </div>
-    `,
-    `<button type="button" class="btn btn-primary" id="fm-save">Salvar</button>`
-  );
-
-  document.getElementById('fm-save').onclick = () => {
-    const name = document.getElementById('fm-nm').value.trim();
-    if (!name) return;
-
-    const dose = document.getElementById('fm-ds').value.trim();
-    const timeHint = document.getElementById('fm-hr').value.trim();
-    const targetId = item ? item.id : uid('m');
-
-    if (item) {
-      item.name = name;
-      item.dose = dose;
-      item.timeHint = timeHint;
-    } else {
-      group.items.push({ id: targetId, name, dose, timeHint, taken: false, takenAt: null });
+      ${routineField('fm-rt')}`,
+    list: item ? group.items : [], item, render, // item novo entra pelo read(), no grupo escolhido
+    read: () => {
+      const name = val('fm-nm');
+      if (!name) return 'Informe o nome.';
+      let target = groups.find((g) => g.id === val('fm-gr'));
+      if (!target) {
+        target = { id: uid('hg'), name: val('fm-gn') || 'Meus remédios', items: [] };
+        groups.push(target);
+      }
+      const data = { name, dose: val('fm-ds'), timeHint: val('fm-hr'), stock: val('fm-st') === '' ? null : newStock(num('fm-st'), num('fm-pr'), !!item?.taken, today) };
+      linkItemToRoutine(val('fm-rt'), { syncType: 'health', syncTargetId: id, title: `Tomar ${name}`, durationSec: 60, essential: true });
+      if (!item) target.items.push({ id, ...data, taken: false, takenAt: null });
+      else if (target !== group) {
+        group.items.splice(group.items.indexOf(item), 1);
+        target.items.push(item);
+      }
+      return data;
     }
-
-    linkItemToRoutine(document.getElementById('fm-rt').value, {
-      syncType: 'health',
-      syncTargetId: targetId,
-      title: `Tomar ${name}`,
-      durationSec: 60,
-      essential: true
-    });
-
-    saveState();
-    closeModal();
-    render();
-    toast('Salvo!', 'emerald');
-  };
+  });
+  byId('fm-gr').onchange = () => { byId('fm-gn').classList.toggle('hidden', !!val('fm-gr')); if (!val('fm-gr')) byId('fm-gn').focus(); };
 }
 
-function openRadarModal(entry, render) {
-  openModal(
-    entry ? 'Editar Tracker' : 'Novo Item no Tracker',
-    `
-      <div class="field">
-        <label class="label">Nome</label>
-        <input class="input" id="frd-nm" value="${esc(entry ? entry.name : '')}">
-      </div>
+function openRadarForm(entry, render) {
+  const id = entry?.id || uid('rad');
+  openForm({
+    title: entry ? 'Editar cuidado' : 'Novo cuidado',
+    body: `
+      ${field('O que fazer', input('frd-nm', entry?.name, 'placeholder="Ex: Trocar o lençol"'))}
       <div class="grid-2">
-        <div class="field">
-          <label class="label">Categoria</label>
-          <select class="select" id="frd-cat">
-            ${RADAR_ITEM_CATEGORIES.map(cat =>
-              `<option ${entry?.category === cat ? 'selected' : ''}>${cat}</option>`
-            ).join('')}
-          </select>
-        </div>
-        <div class="field">
-          <label class="label">Intervalo (dias)</label>
-          <input class="input" type="number" min="1" id="frd-int" value="${esc(entry ? entry.intervalDays : 7)}">
-        </div>
+        ${field('A cada quantos dias', input('frd-int', entry?.intervalDays || 7, 'type="number" min="1" inputmode="numeric"'))}
+        ${field('Categoria', select('frd-cat', CARE_CATEGORIES, entry?.category || 'Geral'))}
       </div>
-      <div class="field">
-        <label class="label">Vincular à rotina (opcional)</label>
-        <select class="select" id="frd-rt">
-          <option value="">— Não vincular —</option>
-          ${routineSelectOptions()}
-        </select>
-      </div>
-    `,
-    `<button type="button" class="btn btn-primary" id="frd-save">Salvar</button>`
-  );
-
-  document.getElementById('frd-save').onclick = () => {
-    const name = document.getElementById('frd-nm').value.trim();
-    if (!name) return;
-
-    const category = document.getElementById('frd-cat').value;
-    const intervalDays = Math.max(1, Number(document.getElementById('frd-int').value) || 7);
-    const id = entry ? entry.id : uid('rad');
-
-    if (entry) {
-      entry.name = name;
-      entry.category = category;
-      entry.intervalDays = intervalDays;
-    } else {
-      state.radar.push({ id, name, category, intervalDays, history: [] });
+      ${routineField('frd-rt')}`,
+    list: entry ? state.radar : [], item: entry, render,
+    read: () => {
+      const name = val('frd-nm');
+      if (!name) return 'Diga o que é para fazer.';
+      const data = { name, category: val('frd-cat'), intervalDays: Math.max(1, Math.round(num('frd-int')) || 7) };
+      if (!entry) state.radar.push({ id, ...data, history: [] });
+      linkItemToRoutine(val('frd-rt'), { syncType: 'radar', syncTargetId: id, title: name, durationSec: 300, essential: false });
+      return data;
     }
-
-    linkItemToRoutine(document.getElementById('frd-rt').value, {
-      syncType: 'radar',
-      syncTargetId: id,
-      title: name,
-      durationSec: 300,
-      essential: false
-    });
-
-    saveState();
-    closeModal();
-    render();
-  };
+  });
 }
 
 /* -------------------- EVENTOS -------------------- */
-const findHealthGroup = (id) => state.healthGroups.find(group => group.id === id);
+const findHealthGroup = (id) => state.healthGroups.find((group) => group.id === id);
 
 const CLICK_ACTIONS = {
-  'care-toggle-edit': (_, render) => {
-    state.ui.vidaEditMode = !state.ui.vidaEditMode;
-    playSfx('click');
-    render();
-  },
-  'hg-add': (_, render) => openHealthGroupModal(null, render),
-  'hg-edit': (el, render) => openHealthGroupModal(findHealthGroup(el.dataset.id), render),
-  'hg-del': (el, render) => {
-    confirmModal('Excluir Grupo', 'Remover este grupo e itens?', () => {
-      state.healthGroups = state.healthGroups.filter(group => group.id !== el.dataset.id);
-      saveState();
-      render();
-    });
-  },
+  'hg-edit': (el, render) => { const g = findHealthGroup(el.dataset.id); if (g) openHealthGroupForm(g, render); },
   'med-toggle': (el, render) => {
     const item = findHealthGroup(el.dataset.gid)?.items.find(entry => entry.id === el.dataset.id);
     if (!item) return;
     item.taken = !item.taken;
     item.takenAt = item.taken ? nowHHMM() : null;
+    logDose(item, todayISO(), item.taken);
     reflectSyncToTasks('health', item.id, item.taken);
     haptic(item.taken ? 'success' : 'light');
     playSfx(item.taken ? 'check' : 'uncheck');
     saveState();
     render();
   },
-  'med-add': (el, render) => openHealthItemModal(findHealthGroup(el.dataset.gid), null, render),
+  'med-add': (_, render) => openHealthItemForm(null, null, render),
+  'hg-add': (_, render) => openHealthItemForm(null, null, render), // atalho do botão + (app.js)
   'med-edit': (el, render) => {
     const group = findHealthGroup(el.dataset.gid);
     const item = group?.items.find(entry => entry.id === el.dataset.id);
-    openHealthItemModal(group, item, render);
-  },
-  'med-del': (el, render) => {
-    const group = findHealthGroup(el.dataset.gid);
-    if (!group) return;
-    const idx = group.items.findIndex(item => item.id === el.dataset.id);
-    if (idx < 0) return;
-    const [removed] = group.items.splice(idx, 1);
-    haptic('warning');
-    saveState();
-    render();
-    toastUndo(`"${removed.name}" removido`, () => {
-      group.items.splice(Math.min(idx, group.items.length), 0, removed);
-      saveState();
-      render();
-    });
+    if (item) openHealthItemForm(group, item, render);
   },
   'radar-filter': (el, render) => {
     state.ui.radarFilter = el.dataset.cat;
@@ -385,8 +238,9 @@ const CLICK_ACTIONS = {
   'radar-toggle': (el, render) => {
     const entry = state.radar.find(item => item.id === el.dataset.id);
     if (!entry) return;
+    if (!Array.isArray(entry.history)) entry.history = [];
     const today = todayISO();
-    const doneToday = entry.history?.[entry.history.length - 1] === today;
+    const doneToday = entry.history.at(-1) === today;
     if (doneToday) entry.history.pop();
     else entry.history.push(today);
     reflectSyncToTasks('radar', entry.id, !doneToday);
@@ -395,24 +249,8 @@ const CLICK_ACTIONS = {
     saveState();
     render();
   },
-  'radar-add': (_, render) => openRadarModal(null, render),
-  'radar-edit': (el, render) => {
-    const entry = state.radar.find(item => item.id === el.dataset.id);
-    openRadarModal(entry, render);
-  },
-  'radar-del': (el, render) => {
-    const idx = state.radar.findIndex(item => item.id === el.dataset.id);
-    if (idx < 0) return;
-    const [removed] = state.radar.splice(idx, 1);
-    haptic('warning');
-    saveState();
-    render();
-    toastUndo(`"${removed.name}" removido`, () => {
-      state.radar.splice(Math.min(idx, state.radar.length), 0, removed);
-      saveState();
-      render();
-    });
-  }
+  'radar-add': (_, render) => openRadarForm(null, render),
+  'radar-edit': (el, render) => { const r = state.radar.find((x) => x.id === el.dataset.id); if (r) openRadarForm(r, render); }
 };
 
 export function handleSaudeClick(act, el, render) {

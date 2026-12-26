@@ -3,7 +3,7 @@
  * Tudo em state.vida (vai no backup e no sync). Tocar num item abre para editar.
  */
 import { state, saveState } from '../state.js';
-import { uid, esc, todayISO, fmtShortDate, fmtFullDateBR, money, toast, toastUndo } from '../utils.js';
+import { uid, esc, todayISO, fmtShortDate, fmtFullDateBR, money, toast, toastUndo, compressImageFileToDataUrl, safeImageUrl } from '../utils.js';
 import { openModal, closeModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { haptic } from '../services/permissions.js';
@@ -11,6 +11,7 @@ import { playSfx } from '../services/sound.js';
 import { renderSwipeRow } from '../services/swipe.js';
 import { buildAgenda, contactOverdue, countdownLabel, daysBetween, monthMoney, nextYearly, shiftMonth } from '../services/lifeModel.js';
 import { modulesAgenda } from '../services/registry.js';
+import { HORIZONS, goalHorizon, goalProgress, linesToSteps, nextStep, stepTaskState } from '../services/models/eu.js';
 import { upcomingDates } from '../services/weather.js';
 import { renderVidaHeader } from './vidaShell.js';
 import { addBtn, byId, empty, field, input, num, openForm, removeWithUndo, select, val } from './formKit.js';
@@ -172,41 +173,76 @@ function openBudgetForm(render) {
 }
 
 /* ==================== METAS ==================== */
+const goalChk = (action, g, on, label, step = '') => `
+  <button type="button" class="meta-chk" data-action="${action}" data-id="${esc(g.id)}" ${step ? `data-step="${esc(step)}"` : ''} aria-pressed="${on}" aria-label="${esc(label)}"><span class="chk ${on ? 'on' : ''}" aria-hidden="true">${on ? '✓' : ''}</span></button>`;
+
+function renderNextStep(g, today) {
+  const next = nextStep(g);
+  if (!next) return g.steps?.length ? '<div class="tiny muted">Todos os passos feitos.</div>' : '';
+  const task = stepTaskState(next, state.standaloneTasks, today);
+  const btn = {
+    livre: `<button type="button" class="btn btn-ghost" data-action="vg-goal-today" data-id="${esc(g.id)}">Fazer hoje</button>`,
+    'na-lista': '<span class="tiny muted">na lista de hoje</span>',
+    feita: `<button type="button" class="btn btn-primary" data-action="vg-goal-check" data-id="${esc(g.id)}" data-step="${esc(next.id)}">Marcar passo</button>`
+  }[task];
+  return `
+    <div class="meta-next">
+      ${goalChk('vg-goal-check', g, false, `Passo feito: ${next.text}`, next.id)}
+      <span class="flex-1"><span class="tiny muted" style="display:block">${task === 'feita' ? 'Tarefa concluída' : 'Próximo passo'}</span><span class="small">${esc(next.text)}</span></span>
+      ${btn}
+    </div>`;
+}
+
+function renderGoalCard(g, today) {
+  const p = goalProgress(g);
+  const left = g.deadline ? daysBetween(today, g.deadline) : null;
+  const photo = safeImageUrl(g.photo);
+  return `
+    <article class="card col" style="gap:8px" id="meta-${esc(g.id)}">
+      <div class="row" style="gap:8px">
+        ${photo ? `<img class="meta-photo" src="${esc(photo)}" alt="">` : ''}
+        <button type="button" class="diet-row-main" data-action="vg-goal-edit" data-id="${esc(g.id)}">
+          <span class="small bold">${esc(g.title)}</span>
+          <span class="tiny muted">${esc(g.area)}${left != null && !g.done ? ` · <span class="${left < 0 ? 'amber' : ''}">${left < 0 ? `prazo passou ${countdownLabel(left)}` : countdownLabel(left)}</span>` : ''}</span>
+        </button>
+        ${p.byTarget && !g.done ? `<button type="button" class="btn btn-primary" data-action="vg-goal-step" data-id="${esc(g.id)}" aria-label="Avançar ${esc(g.title)}">+${Number(g.step) || 1}</button>` : ''}
+        ${goalChk('vg-goal-done', g, !!g.done, `Concluir ${g.title}`)}
+      </div>
+      ${p.has ? `<div class="prog"><i style="width:${p.pct}%"></i></div>` : ''}
+      ${p.byTarget ? `<div class="tiny mono muted">${Number(g.current) || 0} de ${Number(g.target)} ${esc(g.unit || '')} · ${p.pct}%</div>` : ''}
+      ${g.done ? '' : renderNextStep(g, today)}
+      ${p.steps > 1 ? `
+        <details class="vida-details" id="meta-p-${esc(g.id)}">
+          <summary><span class="tiny muted">Passos</span><span class="tiny mono muted meta-sum">${p.doneSteps}/${p.steps}</span></summary>
+          ${g.steps.map((s) => `<div class="meta-step">${goalChk('vg-goal-check', g, !!s.done, s.text, s.id)}<span class="small flex-1 ${s.done ? 'strike muted' : ''}">${esc(s.text)}</span></div>`).join('')}
+        </details>` : ''}
+    </article>`;
+}
+
 export function renderMetas() {
   const today = todayISO();
-  const goals = col('goals');
+  const goals = state.vida.goals || [];
   const open = goals.filter((g) => !g.done).sort((a, b) => (a.deadline || '9').localeCompare(b.deadline || '9'));
   const done = goals.filter((g) => g.done);
-  const card = (g) => {
-    const target = Number(g.target) || 0;
-    const pct = g.done ? 100 : target ? Math.min(100, Math.round(((Number(g.current) || 0) / target) * 100)) : 0;
-    const left = g.deadline ? daysBetween(today, g.deadline) : null;
-    return `
-      <article class="card col" style="gap:8px">
-        <div class="between" style="gap:8px">
-          <button type="button" class="diet-row-main" data-action="vg-goal-edit" data-id="${esc(g.id)}">
-            <span class="small bold">${esc(g.title)}</span>
-            <span class="tiny muted">${esc(g.area)}${left != null && !g.done ? ` · <span class="${left < 0 ? 'amber' : ''}">${left < 0 ? `prazo passou ${countdownLabel(left)}` : countdownLabel(left)}</span>` : ''}</span>
-          </button>
-          ${target && !g.done ? `<button type="button" class="btn btn-sm btn-primary" data-action="vg-goal-step" data-id="${esc(g.id)}" aria-label="Avançar ${esc(g.title)}">+${Number(g.step) || 1}</button>` : ''}
-          <button type="button" class="chk ${g.done ? 'on' : ''}" data-action="vg-goal-done" data-id="${esc(g.id)}" aria-pressed="${!!g.done}" aria-label="Concluir ${esc(g.title)}">${g.done ? '✓' : ''}</button>
-        </div>
-        ${target ? `<div class="prog"><i style="width:${pct}%"></i></div><div class="tiny mono muted">${Number(g.current) || 0} de ${target} ${esc(g.unit || '')} · ${pct}%</div>` : ''}
-      </article>`;
-  };
+  const groups = HORIZONS.map((h) => ({ ...h, goals: open.filter((g) => goalHorizon(g, today) === h.id) })).filter((h) => h.goals.length);
   return `
-    <section class="panel">
+    <section class="panel meta">
       ${renderVidaHeader('metas', { pencil: false, actions: addBtn('vg-goal-add', 'Meta') })}
-      <div class="col" style="gap:8px">${open.map(card).join('') || empty('Nenhuma meta em aberto', 'Pode ter número (ler 12 livros) ou só ser marcada quando terminar.')}</div>
+      ${groups.map((h) => `
+        <div class="col mb-3" id="meta-g-${h.id}">
+          <div class="between"><span class="label mb-0">${h.label}</span><span class="tiny muted">${h.goals.length}</span></div>
+          ${h.goals.map((g) => renderGoalCard(g, today)).join('')}
+        </div>`).join('') || empty('Nenhuma meta em aberto', 'Com número, com passos ou só para marcar.')}
       ${done.length ? `
-        <details class="vida-details mt-3">
-          <summary><span class="label mb-0">Concluídas</span><span class="tiny muted">${done.length}</span></summary>
-          <div class="col mt-2" style="gap:8px">${done.map(card).join('')}</div>
+        <details class="vida-details mt-3" id="meta-feitas">
+          <summary><span class="label mb-0">Concluídas</span><span class="tiny muted meta-sum">${done.length}</span></summary>
+          <div class="col mt-2" style="gap:8px">${done.map((g) => renderGoalCard(g, today)).join('')}</div>
         </details>` : ''}
     </section>`;
 }
 
 function openGoalForm(item, render) {
+  let photo = item?.photo || '';
   openForm({
     title: item ? 'Editar meta' : 'Nova meta',
     body: `
@@ -215,17 +251,79 @@ function openGoalForm(item, render) {
         ${field('Área', select('vg-ar', GOAL_AREAS, item?.area))}
         ${field('Prazo (opcional)', input('vg-dl', item?.deadline, 'type="date"'))}
       </div>
+      ${field('Passos, um por linha (opcional)', `<textarea class="textarea" id="vg-ps" placeholder="O primeiro bem pequeno">${esc((item?.steps || []).map((s) => s.text).join('\n'))}</textarea>`)}
       <div class="grid-2">
         ${field('Alvo (opcional)', input('vg-tg', item?.target || '', 'type="number" min="0" step="any" placeholder="Ex: 12"'))}
         ${field('Unidade', input('vg-u', item?.unit, 'placeholder="livros, R$, km"'))}
       </div>
-      <div class="grid-2">
-        ${field('Já tenho', input('vg-cu', item?.current || 0, 'type="number" min="0" step="any"'), true)}
-        ${field('Botão soma', input('vg-st', item?.step || 1, 'type="number" min="0" step="any"'), true)}
-      </div>`,
+      <details class="vida-details">
+        <summary><span class="small">Mais opções</span></summary>
+        <div class="grid-2 mt-2">
+          ${field('Já tenho', input('vg-cu', item?.current || 0, 'type="number" min="0" step="any"'))}
+          ${field('Botão soma', input('vg-st', item?.step || 1, 'type="number" min="0" step="any"'))}
+        </div>
+        ${field('Sem prazo, fica em', `<select class="select" id="vg-hz">${[...HORIZONS].reverse().map((h) => `<option value="${h.id}" ${(item?.horizon || 'dia') === h.id ? 'selected' : ''}>${h.label}</option>`).join('')}</select>`)}
+        <div class="row">
+          <img class="meta-photo ${photo ? '' : 'hidden'}" id="vg-ph" src="${esc(safeImageUrl(photo))}" alt="">
+          <label class="btn btn-ghost flex-1">Foto<input type="file" accept="image/*" class="eu-file" id="vg-pf"></label>
+          <button type="button" class="btn btn-ghost ${photo ? '' : 'hidden'}" id="vg-px">Tirar foto</button>
+        </div>
+      </details>`,
     list: col('goals'), item, make: { done: false }, render,
-    read: () => (val('vg-t') ? { title: val('vg-t'), area: val('vg-ar'), deadline: val('vg-dl'), target: num('vg-tg'), unit: val('vg-u'), current: num('vg-cu'), step: num('vg-st') || 1 } : 'Dê um nome para a meta.')
+    read: () => (val('vg-t') ? {
+      title: val('vg-t'), area: val('vg-ar'), deadline: val('vg-dl'), target: num('vg-tg'), unit: val('vg-u'), current: num('vg-cu'), step: num('vg-st') || 1,
+      horizon: val('vg-hz'), steps: linesToSteps(val('vg-ps'), item?.steps, () => uid('gs')), photo
+    } : 'Dê um nome para a meta.')
   });
+  const show = (src) => {
+    photo = src;
+    byId('vg-ph').src = src;
+    ['vg-ph', 'vg-px'].forEach((id) => byId(id).classList.toggle('hidden', !src));
+  };
+  byId('vg-pf').onchange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const src = safeImageUrl(await compressImageFileToDataUrl(file, 900, 0.8).catch(() => ''));
+    if (!byId('vg-ph')) return;
+    if (src) show(src);
+    else toast('Não consegui abrir essa foto.', 'amber');
+  };
+  byId('vg-px').onclick = () => show('');
+}
+
+const AREA_TAG = { Saúde: 'Saúde', Trabalho: 'Trabalho', Casa: 'Casa' };
+
+/** Manda o próximo passo para a lista de hoje, como tarefa "só hoje". */
+function stepToToday(goal, render) {
+  const today = todayISO();
+  const step = nextStep(goal);
+  if (!step || stepTaskState(step, state.standaloneTasks, today) !== 'livre') return;
+  state.standaloneTasks = state.standaloneTasks || [];
+  const old = state.standaloneTasks.find((t) => t.id === step.taskId);
+  if (old) Object.assign(old, { title: step.text, recurrence: 'today', onlyDate: today });
+  else {
+    step.taskId = uid('st');
+    state.standaloneTasks.unshift({ id: step.taskId, done: false, completedDate: '', title: step.text, tag: AREA_TAG[goal.area] || 'Pessoal', recurrence: 'today', days: [], onlyDate: today });
+  }
+  haptic('light');
+  playSfx('pop');
+  saveState();
+  render();
+  toast('Está na sua lista de hoje.', 'emerald');
+}
+
+/** Marca o passo; a tarefa de hoje ligada a ele acompanha. */
+function toggleStep(goal, stepId, render) {
+  const step = goal.steps?.find((s) => s.id === stepId);
+  if (!step) return;
+  const today = todayISO();
+  step.done = !step.done;
+  const task = (state.standaloneTasks || []).find((t) => t.id === step.taskId);
+  if (task?.onlyDate === today) Object.assign(task, { done: step.done, completedDate: step.done ? today : '' });
+  haptic(step.done ? 'success' : 'light');
+  playSfx(step.done ? 'check' : 'uncheck');
+  saveState();
+  render();
 }
 
 /* ==================== LISTAS ==================== */
@@ -437,6 +535,8 @@ export const GESTAO_ACTIONS = {
 
   'vg-goal-add': (_, render) => openGoalForm(null, render),
   'vg-goal-edit': (el, render) => { const g = find('goals', el); if (g) openGoalForm(g, render); },
+  'vg-goal-today': (el, render) => { const g = find('goals', el); if (g) stepToToday(g, render); },
+  'vg-goal-check': (el, render) => { const g = find('goals', el); if (g) toggleStep(g, el.dataset.step, render); },
   'vg-goal-step': (el, render) => {
     const g = find('goals', el);
     if (!g) return;

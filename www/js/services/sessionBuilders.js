@@ -66,7 +66,7 @@ export function getWorkoutModalityLabel(loc) {
   if (!loc || loc === 'off') return 'Descanso';
   const mod = (state.workout?.modalities || []).find(m => m.id === loc);
   if (mod?.name) return mod.name;
-  return LOC_META[loc]?.short || loc;
+  return LOC_META[loc]?.short || state.workout?.locations?.[loc]?.label || loc;
 }
 
 export const BLOCK_TYPE_LABELS = {

@@ -28,6 +28,7 @@ import {
   todayISO,
   fmtShortDate,
   toast,
+  toastUndo,
   safeCopy,
   dispatchAction,
   compressImageFileToDataUrl,
@@ -35,7 +36,6 @@ import {
 } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import {
-  BUILTIN_THEMES,
   WALLPAPER_MODES,
   GEOMETRY_MODES,
   SURFACE_MODES,
@@ -43,6 +43,7 @@ import {
   getActiveTheme,
   isDeviceDarkMode,
   applyThemePreferences,
+  resolveThemeId,
   openCustomThemeCreatorModal
 } from './themes.js';
 import { applyWallpaper, WALLPAPER_PRESETS } from './wallpaper.js';
@@ -52,6 +53,7 @@ import {
   fireSystemNotification,
   nativeRemindersActive,
   getExactAlarmStatus,
+  reminderConfig,
   openExactAlarmSettings,
   scheduleNativeRemindersSoon
 } from './notifications.js';
@@ -67,6 +69,7 @@ import { isNativeAndroid } from './permissions.js';
 import { stopMusic } from './musicPlayer.js';
 import { detectCurrentCity } from './weather.js';
 import { icon } from '../icons.js';
+import { isHidden } from './registry.js';
 import {
   pushStateToDrive,
   pullStateFromDrive,
@@ -90,6 +93,7 @@ const SITE_URL = 'https://hollowns.com';
 const GITHUB_URL = 'https://github.com/lunar-hns/HollowOS';
 
 let lastRenderFn = () => {};
+let remRoutinesOpen = false; // a tela é redesenhada a cada toque: guarda se os horários estavam abertos
 
 /* -------------------- RENDER DAS ABAS DE CONFIGURAÇÕES -------------------- */
 function renderSettingsPerfilTab() {
@@ -254,9 +258,9 @@ function renderErrorLogCard() {
 
 function renderSettingsAparenciaTab() {
   const themeMode = state.ui.themeMode || 'manual';
-  const currentThemeId = state.ui.themeId || 'obsidian';
-  const themeDarkId = state.ui.themeDarkId || 'obsidian';
-  const themeLightId = state.ui.themeLightId || 'paper';
+  const currentThemeId = getActiveTheme().id;
+  const themeDarkId = resolveThemeId(state.ui.themeDarkId, 'dark-default');
+  const themeLightId = resolveThemeId(state.ui.themeLightId, 'light-default');
   const allThemes = getAllThemes();
   const darkThemes = allThemes.filter(t => t.mode !== 'light');
   const lightThemes = allThemes.filter(t => t.mode === 'light');
@@ -276,22 +280,38 @@ function renderSettingsAparenciaTab() {
 
   const geomPreviewRadii = { sharp: '0px', balanced: '5px', rounded: '12px' };
 
+  /** Amostra: fundo do tema, um cartão e a cor de destaque. Um toque aplica. */
   const renderThemeCard = (thm, selectedId, actionName) => {
     const active = selectedId === thm.id;
-    const isCustom = !BUILTIN_THEMES.some(b => b.id === thm.id);
     return `
-      <div class="theme-swatch-card ${active ? 'active' : ''}">
-        <button type="button" class="row flex-1 theme-swatch-btn" data-action="${actionName}" data-tid="${esc(thm.id)}" aria-pressed="${active}">
-          <span class="theme-swatch-dot" style="background:linear-gradient(135deg,${esc(thm.bg)} 50%,${esc(thm.primary)} 50%);border-color:${esc(thm.border || 'var(--border-default)')}"></span>
-          <span class="theme-swatch-name">${esc(thm.name)}</span>
-        </button>
-        ${isCustom ? `
-          <button type="button" class="btn btn-icon" style="width:24px;height:24px;min-width:24px;min-height:24px" data-action="theme-edit" data-tid="${esc(thm.id)}" aria-label="Editar tema">${icon('edit', 11)}</button>
-          <button type="button" class="btn btn-icon danger" style="width:24px;height:24px;min-width:24px;min-height:24px" data-action="theme-del" data-tid="${esc(thm.id)}" aria-label="Excluir tema">✕</button>
-        ` : ''}
-      </div>
-    `;
+      <button type="button" class="theme-tile ${active ? 'active' : ''}" data-action="${actionName}" data-tid="${esc(thm.id)}" aria-pressed="${active}">
+        <span class="theme-tile-art" style="background:${esc(thm.bg)}" aria-hidden="true">
+          <i style="background:${esc(thm.cardHi || thm.card)}"></i><i style="background:${esc(thm.primary)}"></i>
+        </span>
+        <span class="theme-tile-name">${esc(thm.name)}</span>
+      </button>`;
   };
+
+  /** Editar e apagar só aparecem para o tema criado pela pessoa, quando ele está escolhido. */
+  const renderCustomTools = (id) => {
+    const thm = (state.ui.customThemes || []).find(t => t.id === id);
+    if (!thm) return '';
+    return `
+      <div class="between mt-2" style="gap:8px">
+        <span class="small trunc-1">${esc(thm.name)}</span>
+        <span class="row" style="gap:6px;flex-shrink:0">
+          <button type="button" class="btn btn-sm btn-ghost" data-action="theme-del" data-tid="${esc(id)}">Apagar</button>
+          <button type="button" class="btn btn-sm" data-action="theme-edit" data-tid="${esc(id)}">Editar</button>
+        </span>
+      </div>`;
+  };
+
+  const themeGrid = (label, list, selectedId, actionName) => `
+    <div>
+      <div class="label">${label}</div>
+      <div class="theme-tiles">${list.map(t => renderThemeCard(t, selectedId, actionName)).join('')}</div>
+      ${list.some(t => t.id === selectedId) ? renderCustomTools(selectedId) : ''}
+    </div>`;
 
   return `
     <div class="col" style="gap:10px">
@@ -303,29 +323,14 @@ function renderSettingsAparenciaTab() {
         </div>
 
         <div class="seg-control" role="radiogroup" aria-label="Modo do tema">
-          <button type="button" class="seg-option ${themeMode === 'manual' ? 'active' : ''}" data-action="theme-mode" data-mode="manual">Manual</button>
+          <button type="button" class="seg-option ${themeMode === 'manual' ? 'active' : ''}" data-action="theme-mode" data-mode="manual">Fixo</button>
           <button type="button" class="seg-option ${themeMode === 'auto' ? 'active' : ''}" data-action="theme-mode" data-mode="auto">Auto (${deviceNow})</button>
         </div>
 
-        ${themeMode === 'auto' ? `
-          <div class="col" style="gap:8px">
-            <div>
-              <div class="label">Escuro</div>
-              <div class="theme-compact-grid">${darkThemes.map(t => renderThemeCard(t, themeDarkId, 'theme-select-dark')).join('')}</div>
-            </div>
-            <div>
-              <div class="label">Claro</div>
-              <div class="theme-compact-grid">${lightThemes.map(t => renderThemeCard(t, themeLightId, 'theme-select-light')).join('')}</div>
-            </div>
-          </div>
-        ` : `
-          <div class="col" style="gap:6px">
-            <div class="label mb-0">Escuros</div>
-            <div class="theme-compact-grid">${darkThemes.map(t => renderThemeCard(t, currentThemeId, 'theme-select')).join('')}</div>
-            <div class="label mb-0 mt-1">Claros</div>
-            <div class="theme-compact-grid">${lightThemes.map(t => renderThemeCard(t, currentThemeId, 'theme-select')).join('')}</div>
-          </div>
-        `}
+        <div class="col" style="gap:12px">
+          ${themeGrid('Escuros', darkThemes, themeMode === 'auto' ? themeDarkId : currentThemeId, themeMode === 'auto' ? 'theme-select-dark' : 'theme-select')}
+          ${themeGrid('Claros', lightThemes, themeMode === 'auto' ? themeLightId : currentThemeId, themeMode === 'auto' ? 'theme-select-light' : 'theme-select')}
+        </div>
       </div>
 
       <!-- CANTOS / GEOMETRIA -->
@@ -570,40 +575,46 @@ function renderRoutineWidgetSection() {
   `;
 }
 
+/** Interruptores de lembrete com liga/desliga em state.notifications: campo → campo do horário. */
+const REMINDER_TOGGLES = { routinesEnabled: '', medsEnabled: '', habitsEnabled: 'habitsTime', billsEnabled: 'billsTime', datesEnabled: 'datesTime', closeEnabled: 'closeTime' };
+
+function renderReminderRow(cfg, key, label, sub, section = '') {
+  const on = !!cfg[key];
+  const timeKey = REMINDER_TOGGLES[key];
+  const hint = section && isHidden(section) ? 'Seção escondida na Vida: sem aviso' : sub;
+  return `
+    <div class="rem-row">
+      <span class="rem-text"><span class="small">${label}</span>${hint ? `<span class="tiny muted">${hint}</span>` : ''}</span>
+      ${on && timeKey ? `<input type="time" class="input rem-time" value="${esc(cfg[timeKey])}" data-action="notif-time" data-key="${timeKey}" aria-label="Horário: ${label}">` : ''}
+      <button type="button" class="btn btn-sm rem-switch ${on ? 'btn-cyan' : 'btn-ghost'}" data-action="notif-toggle" data-key="${key}" aria-pressed="${on}" aria-label="${label}">${on ? 'ON' : 'OFF'}</button>
+    </div>`;
+}
+
 function renderSettingsNotificacoesTab() {
   const perm = getNotificationPermission();
-  const cfg = state.notifications || { enabled: false, medsEnabled: true, waterEveryHours: 2 };
-  const wakeOn = state.ui.permissions?.keepScreenAwake !== false;
-  const hapticsOn = state.ui.permissions?.haptics !== false;
+  const cfg = reminderConfig();
   const permLabel = perm === 'granted' ? 'Ativo' : (perm === 'denied' ? 'Bloqueado' : (perm === 'unsupported' ? 'Indisponível' : 'Pendente'));
+  const active = cfg.enabled && perm === 'granted';
+  const routines = state.routines || [];
+  const timed = routines.filter(rt => rt.reminderTime).length;
 
   return `
     <div class="col" style="gap:10px">
       <div class="settings-section col">
-        <div class="between">
+        <div class="between" style="gap:8px">
           <div>
-            <div class="small bold">Permissões do Sistema</div>
-            <div class="tiny muted">Notificações: <strong class="${perm === 'granted' ? 'primary' : (perm === 'denied' ? 'rose' : 'amber')}">${permLabel}</strong> · Tela Ativa: <strong>${wakeOn ? 'ON' : 'OFF'}</strong> · Vibração: <strong>${hapticsOn ? 'ON' : 'OFF'}</strong></div>
+            <div class="small bold">Lembretes</div>
+            <div class="tiny muted">Permissão: <span class="mono ${perm === 'granted' ? 'primary' : 'amber'}">${esc(permLabel)}</span></div>
           </div>
-          <button type="button" class="btn btn-xs btn-cyan" data-action="open-permissions-modal">Gerenciar</button>
-        </div>
-      </div>
-
-      <div class="settings-section col">
-        <div class="between">
-          <div>
-            <div class="small bold">Notificações</div>
-            <div class="tiny muted">Status: <span class="mono ${perm === 'granted' ? 'primary' : 'amber'}">${esc(permLabel)}</span></div>
-          </div>
-          <div class="row" style="gap:4px">
-            <button type="button" class="btn btn-xs btn-primary" data-action="notif-enable">${cfg.enabled && perm === 'granted' ? 'Ativas ✓' : 'Ativar'}</button>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="notif-test">Testar</button>
+          <div class="row" style="gap:4px;flex-shrink:0">
+            <button type="button" class="btn btn-sm btn-ghost" data-action="notif-test">Testar</button>
+            <button type="button" class="btn btn-sm btn-primary" data-action="notif-enable">${active ? 'Ativas ✓' : 'Ativar'}</button>
           </div>
         </div>
 
         ${nativeRemindersActive() ? `
-          <div class="tiny muted" style="padding-top:6px">
-            Agendados no sistema: tocam mesmo com o app fechado (próximos 7 dias, renovados ao abrir o app).
+          <div class="tiny muted">
+            Tocam mesmo com o app fechado, por até 7 dias sem abrir.
             ${getExactAlarmStatus() === 'denied' ? `
               <div class="between mt-1" style="gap:8px">
                 <span class="amber">Horário exato desligado: o Android pode atrasar alguns minutos.</span>
@@ -611,31 +622,38 @@ function renderSettingsNotificacoesTab() {
               </div>` : ''}
           </div>` : ''}
 
-        <div class="between" style="padding-top:8px;border-top:1px solid var(--border-subtle)">
-          <span class="small">Medicação e suplementos</span>
-          <button type="button" class="btn btn-xs ${cfg.medsEnabled ? 'btn-cyan' : 'btn-ghost'}" data-action="notif-toggle-meds">${cfg.medsEnabled ? 'ON' : 'OFF'}</button>
-        </div>
-
-        <div class="between">
-          <span class="small">Água</span>
-          <div class="row" style="gap:4px">
-            ${[[0, 'OFF'], [1, '1h'], [2, '2h'], [3, '3h']].map(([hrs, lbl]) => `
-              <button type="button" class="btn btn-xs ${Number(cfg.waterEveryHours) === hrs ? 'btn-cyan' : 'btn-ghost'}" data-action="notif-water-hrs" data-hrs="${hrs}">${lbl}</button>
-            `).join('')}
+        <div class="rem-list">
+          ${renderReminderRow(cfg, 'routinesEnabled', 'Rotinas', timed ? `${timed} com horário` : 'Nenhuma com horário')}
+          ${cfg.routinesEnabled && routines.length ? `
+            <details class="vida-details rem-routines" data-rem-routines ${remRoutinesOpen ? 'open' : ''}>
+              <summary>Horários das rotinas</summary>
+              ${routines.map(rt => `
+                <div class="rem-row">
+                  <span class="rem-text small trunc-1">${esc(rt.name)}</span>
+                  <input type="time" class="input rem-time" value="${esc(rt.reminderTime || '')}" data-action="notif-rt-time" data-rid="${esc(rt.id)}" aria-label="Horário: ${esc(rt.name)}">
+                </div>`).join('')}
+            </details>` : ''}
+          ${renderReminderRow(cfg, 'medsEnabled', 'Remédios', 'No horário de cada um', 'saude')}
+          ${renderReminderRow(cfg, 'habitsEnabled', 'Hábitos', 'Só se faltar algum', 'bemestar')}
+          ${renderReminderRow(cfg, 'billsEnabled', 'Contas a vencer', 'Véspera, 19:00, e no dia', 'dinheiro')}
+          ${renderReminderRow(cfg, 'datesEnabled', 'Compromissos e datas', 'Véspera, 19:00, e no dia')}
+          <div class="rem-row">
+            <span class="rem-text small">Água</span>
+            <div class="row" style="gap:4px" role="group" aria-label="Lembrete de água">
+              ${[[0, 'OFF'], [1, '1h'], [2, '2h'], [3, '3h']].map(([hrs, lbl]) => `
+                <button type="button" class="btn btn-sm ${Number(cfg.waterEveryHours) === hrs ? 'btn-cyan' : 'btn-ghost'}" data-action="notif-water-hrs" data-hrs="${hrs}" aria-pressed="${Number(cfg.waterEveryHours) === hrs}">${lbl}</button>
+              `).join('')}
+            </div>
           </div>
+          ${renderReminderRow(cfg, 'closeEnabled', 'Fechamento do dia', 'Só se faltar algo')}
         </div>
       </div>
 
       ${renderRoutineWidgetSection()}
 
-      <div class="settings-section col">
-        <div class="small bold">Horários das Rotinas</div>
-        ${state.routines.map(rt => `
-          <div class="between" style="padding:4px 0;border-bottom:1px solid var(--border-subtle)">
-            <span class="small">${esc(rt.name)}</span>
-            <input type="time" class="input" style="width:120px;padding:4px 8px;min-height:36px" value="${esc(rt.reminderTime || '')}" data-action="notif-rt-time" data-rid="${esc(rt.id)}">
-          </div>
-        `).join('')}
+      <div class="settings-section between">
+        <span class="small">Permissões do aparelho</span>
+        <button type="button" class="btn btn-sm btn-ghost" data-action="open-permissions-modal">Gerenciar</button>
       </div>
     </div>
   `;
@@ -789,6 +807,8 @@ export function openSettingsModal(render = lastRenderFn, { resetScroll = false }
   );
   if (tab === 'sync') hydrateSnapshotsList();
   if (tab === 'som') hydrateOfflineMusicStatus();
+  const remDetails = document.querySelector('[data-rem-routines]');
+  if (remDetails) remDetails.ontoggle = () => { remRoutinesOpen = remDetails.open; };
 }
 
 /* -------------------- MÚSICAS OFFLINE (PWA) --------------------
@@ -1147,13 +1167,16 @@ const CLICK_ACTIONS = {
     if (thm) openCustomThemeCreatorModal(thm, () => openSettingsModal(render));
   },
   'theme-del': (el, render) => {
-    state.ui.customThemes = (state.ui.customThemes || []).filter(t => t.id !== el.dataset.tid);
-    if (state.ui.themeId === el.dataset.tid) state.ui.themeId = 'obsidian';
-    if (state.ui.themeDarkId === el.dataset.tid) state.ui.themeDarkId = 'obsidian';
-    if (state.ui.themeLightId === el.dataset.tid) state.ui.themeLightId = 'paper';
-    applyThemePreferences();
-    saveState();
-    openSettingsModal(render);
+    const before = { customThemes: state.ui.customThemes || [], themeId: state.ui.themeId, themeDarkId: state.ui.themeDarkId, themeLightId: state.ui.themeLightId };
+    const removed = before.customThemes.find(t => t.id === el.dataset.tid);
+    if (!removed) return;
+    const apply = () => { applyThemePreferences(); saveState(); openSettingsModal(render); };
+    state.ui.customThemes = before.customThemes.filter(t => t !== removed);
+    if (state.ui.themeId === removed.id) state.ui.themeId = 'dark-default';
+    if (state.ui.themeDarkId === removed.id) state.ui.themeDarkId = 'dark-default';
+    if (state.ui.themeLightId === removed.id) state.ui.themeLightId = 'light-default';
+    apply();
+    toastUndo(`Tema "${removed.name}" apagado`, () => { Object.assign(state.ui, before); apply(); });
   },
   'theme-animations': (_, render) => {
     state.ui.animations = state.ui.animations === false;
@@ -1257,8 +1280,11 @@ const CLICK_ACTIONS = {
   'notif-test': () => {
     fireSystemNotification('HollowOS', 'Notificação de teste funcionando!');
   },
-  'notif-toggle-meds': (_, render) => {
-    state.notifications.medsEnabled = !state.notifications.medsEnabled;
+  'notif-toggle': (el, render) => {
+    const { key } = el.dataset;
+    if (!(key in REMINDER_TOGGLES)) return;
+    state.notifications = { ...state.notifications, [key]: !reminderConfig()[key] };
+    playSfx(state.notifications[key] ? 'toggle_on' : 'toggle_off');
     saveState();
     openSettingsModal(render);
   },
@@ -1446,6 +1472,13 @@ export function handleSettingsChange(act, el, render) {
       toast('Efeito sonoro personalizado salvo!', 'emerald');
       openSettingsModal(render);
     }).catch(() => toast('Não foi possível salvar este áudio.', 'rose'));
+    return true;
+  }
+
+  if (act === 'notif-time') {
+    if (!Object.values(REMINDER_TOGGLES).includes(el.dataset.key) || !el.value) return false;
+    state.notifications = { ...state.notifications, [el.dataset.key]: el.value };
+    saveState();
     return true;
   }
 

@@ -4,7 +4,7 @@ import { openModal, closeModal } from '../ui.js';
 import { applyWallpaper } from './wallpaper.js';
 
 /**
- * Temas modernos curados (5 Escuros + 3 Claros) com fallback automático para IDs antigos
+ * Temas modernos curados (7 Escuros + 4 Claros) com fallback automático para IDs antigos
  * + Modo Automático Claro/Escuro (prefers-color-scheme) + Criador de Tema com preview ao vivo.
  */
 export const BUILTIN_THEMES = [
@@ -99,6 +99,42 @@ export const BUILTIN_THEMES = [
     primaryFg: '#17060a'
   },
   {
+    id: 'forest',
+    name: 'Mata',
+    tagline: 'Escuro · Lima',
+    mode: 'dark',
+    bg: '#080d0a',
+    panel: '#0f1712',
+    card: '#17211a',
+    cardHi: '#202d24',
+    mutedBg: '#2a3a2f',
+    border: '#26352b',
+    borderHi: '#3a5041',
+    text: '#eef5ef',
+    muted: '#9bb0a1',
+    dim: '#94a599',
+    primary: '#a3e635',
+    primaryFg: '#0d1503'
+  },
+  {
+    id: 'black',
+    name: 'Preto',
+    tagline: 'Escuro · Neutro',
+    mode: 'dark',
+    bg: '#000000',
+    panel: '#0c0c0d',
+    card: '#161617',
+    cardHi: '#212123',
+    mutedBg: '#2b2b2e',
+    border: '#29292c',
+    borderHi: '#434347',
+    text: '#f5f5f5',
+    muted: '#a3a3a8',
+    dim: '#98989d',
+    primary: '#e4e4e7',
+    primaryFg: '#0a0a0b'
+  },
+  {
     id: 'light-default',
     name: 'Claro',
     tagline: 'Padrão · Limpo',
@@ -150,6 +186,24 @@ export const BUILTIN_THEMES = [
     muted: '#6b5b4b',
     dim: '#78695a',
     primary: '#894b04',
+    primaryFg: '#ffffff'
+  },
+  {
+    id: 'petal',
+    name: 'Pétala',
+    tagline: 'Claro · Vinho',
+    mode: 'light',
+    bg: '#faf2f5',
+    panel: '#fffbfc',
+    card: '#f7eaef',
+    cardHi: '#efdbe3',
+    mutedBg: '#e6ccd6',
+    border: '#e0c8d2',
+    borderHi: '#bd98a8',
+    text: '#26141c',
+    muted: '#66505a',
+    dim: '#735c67',
+    primary: '#9d174d',
     primaryFg: '#ffffff'
   }
 ];
@@ -220,6 +274,9 @@ function contrastFg(hex) {
 export function getAllThemes() {
   return [...BUILTIN_THEMES, ...(state.ui?.customThemes || [])];
 }
+
+/** Id que está valendo (nomes antigos de tema apontam para os atuais). */
+export const resolveThemeId = (rawId, fallbackId) => resolveThemeById(rawId, fallbackId).id;
 
 function resolveThemeById(rawId, fallbackId = 'dark-default') {
   const mapped = LEGACY_THEME_MAP[rawId] || rawId;

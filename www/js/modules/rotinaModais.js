@@ -14,6 +14,81 @@ import {
 import { openModal, closeModal } from '../ui.js';
 import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
+import { icon } from '../icons.js';
+import { wellnessDay } from '../services/wellness.js';
+
+/* -------------------- ATALHOS DO BOTÃO + NA TELA INICIAL -------------------- */
+const QUICK_ACTIONS = [
+  { id: 'tarefa', action: 'standalone-task-add', label: 'Nova tarefa', ico: 'check', tone: 'accent' },
+  { id: 'sono', action: 'sleep-log-open', label: 'Registrar sono', ico: 'moon', tone: 'violet' },
+  { id: 'agua', action: 'water-quick-inc', label: '+500 ml de água', ico: 'droplet', tone: 'cyan' },
+  { id: 'nota', action: 'diary-add', label: 'Nova nota', ico: 'notebook', tone: 'rose' },
+  { id: 'gastei', action: 'vg-money-add', label: 'Gastei', ico: 'wallet', tone: 'amber', dataset: { type: 'saida' } },
+  { id: 'recebi', action: 'vg-money-add', label: 'Recebi', ico: 'barChart', tone: 'accent', dataset: { type: 'entrada' } },
+  { id: 'humor', action: 'quick-mood', label: 'Humor', ico: 'heart', tone: 'rose' },
+  { id: 'foco', action: 'study-open-session', label: 'Sessão de foco', ico: 'play', tone: 'accent' },
+  { id: 'mercado', action: 'shop-add', label: 'Item de mercado', ico: 'bag', tone: 'violet' },
+  { id: 'evento', action: 'ev-add', label: 'Novo evento', ico: 'calendar', tone: 'cyan' },
+  { id: 'peso', action: 'bio-add', label: 'Peso', ico: 'activity', tone: 'amber' }
+];
+const QUICK_MAX = 4;
+const QUICK_DEFAULT = ['tarefa', 'sono', 'agua', 'nota'];
+
+function quickIds() {
+  const saved = state.ui.quickActions;
+  if (!Array.isArray(saved)) return QUICK_DEFAULT;
+  return saved.filter((id) => QUICK_ACTIONS.some((a) => a.id === id)).slice(0, QUICK_MAX);
+}
+
+/** Itens do botão + na tela inicial: os escolhidos pela pessoa e, por último, a porta para trocar. */
+export function homeQuickActions() {
+  return [
+    ...quickIds().map((id) => QUICK_ACTIONS.find((a) => a.id === id)),
+    { action: 'quick-edit', label: 'Trocar atalhos', ico: 'edit', tone: 'accent' }
+  ];
+}
+
+export function openQuickActionsModal(render = () => {}) {
+  const picked = quickIds();
+  openModal('Atalhos do botão +', `
+    <p class="small muted mb-3">Até ${QUICK_MAX}, na ordem em que você tocar.</p>
+    <div class="quick-grid">
+      ${QUICK_ACTIONS.map((a) => {
+        const pos = picked.indexOf(a.id) + 1;
+        return `
+        <button type="button" class="quick-opt ${pos ? 'on' : ''}" data-quick="${a.id}" aria-pressed="${pos > 0}">
+          ${icon(a.ico, 16)}<span class="flex-1">${a.label}</span>${pos ? `<span class="mono tiny">${pos}</span>` : ''}
+        </button>`;
+      }).join('')}
+    </div>`,
+  '<button type="button" class="btn btn-primary" data-action="close-modal">Pronto</button>', { noAutoFocus: true, preserveScroll: true });
+  document.querySelectorAll('#modal-body [data-quick]').forEach((el) => {
+    el.onclick = () => {
+      const id = el.dataset.quick;
+      const cur = quickIds();
+      if (!cur.includes(id) && cur.length >= QUICK_MAX) { toast(`Tire um para colocar outro (até ${QUICK_MAX}).`, 'amber'); return; }
+      state.ui.quickActions = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+      haptic('light');
+      playSfx('click');
+      saveState();
+      render();
+      openQuickActionsModal(render);
+      document.querySelector(`#modal-body [data-quick="${id}"]`)?.focus({ preventScroll: true });
+    };
+  });
+}
+
+/* -------------------- MODAL: HUMOR DE AGORA -------------------- */
+export function openMoodModal() {
+  const { mood } = wellnessDay(state, todayISO());
+  openModal('Seu humor agora', `
+    <div class="list-stack">
+      ${['Ótimo', 'Bom', 'Neutro', 'Baixo', 'Péssimo'].map((name, i) => `
+        <button type="button" class="quick-opt ${mood === 5 - i ? 'on' : ''}" data-action="wl-set" data-field="mood" data-v="${5 - i}" aria-pressed="${mood === 5 - i}">${name}</button>`).join('')}
+    </div>`, '', { noAutoFocus: true });
+  document.querySelectorAll('#modal-body [data-field="mood"]').forEach((el) => { el.onclick = () => setTimeout(closeModal, 0); });
+}
+
 /* -------------------- MODAL: REGISTRAR SONO DO DIA -------------------- */
 export function openSleepModal(render = () => {}) {
   const goal = Math.max(4, Math.min(12, Number(state.tracker.sleepGoal) || 8));

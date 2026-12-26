@@ -7,6 +7,8 @@ import {
   isoDaysAgo,
   fmtTimer,
   fmtMinutesHours,
+  fmtShortDate,
+  plural,
   toast,
   toastUndo,
   dispatchAction
@@ -19,6 +21,14 @@ import { haptic } from '../services/permissions.js';
 import { startCustomSession } from '../services/session.js';
 import { STUDY_MODES, getTodayScheduledStudy, buildStudySteps } from '../services/sessionBuilders.js';
 import { renderSwipeRow } from '../services/swipe.js';
+import { modData, modView } from '../services/registry.js';
+import { countdownLabel, daysBetween } from '../services/lifeModel.js';
+import { wellnessDay } from '../services/wellness.js';
+import {
+  DAILY_LIMIT, dueQueue, examTitle, gradeCard, nearExams, newCard, openExams, parseCards, planReviews,
+  reviewedToday, reviewsOn, splitTopics, spreadDates, suggestStudy
+} from '../services/models/flashcards.js';
+import { addBtn, byId, field, input, openForm, select, val } from './formKit.js';
 
 /* -------------------- CÁLCULOS DE CURSOS & HOBBIES -------------------- */
 function getCourseStats(course) {
@@ -361,9 +371,12 @@ function renderStudyTodaySection() {
   const doneCount = getTodayPomoCount();
   const cyclePos = doneCount % 4;
   const filledDots = doneCount > 0 && cyclePos === 0 ? 4 : cyclePos;
-  const openExtrasCount = (state.extraStudies || []).filter(e => !e.done).length;
+  const est = estView();
+  const openExtrasCount = (state.extraStudies || []).filter(e => !e.done).length
+    + reviewsOn(est.reviews, est.exams, todayISO()).filter(r => !r.done).length;
 
   return `
+    ${renderNearExam()}
     <section class="panel panel-hero page-study-studio pomo-widget" id="pomo-widget" style="--pomo-tone:${phase.tone}">
       <div class="between" style="gap:8px">
         <div class="row" style="gap:8px">
@@ -409,6 +422,14 @@ function renderStudyTodaySection() {
     </section>
 
     <div class="hub-grid">
+      <button type="button" class="hub-tile hub-tile-wide" data-action="estudos-now">
+        <span class="hub-tile-ico">${icon('compass', 15)}</span>
+        <span class="hub-tile-body">
+          <span class="hub-tile-title">Como estudar agora?</span>
+          <span class="tiny muted est-clamp">${esc(studySuggestion().text)}</span>
+        </span>
+        <span class="dim">${icon('chevronRight', 14)}</span>
+      </button>
       <button type="button" class="hub-tile" data-action="studies-sub" data-sub="cursos">
         <span class="hub-tile-ico">${icon('book', 15)}</span>
         <span class="hub-tile-body">
@@ -435,6 +456,8 @@ function renderStudyTodaySection() {
         </span>
       </button>
     </div>
+
+    ${renderStudyBlocks()}
   `;
 }
 
@@ -602,6 +625,7 @@ function renderCourseDetail(course) {
           </div>
         `}
       </div>
+      ${renderCourseTopics(course)}
     </section>
   `;
 }
@@ -645,6 +669,7 @@ function renderCoursesList() {
           </div>
         `}
       </div>
+      ${renderWishes()}
     </section>
   `;
 }
@@ -674,6 +699,9 @@ function renderHobbiesSection() {
 
 /* -------------------- RENDER: EXTRAS (LIMPO + SWIPE) -------------------- */
 function renderExtrasSection() {
+  const est = estView();
+  const openIds = new Set(openExams(est.exams, todayISO()).map(e => e.id));
+  const dated = est.reviews.filter(r => openIds.has(r.examId)).sort((a, b) => a.date.localeCompare(b.date));
   return `
     <section class="panel">
       <div class="between mb-3" style="gap:8px">
@@ -684,6 +712,20 @@ function renderExtrasSection() {
         <button type="button" class="btn btn-xs btn-primary" data-action="extra-add">+ Extra</button>
       </div>
 
+      ${dated.length ? `
+        <div class="label">Para a prova</div>
+        <div class="list-stack mb-3">
+          ${dated.map(r => renderSwipeRow({
+            id: r.id,
+            cls: r.done ? 'is-done' : '',
+            surfaceAttrs: `data-action="estudos-review" data-id="${esc(r.id)}" role="button" tabindex="0"`,
+            leadingHtml: `<span class="chk ${r.done ? 'on' : ''}" aria-hidden="true">${r.done ? '✓' : ''}</span>`,
+            titleHtml: esc(r.title),
+            metaHtml: `<span class="primary">${fmtShortDate(r.date)}</span><span class="meta-sep">·</span><span>${esc(titleOfExam(byItemId(est.exams, r.examId)))}</span>`,
+            leftActions: [{ label: 'Apagar', ico: 'trash', tone: 'danger', action: 'estudos-review-del', attrs: { id: r.id } }]
+          })).join('')}
+        </div>
+        <div class="label">Outras</div>` : ''}
       <div class="list-stack">
         ${state.extraStudies.map(renderExtraRow).join('') || `<p class="tiny muted">Nenhum estudo extra pendente.</p>`}
       </div>
@@ -1020,6 +1062,703 @@ function openExtraModal(extra, render) {
   };
 }
 
+/* -------------------- DADOS NOVOS (state.mods.estudos): PROVAS, CARTÕES, EXPLICAÇÕES, LEITURAS, DESEJOS -------------------- */
+const EST_DEFAULTS = { subjects: [], exams: [], reviews: [], cards: [], explains: [], topics: [], wish: [], limit: DAILY_LIMIT };
+const estView = () => modView('estudos', EST_DEFAULTS);
+const estData = () => modData('estudos', EST_DEFAULTS);
+const EXAM_TYPES = ['Prova', 'Entrega', 'Apresentação'];
+const byItemId = (list, id) => list.find((x) => x.id === id);
+
+/** Apaga com desfazer; `also` devolve uma função que desfaz o que mais foi mexido junto. */
+function removeEst(list, item, label, render, also = null) {
+  const idx = list.indexOf(item);
+  if (idx < 0) return;
+  list.splice(idx, 1);
+  const undoAlso = also?.();
+  haptic('warning');
+  saveState();
+  render();
+  toastUndo(`"${label}" apagado`, () => {
+    list.splice(Math.min(idx, list.length), 0, item);
+    undoAlso?.();
+    saveState();
+    render();
+  });
+}
+
+/* ---------- matérias: as dos cursos mais as avulsas criadas aqui ---------- */
+const allSubjects = () => (state.courses || []).flatMap((c) => (c.subjects || []).map((s) => ({ ...s, course: c })));
+const subjectName = (sid) => (sid && (byItemId(allSubjects(), sid) || byItemId(estView().subjects, sid))?.name) || '';
+const subjectUsed = (d, sid) => [d.cards, d.exams, d.explains].some((l) => l.some((x) => x.sid === sid));
+
+function subjectField(id, current = '') {
+  const d = estView();
+  const opt = (s) => `<option value="${esc(s.id)}" ${s.id === current ? 'selected' : ''}>${esc(s.name)}</option>`;
+  const own = d.subjects.filter((s) => s.id === current || subjectUsed(d, s.id));
+  return `
+    <div class="field">
+      <label class="label" for="${id}">Matéria</label>
+      <select class="select" id="${id}">
+        <option value="">Sem matéria</option>
+        ${(state.courses || []).filter((c) => c.subjects?.length).map((c) => `<optgroup label="${esc(c.name)}">${c.subjects.map(opt).join('')}</optgroup>`).join('')}
+        ${own.length ? `<optgroup label="Outras">${own.map(opt).join('')}</optgroup>` : ''}
+        <optgroup label="Criar"><option value="__new">+ Outra matéria</option></optgroup>
+      </select>
+      <input class="input mt-2 hidden" id="${id}-new" maxlength="60" placeholder="Nome da matéria" aria-label="Nome da matéria">
+    </div>`;
+}
+
+function bindSubjectField(id) {
+  const sel = byId(id);
+  sel.addEventListener('change', () => {
+    const isNew = sel.value === '__new';
+    byId(`${id}-new`).classList.toggle('hidden', !isNew);
+    if (isNew) byId(`${id}-new`).focus();
+  });
+}
+
+/** Matéria escolhida; se for nova, cria (ou reaproveita a que já tem esse nome). */
+function readSubject(id) {
+  const v = byId(id)?.value || '';
+  if (v !== '__new') return v;
+  const name = val(`${id}-new`);
+  if (!name) return '';
+  const d = estData();
+  const same = [...allSubjects(), ...d.subjects].find((s) => s.name.trim().toLowerCase() === name.toLowerCase());
+  if (same) return same.id;
+  const sub = { id: uid('es'), name };
+  d.subjects.push(sub);
+  return sub.id;
+}
+
+/** Matéria apagada do curso não leva junto os cartões e as provas: o nome fica guardado. */
+function keepSubjects(subs) {
+  const d = estData();
+  const kept = subs.filter((s) => subjectUsed(d, s.id)).map(({ id, name }) => ({ id, name }));
+  d.subjects.push(...kept);
+  return () => { d.subjects = d.subjects.filter((s) => !kept.includes(s)); };
+}
+
+/* ---------- provas e entregas ---------- */
+const titleOfExam = (e) => examTitle(e, subjectName(e.sid));
+
+function renderReviewCheck(r, withExam) {
+  const exam = byItemId(estView().exams, r.examId);
+  const late = !r.done && r.date < todayISO();
+  return `
+    <button type="button" class="est-check" data-action="estudos-review" data-id="${esc(r.id)}" aria-pressed="${!!r.done}">
+      <span class="chk ${r.done ? 'on' : ''}" aria-hidden="true">${r.done ? '✓' : ''}</span>
+      <span class="est-row-txt">
+        <span class="small">${esc(r.title)}</span>
+        <span class="tiny muted trunc-1">${[r.date === todayISO() || late ? 'Revisão de hoje' : fmtShortDate(r.date), withExam && exam ? esc(titleOfExam(exam)) : ''].filter(Boolean).join(' · ')}</span>
+      </span>
+    </button>`;
+}
+
+function renderExamRow(e) {
+  const today = todayISO();
+  const days = daysBetween(today, e.date);
+  const reviews = estView().reviews.filter((r) => r.examId === e.id);
+  const when = e.done ? fmtShortDate(e.date) : `${days < 0 ? 'prazo foi' : countdownLabel(days)} · ${fmtShortDate(e.date)}${e.time ? ` às ${esc(e.time)}` : ''}`;
+  let side = '';
+  if (e.type === 'Entrega' || days <= 0 || e.done) {
+    side = `<button type="button" class="est-chk-btn" data-action="estudos-exam-done" data-id="${esc(e.id)}" aria-pressed="${!!e.done}" aria-label="Marcar ${esc(titleOfExam(e))} como feita"><span class="chk ${e.done ? 'on' : ''}" aria-hidden="true">${e.done ? '✓' : ''}</span></button>`;
+  } else if (reviews.length) {
+    side = `<button type="button" class="btn btn-sm btn-ghost" data-action="studies-sub" data-sub="extras">${reviews.filter((r) => r.done).length}/${reviews.length} revisões</button>`;
+  } else {
+    side = `<button type="button" class="btn btn-sm btn-cyan" data-action="estudos-split" data-id="${esc(e.id)}">Dividir revisão</button>`;
+  }
+  return `
+    <div class="card est-row">
+      <button type="button" class="est-row-main" data-action="estudos-exam-edit" data-id="${esc(e.id)}">
+        <span class="small bold est-clamp">${esc(titleOfExam(e))}</span>
+        <span class="tiny ${days <= 1 && !e.done ? 'amber' : 'muted'}">${when}</span>
+        ${e.topics ? `<span class="tiny muted trunc-1">${esc(splitTopics(e.topics).join(', '))}</span>` : ''}
+      </button>
+      ${side}
+    </div>`;
+}
+
+/** Topo da tela: só existe com prova perto ou revisão para hoje. */
+function renderNearExam() {
+  const today = todayISO();
+  const d = estView();
+  const near = nearExams(d.exams, today)[0];
+  const reviews = reviewsOn(d.reviews, d.exams, today).slice(0, 3);
+  if (!near && !reviews.length) return '';
+  return `<section class="est-near" aria-label="Prova perto">${near ? renderExamRow(near) : ''}${reviews.map((r) => renderReviewCheck(r, r.examId !== near?.id)).join('')}</section>`;
+}
+
+function openExamForm(item, render) {
+  const d = estData();
+  openForm({
+    title: item ? 'Editar prova ou entrega' : 'Nova prova ou entrega',
+    body: `
+      <div class="grid-2">
+        ${field('Tipo', select('ex-k', EXAM_TYPES, item?.type))}
+        ${field('Data', input('ex-d', item?.date, 'type="date"'))}
+      </div>
+      ${subjectField('ex-s', item?.sid)}
+      ${field('O que cai (opcional, um por linha)', `<textarea class="textarea" id="ex-t" rows="3">${esc(item?.topics || '')}</textarea>`)}
+      ${field('Hora (opcional)', input('ex-h', item?.time, 'type="time"'), true)}`,
+    list: d.exams, item, make: { done: '' }, render,
+    read: () => {
+      const date = val('ex-d');
+      if (!date) return 'Escolha a data.';
+      if (item && item.date !== date) {
+        const open = d.reviews.filter((r) => r.examId === item.id && !r.done);
+        const dates = spreadDates(open.length, date, todayISO());
+        open.forEach((r, i) => { r.date = dates[i] || r.date; });
+      }
+      return { type: val('ex-k'), date, time: val('ex-h'), topics: val('ex-t'), sid: readSubject('ex-s') };
+    }
+  });
+  bindSubjectField('ex-s');
+  const del = byId('vg-del');
+  if (del) del.onclick = () => {
+    closeModal();
+    removeEst(d.exams, item, titleOfExam(item), render, () => {
+      const gone = d.reviews.filter((r) => r.examId === item.id);
+      d.reviews = d.reviews.filter((r) => r.examId !== item.id);
+      return () => { d.reviews.push(...gone); };
+    });
+  };
+}
+
+function toggleReview(id) {
+  const r = byItemId(estData().reviews, id);
+  if (!r) return;
+  r.done = r.done ? '' : todayISO();
+  if (r.done) markStudyToday();
+}
+
+function toggleExam(id) {
+  const e = byItemId(estData().exams, id);
+  if (e) e.done = e.done ? '' : todayISO();
+}
+
+/* ---------- cartões ---------- */
+const examSids = (d, today) => nearExams(d.exams, today).filter((e) => e.type !== 'Entrega' && e.sid).map((e) => e.sid);
+const todayQueue = (d = estView(), today = todayISO()) => dueQueue(d.cards, today, d.limit, examSids(d, today));
+const nCards = (n) => plural(n, 'cartão', 'cartões');
+
+function openQuickCard(sid, render) {
+  let made = 0;
+  const save = () => {
+    const front = val('fc-f');
+    const back = val('fc-b');
+    if (!front || !back) return false;
+    estData().cards.push({ id: uid('fc'), ...newCard(todayISO(), { front, back, sid: readSubject('fc-s') }) });
+    made++;
+    saveState();
+    return true;
+  };
+  openModal('Novo cartão', `
+    ${subjectField('fc-s', sid)}
+    ${field('Frente', input('fc-f', '', 'autocomplete="off" enterkeyhint="next" placeholder="Pergunta ou palavra"'))}
+    ${field('Verso', input('fc-b', '', 'autocomplete="off" enterkeyhint="done" placeholder="Resposta curta"'), true)}
+    <div class="tiny muted mt-2" id="fc-n" role="status"></div>`, `
+    <button type="button" class="btn btn-ghost" id="fc-many">Colar vários</button>
+    <button type="button" class="btn btn-primary" id="fc-save">Salvar e abrir outro</button>`,
+  { noAutoFocus: true, onClose: () => { save(); render(); } });
+  bindSubjectField('fc-s');
+  const next = () => {
+    if (!save()) {
+      toast('Preencha a frente e o verso.', 'amber');
+      return byId(val('fc-f') ? 'fc-b' : 'fc-f').focus();
+    }
+    haptic('light');
+    playSfx('pop');
+    byId('fc-f').value = '';
+    byId('fc-b').value = '';
+    byId('fc-n').textContent = made === 1 ? '1 cartão criado' : `${made} cartões criados`;
+    byId('fc-f').focus();
+  };
+  byId('fc-save').onclick = next;
+  byId('fc-f').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); byId('fc-b').focus(); } };
+  byId('fc-b').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); next(); } };
+  byId('fc-many').onclick = () => openPasteCards(readSubject('fc-s'), render);
+  setTimeout(() => byId('fc-f')?.focus(), 80);
+}
+
+function openPasteCards(sid, render) {
+  openModal('Colar cartões', `
+    ${subjectField('fp-s', sid)}
+    ${field('Um por linha: frente ; verso', '<textarea class="textarea" id="fp-t" rows="8" placeholder="Capital da França ; Paris"></textarea>', true)}
+    <div class="tiny amber mt-2" id="fp-n" role="status"></div>`,
+  '<button type="button" class="btn btn-primary" id="fp-save">Criar cartões</button>', { noAutoFocus: true });
+  bindSubjectField('fp-s');
+  byId('fp-save').onclick = () => {
+    const { ok, rest } = parseCards(byId('fp-t').value);
+    if (!ok.length && !rest.length) return toast('Cole pelo menos uma linha.', 'amber');
+    if (ok.length) {
+      const to = readSubject('fp-s');
+      const d = estData();
+      const has = new Set(d.cards.filter((c) => c.sid === to).map((c) => `${c.front}\n${c.back}`));
+      const fresh = ok.filter((c) => { const k = `${c.front}\n${c.back}`; return !has.has(k) && has.add(k); });
+      d.cards.push(...fresh.map((c) => ({ id: uid('fc'), ...newCard(todayISO(), { ...c, sid: to }) })));
+      saveState();
+      render();
+      const dup = ok.length - fresh.length;
+      toast(`${nCards(fresh.length)} no baralho${dup ? `, ${dup} já ${dup === 1 ? 'existia' : 'existiam'}` : ''}`, 'emerald');
+    }
+    if (!rest.length) return closeModal();
+    byId('fp-t').value = rest.join('\n');
+    byId('fp-n').textContent = `${rest.length === 1 ? 'Falta' : 'Faltam'} frente ou verso ${rest.length === 1 ? 'nesta linha' : 'nestas linhas'}.`;
+  };
+}
+
+function openCardForm(card, render) {
+  const d = estData();
+  openForm({
+    title: 'Editar cartão',
+    body: `
+      ${subjectField('fe-s', card.sid)}
+      ${field('Frente', `<textarea class="textarea" id="fe-f" rows="2">${esc(card.front)}</textarea>`)}
+      ${field('Verso', `<textarea class="textarea" id="fe-b" rows="3">${esc(card.back)}</textarea>`, true)}`,
+    list: d.cards, item: card, render,
+    read: () => (val('fe-f') ? { front: val('fe-f'), back: val('fe-b'), sid: readSubject('fe-s') } : 'Escreva a frente do cartão.')
+  });
+  bindSubjectField('fe-s');
+  byId('vg-del').onclick = () => { closeModal(); removeEst(d.cards, card, card.front, render); };
+}
+
+function openDeck(sid) {
+  const cards = estView().cards.filter((c) => c.sid === sid);
+  if (!cards.length) return;
+  openModal(subjectName(sid) || 'Sem matéria', `
+    <div class="list-stack">
+      ${cards.map((c) => `
+        <button type="button" class="diet-pick-row" data-action="estudos-card-edit" data-id="${esc(c.id)}">
+          <span class="est-row-txt"><span class="small bold trunc-1">${esc(c.front)}</span><span class="tiny muted trunc-1">${esc(c.back || 'Sem resposta ainda')}</span></span>
+        </button>`).join('')}
+    </div>`, `
+    <button type="button" class="btn btn-ghost" data-action="estudos-card-add" data-sid="${esc(sid)}">+ Cartão</button>
+    <button type="button" class="btn btn-primary" data-action="estudos-train" data-sid="${esc(sid)}">Treinar todos</button>`, { noAutoFocus: true });
+}
+
+/* ---------- revisão em tela cheia (usa o modal: voltar, Esc e foco já funcionam) ---------- */
+let rev = null;
+
+function startReview(cards, render) {
+  if (!cards.length) return toast('Nenhum cartão para agora.');
+  openModal('Cartões', '<div class="est-rev" id="est-rev"></div>', '', {
+    noAutoFocus: true,
+    onClose: () => { if (rev?.seen.size) markStudyToday(); rev = null; saveState(); render(); }
+  });
+  rev = { queue: cards.map((c) => c.id), total: cards.length, seen: new Set(), misses: {}, flipped: false };
+  haptic('light');
+  paintReview();
+}
+
+function paintReview() {
+  const box = byId('est-rev');
+  if (!box || !rev) return;
+  while (rev.queue.length && !byItemId(estView().cards, rev.queue[0])) { rev.queue.shift(); rev.total--; }
+  const card = byItemId(estView().cards, rev.queue[0]);
+  if (!card) {
+    haptic('success');
+    playSfx('complete');
+    box.innerHTML = `
+      <div class="est-rev-end">
+        <div class="sec-title">Pronto por agora</div>
+        <p class="small muted">${rev.seen.size === 1 ? '1 cartão revisto' : `${rev.seen.size} cartões revistos`}</p>
+        <button type="button" class="btn btn-primary" data-action="close-modal">Fechar</button>
+      </div>`;
+    box.querySelector('button').focus({ preventScroll: true });
+    return;
+  }
+  const done = rev.total - new Set(rev.queue).size;
+  const today = todayISO();
+  const wait = (g) => { const n = daysBetween(today, gradeCard(card, g, today).due); return n <= 1 ? 'amanhã' : `${n} dias`; };
+  const grade = (g, label, cls) => `<button type="button" class="btn ${cls}" data-action="estudos-grade" data-g="${g}"><span>${label}</span><span class="tiny">${wait(g)}</span></button>`;
+  const front = `<span class="tiny muted">${esc(subjectName(card.sid))}</span><span class="est-rev-front">${esc(card.front)}</span>`;
+  box.innerHTML = `
+    <div class="row" style="gap:10px"><div class="prog flex-1"><i style="width:${Math.round((done / rev.total) * 100)}%"></i></div><span class="tiny mono muted">${done + 1}/${rev.total}</span></div>
+    ${rev.flipped
+      ? `<div class="est-rev-card">${front}<hr>${card.back ? `<span class="est-rev-back" tabindex="-1">${esc(card.back)}</span>` : '<textarea class="textarea" id="est-rev-ans" rows="4" placeholder="Escreva a resposta com suas palavras" aria-label="Resposta"></textarea>'}</div>`
+      : `<button type="button" class="est-rev-card" data-action="estudos-flip">${front}<span class="tiny muted est-rev-hint">Toque para ver a resposta</span></button>`}
+    <div class="est-rev-btns" ${rev.flipped ? '' : 'style="visibility:hidden"'}>
+      ${grade('errei', 'Errei', 'btn-ghost')}${grade('dificil', 'Difícil', 'btn-ghost')}${grade('bom', 'Bom', 'btn-primary')}
+    </div>`;
+  (box.querySelector('#est-rev-ans, .est-rev-back') || box.querySelector('.est-rev-card')).focus({ preventScroll: true });
+}
+
+function gradeReview(g) {
+  const card = rev?.flipped && byItemId(estData().cards, rev.queue[0]);
+  if (!card) return;
+  const answer = val('est-rev-ans');
+  if (answer) card.back = answer;
+  Object.assign(card, gradeCard(card, g, todayISO()));
+  rev.seen.add(card.id);
+  rev.queue.shift();
+  // Errou: volta no fim da fila, no máximo duas vezes. Depois disso, só amanhã.
+  if (g === 'errei' && (rev.misses[card.id] = (rev.misses[card.id] || 0) + 1) <= 2) rev.queue.push(card.id);
+  rev.flipped = false;
+  haptic('light');
+  playSfx(g === 'errei' ? 'click' : 'pop');
+  saveState();
+  paintReview();
+}
+
+/* ---------- explicar com suas palavras ---------- */
+const openStucks = (x) => (x.stuck || []).filter((s) => !s.card).length;
+
+function openExplain(item, render, preset = {}) {
+  const base = item || { sid: '', title: '', text: '', stuck: [], ...preset };
+  let cur = item;
+  let stuck = [...(base.stuck || [])];
+  let timer = null;
+  let gone = false;
+
+  const store = (final = false) => {
+    clearTimeout(timer);
+    if (gone) return;
+    const isNew = byId('xp-s')?.value === '__new';
+    const data = { title: val('xp-t'), text: byId('xp-x')?.value.trim() || '', stuck, sid: isNew && !final ? (cur?.sid || '') : readSubject('xp-s') };
+    if (!cur && !data.text && !stuck.length) return;
+    if (!cur) { cur = { id: uid('xp'), date: todayISO() }; estData().explains.unshift(cur); markStudyToday(); }
+    Object.assign(cur, data);
+    saveState();
+  };
+  const addStuck = () => {
+    const text = val('xp-w');
+    if (!text) return;
+    stuck.push({ id: uid('tr'), text, card: '' });
+    byId('xp-w').value = '';
+    store();
+    paint();
+  };
+  const paint = () => {
+    byId('xp-l').innerHTML = stuck.map((s) => `
+      <div class="est-stuck">
+        <span class="small flex-1">${esc(s.text)}</span>
+        ${s.card ? '<span class="tiny primary">Virou cartão ✓</span>' : `
+          <button type="button" class="btn btn-sm btn-cyan" data-card="${esc(s.id)}">Virar cartão</button>
+          <button type="button" class="btn btn-icon" data-off="${esc(s.id)}" aria-label="Tirar ${esc(s.text)}">${icon('x', 14)}</button>`}
+      </div>`).join('');
+    byId('xp-l').querySelectorAll('[data-card]').forEach((b) => { b.onclick = () => {
+      const s = byItemId(stuck, b.dataset.card);
+      s.card = uid('fc');
+      estData().cards.push({ id: s.card, ...newCard(todayISO(), { front: s.text, back: '', sid: readSubject('xp-s') }) });
+      haptic('success');
+      playSfx('pop');
+      store();
+      paint();
+    }; });
+    byId('xp-l').querySelectorAll('[data-off]').forEach((b) => { b.onclick = () => { stuck = stuck.filter((s) => s.id !== b.dataset.off); store(); paint(); }; });
+  };
+
+  openModal('Explique com suas palavras', `
+    ${subjectField('xp-s', base.sid)}
+    ${field('Assunto', input('xp-t', base.title, 'maxlength="120" placeholder="Ex: Fotossíntese"'))}
+    ${field('Como você explicaria para alguém que nunca viu?', `<textarea class="textarea" id="xp-x" rows="6">${esc(base.text)}</textarea>`)}
+    <div class="field mb-0">
+      <label class="label" for="xp-w">Onde travou?</label>
+      <div id="xp-l" class="col" style="gap:6px"></div>
+      <div class="row mt-2" style="gap:6px">
+        <input class="input flex-1" id="xp-w" autocomplete="off" enterkeyhint="done" placeholder="O que faltou saber">
+        <button type="button" class="btn btn-primary" id="xp-add" aria-label="Adicionar">${icon('plus', 16)}</button>
+      </div>
+    </div>`, `
+    ${item ? '<button type="button" class="btn btn-ghost" id="xp-del">Apagar</button>' : ''}
+    <button type="button" class="btn btn-primary" data-action="close-modal">Pronto</button>`,
+  { noAutoFocus: true, onClose: () => { if (!gone && val('xp-w')) { stuck.push({ id: uid('tr'), text: val('xp-w'), card: '' }); } store(true); render(); } });
+  bindSubjectField('xp-s');
+  paint();
+  ['xp-t', 'xp-x'].forEach((id) => { byId(id).oninput = () => { clearTimeout(timer); timer = setTimeout(store, 700); }; });
+  byId('xp-add').onclick = addStuck;
+  byId('xp-w').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); addStuck(); } };
+  if (item) byId('xp-del').onclick = () => {
+    gone = true;
+    clearTimeout(timer);
+    closeModal();
+    removeEst(estData().explains, item, item.title || 'Explicação', render);
+  };
+}
+
+/* ---------- como estudar agora ---------- */
+function studySuggestion() {
+  const today = todayISO();
+  const d = estView();
+  const energy = wellnessDay(state, today).energy;
+  const sched = getTodayScheduledStudy();
+  const open = (s) => (Number(s.completedLessons) || 0) < (Number(s.totalLessons) || 1);
+  const planned = sched.subject && byItemId(allSubjects(), sched.subject.id);
+  const subject = planned && open(planned) ? planned : (allSubjects().find(open) || planned || null);
+
+  // Prova perto que ainda não teve revisão hoje.
+  let exam = null;
+  for (const e of nearExams(d.exams, today).filter((x) => x.type !== 'Entrega')) {
+    const deck = d.cards.filter((c) => e.sid && c.sid === e.sid);
+    const due = deck.filter((c) => c.due <= today && c.last !== today);
+    const did = deck.some((c) => c.last === today) || d.explains.some((x) => x.sid === e.sid && x.date === today);
+    if (did && !due.length) continue;
+    exam = { ref: e, title: titleOfExam(e), sid: e.sid, days: daysBetween(today, e.date), deck: due.length ? due : deck, cards: deck.length };
+    break;
+  }
+  const queue = todayQueue(d, today);
+  const tip = suggestStudy({ tired: !!state.ui.lowBattery || (energy > 0 && energy <= 2), exam, due: queue.length, subject: subject && { name: subject.name, unfinished: open(subject) } });
+  return { ...tip, exam, queue, subject };
+}
+
+function startSuggestion(render) {
+  const { kind, exam, queue, subject } = studySuggestion();
+  if (kind === 'cartoes-prova') return startReview(exam.deck.slice(0, 30), render);
+  if (kind === 'cartoes') return startReview(queue, render);
+  if (kind === 'explicar') return openExplain(null, render, { sid: exam.sid, title: splitTopics(exam.ref.topics)[0] || '' });
+  const base = { courseId: subject?.course.id || '', subjectId: subject?.id || '' };
+  const [step] = buildStudySteps({ ...base, mode: 'pomodoro' });
+  const steps = kind === 'curto' ? [{ ...step, badge: 'Só 10 minutos', durationSec: 600 }]
+    : kind === 'ler' ? [{ ...step, badge: 'Ler', durationSec: 900 }, { ...step, id: 'st_explica', badge: 'Explicar', title: 'Feche o material e explique em voz alta', subtitle: subject.name, durationSec: 300 }]
+      : [{ ...step, badge: 'Bloco de Foco' }];
+  haptic('medium');
+  startCustomSession({ mode: 'study', refId: base.courseId || 'free', title: subject?.name || 'Foco', steps });
+}
+
+/* ---------- blocos fechados da tela principal ---------- */
+const estBlock = (title, summary, body) => `
+  <details class="vida-details est-block">
+    <summary><span class="label mb-0">${title}</span><span class="tiny muted trunc-1 est-sum">${summary}</span></summary>
+    <div class="col mt-2" style="gap:8px">${body}</div>
+  </details>`;
+
+function renderStudyBlocks() {
+  const today = todayISO();
+  const d = estView();
+  const exams = openExams(d.exams, today);
+  const openIds = new Set(exams.map((e) => e.id));
+  const past = d.exams.filter((e) => !openIds.has(e.id)).sort((a, b) => b.date.localeCompare(a.date));
+  const queue = todayQueue(d, today);
+  const decks = [...new Set(d.cards.map((c) => c.sid))]
+    .map((sid) => ({ sid, name: subjectName(sid) || 'Sem matéria', total: d.cards.filter((c) => c.sid === sid).length, now: queue.filter((c) => c.sid === sid).length }))
+    .sort((a, b) => b.now - a.now || a.name.localeCompare(b.name));
+  const stucks = d.explains.reduce((n, x) => n + openStucks(x), 0);
+  const nextDays = exams[0] && daysBetween(today, exams[0].date);
+
+  return `
+    <section class="panel est-blocks">
+      ${estBlock('Provas e entregas', exams[0] ? `${esc(subjectName(exams[0].sid) || exams[0].type)} ${nextDays < 0 ? 'em aberto' : countdownLabel(nextDays)}` : 'nenhuma', `
+        ${exams.map(renderExamRow).join('')}
+        ${past.length ? `<details class="vida-details"><summary><span class="tiny muted">Anteriores</span><span class="tiny muted est-sum">${past.length}</span></summary><div class="col mt-2" style="gap:8px">${past.slice(0, 20).map(renderExamRow).join('')}</div></details>` : ''}
+        <div>${addBtn('estudos-exam-add', 'Prova ou entrega')}</div>`)}
+      ${estBlock('Cartões', d.cards.length ? (queue.length ? `${queue.length} para hoje` : `${nCards(d.cards.length)}, em dia`) : 'nenhum', `
+        ${decks.map((k) => `
+          <div class="card est-row">
+            <button type="button" class="est-row-main" data-action="estudos-deck" data-sid="${esc(k.sid)}">
+              <span class="small bold est-clamp">${esc(k.name)}</span><span class="tiny muted">${nCards(k.total)}</span>
+            </button>
+            ${k.now ? `<button type="button" class="btn btn-sm btn-cyan" data-action="estudos-review-deck" data-sid="${esc(k.sid)}">Revisar ${k.now}</button>` : '<span class="tiny muted">em dia</span>'}
+          </div>`).join('')}
+        <div class="between" style="gap:8px">
+          ${addBtn('estudos-card-add', 'Cartão')}
+          ${d.cards.length ? `<select class="select est-limit" data-action="estudos-limit" aria-label="Máximo de cartões por dia">${[10, 20, 30, 50].map((n) => `<option value="${n}" ${n === Number(d.limit) ? 'selected' : ''}>até ${n} por dia</option>`).join('')}</select>` : ''}
+        </div>`)}
+      ${estBlock('Explicar com suas palavras', stucks ? `${stucks} ${stucks === 1 ? 'dúvida' : 'dúvidas'}` : (d.explains.length || 'nenhuma'), `
+        ${d.explains.map((x) => `
+          <button type="button" class="card est-row est-row-main" data-action="estudos-explain" data-id="${esc(x.id)}">
+            <span class="small bold est-clamp">${esc(x.title || x.text.slice(0, 60) || 'Explicação')}</span>
+            <span class="tiny muted">${[esc(subjectName(x.sid)), openStucks(x) ? `${openStucks(x)} para virar cartão` : fmtShortDate(x.date)].filter(Boolean).join(' · ')}</span>
+          </button>`).join('')}
+        <div>${addBtn('estudos-explain', 'Explicação')}</div>`)}
+    </section>`;
+}
+
+/* ---------- dentro de Cursos: leituras por conteúdo e cursos que quero fazer ---------- */
+function renderCourseTopics(course) {
+  const sids = (course.subjects || []).map((s) => s.id);
+  if (!sids.length) return '';
+  const topics = estView().topics.filter((t) => sids.includes(t.sid)).sort((a, b) => sids.indexOf(a.sid) - sids.indexOf(b.sid));
+  const chip = (t, key, label) => `<button type="button" class="btn btn-sm ${t[key] ? 'btn-cyan' : 'btn-ghost'}" data-action="estudos-topic-mark" data-id="${esc(t.id)}" data-k="${key}" aria-pressed="${!!t[key]}">${label}${t[key] ? ' ✓' : ''}</button>`;
+  return `<div class="mt-3">${estBlock('Leituras e resumos', topics.length ? `${topics.filter((t) => t.read).length} de ${topics.length} lidos, ${topics.filter((t) => t.sum).length} resumidos` : 'nenhum conteúdo', `
+    ${topics.map((t) => `
+      <div class="card est-row">
+        <button type="button" class="est-row-main" data-action="estudos-topic-edit" data-id="${esc(t.id)}"><span class="small bold est-clamp">${esc(t.title)}</span><span class="tiny muted trunc-1">${esc(subjectName(t.sid))}</span></button>
+        <span class="est-marks">${chip(t, 'read', 'Li')}${chip(t, 'sum', 'Resumi')}</span>
+      </div>`).join('')}
+    <div><button type="button" class="btn btn-sm btn-primary" data-action="estudos-topic-add" data-cid="${esc(course.id)}">+ Conteúdo</button></div>`)}</div>`;
+}
+
+const courseSubjectSelect = (course, current) => `<select class="select" id="tp-s">${course.subjects.map((s) => `<option value="${esc(s.id)}" ${s.id === current ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>`;
+
+function openTopicsForm(course, render) {
+  openModal('Novos conteúdos', `
+    ${field('Conteúdos, um por linha', '<textarea class="textarea" id="tp-t" rows="5"></textarea>')}
+    ${field('Matéria', courseSubjectSelect(course, ''), true)}`, '<button type="button" class="btn btn-primary" id="tp-save">Salvar</button>');
+  byId('tp-save').onclick = () => {
+    const lines = val('tp-t').split('\n').map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return toast('Escreva pelo menos um conteúdo.', 'amber');
+    estData().topics.push(...lines.map((title) => ({ id: uid('tp'), sid: byId('tp-s').value, title, read: false, sum: false })));
+    saveState();
+    closeModal();
+    render();
+  };
+}
+
+function openTopicForm(topic, render) {
+  const course = byItemId(allSubjects(), topic?.sid)?.course;
+  if (!course) return;
+  openForm({
+    title: 'Editar conteúdo',
+    body: `${field('Conteúdo', input('tp-n', topic.title))}${field('Matéria', courseSubjectSelect(course, topic.sid), true)}`,
+    list: estData().topics, item: topic, render,
+    read: () => (val('tp-n') ? { title: val('tp-n'), sid: byId('tp-s').value } : 'Escreva o conteúdo.')
+  });
+}
+
+function renderWishes() {
+  const wish = estView().wish;
+  return `<div class="mt-3">${estBlock('Quero fazer', wish.length || 'nenhum', `
+    ${wish.map((w) => {
+      const href = safeHref(w.url);
+      return `
+      <div class="card est-row">
+        <button type="button" class="est-row-main" data-action="estudos-wish-edit" data-id="${esc(w.id)}"><span class="small bold est-clamp">${esc(w.title)}</span></button>
+        ${href ? `<a class="btn btn-sm btn-ghost" href="${esc(href)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir link de ${esc(w.title)}">Ver ↗</a>` : ''}
+        <button type="button" class="btn btn-sm btn-cyan" data-action="estudos-wish-start" data-id="${esc(w.id)}">Começar</button>
+      </div>`;
+    }).join('')}
+    <div>${addBtn('estudos-wish-edit', 'Curso para depois')}</div>`)}</div>`;
+}
+
+function openWishForm(item, render) {
+  openForm({
+    title: item ? 'Editar curso' : 'Curso que quero fazer',
+    body: `${field('Curso', input('ws-n', item?.title))}${field('Link (opcional)', input('ws-u', item?.url, 'inputmode="url" placeholder="https://..."'), true)}`,
+    list: estData().wish, item, make: {}, render,
+    read: () => {
+      if (!val('ws-n')) return 'Dê um nome para o curso.';
+      if (val('ws-u') && !safeHref(val('ws-u'))) return 'Confira o link.';
+      return { title: val('ws-n'), url: val('ws-u') };
+    }
+  });
+}
+
+const estReviewDeck = (sid) => todayQueue().filter((c) => c.sid === sid);
+
+const EST_ACTIONS = {
+  'estudos-now': (_, render) => startSuggestion(render),
+  'estudos-exam-add': (_, render) => openExamForm(null, render),
+  'estudos-exam-edit': (el, render) => { const e = byItemId(estData().exams, el.dataset.id); if (e) openExamForm(e, render); },
+  'estudos-exam-done': (el, render) => {
+    const e = byItemId(estData().exams, el.dataset.id);
+    if (!e) return;
+    toggleExam(e.id);
+    haptic('light');
+    playSfx(e.done ? 'check' : 'uncheck');
+    saveState();
+    render();
+    if (e.done) toastUndo(`"${titleOfExam(e)}" feita`, () => { e.done = ''; saveState(); render(); });
+  },
+  'estudos-split': (el, render) => {
+    const d = estData();
+    const e = byItemId(d.exams, el.dataset.id);
+    if (!e || d.reviews.some((r) => r.examId === e.id)) return;
+    const made = planReviews(e, todayISO()).map((r) => ({ id: uid('rv'), examId: e.id, done: '', ...r }));
+    if (!made.length) return;
+    d.reviews.push(...made);
+    haptic('success');
+    playSfx('pop');
+    saveState();
+    render();
+    toastUndo(`${plural(made.length, 'revisão criada', 'revisões criadas')} até a véspera`, () => {
+      const ids = new Set(made.map((r) => r.id));
+      d.reviews = d.reviews.filter((r) => !ids.has(r.id));
+      saveState();
+      render();
+    });
+  },
+  'estudos-review': (el, render) => {
+    toggleReview(el.dataset.id);
+    haptic('light');
+    playSfx('check');
+    saveState();
+    render();
+  },
+  'estudos-review-del': (el, render) => {
+    const list = estData().reviews;
+    const r = byItemId(list, el.dataset.id);
+    if (r) removeEst(list, r, r.title, render);
+  },
+  'estudos-card-add': (el, render) => openQuickCard(el.dataset.sid || getTodayScheduledStudy().subject?.id || '', render),
+  'estudos-card-edit': (el, render) => { const c = byItemId(estData().cards, el.dataset.id); if (c) openCardForm(c, render); },
+  'estudos-deck': (el) => openDeck(el.dataset.sid),
+  'estudos-review-deck': (el, render) => startReview(estReviewDeck(el.dataset.sid), render),
+  'estudos-train': (el, render) => startReview(estView().cards.filter((c) => c.sid === el.dataset.sid), render),
+  'estudos-flip': () => { if (rev) { rev.flipped = true; playSfx('click'); paintReview(); } },
+  'estudos-grade': (el) => gradeReview(el.dataset.g),
+  'estudos-explain': (el, render) => openExplain(el.dataset.id ? byItemId(estData().explains, el.dataset.id) : null, render),
+  'estudos-topic-add': (el, render) => { const c = findCourse(el.dataset.cid); if (c?.subjects?.length) openTopicsForm(c, render); },
+  'estudos-topic-edit': (el, render) => openTopicForm(byItemId(estData().topics, el.dataset.id), render),
+  'estudos-topic-mark': (el, render) => {
+    const t = byItemId(estData().topics, el.dataset.id);
+    if (!t) return;
+    const key = el.dataset.k === 'sum' ? 'sum' : 'read';
+    t[key] = !t[key];
+    if (t[key]) markStudyToday();
+    haptic('light');
+    playSfx(t[key] ? 'check' : 'uncheck');
+    saveState();
+    render();
+  },
+  'estudos-wish-edit': (el, render) => openWishForm(el.dataset.id ? byItemId(estData().wish, el.dataset.id) : null, render),
+  'estudos-wish-start': (el, render) => {
+    const d = estData();
+    const w = byItemId(d.wish, el.dataset.id);
+    if (!w) return;
+    const at = d.wish.indexOf(w);
+    const course = { id: uid('crs'), name: w.title, category: 'Curso', schedule: '', driveUrl: '', platformUrl: w.url || '', notes: '', subjects: [] };
+    d.wish.splice(at, 1);
+    state.courses.push(course);
+    haptic('success');
+    saveState();
+    render();
+    toastUndo(`"${w.title}" foi para os seus cursos`, () => {
+      state.courses = state.courses.filter((c) => c !== course);
+      d.wish.splice(at, 0, w);
+      saveState();
+      render();
+    });
+  }
+};
+
+/** O que Estudos leva para a tela inicial e para a Agenda. A tela em si é a aba 03, por isso não há `render`. */
+export const estudosModule = {
+  id: 'estudos',
+  label: 'Estudos',
+  ico: 'book',
+  today: (iso) => {
+    const d = estView();
+    const out = [];
+    const add = (list, single, many) => {
+      if (list.length === 1) out.push(single(list[0]));
+      else if (list.length) {
+        const n = list.filter((x) => x.done).length;
+        out.push({ ...many, sub: `${n}/${list.length}`, part: n / list.length, done: n === list.length, open: true, tab: '03' });
+      }
+    };
+    const open = new Set(openExams(d.exams, iso).map((e) => e.id));
+    add(d.exams.filter((e) => e.date <= iso && (e.done ? e.done === iso : open.has(e.id))),
+      (e) => ({ id: `exam:${e.id}`, title: titleOfExam(e), sub: e.date < iso ? `prazo foi ${fmtShortDate(e.date)}` : `hoje${e.time ? ` às ${e.time}` : ''}`, done: !!e.done, open: false }),
+      { id: 'exams', title: 'Provas e entregas' });
+    add(reviewsOn(d.reviews, d.exams, iso),
+      (r) => ({ id: `rev:${r.id}`, title: `Revisar: ${r.title}`, sub: titleOfExam(byItemId(d.exams, r.examId) || { type: 'Prova' }), done: !!r.done, open: false }),
+      { id: 'reviews', title: 'Revisões para a prova' });
+    const left = todayQueue(d, iso).length;
+    const did = reviewedToday(d.cards, iso);
+    if (left || did) out.push({ id: 'cards', title: 'Revisar cartões', sub: `${did}/${did + left}`, part: did / (did + left), done: !left, open: true, tab: '03' });
+    return out;
+  },
+  toggle: (id) => {
+    const [kind, ref] = String(id).split(':');
+    if (kind === 'exam') toggleExam(ref);
+    if (kind === 'rev') toggleReview(ref);
+  },
+  agenda: (iso, days) => openExams(estView().exams, iso)
+    .filter((e) => daysBetween(iso, e.date) <= days)
+    .map((e) => ({ id: e.id, date: e.date, time: e.time || '', title: titleOfExam(e), remind: true, tab: '03' }))
+};
+
 /* -------------------- EVENTOS -------------------- */
 const findCourse = (id) => state.courses.find(c => c.id === id);
 
@@ -1114,6 +1853,9 @@ const CLICK_ACTIONS = {
   },
   'course-del': (el, render) => {
     confirmModal('Excluir Curso', 'Remover este curso e todas as suas matérias?', () => {
+      const subs = findCourse(el.dataset.id)?.subjects || [];
+      keepSubjects(subs);
+      estData().topics = estData().topics.filter(t => !subs.some(s => s.id === t.sid));
       state.courses = state.courses.filter(c => c.id !== el.dataset.id);
       if (state.ui.activeCourseId === el.dataset.id) state.ui.activeCourseId = '';
       saveState();
@@ -1135,11 +1877,13 @@ const CLICK_ACTIONS = {
     const idx = course.subjects.findIndex(s => s.id === el.dataset.sid);
     if (idx < 0) return;
     const [removed] = course.subjects.splice(idx, 1);
+    const undoKeep = keepSubjects([removed]);
     haptic('warning');
     saveState();
     render();
     toastUndo(`"${removed.name}" removida`, () => {
       course.subjects.splice(Math.min(idx, course.subjects.length), 0, removed);
+      undoKeep();
       saveState();
       render();
     });
@@ -1288,10 +2032,16 @@ const CLICK_ACTIONS = {
 };
 
 export function handleEstudosClick(act, el, render) {
-  return dispatchAction(CLICK_ACTIONS, act, el, render);
+  return dispatchAction(CLICK_ACTIONS, act, el, render) || dispatchAction(EST_ACTIONS, act, el, render);
 }
 
 export function handleEstudosChange(act, el, render) {
+  if (act === 'estudos-limit') {
+    estData().limit = Number(el.value) || DAILY_LIMIT;
+    saveState();
+    render();
+    return true;
+  }
   if (act === 'study-sched-course' || act === 'study-sched-mode') {
     const day = el.dataset.day;
     state.studyWeekSchedule = state.studyWeekSchedule || {};

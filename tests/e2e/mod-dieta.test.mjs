@@ -1,0 +1,83 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { startServer, openApp, waitForApp } from '../helpers/server.mjs';
+
+let server;
+let browser;
+before(async () => { server = await startServer(); browser = await chromium.launch(); });
+after(async () => { await browser?.close(); await server?.close(); });
+
+const st = (page, fn) => page.evaluate(async (src) => { const S = await import('./js/state.js'); return new Function('state', `return (${src})(state)`)(S.state); }, fn.toString());
+const openDiet = (page, sub, ui = {}) => page.evaluate(async ([s, u]) => {
+  const S = await import('./js/state.js');
+  Object.assign(S.state.ui, u);
+  S.state.activeTab = '02'; S.state.subTabs.diet = s;
+  (await import(document.querySelector('script[type=module]').getAttribute('src'))).render();
+}, [sub, ui]);
+const fits = async (page) => assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, 'estoura a largura');
+
+test('fora do plano: anota, edita, apaga com desfazer e continua depois de reabrir', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  await openDiet(page, 'today');
+  await page.click('#diet-off summary');
+  await page.click('[data-action="diet-off-add"]');
+  await page.fill('#do-t', 'Pastel na feira'); await page.click('#vg-save');
+  assert.ok((await page.textContent('#diet-off')).includes('1 hoje'));
+  await page.click('[data-action="diet-off-edit"]');
+  await page.fill('#do-t', 'Pastel e caldo de cana '.repeat(6)); await page.click('#vg-save');
+  await fits(page);
+  await page.click('[data-action="diet-off-edit"]'); await page.click('#vg-del');
+  assert.equal(await st(page, (s) => s.diet.offPlan.length), 0);
+  await page.click('.toast-undo-btn');
+  assert.equal(await st(page, (s) => s.diet.offPlan.length), 1);
+  await page.waitForTimeout(800);
+  await page.reload(); await waitForApp(page);
+  assert.equal(await st(page, (s) => s.diet.offPlan.length), 1);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('semana: copiar e limpar um dia, os dois com desfazer', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  await openDiet(page, 'plan', { dietEditMode: true, dietWeekDay: 'Seg' });
+  await page.evaluate(async () => { (await import('./js/state.js')).state.diet.plan.Seg.slots.cafe = { dishId: 'c_mingau', portion: 1 }; });
+  const old = await st(page, (s) => JSON.stringify([s.diet.plan.Ter, s.diet.plan.Qui]));
+  await page.click('[data-action="diet-day-copy"]');
+  await page.check('.diet-copy-day[value="Ter"]'); await page.check('.diet-copy-day[value="Qui"]');
+  await page.click('[data-action="diet-day-copy-go"]');
+  assert.equal(await st(page, (s) => s.diet.plan.Qui.slots.cafe.dishId), 'c_mingau');
+  await page.click('.toast-undo-btn');
+  assert.equal(await st(page, (s) => JSON.stringify([s.diet.plan.Ter, s.diet.plan.Qui])), old);
+  await page.click('[data-action="diet-day-clear"]');
+  assert.equal(await st(page, (s) => Object.keys(s.diet.plan.Seg.slots).length), 0);
+  await page.click('.toast-undo-btn');
+  assert.equal(await st(page, (s) => s.diet.plan.Seg.slots.cafe.dishId), 'c_mingau');
+  await fits(page);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('receita própria com ingrediente escrito à mão vai para a semana e para as compras', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  await openDiet(page, 'cardapio');
+  await page.click('[data-action="diet-dish-new"]');
+  await page.fill('#dd-name', 'Torta da vó'); await page.fill('#dd-sv', '4');
+  await page.selectOption('#dd-food', 'ovo'); await page.fill('#dd-amount', '4'); await page.click('[data-action="diet-draft-add"]');
+  await page.selectOption('#dd-food', '_free');
+  await page.fill('#dd-free-name', 'Zimbro'); await page.fill('#dd-free-unit', 'colher'); await page.fill('#dd-amount', '2');
+  await page.click('[data-action="diet-draft-add"]');
+  await page.fill('#dd-steps', 'Misture\nAsse');
+  await page.click('[data-action="diet-draft-save"]');
+  await page.locator('.dish-card', { hasText: 'Torta da vó' }).click();
+  assert.ok((await page.textContent('#modal-box')).includes('Zimbro'));
+  await page.click('[data-action="diet-dish-plan"]'); await page.click('[data-action="diet-plan-save"]');
+  await openDiet(page, 'prep', { shopRange: 'week' });
+  assert.match(await page.textContent('.page-diet-panel'), /Zimbro\s*2 colher/);
+  await fits(page);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

@@ -283,6 +283,8 @@ export function normalizeState(parsed) {
     poolCustomMeta: migrated.workout?.poolCustomMeta || {},
     gifCache: migrated.workout?.gifCache || {},
     mediaMigratedV3: !!migrated.workout?.mediaMigratedV3,
+    log: migrated.workout?.log && typeof migrated.workout.log === 'object' && !Array.isArray(migrated.workout.log) ? migrated.workout.log : {},
+    weekGoal: Math.max(0, Math.min(7, Number(migrated.workout?.weekGoal) || 0)),
     contentLinks: Array.isArray(migrated.workout?.contentLinks)
       ? migrated.workout.contentLinks
       : defaults.workout.contentLinks,

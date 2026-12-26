@@ -1,11 +1,368 @@
-/** Vida › Relações. Contrato em docs/MODULOS.md. */
+/** Vida › Relações: quem pede atenção agora, as pessoas e uma página por pessoa. Contrato em docs/MODULOS.md. */
+import { state, saveState } from '../../state.js';
+import { compressImageFileToDataUrl, esc, fmtFullDateBR, fmtShortDate, money, plural, safeImageUrl, toast, toastUndo, todayISO, uid } from '../../utils.js';
+import { icon } from '../../icons.js';
+import { haptic } from '../../services/permissions.js';
+import { playSfx } from '../../services/sound.js';
+import { contactOverdue, countdownLabel, daysBetween } from '../../services/lifeModel.js';
+import {
+  GIFT_STATES, allMoments, guestFood, markTalk, nextGiftState, openGifts, peopleAgenda, peopleToday, personDates,
+  splitPeople, turningAge, unmarkTalk
+} from '../../services/models/relacoes.js';
+import { addBtn, byId, empty, field, input, num, openForm, select, val } from '../formKit.js';
 import { renderVidaHeader } from '../vidaShell.js';
+import { block, checkRow, goTo, quickAdd, takeQuick } from './viagens.js';
+
+const MOMENTS_SHOWN = 30;
+const GIFT_LABEL = { ideia: 'Ideia', comprado: 'Comprado', dado: 'Dado' };
+
+/** As pessoas continuam em state.vida.people (mesmos dados da antiga tela Pessoas). */
+const people = () => (Array.isArray(state.vida.people) ? state.vida.people : []);
+const peopleLive = () => (Array.isArray(state.vida.people) ? state.vida.people : (state.vida.people = []));
+const personOf = (el) => people().find((p) => p.id === (el.dataset.pid || state.ui.openPersonId)) || null;
+const listOf = (p, key) => (Array.isArray(p[key]) ? p[key] : (p[key] = []));
+
+/* ---------- peças ---------- */
+function contactLabel(p, today) {
+  const late = contactOverdue(p, today);
+  const last = p.lastContact ? daysBetween(p.lastContact, today) : null;
+  const text = last == null ? 'Sem conversa registrada' : last <= 0 ? 'Falou hoje' : `Última conversa há ${plural(last, 'dia', 'dias')}`;
+  return `<span class="tiny ${late ? 'amber' : 'muted'}">${text}${late ? ' · hora de falar' : ''}</span>`;
+}
+
+const talkBtn = (p, today) => {
+  const on = p.lastContact === today;
+  return `<button type="button" class="btn btn-sm rel-talk ${on ? 'btn-cyan' : 'btn-ghost'}" data-action="relacoes-talk" data-pid="${esc(p.id)}" aria-pressed="${on}" aria-label="Falei hoje com ${esc(p.name)}">${on ? 'Falei ✓' : 'Falei hoje'}</button>`;
+};
+
+function dateLabel(p, d, today) {
+  const age = d.id ? 0 : turningAge(p.birthday, today);
+  return `${esc(d.label)} ${countdownLabel(d.days)}${age ? ` · ${plural(age, 'ano', 'anos')}` : ''}`;
+}
+
+function personRow({ p, date }, today) {
+  const pending = (p.pending || []).filter((i) => !i.done).length;
+  const next = date ? null : personDates(p, today)[0];
+  const meta = [esc(p.relation || ''), next ? `${esc(next.label.toLowerCase())} ${countdownLabel(next.days)}` : '', pending ? plural(pending, 'combinado', 'combinados') : ''].filter(Boolean).join(' · ');
+  return `
+    <article class="card rel-person">
+      <button type="button" class="vj-main" data-action="relacoes-open" data-id="${esc(p.id)}">
+        <span class="small bold">${esc(p.name)}</span>
+        ${meta ? `<span class="tiny muted">${meta}</span>` : ''}
+        ${date ? `<span class="tiny primary">${dateLabel(p, date, today)}</span>` : ''}
+        ${contactLabel(p, today)}
+      </button>
+      ${talkBtn(p, today)}
+    </article>`;
+}
+
+const giftRow = (g, p, meta = '') => `
+  <div class="vj-row">
+    <button type="button" class="vj-main" data-action="relacoes-gift" data-pid="${esc(p.id)}" data-id="${esc(g.id)}">
+      <span class="small ${g.status === 'dado' ? 'muted' : ''}">${esc(g.title)}</span>
+      ${meta || g.price ? `<span class="tiny muted">${[meta, g.price ? money(g.price) : ''].filter(Boolean).join(' · ')}</span>` : ''}
+    </button>
+    <button type="button" class="btn btn-sm ${g.status === 'ideia' ? 'btn-ghost' : 'btn-cyan'} rel-gift-state" data-action="relacoes-gift-step" data-pid="${esc(p.id)}" data-id="${esc(g.id)}" aria-label="${esc(g.title)}: ${GIFT_LABEL[g.status]}. Mudar">${GIFT_LABEL[g.status]}</button>
+  </div>`;
+
+function momentRow({ m, p }, showName) {
+  const src = safeImageUrl(m.photo);
+  return `
+    <button type="button" class="rel-moment" data-action="relacoes-moment" data-pid="${esc(p.id)}" data-id="${esc(m.id)}">
+      ${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}
+      <span class="flex-1">
+        <span class="tiny muted">${showName ? `${esc(p.name)} · ` : ''}${fmtFullDateBR(m.date)}</span>
+        ${m.title ? `<span class="small">${esc(m.title)}</span>` : ''}
+      </span>
+    </button>`;
+}
+
+/* ---------- lista ---------- */
+function guestsBlock(list) {
+  const picked = new Set(state.ui.relGuests || []);
+  const guests = list.filter((p) => picked.has(p.id));
+  const { rows, none } = guestFood(guests);
+  return block('rel-guests', 'Receber gente em casa', guests.length ? plural(guests.length, 'pessoa', 'pessoas') : '', `
+    <div class="row-wrap">
+      ${[...list].sort((a, b) => a.name.localeCompare(b.name)).map((p) => `<button type="button" class="btn btn-sm rel-guest ${picked.has(p.id) ? 'btn-cyan' : 'btn-ghost'}" data-action="relacoes-guest" data-id="${esc(p.id)}" aria-pressed="${picked.has(p.id)}"><span class="trunc-1">${esc(p.name)}</span></button>`).join('')}
+    </div>
+    ${guests.length ? `
+      <div class="card col">
+        ${rows.map((r) => `<div><span class="small bold">${esc(r.food)}</span><span class="tiny muted rel-line">${r.names.map(esc).join(', ')}</span></div>`).join('')}
+        ${none.length ? `<div class="tiny muted">Sem restrição anotada: ${none.map(esc).join(', ')}</div>` : ''}
+      </div>` : '<p class="tiny muted">Escolha quem vem para ver as restrições alimentares juntas.</p>'}`);
+}
+
+function renderList() {
+  const today = todayISO();
+  const list = people();
+  const { near, rest } = splitPeople(list, today);
+  const gifts = openGifts(list, today);
+  const bought = gifts.filter((x) => x.g.status === 'comprado').length;
+  const moments = allMoments(list);
+  const group = (title, l) => (l.length ? `
+    <div class="col mb-3" style="gap:6px">
+      <span class="label mb-0">${title}</span>
+      ${l.map((x) => personRow(x, today)).join('')}
+    </div>` : '');
+  return `
+    <section class="panel" id="rel-list">
+      ${renderVidaHeader('relacoes', { pencil: false, actions: addBtn('relacoes-add', 'Pessoa') })}
+      ${group('Agora', near)}
+      ${group(near.length ? 'Outras pessoas' : 'Pessoas', rest)}
+      ${list.length ? `
+        ${gifts.length ? block('rel-gifts', 'Presentes', [gifts.length > bought ? plural(gifts.length - bought, 'ideia', 'ideias') : '', bought ? plural(bought, 'comprado', 'comprados') : ''].filter(Boolean).join(' · '),
+          `<div>${gifts.map(({ g, p, when }) => giftRow(g, p, `${esc(p.name)}${when ? ` · ${esc(when.label.toLowerCase())} ${countdownLabel(when.days)}` : ''}`)).join('')}</div>`) : ''}
+        ${moments.length ? block('rel-moments', 'Momentos', String(moments.length), `
+          ${moments.slice(0, MOMENTS_SHOWN).map((x) => momentRow(x, true)).join('')}
+          ${moments.length > MOMENTS_SHOWN ? '<p class="tiny muted">Os mais antigos ficam na página de cada pessoa.</p>' : ''}`) : ''}
+        ${guestsBlock(list)}` : empty('Ninguém por aqui ainda', 'Comece por quem você não quer esquecer do aniversário.')}
+    </section>`;
+}
+
+/* ---------- página da pessoa ---------- */
+function renderPerson(p) {
+  const today = todayISO();
+  const id = esc(p.id);
+  const dates = personDates(p, today);
+  const pending = [...(p.pending || [])].sort((a, b) => !!a.done - !!b.done);
+  const left = pending.filter((i) => !i.done).length;
+  const gifts = [...(p.gifts || [])].sort((a, b) => GIFT_STATES.indexOf(a.status) - GIFT_STATES.indexOf(b.status));
+  const ideas = gifts.filter((g) => g.status !== 'dado').length;
+  const moments = allMoments([p]);
+  const tastes = [['Gosta', p.likes], ['Não gosta', p.dislikes], ['Restrição alimentar', p.food]].filter(([, v]) => v);
+  return `
+    <section class="panel" id="rel-person-${id}">
+      <div class="between mb-3 vj-head">
+        <button type="button" class="btn btn-icon" data-action="relacoes-open" data-id="" aria-label="Voltar para as pessoas">${icon('chevronLeft', 18)}</button>
+        <div class="sec-title flex-1 vj-title">${esc(p.name)}</div>
+        <button type="button" class="btn btn-icon" data-action="relacoes-edit" aria-label="Editar pessoa">${icon('edit', 15)}</button>
+      </div>
+      <div class="card col mb-3">
+        <div class="rel-top">
+          <span class="flex-1 col" style="gap:3px">
+            ${p.relation ? `<span class="small">${esc(p.relation)}</span>` : ''}
+            ${contactLabel(p, today)}
+            ${Number(p.everyDays) ? `<span class="tiny muted">Lembrete a cada ${plural(p.everyDays, 'dia', 'dias')}</span>` : ''}
+          </span>
+          ${talkBtn(p, today)}
+        </div>
+        ${p.notes ? `<p class="small muted rel-notes">${esc(p.notes)}</p>` : ''}
+      </div>
+      <button type="button" class="card rel-tastes mb-3" data-action="relacoes-tastes">
+        ${tastes.map(([k, v]) => `<span><span class="tiny muted">${k}</span><span class="small rel-line">${esc(v)}</span></span>`).join('') || '<span class="small muted">Anotar do que gosta e o que não come</span>'}
+      </button>
+      ${block(`rel-pend-${id}`, 'Combinados', left ? plural(left, 'pendente', 'pendentes') : pending.length ? 'Tudo certo' : '', `
+        ${pending.length ? `<div>${pending.map((i) => checkRow({ item: i, attrs: `data-id="${esc(i.id)}"`, toggle: 'relacoes-pend-check', edit: 'relacoes-pend' })).join('')}</div>` : ''}
+        ${quickAdd('relacoes-quick', 'pending', 'Ex: devolver o livro')}`, left > 0)}
+      ${block(`rel-gift-${id}`, 'Presentes', ideas ? plural(ideas, 'guardado', 'guardados') : '', `
+        ${gifts.length ? `<div>${gifts.map((g) => giftRow(g, p, g.status === 'dado' && g.givenOn ? `em ${fmtFullDateBR(g.givenOn)}` : '')).join('')}</div>` : ''}
+        ${quickAdd('relacoes-quick', 'gifts', 'Algo que comentou querer')}`, ideas > 0)}
+      ${block(`rel-date-${id}`, 'Datas', dates.length ? `${esc(dates[0].label)} ${countdownLabel(dates[0].days)}` : '', `
+        ${dates.length ? `<div>${dates.map((d) => `
+          <button type="button" class="vj-cost" data-action="${d.id ? 'relacoes-date' : 'relacoes-edit'}" data-id="${esc(d.id)}">
+            <span class="flex-1 small">${esc(d.label)}</span>
+            <span class="tiny mono muted">${fmtShortDate(d.date)} · ${countdownLabel(d.days)}</span>
+          </button>`).join('')}</div>` : ''}
+        <button type="button" class="btn btn-sm" data-action="relacoes-date">+ Data</button>`, dates.length > 0)}
+      ${block(`rel-mom-${id}`, 'Momentos', moments.length ? String(moments.length) : '', `
+        ${moments.map((x) => momentRow(x, false)).join('')}
+        <button type="button" class="btn btn-sm" data-action="relacoes-moment">+ Momento</button>`, moments.length > 0)}
+    </section>`;
+}
+
+/* ---------- formulários ---------- */
+function openPersonForm(item, render) {
+  const list = peopleLive();
+  openForm({
+    title: item ? 'Editar pessoa' : 'Nova pessoa',
+    body: `
+      ${field('Nome', input('rel-n', item?.name))}
+      ${field('Relação (opcional)', input('rel-r', item?.relation, 'placeholder="Mãe, amigo, colega"'))}
+      <div class="vj-two">
+        ${field('Aniversário (opcional)', input('rel-b', item?.birthday, 'type="date"'))}
+        ${field('Falar a cada (dias)', input('rel-e', item?.everyDays || '', 'type="number" min="0" inputmode="numeric" placeholder="Sem lembrete"'))}
+      </div>
+      ${field('Notas (opcional)', `<textarea class="textarea" id="rel-o">${esc(item?.notes || '')}</textarea>`, true)}`,
+    list, item, make: { lastContact: '' }, render,
+    read: () => (val('rel-n') ? { name: val('rel-n'), relation: val('rel-r'), birthday: val('rel-b'), everyDays: num('rel-e'), notes: val('rel-o') } : 'Informe o nome.')
+  });
+}
+
+/** Formulário de um item da pessoa (combinado, presente, data ou momento). */
+const itemForm = (p, key, item, render, { title, body, make = {}, read }) => openForm({ title, body, list: listOf(p, key), item, make, render, read });
+
+function openTastesForm(p, render) {
+  // Sem `item`, o formulário não oferece apagar; o "unshift" grava os campos na própria pessoa.
+  openForm({
+    title: 'Gostos',
+    body: `
+      ${field('Gosta (opcional)', input('rel-l', p.likes))}
+      ${field('Não gosta (opcional)', input('rel-d', p.dislikes))}
+      ${field('Restrição alimentar (opcional)', input('rel-f', p.food, 'placeholder="Ex: sem lactose, vegetariana"'), true)}`,
+    list: { unshift: ({ likes, dislikes, food }) => Object.assign(p, { likes, dislikes, food }) }, item: null, make: {}, render,
+    read: () => ({ likes: val('rel-l'), dislikes: val('rel-d'), food: val('rel-f') })
+  });
+}
+
+const openPendForm = (p, item, render) => itemForm(p, 'pending', item, render, {
+  title: 'Editar combinado', body: field('O quê', input('rel-t', item.title), true),
+  read: () => (val('rel-t') ? { title: val('rel-t') } : 'Escreva o que é.')
+});
+
+const setGiftState = (g, status) => { g.status = status; g.givenOn = status === 'dado' ? g.givenOn || todayISO() : ''; };
+
+const openGiftForm = (p, item, render) => itemForm(p, 'gifts', item, render, {
+  title: `Presente para ${p.name}`,
+  body: `
+    ${field('O quê', input('rel-t', item.title))}
+    <div class="vj-two">
+      ${field('Situação', select('rel-s', Object.values(GIFT_LABEL), GIFT_LABEL[item.status]), true)}
+      ${field('Preço (opcional)', input('rel-p', item.price || '', 'type="number" min="0" step="0.01" inputmode="decimal"'), true)}
+    </div>`,
+  read: () => {
+    if (!val('rel-t')) return 'Escreva o que é.';
+    setGiftState(item, GIFT_STATES.find((s) => GIFT_LABEL[s] === val('rel-s')) || 'ideia');
+    return { title: val('rel-t'), price: num('rel-p') };
+  }
+});
+
+const openDateForm = (p, item, render) => itemForm(p, 'dates', item, render, {
+  title: item ? 'Editar data' : 'Nova data',
+  body: `
+    ${field('O que é', input('rel-t', item?.title, 'placeholder="Ex: casamento, formatura"'))}
+    ${field('Dia (repete todo ano)', input('rel-b', item?.date, 'type="date"'))}
+    <label class="row vj-tick"><input type="checkbox" id="rel-g" ${item?.gift ? 'checked' : ''}><span class="small">Costumo dar presente</span></label>`,
+  read: () => {
+    if (!val('rel-t')) return 'Escreva o que é.';
+    return val('rel-b') ? { title: val('rel-t'), date: val('rel-b'), gift: byId('rel-g').checked } : 'Escolha o dia.';
+  }
+});
+
+function openMomentForm(p, item, render) {
+  let photo = item?.photo || '';
+  itemForm(p, 'moments', item, render, {
+    make: { label: 'Momento' }, // nome no aviso de apagar quando só há foto
+    title: item ? 'Momento' : `Momento com ${p.name}`,
+    body: `
+      <img id="rel-img" class="rel-photo mb-3" alt="Foto do momento" hidden>
+      ${field('O que aconteceu', `<textarea class="textarea" id="rel-t">${esc(item?.title || '')}</textarea>`)}
+      ${field('Dia', input('rel-b', item?.date || todayISO(), 'type="date"'))}
+      <div class="row-wrap">
+        <label class="btn btn-sm btn-ghost" style="cursor:pointer">${icon('image', 13)} Foto (opcional)<input type="file" accept="image/*" class="hidden" id="rel-file"></label>
+        <button type="button" class="btn btn-sm btn-ghost" id="rel-nophoto" hidden>Remover foto</button>
+      </div>`,
+    read: () => {
+      if (!val('rel-t') && !photo) return 'Escreva algo ou escolha uma foto.';
+      const date = val('rel-b') || todayISO();
+      // Quem esteve junto também conversou: não precisa marcar "Falei hoje" depois.
+      if (!item && date <= todayISO() && date > (p.lastContact || '')) markTalk(p, date);
+      return { title: val('rel-t'), date, photo };
+    }
+  });
+  const show = () => {
+    const src = safeImageUrl(photo);
+    if (src) byId('rel-img').src = src;
+    byId('rel-img').hidden = !src;
+    byId('rel-nophoto').hidden = !src;
+  };
+  show();
+  byId('rel-file').onchange = (e) => {
+    if (!e.target.files?.[0]) return;
+    compressImageFileToDataUrl(e.target.files[0], 900, 0.82)
+      .then((url) => { photo = url; if (byId('rel-img')) show(); })
+      .catch(() => toast('Não foi possível ler esta imagem.', 'rose'));
+  };
+  byId('rel-nophoto').onclick = () => { photo = ''; show(); };
+}
+
+/* ---------- módulo ---------- */
+const withPerson = (fn) => (el, render) => { const p = personOf(el); if (p) fn(p, el, render); };
+const itemOf = (p, key, el) => (p[key] || []).find((i) => i.id === el.dataset.id) || null;
+
+function setTalk(p, on, iso) {
+  if (on) markTalk(p, iso);
+  else unmarkTalk(p, iso);
+}
 
 export const relacoesModule = {
   id: 'relacoes',
   label: 'Relações',
   ico: 'users',
-  render: () => `<section class="panel">${renderVidaHeader('relacoes', { pencil: false })}</section>`,
-  status: () => ({ text: '' }),
-  actions: {}
+  render: () => {
+    const p = people().find((x) => x.id === state.ui.openPersonId);
+    return p ? renderPerson(p) : renderList();
+  },
+  status: () => {
+    const today = todayISO();
+    const list = people();
+    const { near } = splitPeople(list, today);
+    const late = near.filter((x) => x.late).length;
+    const soon = near.find((x) => x.date);
+    const text = late ? 'Hora de falar' : soon ? `${soon.p.name} ${countdownLabel(soon.date.days)}` : list.length ? plural(list.length, 'pessoa', 'pessoas') : 'Aniversários e gente';
+    return { text, badge: late };
+  },
+  today: (iso) => peopleToday(people(), iso),
+  toggle: (id, iso) => {
+    const p = people().find((x) => x.id === id);
+    if (p) setTalk(p, p.lastContact !== iso, iso);
+  },
+  agenda: (iso, days) => peopleAgenda(people(), iso, days),
+  actions: {
+    'relacoes-add': (_, render) => openPersonForm(null, render),
+    'relacoes-open': (el, render) => goTo('openPersonId', el.dataset.id || '', render),
+    'relacoes-edit': withPerson((p, el, render) => openPersonForm(p, render)),
+    'relacoes-tastes': withPerson((p, el, render) => openTastesForm(p, render)),
+    'relacoes-talk': withPerson((p, el, render) => {
+      const today = todayISO();
+      const on = p.lastContact !== today;
+      setTalk(p, on, today);
+      haptic(on ? 'success' : 'light');
+      playSfx(on ? 'check' : 'uncheck');
+      saveState();
+      render();
+      if (on) toastUndo(`Conversa com ${p.name} registrada`, () => { setTalk(p, false, today); saveState(); render(); });
+    }),
+    'relacoes-quick': withPerson((p, el, render) => {
+      const { kind } = el.dataset;
+      const title = takeQuick(kind);
+      if (!title) return byId(`qa-${kind}`)?.focus();
+      listOf(p, kind).push(kind === 'gifts' ? { id: uid('pres'), title, status: 'ideia', price: 0 } : { id: uid('comb'), title, done: false });
+      playSfx('pop');
+      saveState();
+      render();
+      byId(`qa-${kind}`)?.focus({ preventScroll: true });
+    }),
+    'relacoes-pend': withPerson((p, el, render) => { const i = itemOf(p, 'pending', el); if (i) openPendForm(p, i, render); }),
+    'relacoes-pend-check': withPerson((p, el, render) => {
+      const i = itemOf(p, 'pending', el);
+      if (!i) return;
+      i.done = !i.done;
+      haptic('light');
+      playSfx(i.done ? 'check' : 'uncheck');
+      saveState();
+      render();
+    }),
+    'relacoes-gift': withPerson((p, el, render) => { const g = itemOf(p, 'gifts', el); if (g) openGiftForm(p, g, render); }),
+    'relacoes-gift-step': withPerson((p, el, render) => {
+      const g = itemOf(p, 'gifts', el);
+      if (!g) return;
+      const prev = { status: g.status, givenOn: g.givenOn || '' };
+      setGiftState(g, nextGiftState(g.status));
+      haptic('light');
+      playSfx(g.status === 'ideia' ? 'uncheck' : 'check');
+      saveState();
+      render();
+      if (g.status === 'dado') toastUndo(`"${g.title}" marcado como dado`, () => { Object.assign(g, prev); saveState(); render(); });
+    }),
+    'relacoes-date': withPerson((p, el, render) => openDateForm(p, itemOf(p, 'dates', el), render)),
+    'relacoes-moment': withPerson((p, el, render) => openMomentForm(p, itemOf(p, 'moments', el), render)),
+    'relacoes-guest': (el, render) => {
+      const cur = state.ui.relGuests || [];
+      state.ui.relGuests = cur.includes(el.dataset.id) ? cur.filter((x) => x !== el.dataset.id) : [...cur, el.dataset.id];
+      playSfx('click');
+      saveState({ notify: false });
+      render();
+    }
+  }
 };

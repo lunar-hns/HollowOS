@@ -6,7 +6,7 @@
  * com o lápis (state.ui.dietEditMode), o plano pode ser alterado.
  */
 import { state, saveState } from '../state.js';
-import { esc, uid, todayDayPT, toast, toastUndo, dispatchAction } from '../utils.js';
+import { esc, uid, todayDayPT, todayISO, nowHHMM, fmtShortDate, toast, toastUndo, dispatchAction } from '../utils.js';
 import { openModal, closeModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { playSfx } from '../services/sound.js';
@@ -19,6 +19,7 @@ import {
   getDay, dayMeals, dayNutrition, dayFilled, searchDishes, resolveIngredient, portionScale
 } from '../services/dietModel.js';
 import { openKitchenMode } from '../services/kitchen.js';
+import { byId, field, input, openForm, val } from './formKit.js';
 
 const DAY_FULL = { Seg: 'Segunda', Ter: 'Terça', Qua: 'Quarta', Qui: 'Quinta', Sex: 'Sexta', Sáb: 'Sábado', Dom: 'Domingo' };
 const SLOT_CATEGORY = { cafe: 'cafe', almoco: 'prato', jantar: 'prato', lanche: 'lanche' };
@@ -171,6 +172,45 @@ function renderDietTiles() {
     </div>`;
 }
 
+/** O que comeu fora do plano: só texto. state.diet.offPlan = [{ id, date, time, title }]. */
+const OFF_MAX = 300;
+function renderOffPlan() {
+  const today = todayISO();
+  const list = [...(state.diet.offPlan || [])].sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
+  const n = list.filter((x) => x.date === today).length;
+  return `
+    <details class="vida-details mt-2" id="diet-off">
+      <summary><span class="label mb-0">Fora do plano</span><span class="tiny muted">${n ? `${n} hoje` : 'nada anotado hoje'}</span></summary>
+      ${list.length ? `<div class="list-stack mb-2">
+        ${list.slice(0, 6).map((x) => `
+          <button type="button" class="diet-pick-row" data-action="diet-off-edit" data-id="${esc(x.id)}">
+            <span class="small flex-1 diet-off-txt">${esc(x.title)}</span>
+            <span class="tiny mono muted">${x.date === today ? esc(x.time || 'Hoje') : fmtShortDate(x.date)}</span>
+          </button>`).join('')}
+      </div>` : ''}
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <button type="button" class="btn btn-sm btn-primary" data-action="diet-off-add">+ Anotar</button>
+        ${list.length > 6 ? `<button type="button" class="btn btn-sm btn-ghost" data-action="diet-off-all">Ver tudo (${list.length})</button>` : ''}
+      </div>
+    </details>`;
+}
+
+function openOffForm(item, render) {
+  if (!Array.isArray(state.diet.offPlan)) state.diet.offPlan = [];
+  const list = state.diet.offPlan;
+  openForm({
+    title: item ? 'Editar anotação' : 'Fora do plano',
+    list, item, make: {}, render,
+    body: field('O que você comeu', input('do-t', item?.title, 'maxlength="200" placeholder="Ex.: pastel na feira"'))
+      + `<div class="grid-2">${field('Dia', input('do-d', item?.date || todayISO(), `type="date" max="${todayISO()}"`), true)}${field('Hora (opcional)', input('do-h', item ? item.time : nowHHMM(), 'type="time"'), true)}</div>`,
+    read: () => {
+      if (!val('do-t')) return 'Escreva o que você comeu.';
+      if (!item) while (list.length >= OFF_MAX) list.pop();
+      return { title: val('do-t'), date: val('do-d') || todayISO(), time: val('do-h') };
+    }
+  });
+}
+
 /** Linha de refeição da tela Semana. */
 function renderMealRow(item, day) {
   const { meal, dish, free, portion, nutrition } = item;
@@ -220,6 +260,7 @@ export function renderDietToday({ loggedNutrition = () => null } = {}) {
       <div class="diet-meal-list">
         ${list.map((m) => renderMealCard(m, day)).join('')}
       </div>
+      ${renderOffPlan()}
       ${renderDietTiles()}
     </section>
   `;
@@ -285,7 +326,7 @@ function dishCard(dish) {
     <button type="button" class="dish-card" data-action="diet-dish-open" data-id="${esc(dish.id)}" style="--cat:${cat.color}">
       <span class="dish-ico" aria-hidden="true">${icon(cat.icon, 16)}</span>
       <span class="dish-name">${esc(dish.name)}</span>
-      <span class="dish-meta mono">${n.kcal} kcal · ${n.proteinG} g prot${dish.timeMin ? ` · ${dish.timeMin} min` : ''}</span>
+      <span class="dish-meta mono">${[n.kcal || dish.source !== 'mine' ? `${n.kcal} kcal · ${n.proteinG} g prot` : '', dish.timeMin ? `${dish.timeMin} min` : ''].filter(Boolean).join(' · ')}</span>
       ${tags.length ? `<span class="dish-tags">${tags.map((t) => `<span class="dish-tag">${esc(TAG_LABEL[t])}</span>`).join('')}</span>` : ''}
       ${dish.source === 'mine' ? '<span class="dish-mine" title="Seu prato">★</span>' : ''}
     </button>
@@ -547,17 +588,22 @@ function renderEditorBody() {
       <div>
         <div class="label">Ingredientes</div>
         <div class="row" style="gap:6px">
-          <select class="select flex-1" id="dd-food" aria-label="Alimento">
-            ${AISLE_ORDER.map((a) => `<optgroup label="${esc(a)}">${FOOD_LIST.filter((f) => f.aisle === a).map((f) => `<option value="${f.id}">${esc(f.n)} (${f.u === 'un' ? 'un' : f.u})</option>`).join('')}</optgroup>`).join('')}
+          <select class="select flex-1" id="dd-food" data-action="diet-draft-food" aria-label="Alimento">
+            <option value="_free">Outro (escrever)</option>
+            ${AISLE_ORDER.map((a, ai) => `<optgroup label="${esc(a)}">${FOOD_LIST.filter((f) => f.aisle === a).map((f, fi) => `<option value="${f.id}" ${!ai && !fi ? 'selected' : ''}>${esc(f.n)} (${f.u === 'un' ? 'un' : f.u})</option>`).join('')}</optgroup>`).join('')}
           </select>
           <input class="input" id="dd-amount" type="number" min="0" step="any" placeholder="Qtd" style="width:80px" aria-label="Quantidade">
-          <button type="button" class="btn btn-sm btn-primary" data-action="diet-draft-add">+</button>
+          <button type="button" class="btn btn-sm btn-primary" data-action="diet-draft-add" aria-label="Adicionar ingrediente">+</button>
+        </div>
+        <div class="row mt-1 hidden" id="dd-free" style="gap:6px">
+          <input class="input flex-1" id="dd-free-name" placeholder="Nome do ingrediente" maxlength="60" aria-label="Nome do ingrediente">
+          <input class="input" id="dd-free-unit" placeholder="g, colher" maxlength="16" style="width:104px" aria-label="Medida">
         </div>
         <ul class="dish-ings mt-2">
           ${draft.ingredients.map((ing, i) => {
             const r = resolveIngredient(ing);
             const food = FOODS[r.foodId];
-            return `<li><span class="mono muted">${esc(food ? formatAmount(food, r.amount) : r.label)}</span><span class="flex-1">${esc(food ? food.n : r.name)}${food ? '' : ' <span class="tiny amber">(não reconhecido)</span>'}</span>
+            return `<li><span class="mono muted">${esc(food ? formatAmount(food, r.amount) : r.label)}</span><span class="flex-1">${esc(food ? food.n : r.name)}${food ? '' : ' <span class="tiny muted">(fora da conta)</span>'}</span>
               <button type="button" class="btn btn-icon" data-action="diet-draft-del" data-i="${i}" aria-label="Remover ${esc(food ? food.n : r.name)}">${icon('x', 12)}</button></li>`;
           }).join('') || '<li class="tiny muted">Adicione os ingredientes da receita inteira.</li>'}
         </ul>
@@ -741,6 +787,15 @@ const CLICK = {
     setSlot(day, slot, { ...entry, portion: next });
     saveState(); render();
   },
+  'diet-off-add': (_, render) => openOffForm(null, render),
+  'diet-off-edit': (el, render) => { const it = (state.diet.offPlan || []).find((x) => x.id === el.dataset.id); if (it) openOffForm(it, render); },
+  'diet-off-all': () => {
+    const list = [...state.diet.offPlan].sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
+    openModal('Fora do plano', `<div class="list-stack">${list.map((x) => `
+      <button type="button" class="diet-pick-row" data-action="diet-off-edit" data-id="${esc(x.id)}">
+        <span class="small flex-1 diet-off-txt">${esc(x.title)}</span><span class="tiny mono muted">${fmtShortDate(x.date)}</span>
+      </button>`).join('')}</div>`, '<button type="button" class="btn btn-primary btn-sm" data-action="close-modal">Fechar</button>', { noAutoFocus: true });
+  },
   'diet-day-free': (el, render) => { const plan = ensurePlan(); plan[el.dataset.day].free = !plan[el.dataset.day].free; saveState(); render(); },
   'diet-day-clear': (el, render) => {
     const plan = ensurePlan();
@@ -762,9 +817,13 @@ const CLICK = {
     const plan = ensurePlan();
     const days = [...document.querySelectorAll('.diet-copy-day:checked')].map((i) => i.value);
     if (!days.length) return toast('Escolha pelo menos um dia.', 'amber');
+    const backup = days.map((d) => [d, JSON.parse(JSON.stringify(plan[d]))]);
     days.forEach((d) => { plan[d] = JSON.parse(JSON.stringify(plan[el.dataset.day])); });
     saveState(); closeModal(); render();
-    toast(`Copiado para ${days.length} ${days.length === 1 ? 'dia' : 'dias'}.`, 'emerald');
+    toastUndo(`Copiado para ${days.length} ${days.length === 1 ? 'dia' : 'dias'}.`, () => {
+      backup.forEach(([d, old]) => { ensurePlan()[d] = old; });
+      saveState(); render();
+    });
   },
 
   'diet-plan-toggle-day': (el) => {
@@ -788,6 +847,14 @@ const CLICK = {
   'diet-draft-add': () => {
     const foodId = document.getElementById('dd-food')?.value;
     const amount = Number(document.getElementById('dd-amount')?.value);
+    if (foodId === '_free') {
+      const name = val('dd-free-name');
+      if (!name) return toast('Escreva o nome do ingrediente.', 'amber');
+      readDraftFields();
+      draft.ingredients.push({ name, qty: amount > 0 ? amount : '', unit: val('dd-free-unit') });
+      refreshEditor();
+      return;
+    }
     if (!FOODS[foodId] || !(amount > 0)) return toast('Escolha o alimento e a quantidade.', 'amber');
     readDraftFields();
     draft.ingredients.push({ foodId, amount });
@@ -876,6 +943,7 @@ export function handleDietPlannerInput(act, el, render) {
 
 export function handleDietPlannerChange(act, el) {
   if (act === 'diet-draft') { readDraftFields(); if (el.dataset.field === 'servings') refreshEditor(); return true; }
+  if (act === 'diet-draft-food') { byId('dd-free')?.classList.toggle('hidden', el.value !== '_free'); return true; }
   if (act === 'diet-plan-slot') { planCtx.slot = el.value; return true; }
   return false;
 }

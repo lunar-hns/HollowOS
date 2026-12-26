@@ -23,6 +23,7 @@ import {
   isTaskActiveToday
 } from './sessionBuilders.js';
 import { remainingSeconds } from './wellness.js';
+import { exerciseLoadLabel, repeatLastLoad } from './models/evolucao.js';
 
 /* -------------------- GUIA EMBUTIDO DE MEDITAÇÃO & RESPIRAÇÃO -------------------- */
 export const MIND_GUIDES_HTML = `
@@ -1282,7 +1283,7 @@ export function renderSessionOverlay() {
       <div class="zen-step-head">
         <h1 class="zen-title">${esc(step.title)}</h1>
         ${step.subtitle ? `<p class="small muted">${esc(step.subtitle)}</p>` : ''}
-        ${step.load ? `<span class="badge mt-1">Carga: ${esc(step.load)}</span>` : ''}
+        ${step.kind === 'exercise' ? `<button type="button" class="btn btn-sm btn-ghost treino-sess-load mt-1" data-action="ex-log" data-id="${esc(step.id)}">Carga: <span data-load-of="${esc(step.id)}">${esc(exerciseLoadLabel(state.workout, step.demoItem || step) || 'registrar')}</span></button>` : ''}
       </div>
 
       ${showStandardTimer ? `
@@ -1649,6 +1650,7 @@ const CLICK_ACTIONS = {
       realItem.done = true;
       if (session.mode === 'routine') applyTaskSync(realItem, true);
     }
+    if (curStep?.kind === 'exercise') repeatLastLoad(state.workout, curStep.demoItem || curStep, todayISO());
     if (curStep?.kind === 'news-briefing') {
       state.news = state.news || {};
       state.news.lastReadDate = todayISO();
