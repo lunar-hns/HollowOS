@@ -71,3 +71,9 @@ test('calendário e números do mês', () => {
   assert.equal(Q.monthStats(s, f, '2026-04').full, 0);
   assert.equal(Q.firstMonth(s, T), '2026-05');
 });
+
+test('toque errado: medalha de hoje sai se o registro for desfeito hoje; a de ontem fica', () => {
+  const f = run({ vida: { goals: [{ title: 'Ler mais', done: false }] } });
+  assert.deepEqual(Q.undoneAwards(f, { meta1: T, livro1: '2026-05-19' }, T), ['meta1']);
+  assert.deepEqual(Q.undoneAwards(run({ vida: { goals: [{ title: 'Ler mais', done: true }] } }), { meta1: T }, T), []);
+});

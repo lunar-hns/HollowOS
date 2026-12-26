@@ -10,17 +10,30 @@ export function registerModules(list) { modules = list; }
 export const getModules = () => modules;
 export const getModule = (id) => modules.find((m) => m.id === id) || null;
 
+/** Um backup torto (texto onde é lista, por exemplo) vale como campo vazio, em vez de derrubar a tela. */
+function fits(v, def) {
+  if (v === undefined || v === null) return false;
+  if (Array.isArray(def)) return Array.isArray(v);
+  if (def && typeof def === 'object') return typeof v === 'object' && !Array.isArray(v);
+  return typeof def === 'number' ? Number.isFinite(Number(v)) : typeof v !== 'object';
+}
+const stored = (id) => (fits(state.mods?.[id], {}) ? state.mods[id] : {});
+
 /**
  * Para LER (render, today, agenda, status): os dados do módulo com os campos que faltam vindos de
  * `defaults`, sem gravar nada. Abrir uma tela não pode contar como edição para o sync.
  */
-export const modView = (id, defaults = {}) => ({ ...structuredClone(defaults), ...(state.mods?.[id] || {}) });
+export function modView(id, defaults = {}) {
+  const out = { ...stored(id) };
+  Object.keys(defaults).forEach((k) => { if (!fits(out[k], defaults[k])) out[k] = structuredClone(defaults[k]); });
+  return out;
+}
 
 /** Para ALTERAR (dentro de ações): a referência viva em state.mods[id]; depois chame saveState(). */
 export function modData(id, defaults = {}) {
   if (!state.mods || typeof state.mods !== 'object') state.mods = {};
-  const cur = state.mods[id] && typeof state.mods[id] === 'object' ? state.mods[id] : (state.mods[id] = {});
-  Object.keys(defaults).forEach((k) => { if (cur[k] === undefined || cur[k] === null) cur[k] = structuredClone(defaults[k]); });
+  const cur = state.mods[id] = stored(id);
+  Object.keys(defaults).forEach((k) => { if (!fits(cur[k], defaults[k])) cur[k] = structuredClone(defaults[k]); });
   return cur;
 }
 

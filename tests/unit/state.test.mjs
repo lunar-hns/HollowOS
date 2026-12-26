@@ -98,3 +98,40 @@ test('reset mantém a chave e marca alteração', () => {
   assert.equal(S.state.geminiApiKey, 'AIzaSECRET');
   assert.equal(S.hasLocalChangesSinceSync(), true);
 });
+
+test('estudo extra feito ontem não marca hoje como dia de estudo; módulos e log vão e voltam no sync', () => {
+  S.state.extraStudies = [{ id: 'x', name: 'Extra', done: true }];
+  S.state.lastDate = '2020-01-01';
+  S.state.tracker.history = { '2020-01-01': { study: true, dayScore: 80 } };
+  S.snapshotToday();
+  S.checkRollover();
+  const [today] = Object.keys(S.state.tracker.history).filter((d) => d !== '2020-01-01');
+  assert.equal(S.state.tracker.history[today].study, false);
+  assert.equal(S.state.tracker.history['2020-01-01'].dayScore, 80);
+
+  S.state.mods = { casa: { chores: [{ id: 'c1' }] } };
+  S.state.workout.log = { '2026-01-01': { a: 1 } };
+  S.state.ui.quickActions = ['agua'];
+  S.state.ui.hiddenMods = ['pet'];
+  const sent = JSON.parse(JSON.stringify(S.buildSyncPayload()));
+  const file = JSON.parse(JSON.stringify(S.buildExportPayload()));
+  [() => S.applyRemoteData(sent), () => S.applyBackupData(file)].forEach((apply) => {
+    S.resetState();
+    apply();
+    assert.deepEqual(S.state.mods, { casa: { chores: [{ id: 'c1' }] } });
+    assert.deepEqual(S.state.workout.log, { '2026-01-01': { a: 1 } });
+    assert.deepEqual([S.state.ui.quickActions, S.state.ui.hiddenMods], [['agua'], ['pet']]);
+  });
+});
+
+test('notícias e feriados baixados sozinhos não contam como edição', () => {
+  S.saveState({ immediate: true });
+  const ts = S.state.dataUpdatedAt;
+  S.state.news.todayEventsCache = { date: '2026-01-01', holidays: ['Ano Novo'], history: [] };
+  S.state.news.todayBrief = { date: '2026-01-01', fetchAt: 'x', summary: '', feedItems: [{ title: 'n' }] };
+  S.state.news.lastFetchAt = 'x';
+  const n = notified;
+  S.saveState({ immediate: true });
+  assert.equal(S.state.dataUpdatedAt, ts);
+  assert.equal(notified, n);
+});

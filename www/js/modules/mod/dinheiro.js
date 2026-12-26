@@ -156,7 +156,7 @@ function renderBills(src, today) {
 const FLOW_NOTE = { repeat: 'todo mês', bill: 'conta fixa' };
 function flowRow(f, today) {
   const debt = f.type === 'entrada' ? 'recebido' : 'pagamento';
-  const note = f.src === 'debt' ? debt : FLOW_NOTE[f.src] || (f.parc ? `${f.parc.n}/${f.parc.of}` : '');
+  const note = f.src === 'debt' ? debt : FLOW_NOTE[f.src] || (f.parc ? `${Number(f.parc.n)}/${Number(f.parc.of)}` : '');
   const sub = [fmtShortDate(f.date), esc(f.category), esc(f.pay || ''), note, f.date > today ? 'previsto' : ''].filter(Boolean).join(' · ');
   const action = { bill: 'dinheiro-conta', debt: 'dinheiro-divida' }[f.src] || 'dinheiro-editar';
   return row({
@@ -378,7 +378,7 @@ function openEntryForm({ type = 'saida', item = null, rule = null, month = '', p
   const total = item?.parc ? wallet().entries.filter((e) => e.parc?.g === item.parc.g).reduce((n, e) => n + cents(e.amount), 0) : 0;
   openModal(isNew ? (out ? 'Gastei' : 'Recebi') : 'Editar lançamento', `
     <div class="field din-amount"><label class="label" for="vg-a">Valor (R$)</label>${moneyInput('vg-a', cur.amount, 'enterkeyhint="done"')}
-      ${item?.parc ? `<span class="tiny muted">Parcela ${item.parc.n} de ${item.parc.of}, compra de ${fmtCents(total)}</span>` : ''}</div>
+      ${item?.parc ? `<span class="tiny muted">Parcela ${Number(item.parc.n)} de ${Number(item.parc.of)}, compra de ${fmtCents(total)}</span>` : ''}</div>
     ${field('Categoria', chips('din-cat', withCurrent(out ? SPEND_CATS : INCOME_CATS, cur.category), cur.category))}
     <div class="din-2">
       ${field('Descrição (opcional)', input('vg-l', cur.label, `placeholder="${out ? 'Ex: Feira' : 'Ex: Site do João'}"`))}

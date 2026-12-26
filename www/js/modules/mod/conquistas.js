@@ -10,7 +10,7 @@ import { playSfx } from '../../services/sound.js';
 import { modData, modView } from '../../services/registry.js';
 import { shiftMonth } from '../../services/lifeModel.js';
 import { fmtCents } from '../../services/models/dinheiro.js';
-import { FAMILIES, collect, firstMonth, latest, medalStates, missing, monthGrid, monthStats, nearest, newAwards } from '../../services/models/conquistas.js';
+import { FAMILIES, collect, firstMonth, latest, medalStates, missing, monthGrid, monthStats, nearest, newAwards, undoneAwards } from '../../services/models/conquistas.js';
 import { calcDayScore } from '../dados.js';
 import { renderVidaHeader } from '../vidaShell.js';
 
@@ -190,15 +190,20 @@ function openMedal(id) {
 
 /* ==================== GRAVAÇÃO DAS DATAS ==================== */
 /**
- * Guarda a data das medalhas recém-alcançadas e devolve só elas: [{ id, name, date }]. Lista vazia = nada mudou.
+ * Guarda a data das medalhas recém-alcançadas e devolve só elas: [{ id, name, date }]. A que saiu hoje por um
+ * toque errado é retirada em silêncio quando ele é desfeito no mesmo dia.
  * Chame depois de salvar; ela só salva de novo quando há novidade, então não entra em laço.
  */
 export function checkAwards() {
   const f = facts();
-  const fresh = newAwards(f, got(), todayISO());
+  const today = todayISO();
+  const fresh = newAwards(f, got(), today);
   const ids = Object.keys(fresh);
-  if (!ids.length) return [];
-  Object.assign(modData('conquistas', DEFAULTS).got, fresh);
+  const gone = undoneAwards(f, got(), today);
+  if (!ids.length && !gone.length) return [];
+  const saved = modData('conquistas', DEFAULTS).got;
+  gone.forEach((id) => { delete saved[id]; });
+  Object.assign(saved, fresh);
   saveState();
   return medalStates(f, got()).filter((x) => ids.includes(x.id)).map(({ id, name, date }) => ({ id, name, date }));
 }

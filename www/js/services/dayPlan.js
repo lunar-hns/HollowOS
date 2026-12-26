@@ -86,6 +86,9 @@ export function dayItems(today = todayISO()) {
   });
   getTodayDynamicItems(dayKey, today).forEach((i) => {
     if (i.kind === 'news' && isHidden('noticias')) return;
+    if ((i.kind === 'med' || i.kind === 'maint') && isHidden('saude')) return;
+    // Sem curso cadastrado não há estudo marcado para hoje.
+    if (i.kind === 'study' && !i.done && !(state.courses || []).length) return;
     const [ico, group, nav, attrs] = DYNAMIC[i.kind];
     out.push({ key: i.itemKey, ico, group, title: i.title, sub: i.meta, done: !!i.done, nav, attrs: attrs(i) });
   });

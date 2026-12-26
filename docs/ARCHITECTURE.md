@@ -55,7 +55,7 @@ www/
     │   ├── news.js (notícias por RSS), places.js (lugares, OpenStreetMap), lifeModel.js (agenda e contas de datas), weather.js, trackers.js
     │   └── exercisePool.js, exerciseDemos.js, recipePool.js, sync.js
     ├── morph.js            # Reconciliação de DOM: render() altera só o que mudou (exceto Treino e Cadernos)
-    └── modules/            # Uma tela por arquivo: rotina, saude, noticias, dieta, estudos, treino, mente, diario, projetos, vida, contato, revisao (revisão semanal), dados (estatísticas e sequências), rotinaModais, dietaPlanner (Hoje, Semana e Pratos da dieta), vidaShell (cabeçalho e botões da Vida), vidaGestao (Agenda, Gastos, Metas, Listas, Pessoas, Documentos)
+    └── modules/            # Uma tela por arquivo: rotina, saude, noticias, dieta, estudos, treino, mente, diario, projetos, vida, contato, revisao (revisão semanal), dados (estatísticas e sequências), rotinaModais, dietaPlanner (Hoje, Semana e Pratos da dieta), vidaShell (cabeçalho e botões da Vida), vidaGestao (Agenda, Metas, Listas, Documentos), formKit (formulários), mod/ (um arquivo por seção da Vida, veja MODULOS.md)
 ```
 
 ## Desenvolvimento
@@ -87,7 +87,9 @@ Planos e auditorias anteriores ficam em [`docs/archive/`](archive/).
 
 ## Vida
 
-- A tela inicial é uma grade de botões (`VIDA_TABS` em `vidaShell.js`); cada seção tem a seta de voltar. Não há barra de sub-abas.
+- Cada seção nova é um módulo registrado em `modules/mod/index.js`, com o contrato em [MODULOS.md](MODULOS.md). Dados em `state.mods[id]`; contas puras em `services/models/`.
+- `services/dayPlan.js` monta a lista única do dia (`dayItems`) e o percentual (`scoreOf`). O resultado fica em `tracker.history[data].dayScore`, que não conta como edição para o sync.
+- A tela inicial é uma grade de botões em grupos (`VIDA_GROUPS` em `vidaShell.js`; `VIDA_ALIASES` leva os nomes antigos às páginas novas); cada seção tem a seta de voltar. Não há barra de sub-abas.
 - `services/lifeModel.js`: funções puras. `buildAgenda()` junta eventos, aniversários, documentos, prazos de metas e contas; `buildDateReminders()` gera os avisos de véspera e do dia.
 - `services/news.js`: cada categoria tem portais fixos e, de reserva, a busca do Bing Notícias. Notícia sem data ou com mais de 7 dias é descartada, porque há feeds abandonados que continuam no ar.
 - Imagens vêm sempre do aparelho; o app não pede URL de imagem.

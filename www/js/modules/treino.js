@@ -1768,6 +1768,7 @@ const CLICK_ACTIONS = {
   'workout-toggle-today': (_, render) => {
     const today = todayISO();
     state.tracker.workoutDoneDate = state.tracker.workoutDoneDate === today ? null : today;
+    state.tracker.workoutAutoDate = null; // decisão da pessoa: os exercícios não desfazem
     haptic(state.tracker.workoutDoneDate ? 'success' : 'light');
     playSfx(state.tracker.workoutDoneDate ? 'complete' : 'uncheck');
     saveState();
@@ -1877,7 +1878,15 @@ const CLICK_ACTIONS = {
     if (next) repeatLastLoad(state.workout, ex, today);
     else dropAutoLoad(state.workout, ex.name, today);
     // Treino inteiro marcado conta para a meta da semana, sem precisar de "Concluir".
-    if (next && split?.exercises.every(x => isExerciseDoneToday(x.id))) state.tracker.workoutDoneDate = today;
+    // Se foi isso que fechou o treino, desmarcar um exercício reabre; "Concluir" e a sessão guiada não são desfeitos.
+    const wasDone = state.tracker.workoutDoneDate === today;
+    if (next && !wasDone && split?.exercises.every(x => isExerciseDoneToday(x.id))) {
+      state.tracker.workoutDoneDate = today;
+      state.tracker.workoutAutoDate = today;
+    } else if (!next && wasDone && state.tracker.workoutAutoDate === today) {
+      state.tracker.workoutDoneDate = null;
+      state.tracker.workoutAutoDate = null;
+    }
     haptic(next ? 'success' : 'light');
     playSfx(next ? 'check' : 'uncheck');
     saveState();
@@ -1887,6 +1896,7 @@ const CLICK_ACTIONS = {
       render();
       return;
     }
+    if (wasDone !== (state.tracker.workoutDoneDate === today)) return render();
 
     const card = el.closest('.ex-visual-card');
     const chk = el.classList.contains('chk') ? el : card?.querySelector('.chk');

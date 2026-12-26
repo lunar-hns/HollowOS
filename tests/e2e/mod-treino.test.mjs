@@ -118,6 +118,15 @@ test('treino de hoje do modelo aparece na lista do dia com o nome do plano e fec
   const n = await page.locator('[data-action="ex-check-today"]').count();
   for (let i = 0; i < n; i++) await page.locator('[data-action="ex-check-today"]').nth(i).click();
   assert.equal((await item()).done, true);
+  // Marcado por engano: desmarcar um exercício reabre o treino do dia.
+  await page.locator('[data-action="ex-check-today"]').first().click();
+  assert.equal((await item()).done, false);
+  // Quem tocou em "Concluir" decidiu: mexer nos exercícios não desfaz.
+  await page.click('[data-action="rest-stop"]');
+  await page.click('[data-action="workout-toggle-today"]');
+  await page.locator('[data-action="ex-check-today"]').first().click();
+  await page.locator('[data-action="ex-check-today"]').first().click();
+  assert.equal((await item()).done, true);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

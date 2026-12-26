@@ -29,7 +29,8 @@ export function eventDate(ev, today) {
 }
 
 export function countdownLabel(days) {
-  if (days < 0) return `há ${-days}d`;
+  if (days === -1) return 'ontem';
+  if (days < 0) return `há ${-days} dias`;
   if (days === 0) return 'hoje';
   if (days === 1) return 'amanhã';
   return `em ${days} dias`;

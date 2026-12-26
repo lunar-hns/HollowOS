@@ -1,5 +1,6 @@
 import { state, saveState } from '../state.js';
 import {
+  DAYS_PT,
   uid,
   esc,
   safeHref,
@@ -816,30 +817,6 @@ function openCourseModal(course, render) {
   };
 }
 
-function openQuickDriveLinkModal(course, render) {
-  openModal(
-    `Vincular Drive — ${course.name}`,
-    `
-      <div class="field mb-0">
-        <label class="label">Cole o link da pasta ou arquivo no Google Drive</label>
-        <input class="input" id="fqd-url" value="${esc(course.driveUrl || '')}" placeholder="https://drive.google.com/...">
-      </div>
-    `,
-    `
-      <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
-      <button type="button" class="btn btn-primary" id="fqd-save">Salvar link</button>
-    `
-  );
-
-  document.getElementById('fqd-save').onclick = () => {
-    course.driveUrl = document.getElementById('fqd-url').value.trim();
-    saveState();
-    closeModal();
-    render();
-    toast('Link do Drive salvo!', 'emerald');
-  };
-}
-
 function openSubjectModal(course, subject, render) {
   openModal(
     subject ? 'Editar Matéria' : 'Nova Matéria / Módulo',
@@ -1278,7 +1255,7 @@ function openQuickCard(sid, render) {
   byId('fc-f').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); byId('fc-b').focus(); } };
   byId('fc-b').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); next(); } };
   byId('fc-many').onclick = () => openPasteCards(readSubject('fc-s'), render);
-  setTimeout(() => byId('fc-f')?.focus(), 80);
+  byId('fc-f')?.focus();
 }
 
 function openPasteCards(sid, render) {
@@ -1523,6 +1500,22 @@ const estBlock = (title, summary, body) => `
     <div class="col mt-2" style="gap:8px">${body}</div>
   </details>`;
 
+/** Curso de cada dia: é o que aparece como "Estudos de hoje" na tela inicial. */
+function renderWeek() {
+  const courses = state.courses || [];
+  const off = (d) => getTodayScheduledStudy(d).isOff;
+  const days = DAYS_PT.filter((d) => !off(d)).length;
+  return estBlock('Semana', days ? `${plural(days, 'dia', 'dias')} de estudo` : 'sem dias de estudo', DAYS_PT.map((d) => {
+    const cur = off(d) ? 'off' : state.studyWeekSchedule?.[d]?.courseId || '';
+    const opt = (id, label) => `<option value="${esc(id)}" ${id === cur ? 'selected' : ''}>${esc(label)}</option>`;
+    return `
+      <label class="row est-day"><span class="small">${d}</span>
+        <select class="select flex-1" data-action="study-sched-course" data-day="${d}" aria-label="Estudo de ${d}">
+          ${opt('', courses.length ? `Automático (${courses[0].name})` : 'Estudo livre')}${courses.map((c) => opt(c.id, c.name)).join('')}${opt('off', 'Folga')}
+        </select></label>`;
+  }).join(''));
+}
+
 function renderStudyBlocks() {
   const today = todayISO();
   const d = estView();
@@ -1561,6 +1554,7 @@ function renderStudyBlocks() {
             <span class="tiny muted">${[esc(subjectName(x.sid)), openStucks(x) ? `${openStucks(x)} para virar cartão` : fmtShortDate(x.date)].filter(Boolean).join(' · ')}</span>
           </button>`).join('')}
         <div>${addBtn('estudos-explain', 'Explicação')}</div>`)}
+      ${renderWeek()}
     </section>`;
 }
 
@@ -1767,11 +1761,6 @@ const CLICK_ACTIONS = {
     playSfx('panel_open');
     openPomoConfigModal(render);
   },
-  'pomo-phase': (el, render) => {
-    setPomoPhase(el.dataset.phase || 'focus', true);
-    haptic('light');
-    render();
-  },
   'pomo-toggle': (_, render) => {
     if (pomo.running) {
       pomo.remainingSec = getPomoRemainingSec();
@@ -1805,33 +1794,8 @@ const CLICK_ACTIONS = {
     haptic('light');
     render();
   },
-  'study-quick-start': () => {
-    const sched = getTodayScheduledStudy();
-    const mode = sched.mode && sched.mode !== 'off' ? sched.mode : (state.studyPlan?.defaultMode || 'pomodoro');
-    const steps = buildStudySteps({
-      courseId: sched.course?.id || '',
-      subjectId: sched.subject?.id || '',
-      mode,
-      customTitle: ''
-    });
-    haptic('medium');
-    startCustomSession({
-      mode: 'study',
-      refId: sched.course?.id || 'free',
-      title: sched.course ? sched.course.name : 'Foco',
-      steps
-    });
-  },
   'studies-sub': (el, render) => {
     state.subTabs.studies = el.dataset.sub;
-    saveState();
-    render();
-  },
-  'study-pick-mode': (el, render) => {
-    state.studyPlan = state.studyPlan || {};
-    state.studyPlan.defaultMode = el.dataset.mode || 'pomodoro';
-    playSfx('click');
-    haptic('light');
     saveState();
     render();
   },
@@ -1847,10 +1811,6 @@ const CLICK_ACTIONS = {
   },
   'course-add': (_, render) => openCourseModal(null, render),
   'course-edit': (el, render) => openCourseModal(findCourse(el.dataset.id), render),
-  'course-link-drive': (el, render) => {
-    const course = findCourse(el.dataset.id);
-    if (course) openQuickDriveLinkModal(course, render);
-  },
   'course-del': (el, render) => {
     confirmModal('Excluir Curso', 'Remover este curso e todas as suas matérias?', () => {
       const subs = findCourse(el.dataset.id)?.subjects || [];
@@ -1942,51 +1902,6 @@ const CLICK_ACTIONS = {
       render();
     });
   },
-  'hobby-sched-mode': (el, render) => {
-    const hobby = state.hobbies.find(x => x.id === el.dataset.id);
-    if (!hobby) return;
-    hobby.scheduleMode = el.dataset.mode === 'fixed' ? 'fixed' : 'flexible';
-    playSfx('click');
-    saveState();
-    render();
-  },
-  'hobby-goal-step': (el, render) => {
-    const hobby = state.hobbies.find(x => x.id === el.dataset.id);
-    if (!hobby) return;
-    hobby.weeklyGoal = Math.max(1, Math.min(7, (Number(hobby.weeklyGoal) || 1) + Number(el.dataset.delta)));
-    playSfx('click');
-    saveState();
-    render();
-  },
-  'hobby-toggle-sched-day': (el, render) => {
-    const hobby = state.hobbies.find(x => x.id === el.dataset.id);
-    if (!hobby) return;
-    hobby.scheduleMode = 'fixed';
-    hobby.scheduleDays = Array.isArray(hobby.scheduleDays) ? hobby.scheduleDays : [];
-    const day = el.dataset.day;
-    const idx = hobby.scheduleDays.indexOf(day);
-    if (idx >= 0) hobby.scheduleDays.splice(idx, 1);
-    else hobby.scheduleDays.push(day);
-    if (hobby.scheduleDays.length > 0) hobby.weeklyGoal = hobby.scheduleDays.length;
-    playSfx('click');
-    saveState();
-    render();
-  },
-  'hobby-toggle-date': (el, render) => {
-    const hobby = state.hobbies.find(x => x.id === el.dataset.id);
-    if (!hobby) return;
-    const date = el.dataset.date;
-    hobby.practiceDates = hobby.practiceDates || [];
-    const idx = hobby.practiceDates.indexOf(date);
-    if (idx >= 0) {
-      hobby.practiceDates.splice(idx, 1);
-    } else {
-      hobby.practiceDates.push(date);
-      if (date === todayISO()) markStudyToday();
-    }
-    saveState();
-    render();
-  },
   'hobby-log-min': (el, render) => {
     const hobby = state.hobbies.find(x => x.id === el.dataset.id);
     if (!hobby) return;
@@ -2042,17 +1957,13 @@ export function handleEstudosChange(act, el, render) {
     render();
     return true;
   }
-  if (act === 'study-sched-course' || act === 'study-sched-mode') {
-    const day = el.dataset.day;
+  if (act === 'study-sched-course') {
+    const { day } = el.dataset;
     state.studyWeekSchedule = state.studyWeekSchedule || {};
-    state.studyWeekSchedule[day] = state.studyWeekSchedule[day] || { courseId: '', subjectId: '', minutes: 25, mode: 'pomodoro' };
-    if (act === 'study-sched-course') {
-      state.studyWeekSchedule[day].courseId = el.value;
-      if (el.value === 'off') state.studyWeekSchedule[day].mode = 'off';
-      else if (state.studyWeekSchedule[day].mode === 'off') state.studyWeekSchedule[day].mode = 'pomodoro';
-    } else {
-      state.studyWeekSchedule[day].mode = el.value;
-    }
+    const cur = { minutes: 25, mode: 'pomodoro', ...state.studyWeekSchedule[day], courseId: el.value, subjectId: '' };
+    if (el.value === 'off') cur.mode = 'off';
+    else if (cur.mode === 'off') Object.assign(cur, { mode: 'pomodoro', minutes: 25 });
+    state.studyWeekSchedule[day] = cur;
     saveState();
     playSfx('click');
     render();

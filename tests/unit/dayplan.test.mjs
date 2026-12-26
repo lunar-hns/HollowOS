@@ -52,3 +52,16 @@ test('hábito com dias marcados só aparece neles', () => {
   assert.equal(H.habitActiveOn(h, '2026-12-28'), true);
   assert.equal(H.habitActiveOn(h, '2026-12-27'), false);
 });
+
+test('Saúde escondida tira remédios e cuidados do dia; sem curso não há estudo', () => {
+  const kinds = () => new Set(D.dayItems().map((i) => i.group));
+  state.healthGroups = [{ id: 'g', name: 'G', items: [{ id: 'm', name: 'Remédio', taken: false }] }];
+  state.ui.hiddenMods = [];
+  assert.ok(kinds().has('Remédios'));
+  state.ui.hiddenMods = ['saude'];
+  assert.ok(!kinds().has('Remédios') && !kinds().has('Cuidados'));
+  state.ui.hiddenMods = [];
+  state.courses = [];
+  state.tracker.history = {};
+  assert.ok(!kinds().has('Estudos'));
+});

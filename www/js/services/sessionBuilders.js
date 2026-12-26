@@ -444,7 +444,7 @@ export function getTodayDynamicItems(dayKey = todayDayPT(), isoDate = todayISO()
       items.push({
         itemKey: `maint:${entry.id}`,
         kind: 'maint',
-        tag: 'Manutenção',
+        tag: 'Cuidados',
         title: entry.name,
         refId: entry.id,
         done: last === isoDate,
@@ -472,7 +472,7 @@ export function getTodayDynamicItems(dayKey = todayDayPT(), isoDate = todayISO()
     itemKey: 'news',
     kind: 'news',
     tag: 'Notícias',
-    title: 'Briefing Diário',
+    title: 'Notícias do dia',
     done: state.news?.lastReadDate === isoDate,
     action: 'routine-sub',
     actionLabel: 'Abrir →',

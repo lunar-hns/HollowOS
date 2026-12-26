@@ -187,6 +187,13 @@ function upgradeDefaultWorkoutsV30ToV35(migrated, defaults) {
   }
 }
 
+/** Dados dos módulos: tira itens nulos das listas (backup torto), sem mexer no resto. */
+function cleanMods(node) {
+  if (Array.isArray(node)) return node.filter((v) => v !== null && v !== undefined).map(cleanMods);
+  if (!node || typeof node !== 'object') return node;
+  return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, cleanMods(v)]));
+}
+
 export function normalizeState(parsed) {
   const defaults = createDefaultState();
   if (!parsed || typeof parsed !== 'object') return defaults;
@@ -405,6 +412,8 @@ export function normalizeState(parsed) {
         ...defaults.ui.groupLastTab,
         ...(migrated.ui?.groupLastTab || {})
       },
+      quickActions: Array.isArray(migrated.ui?.quickActions) ? migrated.ui.quickActions : undefined,
+      hiddenMods: Array.isArray(migrated.ui?.hiddenMods) ? migrated.ui.hiddenMods : [],
       routineEditMode: false,
       themeId: migrated.ui?.themeId === 'topo-aqua' ? 'hollowns-aqua' : (migrated.ui?.themeId || 'hollowns-aqua'),
       geometry: ['sharp', 'balanced', 'rounded'].includes(migrated.ui?.geometry)
@@ -495,7 +504,7 @@ export function normalizeState(parsed) {
     inbox: Array.isArray(migrated.inbox) ? migrated.inbox : defaults.inbox,
     standaloneTasks: Array.isArray(migrated.standaloneTasks) ? migrated.standaloneTasks : [],
     ideaBank: Array.isArray(migrated.ideaBank) ? migrated.ideaBank : defaults.ideaBank,
-    mods: migrated.mods && typeof migrated.mods === 'object' && !Array.isArray(migrated.mods) ? migrated.mods : {},
+    mods: migrated.mods && typeof migrated.mods === 'object' && !Array.isArray(migrated.mods) ? cleanMods(migrated.mods) : {},
     vida: {
       ...defaults.vida,
       ...(migrated.vida || {}),
@@ -551,10 +560,15 @@ function userDataView(src) {
   return out;
 }
 
+/** O que o app baixa sozinho ao abrir: se contasse como edição, dois aparelhos abertos no mesmo dia dariam conflito. */
+const NEWS_CACHE_KEYS = ['todayEventsCache', 'todayBrief', 'yesterdayBrief', 'lastFetchAt', 'lastSummary', 'lastSummaryDate', 'feedItems', 'lastAutoBriefDate', 'briefView'];
+
 function computeFingerprint(src) {
   try {
+    const view = userDataView(src);
+    view.news = omitKeys(view.news, NEWS_CACHE_KEYS);
     // dayScore é calculado a partir do resto: sozinho não conta como edição.
-    return JSON.stringify(userDataView(src), (k, v) => (k === 'dayScore' ? undefined : v));
+    return JSON.stringify(view, (k, v) => (k === 'dayScore' ? undefined : v));
   } catch (err) {
     return '';
   }
@@ -873,7 +887,8 @@ export function snapshotToday() {
   const prevTodayStudy = !!state.tracker.history[today]?.study;
   const doneStudy =
     prevTodayStudy ||
-    state.extraStudies.some(extra => extra.done) ||
+    // Antes da virada ser aplicada, esses checks ainda são de ontem.
+    (state.lastDate === today && state.extraStudies.some(extra => extra.done)) ||
     state.hobbies.some(hb => (hb.practiceDates || []).includes(today));
 
   state.tracker.history[today] = {

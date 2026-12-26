@@ -94,6 +94,7 @@ const GITHUB_URL = 'https://github.com/lunar-hns/HollowOS';
 
 let lastRenderFn = () => {};
 let remRoutinesOpen = false; // a tela é redesenhada a cada toque: guarda se os horários estavam abertos
+let sfxEventsOpen = false;
 
 /* -------------------- RENDER DAS ABAS DE CONFIGURAÇÕES -------------------- */
 function renderSettingsPerfilTab() {
@@ -143,8 +144,8 @@ function renderSettingsPerfilTab() {
 
       <div class="card col">
         <div class="between">
-          <div class="small bold">Auto-timer nas sessões</div>
-          <button type="button" class="btn btn-xs ${state.ui.autoTimer ? 'btn-cyan' : 'btn-ghost'}" data-action="cfg-toggle-autotimer">${state.ui.autoTimer ? 'ON' : 'OFF'}</button>
+          <div class="small bold">Cronômetro automático</div>
+          <button type="button" class="btn btn-xs ${state.ui.autoTimer ? 'btn-cyan' : 'btn-ghost'}" data-action="cfg-toggle-autotimer">${state.ui.autoTimer ? 'Ligado' : 'Desligado'}</button>
         </div>
         ${(Array.isArray(state.ui.navGroupOrder) && state.ui.navGroupOrder.length > 0) || (Array.isArray(state.ui.navOrder) && state.ui.navOrder.length > 0) ? `
           <div class="between">
@@ -163,7 +164,7 @@ function renderSettingsSobreTab() {
       <div class="card col" style="border-color:var(--primary-line);background:var(--primary-soft)">
         <div class="between">
           <span class="badge badge-cyan">HOLLOWOS v${esc(APP_VERSION)}</span>
-          <span class="tiny mono muted">Offline-first · Anti-TDAH</span>
+          <span class="tiny mono muted">Funciona sem internet</span>
         </div>
         <p class="small">
           Sistema pessoal gratuito, privado (seus dados ficam no seu aparelho ou no seu Google Drive) e desenhado para mentes que precisam de clareza visual. Encontrou um bug ou tem uma ideia? Fale comigo!
@@ -171,12 +172,12 @@ function renderSettingsSobreTab() {
       </div>
 
       <div class="card col">
-        <div class="small bold">${icon('mail', 14)} Contato direto (Bugs & Sugestões)</div>
+        <div class="small bold">${icon('mail', 14)} Contato direto (erros e sugestões)</div>
         <div class="between" style="flex-wrap:wrap;gap:8px">
           <code class="small primary">${CONTACT_EMAIL}</code>
           <div class="row" style="gap:6px">
-            <button type="button" class="btn btn-xs btn-ghost" data-action="contact-copy-email">Copiar email</button>
-            <a class="btn btn-xs btn-primary" href="mailto:${CONTACT_EMAIL}?subject=HollowOS%20-%20Feedback%20ou%20Bug">Enviar Email ↗</a>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="contact-copy-email">Copiar e-mail</button>
+            <a class="btn btn-xs btn-cyan" href="mailto:${CONTACT_EMAIL}?subject=HollowOS%20-%20Feedback%20ou%20Bug">Enviar e-mail ↗</a>
           </div>
         </div>
       </div>
@@ -190,9 +191,9 @@ function renderSettingsSobreTab() {
         <div class="card col">
           <div class="small bold">${icon('code', 14)} Código Aberto (GitHub)</div>
           <div class="row-wrap mt-1">
-            <a class="btn btn-xs btn-primary" href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">Repo ↗</a>
+            <a class="btn btn-xs btn-ghost" href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">Código ↗</a>
             <a class="btn btn-xs btn-ghost" href="${GITHUB_URL}/releases" target="_blank" rel="noopener noreferrer">APK ↗</a>
-            <a class="btn btn-xs btn-ghost" href="${GITHUB_URL}/issues" target="_blank" rel="noopener noreferrer">Issues ↗</a>
+            <a class="btn btn-xs btn-ghost" href="${GITHUB_URL}/issues" target="_blank" rel="noopener noreferrer">Relatar erro ↗</a>
           </div>
         </div>
       </div>
@@ -383,7 +384,7 @@ function renderSettingsAparenciaTab() {
 
             <div class="between" style="padding-top:4px">
               <span class="tiny muted">Granulado</span>
-              <button type="button" class="btn btn-xs ${noiseOn ? 'btn-cyan' : 'btn-ghost'}" data-action="glass-noise" aria-pressed="${noiseOn}">${noiseOn ? 'ON' : 'OFF'}</button>
+              <button type="button" class="btn btn-xs ${noiseOn ? 'btn-cyan' : 'btn-ghost'}" data-action="glass-noise" aria-pressed="${noiseOn}">${noiseOn ? 'Ligado' : 'Desligado'}</button>
             </div>
           </div>
         ` : ''}
@@ -446,7 +447,7 @@ function renderSettingsAparenciaTab() {
 
         <div class="between mt-1" style="padding-top:10px;border-top:1px solid var(--border-subtle)">
           <span class="tiny muted">Animações</span>
-          <button type="button" class="btn btn-xs ${animationsOn ? 'btn-cyan' : 'btn-ghost'}" data-action="theme-animations" aria-pressed="${animationsOn}">${animationsOn ? 'ON' : 'OFF'}</button>
+          <button type="button" class="btn btn-xs ${animationsOn ? 'btn-cyan' : 'btn-ghost'}" data-action="theme-animations" aria-pressed="${animationsOn}">${animationsOn ? 'Ligado' : 'Desligado'}</button>
         </div>
       </div>
 
@@ -488,11 +489,11 @@ function renderSettingsSomTab() {
       <!-- CONTROLE INDEPENDENTE: EFEITOS SONOROS (SFX) -->
       <div class="settings-section col">
         <div class="between">
-          <div class="small bold">Efeitos Sonoros (SFX)</div>
+          <div class="small bold">Efeitos sonoros</div>
           <button type="button" class="btn btn-xs ${sfxOn ? 'btn-cyan' : 'btn-ghost'}" data-action="sfx-toggle" aria-pressed="${sfxOn}">${sfxOn ? 'Ativo' : 'Mudo'}</button>
         </div>
         <div class="between">
-          <span class="tiny muted">Volume SFX: <strong id="cfg-sfx-vol-lbl">${sfxVolPct}%</strong></span>
+          <span class="tiny muted">Volume dos efeitos: <strong id="cfg-sfx-vol-lbl">${sfxVolPct}%</strong></span>
           <button type="button" class="btn btn-xs btn-ghost" data-action="sfx-test">▶ Testar</button>
         </div>
         <input type="range" class="range-input" min="5" max="100" value="${sfxVolPct}" data-action="sfx-volume" aria-label="Volume dos efeitos sonoros">
@@ -504,7 +505,7 @@ function renderSettingsSomTab() {
           <div class="small bold">Música & Ambiente</div>
           <div class="row" style="gap:6px">
             <button type="button" class="btn btn-xs ${musicOn ? 'btn-cyan' : 'btn-ghost'}" data-action="music-cfg-toggle" aria-pressed="${musicOn}">${musicOn ? 'Ativo' : 'Mudo'}</button>
-            <button type="button" class="btn btn-xs btn-primary" data-action="open-music-modal">Player ▶</button>
+            <button type="button" class="btn btn-xs btn-primary" data-action="open-music-modal">Tocar ▶</button>
           </div>
         </div>
         <div class="between">
@@ -513,14 +514,14 @@ function renderSettingsSomTab() {
         <input type="range" class="range-input" min="2" max="100" value="${musicVolPct}" data-action="music-cfg-volume" aria-label="Volume da música e ambiente">
         ${offlineMusicSupported() ? `
           <div class="between" style="padding-top:8px;border-top:1px solid var(--border-subtle);gap:8px">
-            <span class="tiny muted" id="music-offline-status">Músicas offline: verificando…</span>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="music-offline-download">↓ Baixar para offline</button>
+            <span class="tiny muted" id="music-offline-status">Músicas no aparelho: verificando…</span>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="music-offline-download">↓ Baixar todas</button>
           </div>` : ''}
       </div>
 
       <!-- PERSONALIZAR CADA EVENTO COM ARQUIVO PRÓPRIO -->
-      <div class="settings-section col">
-        <div class="small bold">Efeitos por Evento</div>
+      <details class="settings-section vida-details" data-sfx-events ${sfxEventsOpen ? 'open' : ''}>
+        <summary><span class="bold">Trocar o som de cada ação</span></summary>
         <div class="list-stack">
           ${SFX_EVENTS.map(ev => {
             const customName = getCustomEventName(ev.id);
@@ -542,7 +543,7 @@ function renderSettingsSomTab() {
             `;
           }).join('')}
         </div>
-      </div>
+      </details>
     </div>
   `;
 }
@@ -564,7 +565,7 @@ function renderRoutineWidgetSection() {
             <div class="small bold">Widget do cronômetro</div>
             <div class="tiny muted">Mostra o passo e o tempo da rotina na tela inicial enquanto ela está rolando, mesmo com o app fechado.</div>
           </div>
-          <button type="button" class="btn btn-xs ${on ? 'btn-cyan' : 'btn-ghost'}" data-action="widget-toggle" aria-pressed="${on}">${on ? 'ON' : 'OFF'}</button>
+          <button type="button" class="btn btn-xs ${on ? 'btn-cyan' : 'btn-ghost'}" data-action="widget-toggle" aria-pressed="${on}">${on ? 'Ligado' : 'Desligado'}</button>
         </div>
         <div class="between" style="padding-top:6px;gap:8px">
           <span class="tiny muted">${esc(status)}</span>
@@ -586,7 +587,7 @@ function renderReminderRow(cfg, key, label, sub, section = '') {
     <div class="rem-row">
       <span class="rem-text"><span class="small">${label}</span>${hint ? `<span class="tiny muted">${hint}</span>` : ''}</span>
       ${on && timeKey ? `<input type="time" class="input rem-time" value="${esc(cfg[timeKey])}" data-action="notif-time" data-key="${timeKey}" aria-label="Horário: ${label}">` : ''}
-      <button type="button" class="btn btn-sm rem-switch ${on ? 'btn-cyan' : 'btn-ghost'}" data-action="notif-toggle" data-key="${key}" aria-pressed="${on}" aria-label="${label}">${on ? 'ON' : 'OFF'}</button>
+      <button type="button" class="btn btn-sm rem-switch ${on ? 'btn-cyan' : 'btn-ghost'}" data-action="notif-toggle" data-key="${key}" aria-pressed="${on}" aria-label="${label}">${on ? 'Ligado' : 'Desligado'}</button>
     </div>`;
 }
 
@@ -640,7 +641,7 @@ function renderSettingsNotificacoesTab() {
           <div class="rem-row">
             <span class="rem-text small">Água</span>
             <div class="row" style="gap:4px" role="group" aria-label="Lembrete de água">
-              ${[[0, 'OFF'], [1, '1h'], [2, '2h'], [3, '3h']].map(([hrs, lbl]) => `
+              ${[[0, 'Não'], [1, '1h'], [2, '2h'], [3, '3h']].map(([hrs, lbl]) => `
                 <button type="button" class="btn btn-sm ${Number(cfg.waterEveryHours) === hrs ? 'btn-cyan' : 'btn-ghost'}" data-action="notif-water-hrs" data-hrs="${hrs}" aria-pressed="${Number(cfg.waterEveryHours) === hrs}">${lbl}</button>
               `).join('')}
             </div>
@@ -791,7 +792,7 @@ export function openSettingsModal(render = lastRenderFn, { resetScroll = false }
         ['aparencia', 'Aparência'],
         ['som', 'Som'],
         ['notificacoes', 'Alertas'],
-        ['sync', 'Sync'],
+        ['sync', 'Backup'],
         ['sobre', 'Sobre']
       ].map(([id, lbl]) => `
         <button type="button" class="sub-tab flex-1 ${tab === id ? 'active' : ''}" data-action="cfg-tab" data-tab="${id}">${lbl}</button>
@@ -809,6 +810,8 @@ export function openSettingsModal(render = lastRenderFn, { resetScroll = false }
   if (tab === 'som') hydrateOfflineMusicStatus();
   const remDetails = document.querySelector('[data-rem-routines]');
   if (remDetails) remDetails.ontoggle = () => { remRoutinesOpen = remDetails.open; };
+  const sfxDetails = document.querySelector('[data-sfx-events]');
+  if (sfxDetails) sfxDetails.ontoggle = () => { sfxEventsOpen = sfxDetails.open; };
 }
 
 /* -------------------- MÚSICAS OFFLINE (PWA) --------------------
@@ -838,9 +841,9 @@ async function hydrateOfflineMusicStatus() {
   if (!el || !offlineMusicSupported()) return;
   try {
     const n = await countOfflineMusic();
-    el.textContent = `Músicas offline: ${n} de ${MUSIC_TRACKS.length}`;
+    el.textContent = `Músicas no aparelho: ${n} de ${MUSIC_TRACKS.length}`;
   } catch (err) {
-    el.textContent = 'Músicas offline: indisponível';
+    el.textContent = 'Músicas no aparelho: indisponível';
   }
 }
 
@@ -891,7 +894,7 @@ function openImportPreview(parsed, fileName, render) {
         </table>
         ${newerHere ? '<div class="tiny amber">⚠ Os dados deste aparelho são mais recentes que o arquivo.</div>' : ''}
         ${losing.length ? `<div class="tiny amber">⚠ Você tem mais ${esc(losing.map(r => r.label.toLowerCase()).join(', '))} aqui do que no arquivo.</div>` : ''}
-        <div class="tiny muted">Importar substitui os dados deste aparelho. Uma cópia dos dados atuais fica em Sync › Cópias automáticas. A conta Google continua conectada.</div>
+        <div class="tiny muted">Importar substitui os dados deste aparelho. Uma cópia dos dados atuais fica em Backup › Cópias automáticas. A conta Google continua conectada.</div>
       </div>
     `,
     `
@@ -1060,7 +1063,7 @@ const CLICK_ACTIONS = {
     try {
       const { fetched, failed } = await downloadAllMusicOffline();
       if (failed) toast(`${failed} música(s) não baixaram. Verifique a conexão.`, 'amber');
-      else toast(fetched ? 'Músicas prontas para uso offline!' : 'Todas as músicas já estavam offline.', 'emerald');
+      else toast(fetched ? 'Músicas guardadas no aparelho.' : 'Todas já estavam no aparelho.', 'emerald');
     } catch (err) {
       toast('Não foi possível baixar as músicas.', 'rose');
     } finally {
@@ -1388,7 +1391,7 @@ const CLICK_ACTIONS = {
     });
   },
   'drive-reset': (_, render) => {
-    confirmModal('Resetar HollowOS', 'Restaurar todos os dados iniciais? Uma cópia dos dados atuais fica guardada em Sync › Cópias automáticas.', async () => {
+    confirmModal('Resetar HollowOS', 'Restaurar todos os dados iniciais? Uma cópia dos dados atuais fica guardada em Backup › Cópias automáticas.', async () => {
       const saved = await trySaveSnapshot('before-reset', serializeState());
       if (!saved && !window.confirm('Não foi possível guardar uma cópia antes de resetar. Resetar mesmo assim?')) return;
       resetState();

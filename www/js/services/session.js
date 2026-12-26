@@ -829,8 +829,8 @@ function flattenRoutineSteps(routineId, visited = new Set(), prefix = '') {
         id: task.id,
         routineId: routine.id,
         kind: 'news-briefing',
-        badge: 'Briefing Diário',
-        title: task.title || 'Briefing de Notícias',
+        badge: 'Notícias do dia',
+        title: task.title || 'Notícias do dia',
         durationSec: task.durationSec || 300
       });
       continue;
@@ -936,6 +936,7 @@ function finishSession() {
   const didKind = (kind) => session.steps.some(s => s.kind === kind && s.result === 'done');
   if (didKind('exercise') || (session.mode === 'workout' && !session.steps.some(s => s.kind === 'exercise') && stepsDone())) {
     state.tracker.workoutDoneDate = today;
+    state.tracker.workoutAutoDate = null;
   }
   if (didKind('study-focus')) {
     state.tracker.history[today] = state.tracker.history[today] || {
@@ -1417,12 +1418,12 @@ const CLICK_ACTIONS = {
     startCustomSession({
       mode: 'news',
       refId: 'briefing',
-      title: 'Briefing Diário',
+      title: 'Notícias do dia',
       steps: [{
         id: 'brief_step',
         kind: 'news-briefing',
         badge: 'Leitura Rápida · 5m',
-        title: 'Briefing de Notícias',
+        title: 'Notícias do dia',
         durationSec: 300
       }]
     });

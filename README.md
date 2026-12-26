@@ -1,6 +1,6 @@
 <div align="center">
 
-# HOLLOWOS `v6.12`
+# HOLLOWOS `v7.0`
 
 **Sistema Operacional Pessoal Offline-First Anti-TDAH**
 
@@ -25,7 +25,7 @@ O cérebro com TDAH esquece o que não está visível — e trava quando a inter
 
 ---
 
-## Módulos & Recursos (v6.0)
+## Módulos & Recursos
 
 ### 1. Início (`Hoje | Semana | Notícias | Estatísticas`)
 - **Rotinas Dinâmicas & Sessão Guiada:** tarefas fixas, por dia da semana ou somente hoje; insira sessões de Treino, Estudos, Cozinha ou sub-rotinas no meio de uma rotina — no Modo Sessão o app executa o bloco e devolve você ao restante da rotina.
@@ -41,10 +41,12 @@ O cérebro com TDAH esquece o que não está visível — e trava quando a inter
 - **Cursos & Trilhas por Matéria:** avance aula por aula até dominar cada matéria e concluir o curso, com atalho direto para pastas no Google Drive.
 - **Hobbies por Constância:** escolha dias fixos ou modo flexível (ex.: 1×/semana sem pressão), cronômetro de prática, sequência e nível.
 - **Sessão de Foco & Estudos:** Sprint TDAH (15/5), Pomodoro (25/5), Deep Work (45/10) ou Livre.
+- **Provas, cartões e explicação:** contagem regressiva, revisões divididas até a véspera, cartões com repetição espaçada e um botão que sugere como estudar agora.
 
 ### 4. Treino (`Hoje | Semana | Treinos | Mindfulness | Alongamento`)
 - **Academia, Casa & Praça:** divisão ABC 3×1 cíclica (Laércio Refundini) na Academia, peso corporal em Casa e calistenia na Praça, com **GIFs animados multi-frame** e busca de novos GIFs.
 - **Mindfulness 100% Offline:** respiração guiada animada com som ambiente harmônico para inspirar/segurar/expirar + meditações passo a passo na tela.
+- **Meta, modelos e evolução:** treinos por semana, planos prontos em um toque, carga registrada sozinha e recordes por exercício.
 - **Ordem Pessoal Corpo & Mente:** personalize a ordem exata da sua sessão direto na engrenagem da aba.
 
 ### 5. Cadernos (`Hoje | [Seus Cadernos] | Todos`)
@@ -54,15 +56,17 @@ O cérebro com TDAH esquece o que não está visível — e trava quando a inter
 ### 6. Projetos (`Hoje | Projetos | Inbox | Ideias`)
 - Projetos estruturados com marcos (etapas), micro-tarefas, orçamento e **Quick Dump** sempre acessível na barra superior.
 
-### 7. Vida (botões: Agenda, Bem-estar, Eventos, Notícias, Cuidados, Listas, Finanças, Gastos, Metas, Pessoas, Documentos, Estantes, Reflexão, Dados)
-- **Agenda:** eventos, aniversários, contas, prazos e vencimentos dos próximos 30 dias num lugar só, com aviso na véspera e no dia.
-- **Bem-estar:** energia e humor em um toque, movimento, hábitos base e a semana ao lado das recomendações gerais (OMS e sono).
-- **Gastos, Metas, Listas, Pessoas e Documentos:** entradas e saídas com limite do mês, metas com progresso, listas com modelos, lembrete de falar com quem importa e validade de documentos e garantias.
-- **Quadro Personalizável de Autoconhecimento:** blocos editáveis de Valores, Manual de Energia (recarrega vs drena), Gatilhos TDAH, Limites, Mantras e **Pergunta de Reflexão do Dia**.
-- **Saúde + Bioimpedância:** medicações, suplementos e histórico de composição corporal.
-- **Manutenção:** controle periódico de casa, pets e cuidados pessoais.
-- **Eventos & Presentes:** criação rápida por tipo, repetição anual, previsão do tempo na data, busca de lugares perto, mapa e Google Agenda.
-- **Estantes Conectadas & Finanças:** AniList, MyAnimeList, importação CSV (Letterboxd/Goodreads), assinaturas e **Freio de Impulso**.
+### 7. Vida: uma página por assunto
+Sem sub-abas e sem tutorial. O que é de hoje cai sozinho na tela inicial, e com o lápis você esconde as seções que não usa.
+
+- **Corpo:** Saúde (remédios com estoque, água, sono, medidas, consultas, exames, vacinas, ciclo opcional), Bem-estar (energia, humor, seus hábitos e 16 semanas de constância) e Autocuidado (manhã, noite, cabelo, produtos).
+- **Casa e dinheiro:** Dinheiro (quanto pode gastar hoje, contas, parcelas, dívidas, reserva, desejos com **Freio de Impulso**, investimentos), Casa (limpeza, mercado com despensa, manutenção, garantias, consumo), Listas e Documentos.
+- **Pessoas e lazer:** Relações (aniversários, presentes, combinados, momentos), Pet, Viagens (roteiro, mala, reservas, orçamento), Biblioteca (AniList, MyAnimeList, CSV do Letterboxd e Goodreads, citações, empréstimos) e Notícias.
+- **Crescer:** Metas com passos, Eu (autoconhecimento, como vai a vida, mural, cartas para o futuro), Carreira (focos, entregas, vagas), Conquistas (30 medalhas e retrospectiva do mês) e Dados.
+- **Agenda e Eventos:** tudo que tem data em um lugar, com aviso na véspera e no dia.
+
+### O dia em 100%
+O círculo da tela inicial soma rotinas, tarefas, remédios, refeições, água, sono, treino, hábitos e o que as seções trazem para hoje. Só chega a 100% com tudo feito; tocar nele mostra o que falta e resolve ali mesmo.
 
 ---
 

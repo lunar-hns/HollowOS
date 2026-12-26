@@ -859,7 +859,7 @@ const CLICK = {
     readDraftFields();
     draft.ingredients.push({ foodId, amount });
     refreshEditor();
-    setTimeout(() => document.getElementById('dd-amount')?.focus(), 30);
+    document.getElementById('dd-amount')?.focus();
   },
   'diet-draft-del': (el) => { readDraftFields(); draft.ingredients.splice(Number(el.dataset.i), 1); refreshEditor(); },
   'diet-draft-save': (_, render) => {

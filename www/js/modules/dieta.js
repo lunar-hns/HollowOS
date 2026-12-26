@@ -6,7 +6,6 @@ import {
   safeHref,
   todayISO,
   todayDayPT,
-  fmtShortDate,
   nowHHMM,
   safeCopy,
   toast,
@@ -225,18 +224,6 @@ function getLatestBio() {
   return list.length ? list[0] : null;
 }
 
-function calcImc(weightKg, heightCm) {
-  const w = Number(weightKg) || 0;
-  const h = (Number(heightCm) || 0) / 100;
-  if (!w || !h) return null;
-  const val = w / (h * h);
-  let cls = 'Normal';
-  if (val < 18.5) cls = 'Abaixo';
-  else if (val >= 30) cls = 'Obesidade';
-  else if (val >= 25) cls = 'Sobrepeso';
-  return { val: val.toFixed(1), cls };
-}
-
 function estimateTargetsFromBio(bio, goal = 'manter') {
   const w = Number(bio?.weightKg) || 75;
   const bmr = Number(bio?.bmr) || Math.round(w * 23);
@@ -403,87 +390,6 @@ function renderPrepSubTab(subNav) {
   `;
 }
 
-/* ==================== PAINEL DE BIOIMPEDÂNCIA (EXIBIDO EM VIDA -> SAÚDE) ==================== */
-export function renderBioimpedancePanel() {
-  const list = state.diet.bioimpedance || [];
-  const latest = list[0] || null;
-  const prev = list[1] || null;
-  const imc = latest ? calcImc(latest.weightKg, latest.heightCm) : null;
-  const delta = (curr, old, unit = '', lowerIsBetter = false) => {
-    if (curr == null || old == null || curr === '' || old === '') return '';
-    const diff = Math.round((Number(curr) - Number(old)) * 10) / 10;
-    if (!diff) return '<span class="tiny dim">0</span>';
-    const good = lowerIsBetter ? diff < 0 : diff > 0;
-    return `<span class="tiny mono ${good ? 'bio-delta-good' : 'bio-delta-warn'}">${diff > 0 ? '+' : ''}${diff}${unit}</span>`;
-  };
-  const tCut = latest ? estimateTargetsFromBio(latest, 'secar') : null;
-  const tMaint = latest ? estimateTargetsFromBio(latest, 'manter') : null;
-  const tBulk = latest ? estimateTargetsFromBio(latest, 'ganhar') : null;
-
-  return `
-    <section class="panel">
-      <div class="between mb-3">
-        <div class="sec-title">Bioimpedância</div>
-        <div class="row-wrap">
-          <button type="button" class="btn btn-sm btn-primary" data-action="bio-add">+ Medição</button>
-          <button type="button" class="btn btn-sm btn-cyan" data-action="diet-open-generator">${icon('sparkles', 13)} Gerar Dieta</button>
-        </div>
-      </div>
-
-      ${latest ? `
-        <div class="bio-grid mb-3">
-          <div class="card col" style="gap:3px">
-            <span class="kpi-label">Peso</span>
-            <div class="row" style="gap:6px"><strong class="kpi-val primary">${latest.weightKg} kg</strong>${delta(latest.weightKg, prev?.weightKg, 'kg', false)}</div>
-            <span class="tiny dim">${latest.heightCm ? `${latest.heightCm} cm` : '—'}</span>
-          </div>
-          <div class="card col" style="gap:3px">
-            <span class="kpi-label">Gordura Corporal</span>
-            <div class="row" style="gap:6px"><strong class="kpi-val">${latest.bodyFatPct ? `${latest.bodyFatPct}%` : '—'}</strong>${delta(latest.bodyFatPct, prev?.bodyFatPct, '%', true)}</div>
-            <span class="tiny dim">Visceral: ${latest.visceralFat || '—'}</span>
-          </div>
-          <div class="card col" style="gap:3px">
-            <span class="kpi-label">Massa Muscular</span>
-            <div class="row" style="gap:6px"><strong class="kpi-val primary">${latest.muscleKg ? `${latest.muscleKg} kg` : '—'}</strong>${delta(latest.muscleKg, prev?.muscleKg, 'kg', false)}</div>
-            <span class="tiny dim">Água: ${latest.waterPct ? `${latest.waterPct}%` : '—'}</span>
-          </div>
-          <div class="card col" style="gap:3px">
-            <span class="kpi-label">IMC & TMB</span>
-            <strong class="kpi-val">${imc ? imc.val : '—'}</strong>
-            <span class="tiny dim">${imc ? imc.cls : ''}${latest.bmr ? ` · ${latest.bmr} kcal/dia` : ''}</span>
-          </div>
-        </div>
-
-        <div class="card col mb-3">
-          <div class="small bold">Metas Diárias Estimadas</div>
-          <div class="grid-3">
-            <div class="card" style="padding:8px 10px"><div class="tiny mono muted">SECAR</div><div class="small bold primary">${tCut.kcal} kcal · ${tCut.proteinG}g P</div></div>
-            <div class="card" style="padding:8px 10px"><div class="tiny mono muted">MANTER</div><div class="small bold">${tMaint.kcal} kcal · ${tMaint.proteinG}g P</div></div>
-            <div class="card" style="padding:8px 10px"><div class="tiny mono muted">GANHAR</div><div class="small bold primary">${tBulk.kcal} kcal · ${tBulk.proteinG}g P</div></div>
-          </div>
-        </div>
-      ` : `<div class="card mb-3"><p class="small muted">Nenhuma medição registrada ainda.</p></div>`}
-
-      <div class="list-stack">
-        ${list.map(entry => {
-          const eImc = calcImc(entry.weightKg, entry.heightCm);
-          return renderSwipeRow({
-            id: entry.id,
-            titleHtml: `${fmtShortDate(entry.date)} · <span class="primary">${entry.weightKg} kg</span>${entry.bodyFatPct ? ` · ${entry.bodyFatPct}% gord` : ''}`,
-            metaHtml: [
-              entry.muscleKg ? `${entry.muscleKg} kg músc` : '',
-              eImc ? `IMC ${eImc.val} (${eImc.cls})` : '',
-              entry.bmr ? `TMB ${entry.bmr} kcal` : '',
-              entry.note ? esc(entry.note) : ''
-            ].filter(Boolean).join(' · '),
-            leftActions: [{ label: 'Apagar', ico: 'trash', tone: 'danger', action: 'bio-del', attrs: { id: entry.id } }]
-          });
-        }).join('')}
-      </div>
-    </section>
-  `;
-}
-
 export function renderDieta() {
   const sub = state.subTabs.diet || 'today';
   if (sub === 'cardapio' || sub === 'recipes') return renderDietCatalog();
@@ -588,56 +494,6 @@ function openDietGeneratorModal(render) {
     };
     applyGeneratedCombosAndFillWeek(picked, render);
     toast(`Dieta gerada com ${picked.length} opções!`, 'emerald');
-  };
-}
-
-function openBioModal(render) {
-  const prev = getLatestBio();
-  openModal(
-    'Nova Medição de Bioimpedância',
-    `
-      <div class="grid-2">
-        <div class="field"><label class="label">Data</label><input class="input" type="date" id="fb-date" value="${todayISO()}"></div>
-        <div class="field"><label class="label">Peso (kg) *</label><input class="input" type="number" step="0.1" id="fb-w" value="${esc(prev?.weightKg || '')}"></div>
-      </div>
-      <div class="grid-2">
-        <div class="field"><label class="label">Altura (cm)</label><input class="input" type="number" id="fb-h" value="${esc(prev?.heightCm || '')}"></div>
-        <div class="field"><label class="label">Gordura Corporal (%)</label><input class="input" type="number" step="0.1" id="fb-bf"></div>
-      </div>
-      <div class="grid-3">
-        <div class="field"><label class="label">Músculo (kg)</label><input class="input" type="number" step="0.1" id="fb-ms"></div>
-        <div class="field"><label class="label">Água (%)</label><input class="input" type="number" step="0.1" id="fb-wat"></div>
-        <div class="field"><label class="label">Visceral</label><input class="input" type="number" id="fb-vis"></div>
-      </div>
-      <div class="grid-2">
-        <div class="field mb-0"><label class="label">TMB (kcal)</label><input class="input" type="number" id="fb-bmr"></div>
-        <div class="field mb-0"><label class="label">Observação</label><input class="input" id="fb-note"></div>
-      </div>
-    `,
-    `<button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button><button type="button" class="btn btn-primary" id="fb-save">Salvar</button>`
-  );
-
-  document.getElementById('fb-save').onclick = () => {
-    const weightKg = Number(document.getElementById('fb-w').value);
-    if (!weightKg || weightKg <= 0) return toast('Informe o peso em kg.', 'amber');
-    state.diet.bioimpedance = state.diet.bioimpedance || [];
-    state.diet.bioimpedance.unshift({
-      id: uid('bio'),
-      date: document.getElementById('fb-date').value || todayISO(),
-      weightKg,
-      heightCm: Number(document.getElementById('fb-h').value) || 0,
-      bodyFatPct: Number(document.getElementById('fb-bf').value) || 0,
-      muscleKg: Number(document.getElementById('fb-ms').value) || 0,
-      waterPct: Number(document.getElementById('fb-wat').value) || 0,
-      visceralFat: Number(document.getElementById('fb-vis').value) || 0,
-      bmr: Number(document.getElementById('fb-bmr').value) || 0,
-      note: document.getElementById('fb-note').value.trim()
-    });
-    saveState();
-    playSfx('check');
-    closeModal();
-    render();
-    toast('Bioimpedância registrada!', 'emerald');
   };
 }
 
@@ -1047,8 +903,6 @@ const CLICK_ACTIONS = {
   'diet-sub': (el, render) => { state.subTabs.diet = el.dataset.sub; playSfx('click'); saveState(); render(); },
   'diet-open-generator': (_, render) => openDietGeneratorModal(render),
   'diet-open-ideas': (_, render) => openDietGeneratorModal(render),
-  'bio-add': (_, render) => openBioModal(render),
-  'bio-del': (el, render) => { state.diet.bioimpedance = (state.diet.bioimpedance || []).filter(b => b.id !== el.dataset.id); saveState(); render(); },
   'shop-range': (el, render) => { state.ui.shopRange = el.dataset.range; playSfx('click'); saveState(); render(); },
   'shop-copy-whatsapp': () => {
     const range = state.ui.shopRange === '3days' ? '3days' : 'week';

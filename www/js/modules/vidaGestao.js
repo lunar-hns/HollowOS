@@ -55,7 +55,7 @@ export function renderAgenda() {
       <button type="button" class="diet-pick-row" data-action="${i.kind === 'evento' ? 'ev-open' : i.tab ? 'switch-tab' : 'vida-sub'}" ${i.tab ? `data-tab="${esc(i.tab)}"` : ''} data-sub="${i.sub}" data-id="${esc(i.id)}">
         <span class="hub-tile-ico" aria-hidden="true">${icon(m.ico, 15)}</span>
         <span class="flex-1" style="min-width:0">
-          <span class="small bold trunc-1" style="display:block">${esc(i.title)}</span>
+          <span class="small bold" style="display:block;overflow-wrap:anywhere">${esc(i.title)}</span>
           <span class="tiny muted">${m.label} · ${fmtShortDate(i.date)}${i.time ? ` às ${esc(i.time)}` : ''}${i.amount ? ` · ${money(i.amount)}` : ''}</span>
         </span>
         <span class="tiny mono ${late ? 'amber' : 'muted'}">${countdownLabel(daysBetween(today, i.date))}</span>
@@ -95,7 +95,7 @@ function renderNextStep(g, today) {
   const btn = {
     livre: `<button type="button" class="btn btn-ghost" data-action="vg-goal-today" data-id="${esc(g.id)}">Fazer hoje</button>`,
     'na-lista': '<span class="tiny muted">na lista de hoje</span>',
-    feita: `<button type="button" class="btn btn-primary" data-action="vg-goal-check" data-id="${esc(g.id)}" data-step="${esc(next.id)}">Marcar passo</button>`
+    feita: `<button type="button" class="btn" data-action="vg-goal-check" data-id="${esc(g.id)}" data-step="${esc(next.id)}">Marcar passo</button>`
   }[task];
   return `
     <div class="meta-next">
@@ -104,6 +104,9 @@ function renderNextStep(g, today) {
       ${btn}
     </div>`;
 }
+
+const isMoney = (g) => g.unit === 'R$';
+const amount = (g, n) => `${isMoney(g) ? 'R$ ' : ''}${(Number(n) || 0).toLocaleString('pt-BR')}`;
 
 function renderGoalCard(g, today) {
   const p = goalProgress(g);
@@ -117,11 +120,11 @@ function renderGoalCard(g, today) {
           <span class="small bold">${esc(g.title)}</span>
           <span class="tiny muted">${esc(g.area)}${left != null && !g.done ? ` · <span class="${left < 0 ? 'amber' : ''}">${left < 0 ? `prazo passou ${countdownLabel(left)}` : countdownLabel(left)}</span>` : ''}</span>
         </button>
-        ${p.byTarget && !g.done ? `<button type="button" class="btn btn-primary" data-action="vg-goal-step" data-id="${esc(g.id)}" aria-label="Avançar ${esc(g.title)}">+${Number(g.step) || 1}</button>` : ''}
+        ${p.byTarget && !g.done ? `<button type="button" class="btn" data-action="vg-goal-step" data-id="${esc(g.id)}" aria-label="Avançar ${esc(g.title)}">+${Number(g.step) || 1}</button>` : ''}
         ${goalChk('vg-goal-done', g, !!g.done, `Concluir ${g.title}`)}
       </div>
       ${p.has ? `<div class="prog"><i style="width:${p.pct}%"></i></div>` : ''}
-      ${p.byTarget ? `<div class="tiny mono muted">${Number(g.current) || 0} de ${Number(g.target)} ${esc(g.unit || '')} · ${p.pct}%</div>` : ''}
+      ${p.byTarget ? `<div class="tiny mono muted">${amount(g, g.current)} de ${amount(g, g.target)}${isMoney(g) ? '' : ` ${esc(g.unit || '')}`} · ${p.pct}%</div>` : ''}
       ${g.done ? '' : renderNextStep(g, today)}
       ${p.steps > 1 ? `
         <details class="vida-details" id="meta-p-${esc(g.id)}">
@@ -344,14 +347,13 @@ export function renderDocumentos() {
             id: d.id,
             surfaceAttrs: `data-action="vg-doc-edit" data-id="${esc(d.id)}" role="button" tabindex="0"`,
             titleHtml: esc(d.name),
-            metaHtml: [esc(d.type), d.place ? `Onde está: ${esc(d.place)}` : ''].filter(Boolean).join('<span class="meta-sep">·</span>'),
+            metaHtml: [esc(d.type), d.place ? esc(d.place) : ''].filter(Boolean).join('<span class="meta-sep">·</span>'),
             trailingHtml: left == null ? '<span class="tiny muted">Sem validade</span>'
               : `<span class="tiny mono ${left <= 30 ? 'amber' : 'muted'}">${left < 0 ? 'Vencido' : fmtFullDateBR(d.expires)}<br>${countdownLabel(left)}</span>`,
             showDesktopMore: false
           });
         }).join('') || empty('Nada guardado', 'CNH, passaporte, seguro, garantia… O app avisa antes de vencer.')}
       </div>
-      <p class="tiny muted mt-3">Anote só a validade e onde está. Não guarde números de documentos ou senhas aqui.</p>
     </section>`;
 }
 
@@ -364,7 +366,8 @@ function openDocForm(item, render) {
         ${field('Tipo', select('vg-ty', DOC_TYPES, item?.type))}
         ${field('Vence em', input('vg-ex', item?.expires, 'type="date"'))}
       </div>
-      ${field('Onde está', input('vg-pl', item?.place, 'placeholder="Ex: gaveta do quarto"'), true)}`,
+      ${field('Onde está', input('vg-pl', item?.place, 'placeholder="Ex: gaveta do quarto"'))}
+      <p class="tiny muted">Não guarde números de documentos nem senhas aqui.</p>`,
     list: col('documents'), item, make: {}, render,
     read: () => (val('vg-n') ? { name: val('vg-n'), type: val('vg-ty'), expires: val('vg-ex'), place: val('vg-pl') } : 'Informe o nome.')
   });

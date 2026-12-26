@@ -76,7 +76,7 @@ test('receita própria com ingrediente escrito à mão vai para a semana e para 
   assert.ok((await page.textContent('#modal-box')).includes('Zimbro'));
   await page.click('[data-action="diet-dish-plan"]'); await page.click('[data-action="diet-plan-save"]');
   await openDiet(page, 'prep', { shopRange: 'week' });
-  assert.match(await page.textContent('.page-diet-panel'), /Zimbro\s*2 colher/);
+  assert.match(await page.textContent('.page-diet-panel'), /Zimbro\s*0,5 colher/, 'uma de quatro porções');
   await fits(page);
   assert.deepEqual(errors, []);
   await ctx.close();

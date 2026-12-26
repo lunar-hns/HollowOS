@@ -96,7 +96,6 @@ export function createDefaultState() {
       lowBattery: false,
       autoTimer: true,
       routineWidget: true, // widget do cronômetro na tela inicial (Android)
-      radarFilter: 'Todos',
       activeWorkoutLoc: 'academia',
       openWorkoutGroupId: '',
       activeSplitIds: {
@@ -555,7 +554,7 @@ export function createDefaultState() {
       Qua: { courseId: '', subjectId: '', minutes: 25, mode: 'pomodoro' },
       Qui: { courseId: '', subjectId: '', minutes: 25, mode: 'pomodoro' },
       Sex: { courseId: '', subjectId: '', minutes: 25, mode: 'pomodoro' },
-      'Sáb': { courseId: '', subjectId: '', minutes: 30, mode: 'free' },
+      Sab: { courseId: '', subjectId: '', minutes: 30, mode: 'free' },
       Dom: { courseId: 'off', subjectId: '', minutes: 0, mode: 'off' }
     },
     /* -------------------- ABA 04: TREINO (LAÉRCIO ABC 3x1 + CASA + PRAÇA CALISTENIA) -------------------- */
@@ -567,7 +566,7 @@ export function createDefaultState() {
         Qua: { loc: 'academia', splitId: 'sp_ac_c' },
         Qui: { loc: 'off', splitId: '' },
         Sex: { loc: 'academia', splitId: 'sp_ac_a' },
-        'Sáb': { loc: 'praca', splitId: 'sp_pr_a' },
+        Sab: { loc: 'praca', splitId: 'sp_pr_a' },
         Dom: { loc: 'off', splitId: '' }
       },
       sessionTemplate: [

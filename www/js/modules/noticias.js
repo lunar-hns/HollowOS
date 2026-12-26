@@ -287,7 +287,7 @@ function openCategoriesModal(render) {
   const allCats = Array.from(new Set([...DEFAULT_NEWS_CATEGORIES, ...(state.news.customCategories || []), ...selected]));
 
   openModal(
-    'Categorias do Briefing',
+    'Categorias das notícias',
     `
       <div class="col" style="gap:12px">
         <div class="row-wrap">
@@ -474,7 +474,7 @@ export function renderNoticiasSection(render, back = { action: 'routine-sub' }) 
           </div>
         ` : `
           <div class="empty-state-box">
-            <div class="small bold">Briefing vazio</div>
+            <div class="small bold">Nenhuma notícia ainda</div>
             <div class="row-wrap mt-2">
               <button type="button" class="btn btn-sm btn-primary" data-action="news-fetch-real">${icon('refresh', 13)} Atualizar</button>
             </div>

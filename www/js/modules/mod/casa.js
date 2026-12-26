@@ -6,13 +6,16 @@ import { haptic } from '../../services/permissions.js';
 import { playSfx } from '../../services/sound.js';
 import { modData, modView } from '../../services/registry.js';
 import { countdownLabel, daysBetween } from '../../services/lifeModel.js';
+import { careState, caresToday, sortCares } from '../../services/models/autocuidado.js';
 import {
   BILL_KINDS, BILL_UNITS, CASA_DEFAULTS, CHORE_MODELS, LEVELS, MAINT_IDEAS, PLACES, addToPantry, billSummary, casaAgenda,
   cycleLevel, expiringSoon, freqLabel, maintDue, maintToday, marketList, modelChores, norm, shopping, splitChores, splitNames,
   tenMinutes, toggleBought, toggleChore, toggleMaint
 } from '../../services/models/casa.js';
 import { addBtn, byId, field, input, num, openForm, select, val } from '../formKit.js';
-import { renderVidaHeader } from '../vidaShell.js';
+import { openRadarForm } from '../saude.js';
+import { caresOf, lateCares, renderVidaHeader } from '../vidaShell.js';
+import { toggleRadar } from './autocuidado.js';
 
 const ROOMS = ['Cozinha', 'Banheiro', 'Quarto', 'Sala', 'Lavanderia', 'Área externa'];
 const FREQS = { dia: 'Todo dia', cada: 'A cada alguns dias', semana: 'Dias da semana', mes: 'Uma vez por mês' };
@@ -56,7 +59,7 @@ const block = (id, title, summary, body, warn = false) => `
 const quickAdd = (id, action, placeholder) => `
   <div class="row casa-add">
     <input class="input flex-1" id="${id}" placeholder="${placeholder}" aria-label="${placeholder}" autocomplete="off" enterkeyhint="done" data-enter-action="${action}">
-    <button type="button" class="btn btn-primary" data-action="${action}" aria-label="Adicionar">${icon('plus', 16)}</button>
+    <button type="button" class="btn" data-action="${action}" aria-label="Adicionar">${icon('plus', 16)}</button>
   </div>`;
 
 const stack = (rows) => (rows.length ? `<div class="list-stack">${rows.join('')}</div>` : '');
@@ -76,30 +79,43 @@ function choreRow({ t, due, late, done, owner }, today) {
   return row({ edit: 'casa-chore-edit', id: t.id, title: t.title, sub, done, left: check('casa-chore-toggle', t.id, done, `${t.title}: feito hoje`) });
 }
 
+/** Cuidado antigo da casa (state.radar): na tela inicial ele já é um item próprio, por isso fica fora de today(). */
+function careRow(c, today) {
+  const { done, left } = careState(c, today);
+  const sub = dots(c.intervalDays === 1 ? 'todo dia' : `a cada ${Number(c.intervalDays)} dias`, done || !left ? '' : left < 0 ? `<span class="amber">${left === -1 ? 'desde ontem' : `há ${-left} dias`}</span>` : countdownLabel(left));
+  return row({ edit: 'casa-care-edit', id: c.id, title: c.name, sub, done, left: check('casa-care', c.id, done, `${c.name}: feito hoje`) });
+}
+
 const modelChips = () => chips(CHORE_MODELS.map((m, i) => chip('casa-chore-model', m.name, `data-idx="${i}"`)));
 
 function renderChores(d, today) {
   const all = splitChores(d, today);
   const { mine, others, next } = all;
-  const done = mine.filter((r) => r.done).length;
+  const cares = sortCares(caresOf('casa'), today);
+  const caresNow = caresToday(cares, today);
+  const caresNext = cares.filter((c) => !caresNow.includes(c));
+  const done = mine.filter((r) => r.done).length + caresNow.filter((c) => careState(c, today).done).length;
+  const total = mine.length + caresNow.length;
+  const careRows = (l) => stack(l.map((c) => careRow(c, today)));
+  const coming = [...next.map((r) => [r.t.title, r.due]), ...caresNext.map((c) => [c.name, careState(c, today).next])].sort((a, b) => a[1].localeCompare(b[1]));
   const picked = quick.day === today ? [...mine, ...next].filter((r) => quick.ids.includes(r.t.id)) : [];
-  const canPick = done < mine.length && tenMinutes(all).length;
+  const canPick = mine.some((r) => !r.done) && tenMinutes(all).length;
   const list = (rows) => stack(rows.map((r) => choreRow(r, today)));
   return `
     <div class="col mb-3">
       <div class="between">
-        <strong class="small">Limpeza de hoje${mine.length ? ` <span class="mono muted">${done}/${mine.length}</span>` : ''}</strong>
+        <strong class="small">Limpeza de hoje${total ? ` <span class="mono muted">${done}/${total}</span>` : ''}</strong>
         ${addBtn('casa-chore-add', 'Tarefa')}
       </div>
-      ${!d.chores.length ? `<p class="tiny muted">Comece por um modelo e ajuste depois.</p>${modelChips()}` : picked.length ? `
+      ${!d.chores.length ? `${careRows(caresNow)}<p class="tiny muted">Comece por um modelo e ajuste depois.</p>${modelChips()}` : picked.length ? `
         ${list(picked)}
         <button type="button" class="btn btn-ghost" data-action="casa-quick-off">Ver todas</button>` : `
-        ${list(mine) || '<p class="tiny muted">Nada para hoje.</p>'}
+        ${total ? list(mine) + careRows(caresNow) : '<p class="tiny muted">Nada para hoje.</p>'}
         ${canPick ? `<button type="button" class="btn btn-ghost" data-action="casa-quick">${icon('clock', 14)} Só 10 minutos</button>` : ''}
         ${others.length ? `<span class="tiny muted">Com os outros</span>${list(others)}` : ''}`}
-      ${d.chores.length ? block('next', 'Próximas tarefas', next.length ? `${esc(next[0].t.title)} ${countdownLabel(daysBetween(today, next[0].due))}` : 'nenhuma', `
-        ${list(next)}
-        <span class="tiny muted">Juntar um modelo</span>${modelChips()}`) : ''}
+      ${d.chores.length || caresNext.length ? block('next', 'Próximas tarefas', coming.length ? `${esc(coming[0][0])} ${countdownLabel(daysBetween(today, coming[0][1]))}` : 'nenhuma', `
+        ${list(next)}${careRows(caresNext)}
+        ${d.chores.length ? `<span class="tiny muted">Juntar um modelo</span>${modelChips()}` : ''}`) : ''}
     </div>`;
 }
 
@@ -172,7 +188,7 @@ function renderMarket(d, today) {
       ${old ? `
         <div class="card col">
           <span class="small">A lista "${esc(old.name)}" tem ${plural(old.items.length, 'item', 'itens')}.</span>
-          ${chips([`<button type="button" class="btn btn-primary" data-action="casa-list-move" data-id="${esc(old.id)}">Mover para cá</button>`, chip('casa-list-keep', 'Deixar lá', `data-id="${esc(old.id)}"`)])}
+          ${chips([`<button type="button" class="btn" data-action="casa-list-move" data-id="${esc(old.id)}">Mover para cá</button>`, chip('casa-list-keep', 'Deixar lá', `data-id="${esc(old.id)}"`)])}
         </div>` : ''}
       ${quickAdd('casa-buy-in', 'casa-buy-add', 'O que falta comprar?')}
       ${stack([...todo.map((p) => buyRow(p, false)), ...bought.map((p) => buyRow(p, true))])}
@@ -487,10 +503,12 @@ function status() {
   const iso = todayISO();
   const { mine } = splitChores(d, iso);
   const buy = shopping(d.pantry, iso).todo.length;
-  const done = mine.filter((r) => r.done).length;
+  const cares = caresToday(caresOf('casa'), iso);
+  const total = mine.length + cares.length;
+  const done = mine.filter((r) => r.done).length + cares.filter((c) => careState(c, iso).done).length;
   return {
-    text: done < mine.length ? `${done} de ${mine.length} hoje` : buy ? `${buy} para comprar` : mine.length ? 'Limpeza feita' : 'Limpeza e mercado',
-    badge: d.maint.filter((m) => maintDue(m, iso) < iso).length
+    text: done < total ? `${done} de ${total} hoje` : buy ? `${buy} para comprar` : total ? 'Limpeza feita' : 'Limpeza e mercado',
+    badge: d.maint.filter((m) => maintDue(m, iso) < iso).length + lateCares('casa')
   };
 }
 
@@ -528,6 +546,8 @@ export const casaModule = {
       }
       marked(on, rerender);
     },
+    'casa-care': (el, rerender) => toggleRadar(el.dataset.id, rerender),
+    'casa-care-edit': (el, rerender) => { const c = (state.radar || []).find((x) => x.id === el.dataset.id); if (c) openRadarForm(c, rerender); },
     'casa-chore-model': (el, rerender) => {
       const model = CHORE_MODELS[Number(el.dataset.idx)];
       if (!model) return;

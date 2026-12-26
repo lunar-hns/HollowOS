@@ -161,6 +161,9 @@ export function newAwards(facts, got, today) {
   return Object.fromEntries(medalStates(facts, got).filter((x) => x.earned && !got[x.id]).map((x) => [x.id, isIso(x.date) && x.date <= today ? x.date : today]));
 }
 
+/** Medalha de hoje cujo registro foi desmarcado hoje mesmo (toque errado). De ontem para trás, nada se perde. */
+export const undoneAwards = (facts, got, today) => MEDALS.filter((x) => got[x.id] === today && facts.m[x.measure].n < x.target).map((x) => x.id);
+
 export const latest = (states) => states.filter((x) => x.earned).sort((a, b) => (b.date || '9').localeCompare(a.date || '9'))[0] || null;
 /** A mais perto de sair; empate fica com a de menor alvo. Sequência só entra quando não sobra outra. */
 export const nearest = (states) => states.filter((x) => !x.earned)

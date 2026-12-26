@@ -220,7 +220,7 @@ const LEGACY_THEME_MAP = {
 
 export const WALLPAPER_MODES = [
   { id: 'topo', label: 'Relevo' },
-  { id: 'preset', label: 'Presets' },
+  { id: 'preset', label: 'Prontos' },
   { id: 'gradient', label: 'Gradiente' },
   { id: 'solid', label: 'Sólido' },
   { id: 'image', label: 'Foto' }
@@ -234,7 +234,7 @@ export const GEOMETRY_MODES = [
 
 export const SURFACE_MODES = [
   { id: 'solid', label: 'Sólido', desc: 'Fosco' },
-  { id: 'glass', label: 'Glass', desc: 'Vidro' }
+  { id: 'glass', label: 'Vidro', desc: 'Translúcido' }
 ];
 
 let systemSchemeBound = false;

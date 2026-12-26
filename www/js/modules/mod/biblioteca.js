@@ -63,7 +63,7 @@ function nowRow(item) {
       </button>
       <div class="bib-now-foot">
         ${Number(item.total) > 0 && !isOneShot(item) ? `<div class="prog flex-1"><i style="width:${percent(item)}%"></i></div>` : '<span class="flex-1"></span>'}
-        <button type="button" class="btn btn-sm btn-primary" data-action="bib-step" data-id="${esc(item.id)}" aria-label="${esc(`${stepLabel(item)}: ${item.title}`)}">${esc(stepLabel(item))}</button>
+        <button type="button" class="btn btn-sm" data-action="bib-step" data-id="${esc(item.id)}" aria-label="${esc(`${stepLabel(item)}: ${item.title}`)}">${esc(stepLabel(item))}</button>
       </div>
     </article>`;
 }
@@ -243,7 +243,7 @@ function openItem(item, render) {
           <div class="row" style="gap:6px">
             <button type="button" class="btn btn-sm btn-ghost" data-action="bib-step" data-id="${esc(item.id)}" data-delta="-${step}" aria-label="Voltar ${step}">−${step}</button>
             <input class="input bib-num" id="bib-page" type="number" min="0" inputmode="numeric" value="${Number(item.progress) || 0}" data-action="bib-page" data-id="${esc(item.id)}">
-            <button type="button" class="btn btn-sm btn-primary" data-action="bib-step" data-id="${esc(item.id)}" data-delta="${step}" aria-label="Avançar ${step}">+${step}</button>
+            <button type="button" class="btn btn-sm" data-action="bib-step" data-id="${esc(item.id)}" data-delta="${step}" aria-label="Avançar ${step}">+${step}</button>
           </div>
         </div>`}
       ${item.status === 'Concluído' ? `

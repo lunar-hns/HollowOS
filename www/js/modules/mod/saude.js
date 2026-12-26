@@ -6,10 +6,10 @@ import { haptic } from '../../services/permissions.js';
 import { playSfx } from '../../services/sound.js';
 import { addDays, countdownLabel, daysBetween } from '../../services/lifeModel.js';
 import { modData, modView } from '../../services/registry.js';
-import { MEASURES, appointments, average, bmi, buildHealthAgenda, cycleStats, dialNumber, lastDays, latest, linePoints, nextVaccines, series, sortMeasures, splitByDate } from '../../services/models/saude.js';
+import { MEASURES, appointments, average, bmi, buildHealthAgenda, careInfo, cycleStats, dialNumber, lastDays, latest, linePoints, nextVaccines, series, sortMeasures, splitByDate } from '../../services/models/saude.js';
 import { renderSaudeSection, renderTrackerSection } from '../saude.js';
 import { byId, field, input, num, openForm, select, val } from '../formKit.js';
-import { careStatus, renderVidaHeader } from '../vidaShell.js';
+import { caresOf, lateCares, renderVidaHeader } from '../vidaShell.js';
 
 const DEFAULTS = { consults: [], exams: [], vaccines: [], cycles: [], cycleOn: false, emergency: {} };
 const view = () => modView('saude', DEFAULTS);
@@ -281,7 +281,7 @@ function renderCycle(d, today) {
   return block('ciclo', 'Ciclo menstrual', s.day ? `dia ${s.day}` : 'sem registro', `
     <div class="between" style="gap:8px">
       <span class="small">${range ? `Próxima: entre <b>${range.replace(' a ', '</b> e <b>')}</b>` : s.avg ? 'Sem estimativa agora' : 'Com dois inícios aparece uma estimativa'}</span>
-      <button type="button" class="btn btn-sm btn-primary" style="flex-shrink:0" data-action="saude-cycle-today">${open ? 'Terminou hoje' : 'Começou hoje'}</button>
+      <button type="button" class="btn btn-sm" style="flex-shrink:0" data-action="saude-cycle-today">${open ? 'Terminou hoje' : 'Começou hoje'}</button>
     </div>
     ${range ? `<p class="tiny muted">Estimativa pela média de ${s.avg} dias. Não serve como método contraceptivo.</p>` : ''}
     ${listOf('ciclo', list.map((c) => row('saude-cycle', c.id, `${fmtShortDate(c.start)}${c.end ? ` a ${fmtShortDate(c.end)}` : ''}`, esc(c.symptoms || ''), c.end ? plural(daysBetween(c.start, c.end) + 1, 'dia', 'dias') : '')), 3)}
@@ -318,7 +318,7 @@ function renderEmergency(d) {
   const filled = e.blood || e.allergies || e.info || e.contact || tel;
   return block('emergencia', 'Emergência', filled ? dots([esc(e.blood || ''), e.allergies ? 'alergias' : '', esc(e.contact || '')]) || 'preenchido' : 'preencher', `
     ${filled ? `<div class="card col" style="gap:8px">${line('Tipo sanguíneo', e.blood)}${line('Alergias', e.allergies)}${line('Outras informações', e.info)}${line('Contato', dots([e.contact, e.phone]))}</div>` : ''}
-    ${tel ? `<a class="btn btn-primary" href="tel:${tel}">Ligar para ${esc(e.contact || e.phone)}</a>` : ''}
+    ${tel ? `<a class="btn btn-cyan" href="tel:${tel}">Ligar para ${esc(e.contact || e.phone)}</a>` : ''}
     <div><button type="button" class="btn btn-sm btn-ghost" data-action="saude-emergency">${filled ? 'Editar' : 'Preencher'}</button></div>`);
 }
 
@@ -357,8 +357,7 @@ export const saudeModule = {
     const today = todayISO();
     const d = view();
     return `
-      <section class="panel sd-head">${renderVidaHeader('saude', { pencil: false })}</section>
-      ${renderSaudeSection()}
+      ${renderSaudeSection(renderVidaHeader('saude', { pencil: false }))}
       ${renderWaterSleep(today)}
       ${renderTrackerSection()}
       <section class="panel" id="sd-records">
@@ -373,10 +372,13 @@ export const saudeModule = {
   },
 
   status: () => {
-    const c = careStatus();
+    const today = todayISO();
+    const meds = (state.healthGroups || []).flatMap((g) => g.items || []);
+    const taken = meds.filter((i) => i.taken).length;
+    const due = caresOf('saude').filter((r) => careInfo(r, today).due).length;
     return {
-      text: c.meds ? (c.medsTaken === c.meds ? 'Remédios em dia' : `${c.medsTaken} de ${plural(c.meds, 'remédio', 'remédios')}`) : 'Remédios, exames',
-      badge: c.late.filter((r) => r.history?.length && daysBetween(r.history.at(-1), todayISO()) > r.intervalDays).length
+      text: taken < meds.length ? `${taken} de ${plural(meds.length, 'remédio', 'remédios')}` : due ? plural(due, 'cuidado hoje', 'cuidados hoje') : meds.length ? 'Remédios em dia' : 'Remédios, exames',
+      badge: lateCares('saude')
     };
   },
 

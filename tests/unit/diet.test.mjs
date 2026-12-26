@@ -94,3 +94,18 @@ test('migração do weekPlan antigo e lista de compras por pessoas', () => {
   assert.equal(aveia(one), 40);
   assert.equal(aveia(two), 80);
 });
+
+test('compras: ingrediente escrito à mão segue porções e pessoas e soma repetidos', () => {
+  const dish = (id, servings, ingredients) => ({ id, name: id, category: 'prato', servings, ingredients });
+  const state = { diet: {
+    portionScale: 1, meals: [{ id: 'a', slotKey: 'almoco' }, { id: 'b', slotKey: 'jantar' }],
+    combos: [
+      dish('torta', 4, [{ name: 'Zimbro', qty: 2, unit: 'colher' }, { name: 'Louro', qty: '', unit: 'a gosto' }]),
+      dish('caldo', 1, [{ name: 'zimbro', qty: '1,5', unit: 'colher' }, { name: 'Zimbro', qty: 30, unit: 'g' }])
+    ],
+    plan: { Seg: { slots: { almoco: { dishId: 'torta', portion: 1 }, jantar: { dishId: 'caldo', portion: 1 } } }, Ter: { slots: { almoco: { dishId: 'torta', portion: 2 } } } }
+  } };
+  const list = (days, people) => Object.fromEntries(M.shoppingFromPlan(state, days, people).flatMap((g) => g.items).map((i) => [i.name, i.label]));
+  assert.deepEqual(list(['Seg'], 1), { Louro: 'a gosto', Zimbro: '2 colher + 30 g' });
+  assert.deepEqual(list(['Seg', 'Ter'], 2), { Louro: 'a gosto', Zimbro: '6 colher + 60 g' });
+});

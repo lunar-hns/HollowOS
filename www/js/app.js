@@ -583,6 +583,14 @@ function restoreFocus(container, snap) {
 
 const MORPH_TABS = new Set(['01', '02', '03', '06', '07', '08']);
 
+/** Uma tela com dado torto mostra um aviso no lugar dela; a navegação continua de pé. */
+function tabHtml(renderTab) {
+  try { return renderTab(); } catch (err) {
+    logError('app.js:tab', err);
+    return '<section class="panel"><p class="small muted mb-3">Esta tela tem um dado que não deu para ler. O resto do app continua funcionando.</p><button type="button" class="btn btn-sm btn-primary" data-action="switch-tab" data-tab="01">Ir para Hoje</button></section>';
+  }
+}
+
 export function render() {
   closeAllSwipes(false);
   renderNav();
@@ -614,8 +622,8 @@ export function render() {
     const dirtyFields = isSameTab ? captureDirtyFields(main) : [];
     // Mesma tela: reconcilia (só o que mudou). Treino e Cadernos anexam eventos direto nos
     // elementos (editor, arrastar exercícios), então continuam sendo recriados por inteiro.
-    if (isSameTab && MORPH_TABS.has(state.activeTab)) morphInnerHTML(main, renderGroupSwitcher() + renderTab());
-    else main.innerHTML = renderGroupSwitcher() + renderTab();
+    if (isSameTab && MORPH_TABS.has(state.activeTab)) morphInnerHTML(main, renderGroupSwitcher() + tabHtml(renderTab));
+    else main.innerHTML = renderGroupSwitcher() + tabHtml(renderTab);
     restoreDirtyFields(main, dirtyFields);
     restoreFocus(main, focusSnap);
     hydrateVisibleExerciseGifs(main);
@@ -1535,6 +1543,8 @@ document.addEventListener('click', (event) => {
   }
 
   const act = el.dataset.action;
+  // Abrir as notícias de hoje já conta como lidas (senão o dia nunca fecharia em 100%).
+  if (el.dataset.sub === 'noticias') state.news.lastReadDate = todayISO();
   if (GLOBAL_CLICK_ACTIONS[act]) {
     GLOBAL_CLICK_ACTIONS[act](el);
     return;

@@ -47,7 +47,7 @@ function renderToday(c, today) {
       ${focus.length < MAX_FOCUS ? `
         <div class="row">
           <input class="input flex-1" id="car-f" maxlength="90" placeholder="${focus.length ? 'Mais um foco' : 'O que importa hoje?'}" aria-label="Novo foco de hoje" autocomplete="off" enterkeyhint="done">
-          <button type="button" class="btn btn-primary car-plus" id="car-f-add" data-action="carreira-foco-add" aria-label="Adicionar foco">${icon('plus', 16)}</button>
+          <button type="button" class="btn car-plus" id="car-f-add" data-action="carreira-foco-add" aria-label="Adicionar foco">${icon('plus', 16)}</button>
         </div>` : ''}
       ${left.length ? `<button type="button" class="btn btn-ghost car-wide" data-action="carreira-foco-trazer">Trazer ${left.length === 1 ? 'o que ficou' : `os ${left.length} que ficaram`} de ${fmtShortDate(c.focus.date)}</button>` : ''}
       ${c.counters.map((k) => {

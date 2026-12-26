@@ -230,6 +230,17 @@ export function dayFilled(state, day) {
   return { filled: list.filter((m) => m.dish || m.free).length, total: list.length };
 }
 
+const numOf = (v) => Number(String(v ?? '').trim().replace(',', '.'));
+/** Soma de um ingrediente escrito à mão: { unidade: total } vira "3 un + 200 g"; sem número, o texto original. */
+function looseLabel(units, texts) {
+  const parts = [...units].map(([unit, n]) => {
+    const whole = /^(g|gr|ml)$/i.test(unit);
+    const qty = whole ? Math.ceil(n - 1e-6) : Math.ceil(n * 2 - 1e-6) / 2; // meia unidade é o menor que se compra
+    return `${String(qty).replace('.', ',')} ${unit}`.trim();
+  });
+  return (parts.length ? parts : [...texts]).join(' + ');
+}
+
 /**
  * Lista de compras dos dias dados, para `people` pessoas: agrega por alimento.
  * Retorna [{ aisle, items: [{ foodId, name, amount, label }] }] ordenado por seção.
@@ -244,7 +255,15 @@ export function shoppingFromPlan(state, days = WEEK_DAYS, people = 1) {
       (dish.ingredients || []).forEach((ing) => {
         const r = resolveIngredient(ing);
         if (r.foodId) totals.set(r.foodId, (totals.get(r.foodId) || 0) + r.amount * k);
-        else if (r.name) loose.set(r.name, r.label);
+        else if (r.name) {
+          const key = r.name.toLowerCase();
+          if (!loose.has(key)) loose.set(key, { name: r.name, units: new Map(), texts: new Set() });
+          const box = loose.get(key);
+          const unit = String(ing.unit || '').trim();
+          const qty = numOf(ing.qty);
+          if (qty > 0) box.units.set(unit, (box.units.get(unit) || 0) + qty * k);
+          else if (r.label) box.texts.add(r.label);
+        }
       });
     });
   });
@@ -256,7 +275,7 @@ export function shoppingFromPlan(state, days = WEEK_DAYS, people = 1) {
     list.push({ foodId, name: food.n, amount: rounded, label: formatAmount(food, rounded) });
     byAisle.set(food.aisle, list);
   });
-  if (loose.size) byAisle.set('Outros', [...loose.entries()].map(([name, label]) => ({ foodId: '', name, amount: 0, label })));
+  if (loose.size) byAisle.set('Outros', [...loose.values()].map(({ name, units, texts }) => ({ foodId: '', name, amount: 0, label: looseLabel(units, texts) })));
   return [...byAisle.entries()]
     .map(([aisle, items]) => ({ aisle, items: items.sort((a, b) => a.name.localeCompare(b.name, 'pt')) }))
     .sort((a, b) => a.aisle.localeCompare(b.aisle, 'pt'));

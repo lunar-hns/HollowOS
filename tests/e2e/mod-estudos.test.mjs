@@ -159,3 +159,25 @@ test('cursos: desejo vira curso, leitura marcada, e apagar matéria não perde o
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('semana: escolher curso, folga e automático muda os estudos de hoje na tela inicial', async () => {
+  const { ctx, page, errors, go, fits, block, item } = await open();
+  const day = await page.evaluate(async () => {
+    const S = (await import('./js/state.js')).state;
+    S.courses = [{ id: 'c1', name: 'Inglês', subjects: [] }, { id: 'c2', name: 'Curso <b>muito</b> comprido de história contemporânea do Brasil', subjects: [] }];
+    return (await import('./js/utils.js')).todayDayPT();
+  });
+  await go('03');
+  await block('Semana');
+  const sel = `[data-action="study-sched-course"][data-day="${day}"]`;
+  await page.selectOption(sel, 'c2');
+  assert.match((await item('study')).title, /comprido/);
+  assert.equal(await fits(), true);
+  await page.selectOption(sel, 'off');
+  assert.equal(await item('study'), undefined, 'folga não cobra');
+  await page.selectOption(sel, '');
+  assert.equal((await item('study')).title, 'Inglês');
+  assert.equal(await page.locator('.est-block', { hasText: 'Semana' }).getAttribute('open') !== null, true, 'o bloco continua aberto');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

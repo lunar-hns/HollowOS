@@ -122,7 +122,11 @@ function setBackgroundInert(on) {
 function focusIntoModal(box, preferInput) {
   const target = (preferInput && box.querySelector('input:not([type="hidden"]):not([type="file"]), textarea, select'))
     || box.querySelector('.modal-title');
-  if (target) setTimeout(() => target.focus({ preventScroll: true }), 60);
+  // Quem já tocou em outro campo não perde o foco (e o texto) para o primeiro.
+  if (target) setTimeout(() => {
+    const cur = document.activeElement;
+    if (!(cur && box.contains(cur) && cur.matches('input, select, textarea'))) target.focus({ preventScroll: true });
+  }, 60);
 }
 
 /** Mantém o Tab circulando dentro do modal (fallback para navegadores sem `inert`). */

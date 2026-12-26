@@ -5,10 +5,11 @@
  * episódio, pagar conta). Com o lápis, aparecem os controles para editar, mover e apagar.
  */
 import { state } from '../state.js';
-import { esc, todayISO, diffDaysFromToday } from '../utils.js';
+import { esc, plural, todayISO } from '../utils.js';
 import { icon } from '../icons.js';
 import { calcCurrentStreak } from './dados.js';
 import { isHidden } from '../services/registry.js';
+import { daysBetween } from '../services/lifeModel.js';
 
 /** Botões da Vida, em grupos. Módulos (docs/MODULOS.md) e telas antigas convivem na mesma grade. */
 export const VIDA_GROUPS = [
@@ -56,18 +57,20 @@ export const vidaEdit = () => !!state.ui.vidaEditMode;
 /** Ações de deslizar/menu só existem no modo edição. */
 export const editOnly = (actions) => (vidaEdit() ? actions : []);
 
-/* ---------- cuidados ---------- */
-export function careStatus() {
-  const today = todayISO();
-  const meds = (state.healthGroups || []).flatMap((g) => g.items || []);
-  const medsTaken = meds.filter((i) => i.taken).length;
-  const nextMed = meds.filter((i) => !i.taken).sort((a, b) => String(a.timeHint || '99').localeCompare(String(b.timeHint || '99')))[0] || null;
-  const late = (state.radar || []).filter((r) => {
-    const last = r.history?.length ? r.history[r.history.length - 1] : null;
-    return last !== today && diffDaysFromToday(last) >= r.intervalDays;
-  });
-  return { meds: meds.length, medsTaken, nextMed, late, pending: (meds.length - medsTaken) + late.length };
+/* ---------- cuidados com intervalo (state.radar) ---------- */
+/** Cada cuidado mora numa seção só; categoria desconhecida ou seção escondida cai em Saúde. */
+const CARE_HOMES = [['Beleza', 'autocuidado'], ['Casa', 'casa'], ['Pets', 'pet']];
+export function careHome(care) {
+  const home = CARE_HOMES.find(([category]) => category === care.category)?.[1];
+  return home && !isHidden(home) ? home : 'saude';
 }
+export const caresOf = (sub) => (state.radar || []).filter((r) => careHome(r) === sub);
+
+/** Cuidados que passaram do prazo: o número no botão da seção. */
+export const lateCares = (sub) => caresOf(sub).filter((r) => {
+  const last = r.history?.at(-1);
+  return last && daysBetween(last, todayISO()) > r.intervalDays;
+}).length;
 
 /* ---------- cabeçalho das seções ---------- */
 export function renderVidaHeader(sub, { pencil = true, actions = '' } = {}) {
@@ -91,12 +94,13 @@ export function renderVidaHeader(sub, { pencil = true, actions = '' } = {}) {
 export function renderVidaHub(status = {}) {
   const today = todayISO();
   const mantra = (state.vida.selfKnowledge || []).find((b) => b.kind === 'mantra');
+  const streak = calcCurrentStreak();
   const events = (state.vida.events || []).filter((e) => e.status !== 'Feito').length;
   const news = state.news?.todayBrief?.date === today ? (state.news.todayBrief.feedItems || []).length : 0;
   const all = {
     eventos: { text: events ? `${events} ${events === 1 ? 'plano' : 'planos'}` : 'Planejar algo' },
     noticias: { text: news ? `${news} de hoje` : 'Atualizar' },
-    dados: { text: `Sequência de ${calcCurrentStreak()}d` },
+    dados: { text: streak ? plural(streak, 'dia seguido', 'dias seguidos') : 'Seu histórico' },
     ...status
   };
   const editing = vidaEdit();

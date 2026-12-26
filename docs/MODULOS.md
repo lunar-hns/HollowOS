@@ -28,8 +28,8 @@ export const casaModule = {
 };
 ```
 
-- **`today`** alimenta a tela inicial e os 100% do dia. Traga **no máximo 3 itens**, agrupados: "Skincare da noite" com `sub: '1/4'`, `part: 0.25`, `open: true` (o toque abre a página), nunca 4 linhas. `open: false` = o toque marca na hora via `toggle`. Item feito continua na lista com `done: true`. Só entra o que a pessoa **cadastrou ou ligou** e é mesmo de hoje; dados vazios = lista vazia.
-- **`agenda`**: tudo que tem data. `remind: true` avisa na véspera e no dia. Atrasado pode vir com data passada só se ainda exige ação.
+- **`today`** alimenta a tela inicial e os 100% do dia. Traga **no máximo 3 itens**, agrupados: "Skincare da noite" com `sub: '1/4'`, `part: 0.25`, `open: true` (o toque abre a página), nunca 4 linhas. `open: false` = o toque marca na hora via `toggle`. Item feito continua na lista com `done: true`. Opcionais: `tab: '03'` leva a outra aba em vez da Vida, `late: true` sobe o item, `time: 'HH:MM'` ordena. Só entra o que a pessoa **cadastrou ou ligou** e é mesmo de hoje; dados vazios = lista vazia.
+- **`agenda`**: tudo que tem data. `remind: true` avisa na véspera e no dia; `kind: 'conta'` obedece ao interruptor de Contas. Atrasado pode vir com data passada só se ainda exige ação.
 - Nomes de ação começam com o id do módulo (`casa-…`). O roteador chama `actions[act](el, render)`.
 - `render` precisa ser rápido e puro: **não altera o estado**.
 

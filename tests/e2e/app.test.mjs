@@ -176,7 +176,7 @@ test('Configurações: cópias de segurança, registro de erros e músicas offli
   await openTab('som');
   await page.waitForFunction(() => (document.getElementById('music-offline-status')?.textContent || '').includes(' de '));
   await page.click('[data-action="music-offline-download"]');
-  await page.waitForFunction(() => (document.getElementById('music-offline-status')?.textContent || '').startsWith('Músicas offline: 12 de 12'), null, { timeout: 60000 });
+  await page.waitForFunction(() => (document.getElementById('music-offline-status')?.textContent || '').startsWith('Músicas no aparelho: 12 de 12'), null, { timeout: 60000 });
   await ctx.close();
 });
 

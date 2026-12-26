@@ -1,15 +1,17 @@
 /** Remédios (state.healthGroups) e cuidados com intervalo (state.radar): listas, formulários e marcações. */
 import { state, saveState } from '../state.js';
-import { uid, esc, todayISO, nowHHMM, plural, dispatchAction } from '../utils.js';
+import { uid, esc, todayISO, nowHHMM, plural, dispatchAction, toast } from '../utils.js';
 import { reflectSyncToTasks } from '../services/sync.js';
 import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
 import { renderSwipeRow } from '../services/swipe.js';
 import { careInfo, logDose, newStock, stockInfo } from '../services/models/saude.js';
 import { countdownLabel } from '../services/lifeModel.js';
+import { lastDone, withLast } from '../services/models/autocuidado.js';
+import { caresOf } from './vidaShell.js';
 import { addBtn, byId, empty, field, input, num, openForm, select, val } from './formKit.js';
 
-const CARE_CATEGORIES = ['Beleza', 'Casa', 'Pets', 'Geral'];
+const CARE_PLACES = [['Saúde', 'Geral'], ['Autocuidado', 'Beleza'], ['Casa', 'Casa'], ['Pet', 'Pets']]; // rótulo e categoria guardada
 const dec = (n) => String(n).replace('.', ',');
 
 /** Botão de marcar com alvo de toque grande; o resto da linha abre para editar. */
@@ -37,11 +39,13 @@ function medRow(group, item, today) {
   });
 }
 
-export function renderSaudeSection() {
+/** `header`: o título da página, junto do primeiro bloco. */
+export function renderSaudeSection(header = '') {
   const today = todayISO();
   const groups = state.healthGroups;
   return `
     <section class="panel" id="sd-meds">
+      ${header}
       <div class="between mb-3"><div class="sec-title">Remédios de hoje</div>${groups.length ? addBtn('med-add', 'Remédio') : ''}</div>
       <div class="col" style="gap:12px">
         ${groups.map((g) => `
@@ -67,17 +71,16 @@ function careRow(entry, info) {
     cls: info.done ? 'is-done' : '',
     surfaceAttrs: `data-action="radar-edit" data-id="${esc(entry.id)}" role="button" tabindex="0"`,
     titleHtml: esc(entry.name),
-    metaHtml: [status, entry.intervalDays === 1 ? 'todo dia' : `a cada ${Number(entry.intervalDays)} dias`, esc(entry.category || '')].filter(Boolean).join('<span class="meta-sep">·</span>'),
+    metaHtml: [status, entry.intervalDays === 1 ? 'todo dia' : `a cada ${Number(entry.intervalDays)} dias`].filter(Boolean).join('<span class="meta-sep">·</span>'),
     trailingHtml: checkBtn(`data-action="radar-toggle" data-id="${esc(entry.id)}"`, info.done, `Fiz ${entry.name}`),
     rightSwipe: { label: info.done ? 'Desfazer' : 'Feito', ico: 'check', tone: 'accent', action: 'radar-toggle', attrs: { id: entry.id } }
   });
 }
 
+/** Só o que não é de Autocuidado, Casa ou Pet (veja careHome). */
 export function renderTrackerSection() {
   const today = todayISO();
-  const cats = ['Todos', ...CARE_CATEGORIES.filter((c) => state.radar.some((r) => r.category === c))];
-  const filter = cats.includes(state.ui.radarFilter) ? state.ui.radarFilter : 'Todos';
-  const rows = state.radar.filter((r) => filter === 'Todos' || r.category === filter)
+  const rows = caresOf('saude')
     .map((entry) => ({ entry, info: careInfo(entry, today) }))
     .sort((a, b) => a.info.left - b.info.left);
   const now = rows.filter(({ info }) => info.done || info.left <= 1);
@@ -85,12 +88,7 @@ export function renderTrackerSection() {
   const list = (l) => `<div class="list-stack">${l.map(({ entry, info }) => careRow(entry, info)).join('')}</div>`;
   return `
     <section class="panel" id="sd-care">
-      <div class="between mb-3"><div class="sec-title">Cuidados</div>${state.radar.length ? addBtn('radar-add', 'Cuidado') : ''}</div>
-      ${cats.length > 2 ? `
-        <div class="notes-tags-strip mb-3">
-          ${cats.map((c) => `<button type="button" class="notes-tag-pill ${filter === c ? 'active' : ''}" data-action="radar-filter" data-cat="${c}" aria-pressed="${filter === c}">${c}</button>`).join('')}
-        </div>` : ''}
-      ${rows.length ? '' : empty('Nenhum cuidado', 'Trocar o lençol, cortar o cabelo, limpar o filtro.', 'radar-add', 'Cuidado')}
+      <div class="between ${rows.length ? 'mb-3' : ''}"><div class="sec-title">Cuidados</div><button type="button" class="btn btn-sm btn-ghost" data-action="radar-add">+ Cuidado</button></div>
       ${now.length ? list(now) : rows.length ? '<p class="small muted">Tudo em dia.</p>' : ''}
       ${later.length ? `
         <details class="vida-details mt-2" id="sd-care-later">
@@ -184,25 +182,34 @@ function openHealthItemForm(group, item, render) {
   byId('fm-gr').onchange = () => { byId('fm-gn').classList.toggle('hidden', !!val('fm-gr')); if (!val('fm-gr')) byId('fm-gn').focus(); };
 }
 
-function openRadarForm(entry, render) {
+/** O mesmo formulário em Saúde, Autocuidado, Casa e Pet: "Fica em" decide a seção. */
+export function openRadarForm(entry, render) {
   const id = entry?.id || uid('rad');
+  const today = todayISO();
+  const home = CARE_PLACES.find(([, category]) => category === entry?.category)?.[0] || 'Saúde';
+  let moved = '';
   openForm({
     title: entry ? 'Editar cuidado' : 'Novo cuidado',
     body: `
-      ${field('O que fazer', input('frd-nm', entry?.name, 'placeholder="Ex: Trocar o lençol"'))}
+      ${field('O que fazer', input('frd-nm', entry?.name, 'maxlength="60" placeholder="Ex: Trocar o lençol"'))}
       <div class="grid-2">
         ${field('A cada quantos dias', input('frd-int', entry?.intervalDays || 7, 'type="number" min="1" inputmode="numeric"'))}
-        ${field('Categoria', select('frd-cat', CARE_CATEGORIES, entry?.category || 'Geral'))}
+        ${field('Fica em', select('frd-cat', CARE_PLACES.map(([label]) => label), home))}
       </div>
+      ${field('Última vez (opcional)', input('frd-l', lastDone(entry || {}), `type="date" max="${today}"`), !state.routines.length)}
       ${routineField('frd-rt')}`,
-    list: entry ? state.radar : [], item: entry, render,
+    list: entry ? state.radar : { unshift: (x) => state.radar.push(x) }, item: entry,
+    render: () => { render(); if (moved) toast(`Fica em ${moved}`); },
     read: () => {
       const name = val('frd-nm');
       if (!name) return 'Diga o que é para fazer.';
-      const data = { name, category: val('frd-cat'), intervalDays: Math.max(1, Math.round(num('frd-int')) || 7) };
-      if (!entry) state.radar.push({ id, ...data, history: [] });
+      const place = val('frd-cat');
+      // Sem trocar de lugar, a categoria original fica como está (mesmo que o app não a conheça).
+      const category = entry && place === home ? entry.category : CARE_PLACES.find(([label]) => label === place)[1];
+      const data = { name, category, intervalDays: Math.max(1, Math.round(num('frd-int')) || 7), history: withLast(entry?.history, val('frd-l')) };
+      if (place !== home) moved = place;
       linkItemToRoutine(val('frd-rt'), { syncType: 'radar', syncTargetId: id, title: name, durationSec: 300, essential: false });
-      return data;
+      return entry ? data : { id, ...data };
     }
   });
 }
@@ -230,10 +237,6 @@ const CLICK_ACTIONS = {
     const group = findHealthGroup(el.dataset.gid);
     const item = group?.items.find(entry => entry.id === el.dataset.id);
     if (item) openHealthItemForm(group, item, render);
-  },
-  'radar-filter': (el, render) => {
-    state.ui.radarFilter = el.dataset.cat;
-    render();
   },
   'radar-toggle': (el, render) => {
     const entry = state.radar.find(item => item.id === el.dataset.id);

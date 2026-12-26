@@ -50,7 +50,7 @@ export function renderBemEstar() {
       ${d.energy && d.energy <= 2 && !state.ui.lowBattery ? `
         <div class="card between mb-3" style="gap:10px">
           <span class="small flex-1">Dia de pouca energia. O modo Lite deixa só o essencial.</span>
-          <button type="button" class="btn btn-sm btn-primary" data-action="toggle-low-battery">Ligar Lite</button>
+          <button type="button" class="btn btn-sm" data-action="toggle-low-battery">Ligar Lite</button>
         </div>` : ''}
 
       <div class="label">Movimento de hoje</div>
@@ -62,7 +62,7 @@ export function renderBemEstar() {
         </div>
       </div>
 
-      <div class="between mb-2"><div class="label mb-0">Hábitos</div>${addBtn('habit-edit', 'Hábito')}</div>
+      <div class="between mb-2"><div class="label mb-0">Hábitos</div>${habitList().length ? addBtn('habit-edit', 'Hábito') : ''}</div>
       <div class="list-stack mb-3">
         ${habitList().map((h) => {
           const on = d.habits.includes(h.id);
@@ -94,7 +94,7 @@ export function renderBemEstar() {
           <div class="wl-week" aria-hidden="true">${w.days.map((x) => `<span><i style="height:${x.energy * 20}%"></i><b>${weekday(x.iso)}</b></span>`).join('')}</div>
         </div>
       </div>
-      <p class="tiny muted mt-3">Referências gerais para adultos: OMS (movimento e força) e pelo menos 7 h de sono. Este registro não faz diagnóstico nem substitui o acompanhamento de um profissional.</p>
+      <p class="tiny muted mt-3">Metas gerais para adultos (OMS). Não substituem um profissional.</p>
     </section>`;
 }
 

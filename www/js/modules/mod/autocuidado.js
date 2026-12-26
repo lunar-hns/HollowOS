@@ -16,7 +16,8 @@ import {
   productExpires, skinSummary, sortCares, toggleCare, turnProgress, withLast
 } from '../../services/models/autocuidado.js';
 import { field, input, num, openForm, select, val } from '../formKit.js';
-import { renderVidaHeader } from '../vidaShell.js';
+import { openRadarForm } from '../saude.js';
+import { caresOf, lateCares, renderVidaHeader } from '../vidaShell.js';
 
 const ID = 'autocuidado';
 const DEFAULTS = { steps: [], log: {}, skin: {}, cares: [], products: [] };
@@ -31,8 +32,7 @@ const WASH = HAIR[0];
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const isHair = (c) => c.kind === 'cabelo' || (!c.kind && /cabelo/.test(norm(c.name)) && !/cort/.test(norm(c.name)));
 const isWash = (c) => /lavar.*cabelo/.test(norm(c.name));
-const radarOf = (category) => (state.radar || []).filter((r) => r.category === category);
-const allCares = () => [...view().cares, ...radarOf('Beleza')];
+const allCares = () => [...view().cares, ...caresOf(ID)];
 
 /* ---------- peças usadas também pelo Pet ---------- */
 /** Botão de marcar com área de toque de 44 px. */
@@ -81,18 +81,6 @@ export function feedback(on, render) {
   playSfx(on ? 'check' : 'uncheck');
   saveState();
   render();
-}
-
-export function openRadarForm(item, render) {
-  openForm({
-    title: 'Editar cuidado',
-    body: `
-      ${field('Nome', input('ac-n', item.name, 'maxlength="60"'))}
-      ${field('A cada quantos dias', input('ac-e', item.intervalDays, 'type="number" min="1" inputmode="numeric"'))}
-      ${field('Última vez (opcional)', input('ac-l', lastDone(item), `type="date" max="${todayISO()}"`), true)}`,
-    list: state.radar, item, render,
-    read: () => (val('ac-n') ? { name: val('ac-n'), intervalDays: Math.max(1, Math.round(num('ac-e'))), history: withLast(item.history, val('ac-l')) } : 'Dê um nome.')
-  });
 }
 
 /* ---------- página ---------- */
@@ -294,9 +282,10 @@ export const autocuidadoModule = {
     const d = view();
     const turn = currentTurn(new Date().getHours());
     const p = turnProgress(d.steps, d.log, turn, today);
-    if (p.total && p.done < p.total) return { text: `${TURNS[turn].label} ${p.done}/${p.total}` };
+    const badge = lateCares(ID);
+    if (p.total && p.done < p.total) return { text: `${TURNS[turn].label} ${p.done}/${p.total}`, badge };
     const due = allCares().filter((c) => careState(c, today).due).length;
-    if (due) return { text: plural(due, 'cuidado hoje', 'cuidados hoje') };
+    if (due) return { text: plural(due, 'cuidado hoje', 'cuidados hoje'), badge };
     return { text: d.steps.length ? 'Em dia' : 'Montar rotina' };
   },
   today: (iso) => {

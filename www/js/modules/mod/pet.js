@@ -4,14 +4,15 @@ import { compressImageFileToDataUrl, esc, fmtFullDateBR, fmtShortDate, money, pl
 import { icon } from '../../icons.js';
 import { modData, modView } from '../../services/registry.js';
 import { countdownLabel, daysBetween } from '../../services/lifeModel.js';
-import { activeOn, addMonths, careState, sortCares } from '../../services/models/autocuidado.js';
+import { activeOn, addMonths, careState, caresToday, sortCares } from '../../services/models/autocuidado.js';
 import {
   CARE_MODELS, HEALTH_TYPES, SPECIES, careCount, healthTitle, petAge, petBirthday, petPending, petProgress,
   petSpending, repeatHealth, sortWeights, stepCare, weightPoints
 } from '../../services/models/pet.js';
 import { byId, empty, field, input, num, openForm, select, val } from '../formKit.js';
-import { renderVidaHeader } from '../vidaShell.js';
-import { appendTo, checkBtn, daysField, feedback, openRadarForm, readDays, renderCareRow, toggleRadar } from './autocuidado.js';
+import { openRadarForm } from '../saude.js';
+import { caresOf, lateCares, renderVidaHeader } from '../vidaShell.js';
+import { appendTo, checkBtn, daysField, feedback, readDays, renderCareRow, toggleRadar } from './autocuidado.js';
 
 const ID = 'pet';
 const DEFAULTS = { pets: [] };
@@ -27,7 +28,6 @@ function current() {
   return p;
 }
 const kg = (n) => `${String(Math.round(Number(n) * 100) / 100).replace('.', ',')} kg`;
-const oldRadar = () => (state.radar || []).filter((r) => r.category === 'Pets');
 
 function moneyEntries() {
   const m = state.vida.money;
@@ -95,7 +95,7 @@ function renderHealth(p, today) {
       <button type="button" class="habit-row-main" data-action="pet-health-edit" data-id="${esc(rec.id)}" aria-label="Editar ${esc(healthTitle(rec))}">
         <span style="min-width:0"><span class="small bold ac-name">${esc(healthTitle(rec))}</span><span class="tiny ${date < today ? 'amber' : 'muted'}">${fmtFullDateBR(date)} · ${countdownLabel(daysBetween(today, date))}</span></span>
       </button>
-      ${daysBetween(today, date) <= 7 ? `<button type="button" class="btn btn-sm btn-primary" data-action="pet-health-done" data-id="${esc(rec.id)}" aria-label="${esc(healthTitle(rec))} feito hoje">Fiz hoje</button>` : ''}
+      ${daysBetween(today, date) <= 7 ? `<button type="button" class="btn btn-sm" data-action="pet-health-done" data-id="${esc(rec.id)}" aria-label="${esc(healthTitle(rec))} feito hoje">Fiz hoje</button>` : ''}
     </div>`;
   const list = (l) => `<div class="list-stack">${l.map((h) => row('pet-health-edit', h.id, esc(healthTitle(h)), fmtFullDateBR(h.date))).join('')}</div>`;
   return {
@@ -168,19 +168,25 @@ function renderSheet(p) {
     </div>`);
 }
 
-function renderOld(today) {
-  const list = sortCares(oldRadar(), today);
-  if (!list.length) return '';
-  const due = list.filter((c) => careState(c, today).due).length;
-  return details('old', 'Cuidados de todos', due ? `${due} para hoje` : 'em dia', `<div class="list-stack">${list.map((c) => renderCareRow(c, today, ID)).join('')}</div>`);
+/** Cuidados de state.radar, que valem para todos os animais: { due (hoje, à vista), next (fechados) }. */
+function renderShared(today) {
+  const list = sortCares(caresOf(ID), today);
+  const now = caresToday(list, today);
+  const later = list.filter((c) => !now.includes(c));
+  const rows = (l) => `<div class="list-stack">${l.map((c) => renderCareRow(c, today, ID)).join('')}</div>`;
+  return {
+    due: now.length ? `<div class="label">Para todos</div><div class="mb-3">${rows(now)}</div>` : '',
+    next: later.length ? details('old', 'Próximos cuidados', `${esc(later[0].name)} ${countdownLabel(careState(later[0], today).left)}`, rows(later)) : ''
+  };
 }
 
 function render() {
   const today = todayISO();
   const all = pets();
   const p = pick(all);
+  const shared = renderShared(today);
   if (!p) {
-    return `<section class="panel">${renderVidaHeader(ID, { pencil: false })}${empty('Nenhum pet por aqui', 'Só o nome já basta.', 'pet-add', 'Pet')}<div class="mt-3">${renderOld(today)}</div></section>`;
+    return `<section class="panel">${renderVidaHeader(ID, { pencil: false })}${empty('Nenhum pet por aqui', 'Só o nome já basta.', 'pet-add', 'Pet')}<div class="mt-3">${shared.due}${shared.next}</div></section>`;
   }
   const weight = sortWeights(p).pop();
   const health = renderHealth(p, today);
@@ -203,12 +209,13 @@ function render() {
       </button>
       ${health.top}
       ${renderToday(p, today)}
+      ${shared.due}
       ${health.block}
       ${renderWeight(p)}
       ${renderSpending(p, all.length === 1, today)}
       ${renderDiary(p)}
       ${renderSheet(p)}
-      ${renderOld(today)}
+      ${shared.next}
     </section>`;
 }
 
@@ -353,10 +360,10 @@ export const petModule = {
   status: () => {
     const today = todayISO();
     const all = pets();
-    if (!all.length) return { text: 'Cadastrar' };
-    const badge = all.reduce((n, p) => n + petPending(p, today).filter((x) => x.date < today).length, 0);
-    const sum = all.map((p) => petProgress(p, today)).reduce((a, b) => ({ done: a.done + b.done, total: a.total + b.total }), { done: 0, total: 0 });
-    return { text: sum.total ? `${sum.done}/${sum.total} hoje` : plural(all.length, 'pet', 'pets'), badge };
+    const shared = caresToday(caresOf(ID), today);
+    const badge = lateCares(ID) + all.reduce((n, p) => n + petPending(p, today).filter((x) => x.date < today).length, 0);
+    const sum = all.map((p) => petProgress(p, today)).reduce((a, b) => ({ done: a.done + b.done, total: a.total + b.total }), { done: shared.filter((c) => careState(c, today).done).length, total: shared.length });
+    return { text: sum.total ? `${sum.done} de ${sum.total} hoje` : all.length ? plural(all.length, 'pet', 'pets') : 'Cadastrar', badge };
   },
   /** Um item por animal; do terceiro em diante, juntos, para nunca passar de 3 linhas. */
   today: (iso) => {
@@ -400,7 +407,7 @@ export const petModule = {
     },
     'pet-care-add': add(openCareForm),
     'pet-care-edit': (el, render) => {
-      const old = oldRadar().find((r) => r.id === el.dataset.id);
+      const old = caresOf(ID).find((r) => r.id === el.dataset.id);
       if (old) return openRadarForm(old, render);
       edit('cares', openCareForm)(el, render);
     },

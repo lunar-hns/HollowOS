@@ -29,7 +29,7 @@ const QUICK_ACTIONS = [
   { id: 'foco', action: 'study-open-session', label: 'Sessão de foco', ico: 'play', tone: 'accent' },
   { id: 'mercado', action: 'shop-add', label: 'Item de mercado', ico: 'bag', tone: 'violet' },
   { id: 'evento', action: 'ev-add', label: 'Novo evento', ico: 'calendar', tone: 'cyan' },
-  { id: 'peso', action: 'bio-add', label: 'Peso', ico: 'activity', tone: 'amber' }
+  { id: 'peso', action: 'saude-measure', label: 'Peso', ico: 'activity', tone: 'amber' }
 ];
 const QUICK_MAX = 4;
 const QUICK_DEFAULT = ['tarefa', 'sono', 'agua', 'nota'];

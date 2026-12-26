@@ -132,8 +132,8 @@ export function modelChores(model, existing, today) {
 
 export function freqLabel(t) {
   if (isDaily(t)) return 'todo dia';
-  if (t.freq === 'semana') return t.days.join(', ');
-  return t.freq === 'mes' ? 'uma vez por mês' : `a cada ${t.every} dias`;
+  if (t.freq === 'semana') return t.days.filter((d) => WEEK.includes(d)).join(', ');
+  return t.freq === 'mes' ? 'uma vez por mês' : `a cada ${Number(t.every) || 1} dias`;
 }
 
 /* ---------- mercado e despensa ---------- */

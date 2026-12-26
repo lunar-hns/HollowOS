@@ -30,6 +30,7 @@ import { isStandaloneTaskActiveToday, isStandaloneTaskDoneToday } from '../servi
 import { byUrgency, dayItems, moduleItemAction, moduleItems, scoreOf, urgency } from '../services/dayPlan.js';
 import { habitsOn, toggleHabit } from '../services/habits.js';
 import { isHidden } from '../services/registry.js';
+import { careHome } from './vidaShell.js';
 import { openSleepModal, openHojeMealsModal, openStandaloneTaskModal, openRoutineModal, openMoodModal, openQuickActionsModal } from './rotinaModais.js';
 
 /* -------------------- HELPERS: TAREFAS AVULSAS / RECORRENTES (FORA DA ROTINA) -------------------- */
@@ -149,6 +150,7 @@ function getEligibleDynamicTasks(dayKey, today) {
   // Inclui tudo (mesmo se estiver em rotina), mas EXCLUI água, sono, treino e dieta (já estão no widget Hoje)
   return getTodayDynamicItems(dayKey, today).filter(
     it => it.kind !== 'workout' && it.kind !== 'meal' && !(it.kind === 'news' && isHidden('noticias'))
+      && !((it.kind === 'med' || it.kind === 'maint') && isHidden('saude'))
   );
 }
 
@@ -165,16 +167,18 @@ function renderCareAlertsStrip(pendingDynamic, nextProjectActions) {
       label: 'Saúde',
       count: medsPending.length,
       tone: 'rose',
-      attrs: `data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="cuidados"`
+      attrs: `data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="saude"`
     });
   }
   if (maintPending.length) {
+    // Todos da mesma seção: abre a seção. Espalhados: abre a lista do que falta hoje.
+    const homes = [...new Set(maintPending.map((i) => careHome(state.radar.find((r) => r.id === i.refId) || {})))];
     bubbles.push({
       ico: 'shield',
       label: 'Cuidados',
       count: maintPending.length,
       tone: 'amber',
-      attrs: `data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="cuidados"`
+      attrs: homes.length === 1 ? `data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="${homes[0]}"` : 'data-action="day-left-open"'
     });
   }
   if (studyPending.length) {
@@ -615,15 +619,15 @@ function renderTodayStrip(today) {
 
   return `
     <section class="panel panel-hero gh-widget ${full ? 'is-full' : ''}">
-      <div class="between" style="gap:8px">
-        <div class="row" style="gap:8px;min-width:0">
+      <div class="between" style="gap:8px;flex-wrap:nowrap">
+        <div class="row" style="gap:8px;min-width:0;flex-wrap:nowrap">
           ${state.profile?.avatarUrl
             ? `<img src="${esc(state.profile.avatarUrl)}" alt="" class="user-avatar-sm">`
             : ''}
           <div class="sec-title trunc-1">${userName ? `Olá, ${esc(userName)}` : 'Hoje'}</div>
           ${streak > 0 ? `<span class="badge badge-cyan">${streak}d</span>` : ''}
         </div>
-        <button type="button" class="btn btn-xs btn-primary" data-action="open-session-picker">${icon('play', 12)} Iniciar</button>
+        <button type="button" class="btn btn-xs" style="flex-shrink:0" data-action="open-session-picker">${icon('play', 12)} Iniciar</button>
       </div>
 
       <div class="gh-body">
