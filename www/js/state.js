@@ -27,6 +27,9 @@ export { createDefaultState };
 export const STORAGE_KEY = 'hollowos_v30_state';
 const LEGACY_STORAGE_KEY = 'hollowos_v26_state';
 
+/** % do dia: calculado em services/dayPlan.js, ligado por app.js (evita import circular). Fica no topo porque o carregamento já tira a foto do dia. */
+let scoreProvider = null;
+
 const saveListeners = [];
 export function onStateSaved(cb) {
   if (typeof cb === 'function') saveListeners.push(cb);
@@ -873,8 +876,6 @@ export function serializeState() {
   });
 }
 
-/** % do dia: calculado em services/dayPlan.js, ligado por app.js (evita import circular). */
-var scoreProvider = null; // var: snapshotToday() roda durante o carregamento, antes desta linha
 export function setScoreProvider(fn) { scoreProvider = fn; }
 
 /* -------------------- SNAPSHOT & PERSISTÊNCIA -------------------- */

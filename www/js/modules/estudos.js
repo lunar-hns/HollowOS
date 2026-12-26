@@ -1137,7 +1137,7 @@ function renderExamRow(e) {
   const days = daysBetween(today, e.date);
   const reviews = estView().reviews.filter((r) => r.examId === e.id);
   const when = e.done ? fmtShortDate(e.date) : `${days < 0 ? 'prazo foi' : countdownLabel(days)} · ${fmtShortDate(e.date)}${e.time ? ` às ${esc(e.time)}` : ''}`;
-  let side = '';
+  let side;
   if (e.type === 'Entrega' || days <= 0 || e.done) {
     side = `<button type="button" class="est-chk-btn" data-action="estudos-exam-done" data-id="${esc(e.id)}" aria-pressed="${!!e.done}" aria-label="Marcar ${esc(titleOfExam(e))} como feita"><span class="chk ${e.done ? 'on' : ''}" aria-hidden="true">${e.done ? '✓' : ''}</span></button>`;
   } else if (reviews.length) {

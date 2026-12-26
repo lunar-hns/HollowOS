@@ -91,7 +91,7 @@ test('datas: módulos com o mesmo id não se atropelam; escondida e desligada n�
   const mod = (id, title) => ({ id, label: id, ico: 'home', agenda: () => [{ id: '1', date: day, title, remind: true }] });
   registerModules([mod('pet', 'Vacina'), mod('casa', 'Dedetização')]);
   state.vida.events = [{ id: 'e', title: 'Prova', date: day }];
-  let list = plan();
+  const list = plan();
   assert.equal(list.length, 6);
   assert.equal(new Set(list.map((p) => p.key)).size, 6);
   state.ui.hiddenMods = ['pet', 'eventos'];
