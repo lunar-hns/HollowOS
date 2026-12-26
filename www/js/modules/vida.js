@@ -8,6 +8,7 @@ import { PLACE_KINDS, searchPlaces } from '../services/places.js';
 import { countdownLabel, daysBetween, eventDate, nextYearly } from '../services/lifeModel.js';
 import { parseReminderTime } from '../services/notifications.js';
 import { renderNoticiasSection } from './noticias.js';
+import { getModule, getModules, modulesStatus } from '../services/registry.js';
 import { BEMESTAR_ACTIONS, bemEstarStatus, renderBemEstar } from './bemestar.js';
 import { GESTAO_ACTIONS, GESTAO_RENDERERS, gestaoStatus } from './vidaGestao.js';
 import {
@@ -20,7 +21,7 @@ import { fetchWeatherForDate } from '../services/weather.js';
 import { renderSaudeSection, renderTrackerSection } from './saude.js';
 import { renderDadosSection } from './dados.js';
 import { playSfx } from '../services/sound.js';
-import { renderVidaHeader, renderVidaHub, vidaEdit, editOnly, isPaidThisMonth, daysUntilDue, dueLabel, monthKey, careStatus } from './vidaShell.js';
+import { renderVidaHeader, renderVidaHub, vidaSub, vidaEdit, editOnly, isPaidThisMonth, daysUntilDue, dueLabel, monthKey, careStatus } from './vidaShell.js';
 
 const SELF_COLORS = ['#40eac4', '#38bdf8', '#4ade80', '#f59e0b', '#a855f7', '#fb7185'];
 
@@ -143,7 +144,7 @@ async function populateWeatherBox(elId, cityQuery, isoDate) {
 }
 
 function renderVidaTodaySubTab() {
-  return renderVidaHub({ ...gestaoStatus(), bemestar: bemEstarStatus() });
+  return renderVidaHub({ ...gestaoStatus(), bemestar: bemEstarStatus(), ...modulesStatus() });
 }
 
 /* -------------------- SUB-ABA: QUADRO PERSONALIZÁVEL DE AUTOCONHECIMENTO -------------------- */
@@ -831,8 +832,10 @@ function renderFinancasSubTab() {
 }
 
 export function renderVida(render = () => {}) {
-  const sub = state.subTabs.vida || 'hoje';
+  const sub = vidaSub();
   if (sub === 'hoje') return renderVidaTodaySubTab();
+  const mod = getModule(sub);
+  if (mod) return mod.render(render);
   if (sub === 'noticias') return renderNoticiasSection(render, { action: 'vida-sub' });
   if (sub === 'bemestar') return renderBemEstar();
   if (GESTAO_RENDERERS[sub]) return GESTAO_RENDERERS[sub]();
@@ -1498,6 +1501,23 @@ const CLICK_ACTIONS = {
     render();
     window.scrollTo({ top: 0 });
   },
+  'vida-hide': (el, render) => {
+    const list = state.ui.hiddenMods || [];
+    state.ui.hiddenMods = list.includes(el.dataset.id) ? list.filter((x) => x !== el.dataset.id) : [...list, el.dataset.id];
+    playSfx('click');
+    saveState();
+    render();
+  },
+  /** Marca ou desmarca uma pendência vinda de um módulo (tela inicial). */
+  'day-toggle': (el, render) => {
+    const mod = getModule(el.dataset.mod);
+    if (!mod?.toggle) return;
+    mod.toggle(el.dataset.id, todayISO());
+    haptic('light');
+    playSfx('check');
+    saveState();
+    render();
+  },
   'vida-toggle-edit': (_, render) => {
     state.ui.vidaEditMode = !state.ui.vidaEditMode;
     playSfx(state.ui.vidaEditMode ? 'toggle_on' : 'toggle_off');
@@ -1724,10 +1744,13 @@ const CLICK_ACTIONS = {
 };
 
 export function handleVidaClick(act, el, render) {
-  return dispatchAction(CLICK_ACTIONS, act, el, render);
+  if (dispatchAction(CLICK_ACTIONS, act, el, render)) return true;
+  return getModules().some((m) => m.actions?.[act] && dispatchAction(m.actions, act, el, render));
 }
 
 export function handleVidaChange(act, el, render) {
+  const mod = getModules().find((m) => m.changes?.[act]);
+  if (mod) { mod.changes[act](el, render); return true; }
   if (act === 'media-quick-status') {
     const item = state.vida.mediaItems.find(x => x.id === el.dataset.id);
     if (!item) return false;

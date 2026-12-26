@@ -1,6 +1,6 @@
 import { quietSyncDrive, setDriveRenderFn } from './services/drive.js';
 import { logError, installGlobalErrorHandlers } from './services/logger.js';
-import { state, saveState, checkRollover, getStartupIssue, resolveStartupIssue, hydrateStateMedia, pruneUnusedMedia } from './state.js';
+import { state, saveState, checkRollover, getStartupIssue, resolveStartupIssue, hydrateStateMedia, pruneUnusedMedia, setScoreProvider } from './state.js';
 import { saveSnapshot, listSnapshots, getSnapshot } from './services/localBackup.js';
 import { getOrderedNavGroups, getGroupForTab, NAV_GROUPS, DAYS_PT, todayISO, todayDayPT, fmtShortDate, uid, esc, plural, toast } from './utils.js';
 import { icon } from './icons.js';
@@ -33,6 +33,9 @@ import { renderMente, handleMenteClick } from './modules/mente.js';
 import { renderDiario, hydrateDiaryView, handleDiarioClick, handleDiarioChange, handleDiarioInput } from './modules/diario.js';
 import { renderProjetos, handleProjetosClick, handleProjetosChange, handleProjetosInput } from './modules/projetos.js';
 import { renderVida, handleVidaClick, handleVidaChange } from './modules/vida.js';
+import { LIFE_MODULES } from './modules/mod/index.js';
+import { registerModules } from './services/registry.js';
+import { dayItems, scoreOf } from './services/dayPlan.js';
 import { bindListEnter } from './modules/vidaGestao.js';
 import { handleContatoClick } from './modules/contato.js';
 import { handleRevisaoClick } from './modules/revisao.js';
@@ -57,6 +60,8 @@ const TAB_RENDERERS = {
   '08': renderMente
 };
 
+registerModules(LIFE_MODULES);
+setScoreProvider((today) => scoreOf(dayItems(today)));
 bindListEnter(() => render());
 
 /* -------------------- TOPBAR & NAVEGAÇÃO -------------------- */

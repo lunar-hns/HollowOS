@@ -63,7 +63,17 @@ const PATHS = {
   scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/>',
   square: '<rect width="14" height="14" x="5" y="5" rx="2"/>',
   moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
-  barChart: '<line x1="12" x2="12" y1="20" y2="10"/><line x1="18" x2="18" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="16"/>'
+  barChart: '<line x1="12" x2="12" y1="20" y2="10"/><line x1="18" x2="18" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="16"/>',
+  paw: '<circle cx="6" cy="11" r="1.8"/><circle cx="10" cy="6.5" r="1.8"/><circle cx="14.5" cy="6.5" r="1.8"/><circle cx="18.5" cy="11" r="1.8"/><path d="M12.2 11.5c-2.6 0-5 3-5 5.2 0 1.6 1.2 2.6 2.6 2.6 1 0 1.5-.5 2.4-.5s1.5.5 2.5.5c1.4 0 2.6-1 2.6-2.6 0-2.2-2.5-5.2-5.1-5.2z"/>',
+  plane: '<path d="m21 3-7.5 18-3.6-7.9L2 9.5z"/><path d="M21 3 9.9 13.1"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18.5 14.6c1.8.9 3 2.8 3 5.4"/>',
+  briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/>',
+  trophy: '<path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 5H4c0 3 1 5 3.4 5.4"/><path d="M17 5h3c0 3-1 5-3.4 5.4"/><path d="M12 14v4"/><path d="M8 20.5h8"/>',
+  wallet: '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18"/><path d="M16 15h2"/>',
+  gift: '<rect x="4" y="11" width="16" height="9" rx="1"/><path d="M3 7.5h18V11H3z"/><path d="M12 7.5V20"/><path d="M12 7.5C10 3 5.500 4.500 8 7.500"/><path d="M12 7.5c2-4.500 6.500-3 4 0"/>',
+  bag: '<path d="M5 8h14l1 12H4z"/><path d="M8.500 8a3.500 3.500 0 0 1 7 0"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/>',
+  file: '<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/>'
 };
 
 export function icon(name, size = 15, cls = '') {

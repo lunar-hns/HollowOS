@@ -1,11 +1,15 @@
-/** Vida › Bem-estar: energia, humor, movimento e hábitos base, com a semana ao lado das referências. */
+/** Vida › Bem-estar: energia, humor, movimento e hábitos, com a semana ao lado das referências. */
 import { state, saveState } from '../state.js';
-import { esc, todayISO } from '../utils.js';
+import { DAYS_PT, esc, todayISO } from '../utils.js';
 import { icon } from '../icons.js';
 import { haptic } from '../services/permissions.js';
 import { playSfx } from '../services/sound.js';
-import { BASE_HABITS, LEVELS, WEEK_GOALS, wellnessDay, weekWellness } from '../services/wellness.js';
+import { editableHabits, habitActiveOn, habitHeat, habitList } from '../services/habits.js';
+import { addBtn, empty, field, input, openForm, val } from './formKit.js';
+import { LEVELS, WEEK_GOALS, wellnessDay, weekWellness } from '../services/wellness.js';
 import { renderVidaHeader } from './vidaShell.js';
+
+const HABIT_ICONS = ['target', 'sun', 'moon', 'trees', 'coffee', 'droplet', 'book', 'notebook', 'heart', 'user', 'sparkles', 'activity', 'music', 'home', 'paw', 'star'];
 
 function editDay() {
   const iso = todayISO();
@@ -58,16 +62,26 @@ export function renderBemEstar() {
         </div>
       </div>
 
-      <div class="label">Hábitos base</div>
-      <div class="hub-grid mb-3">
-        ${BASE_HABITS.map((h) => {
+      <div class="between mb-2"><div class="label mb-0">Hábitos</div>${addBtn('habit-edit', 'Hábito')}</div>
+      <div class="list-stack mb-3">
+        ${habitList().map((h) => {
           const on = d.habits.includes(h.id);
+          const active = habitActiveOn(h, today);
           return `
-          <button type="button" class="hub-tile" data-action="wl-habit" data-id="${h.id}" aria-pressed="${on}">
-            <span class="hub-tile-ico">${icon(on ? 'check' : h.ico, 15)}</span>
-            <span class="hub-tile-body"><span class="hub-tile-title">${esc(h.label)}</span><span class="hub-tile-sub">${w.habitCount[h.id]} de 7 dias</span></span>
-          </button>`;
-        }).join('')}
+          <div class="card habit-row">
+            <button type="button" class="habit-row-main" data-action="habit-edit" data-id="${esc(h.id)}" aria-label="Editar ${esc(h.label)}">
+              <span class="hub-tile-ico">${icon(h.ico, 15)}</span>
+              <span style="min-width:0"><span class="small bold trunc-1">${esc(h.label)}</span><span class="tiny muted">${h.days?.length ? esc(h.days.join(', ')) : 'Todo dia'}</span></span>
+            </button>
+            <span class="habit-dots" aria-hidden="true">${w.days.map((x) => `<i class="${x.habits.includes(h.id) ? 'on' : ''}"></i>`).join('')}</span>
+            ${active ? `<button type="button" class="chk ${on ? 'on' : ''}" data-action="habit-toggle" data-id="${esc(h.id)}" aria-pressed="${on}" aria-label="${esc(h.label)} hoje">${on ? '✓' : ''}</button>` : '<span class="tiny dim">folga</span>'}
+          </div>`;
+        }).join('') || empty('Nenhum hábito', 'Comece com um só, bem pequeno.', 'habit-edit', 'Hábito')}
+      </div>
+
+      <div class="card col mb-3" style="gap:8px">
+        <div class="between"><span class="small bold">Constância</span><span class="tiny muted">16 semanas</span></div>
+        <div class="heat" role="img" aria-label="Dias com hábitos marcados nas últimas 16 semanas">${habitHeat(state, today).map((x) => `<i data-l="${x.level}"></i>`).join('')}</div>
       </div>
 
       <div class="card col" style="gap:12px">
@@ -108,13 +122,22 @@ export const BEMESTAR_ACTIONS = {
     saveState();
     render();
   },
-  'wl-habit': (el, render) => {
-    const day = editDay();
-    const on = day.habits.includes(el.dataset.id);
-    day.habits = on ? day.habits.filter((h) => h !== el.dataset.id) : [...day.habits, el.dataset.id];
-    haptic('light');
-    playSfx(on ? 'uncheck' : 'check');
-    saveState();
-    render();
+  'habit-edit': (el, render) => {
+    const item = habitList().find((h) => h.id === el.dataset.id);
+    openForm({
+      title: item ? 'Editar hábito' : 'Novo hábito',
+      body: `
+        ${field('Hábito', input('hb-n', item?.label, 'maxlength="30" placeholder="Ex: Ler 5 minutos"'))}
+        <div class="field"><span class="label">Dias (nenhum marcado = todo dia)</span>
+          <div class="habit-days">${DAYS_PT.map((x) => `<label><input type="checkbox" value="${x}" ${item?.days?.includes(x) ? 'checked' : ''}><span>${x}</span></label>`).join('')}</div></div>
+        <div class="field mb-0"><span class="label">Ícone</span>
+          <div class="habit-icos">${HABIT_ICONS.map((x) => `<label><input type="radio" name="hb-i" value="${x}" ${(item?.ico || 'target') === x ? 'checked' : ''}><span>${icon(x, 18)}</span></label>`).join('')}</div></div>`,
+      list: editableHabits(), item: item && editableHabits().find((h) => h.id === item.id), make: {}, render,
+      read: () => {
+        if (!val('hb-n')) return 'Dê um nome para o hábito.';
+        const days = [...document.querySelectorAll('.habit-days input:checked')].map((x) => x.value);
+        return { label: val('hb-n'), days: days.length === 7 ? [] : days, ico: document.querySelector('.habit-icos input:checked')?.value || 'target' };
+      }
+    });
   }
 };

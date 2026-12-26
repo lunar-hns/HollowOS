@@ -8,24 +8,48 @@ import { state } from '../state.js';
 import { esc, todayISO, diffDaysFromToday } from '../utils.js';
 import { icon } from '../icons.js';
 import { calcCurrentStreak } from './dados.js';
+import { isHidden } from '../services/registry.js';
 
-/** Seções da Vida, na ordem dos botões da tela inicial. */
-export const VIDA_TABS = [
-  { id: 'agenda', label: 'Agenda', ico: 'clock', wide: true },
-  { id: 'bemestar', label: 'Bem-estar', ico: 'activity' },
-  { id: 'eventos', label: 'Eventos', ico: 'calendar' },
-  { id: 'noticias', label: 'Notícias', ico: 'globe' },
-  { id: 'cuidados', label: 'Cuidados', ico: 'heart' },
-  { id: 'listas', label: 'Listas', ico: 'check' },
-  { id: 'financas', label: 'Finanças', ico: 'shield' },
-  { id: 'gastos', label: 'Gastos', ico: 'barChart' },
-  { id: 'metas', label: 'Metas', ico: 'target' },
-  { id: 'pessoas', label: 'Pessoas', ico: 'user' },
-  { id: 'documentos', label: 'Documentos', ico: 'folder' },
-  { id: 'estantes', label: 'Estantes', ico: 'book' },
-  { id: 'autoconhecimento', label: 'Reflexão', ico: 'sparkles' },
-  { id: 'dados', label: 'Dados', ico: 'layers', wide: true }
+/** Botões da Vida, em grupos. Módulos (docs/MODULOS.md) e telas antigas convivem na mesma grade. */
+export const VIDA_GROUPS = [
+  { label: '', tabs: [
+    { id: 'agenda', label: 'Agenda', ico: 'clock' },
+    { id: 'eventos', label: 'Eventos', ico: 'calendar' }
+  ] },
+  { label: 'Corpo', tabs: [
+    { id: 'saude', label: 'Saúde', ico: 'heart' },
+    { id: 'bemestar', label: 'Bem-estar', ico: 'activity' },
+    { id: 'autocuidado', label: 'Autocuidado', ico: 'sparkles' }
+  ] },
+  { label: 'Casa e dinheiro', tabs: [
+    { id: 'dinheiro', label: 'Dinheiro', ico: 'barChart' },
+    { id: 'casa', label: 'Casa', ico: 'home' },
+    { id: 'listas', label: 'Listas', ico: 'check' },
+    { id: 'documentos', label: 'Documentos', ico: 'folder' }
+  ] },
+  { label: 'Pessoas e lazer', tabs: [
+    { id: 'relacoes', label: 'Relações', ico: 'users' },
+    { id: 'pet', label: 'Pet', ico: 'paw' },
+    { id: 'viagens', label: 'Viagens', ico: 'plane' },
+    { id: 'biblioteca', label: 'Biblioteca', ico: 'book' },
+    { id: 'noticias', label: 'Notícias', ico: 'globe' }
+  ] },
+  { label: 'Crescer', tabs: [
+    { id: 'metas', label: 'Metas', ico: 'target' },
+    { id: 'eu', label: 'Eu', ico: 'user' },
+    { id: 'carreira', label: 'Carreira', ico: 'briefcase' },
+    { id: 'conquistas', label: 'Conquistas', ico: 'trophy' },
+    { id: 'dados', label: 'Dados', ico: 'layers' }
+  ] }
 ];
+export const VIDA_TABS = VIDA_GROUPS.flatMap((g) => g.tabs);
+
+/** Seções antigas que viraram um módulo: links e estado salvo continuam funcionando. */
+export const VIDA_ALIASES = {
+  financas: 'dinheiro', gastos: 'dinheiro', cuidados: 'saude', tracker: 'saude',
+  pessoas: 'relacoes', estantes: 'biblioteca', autoconhecimento: 'eu'
+};
+export const vidaSub = () => VIDA_ALIASES[state.subTabs.vida] || state.subTabs.vida || 'hoje';
 
 export const vidaEdit = () => !!state.ui.vidaEditMode;
 
@@ -87,47 +111,41 @@ export function renderVidaHeader(sub, { pencil = true, actions = '' } = {}) {
 }
 
 /* ---------- tela inicial: botões ---------- */
-/** `extra`: status das seções calculadas em outros módulos ({ [id]: { text, badge } }). */
-export function renderVidaHub(extra = {}) {
+/** `status`: { [id]: { text, badge } }. Com o lápis, tocar num botão mostra ou esconde a seção. */
+export function renderVidaHub(status = {}) {
   const today = todayISO();
   const mantra = (state.vida.selfKnowledge || []).find((b) => b.kind === 'mantra');
-  const care = careStatus();
   const events = (state.vida.events || []).filter((e) => e.status !== 'Feito').length;
-  const reading = (state.vida.mediaItems || []).filter((m) => m.status === 'Consumindo').length;
-  const active = (state.subs || []).filter((s) => s.using);
-  const bill = active.filter((s) => !isPaidThisMonth(s)).map((s) => ({ s, d: daysUntilDue(s) })).sort((a, b) => a.d - b.d)[0];
   const news = state.news?.todayBrief?.date === today ? (state.news.todayBrief.feedItems || []).length : 0;
-  const answered = (state.vida.selfReflectionLog || []).some((x) => x.date === today);
-
-  const status = {
+  const all = {
     eventos: { text: events ? `${events} ${events === 1 ? 'plano' : 'planos'}` : 'Planejar algo' },
     noticias: { text: news ? `${news} de hoje` : 'Atualizar' },
-    cuidados: { text: care.pending ? 'Pendente hoje' : 'Em dia', badge: care.pending },
-    financas: { text: bill ? `${bill.s.name} · ${bill.d < 0 ? 'venceu' : bill.d === 0 ? 'hoje' : `em ${bill.d}d`}` : (active.length ? 'Tudo pago' : 'Contas fixas'), badge: bill && bill.d <= 0 ? '!' : 0 },
-    estantes: { text: reading ? `${reading} em andamento` : 'Filmes, livros…' },
-    autoconhecimento: { text: answered ? 'Respondida hoje' : 'Pergunta do dia' },
     dados: { text: `Sequência de ${calcCurrentStreak()}d` },
-    ...extra
+    ...status
   };
-
+  const editing = vidaEdit();
+  const tile = (t) => {
+    const st = all[t.id] || {};
+    const hidden = isHidden(t.id);
+    return `
+      <button type="button" class="hub-tile ${editing && hidden ? 'is-off' : ''}" ${editing ? `data-action="vida-hide" data-id="${t.id}" aria-pressed="${!hidden}"` : `data-action="vida-sub" data-sub="${t.id}"`}>
+        <span class="hub-tile-ico">${icon(t.ico, 15)}</span>
+        <span class="hub-tile-body">
+          <span class="hub-tile-title">${t.label}</span>
+          ${editing ? `<span class="hub-tile-sub">${hidden ? 'Escondido' : 'Visível'}</span>` : (st.text ? `<span class="hub-tile-sub">${esc(st.text)}</span>` : '')}
+        </span>
+        ${st.badge && !editing ? `<span class="pending-badge">${st.badge}</span>` : ''}
+      </button>`;
+  };
   return `
     <section class="panel">
-      ${renderVidaHeader('hoje', { pencil: false })}
-      ${mantra ? `<div class="mantra-banner mb-3"><div class="mantra-text">“${esc(mantra.content || '')}”</div></div>` : ''}
-      <div class="hub-grid vida-hub">
-        ${VIDA_TABS.map((t) => {
-          const st = status[t.id] || {};
-          return `
-          <button type="button" class="hub-tile ${t.wide ? 'hub-tile-wide' : ''}" data-action="vida-sub" data-sub="${t.id}">
-            <span class="hub-tile-ico">${icon(t.ico, 15)}</span>
-            <span class="hub-tile-body">
-              <span class="hub-tile-title">${t.label}</span>
-              ${st.text ? `<span class="hub-tile-sub">${esc(st.text)}</span>` : ''}
-            </span>
-            ${st.badge ? `<span class="pending-badge">${st.badge}</span>` : ''}
-          </button>`;
-        }).join('')}
-      </div>
+      ${renderVidaHeader('hoje')}
+      ${editing ? '<p class="small muted mb-3">Toque para esconder o que você não usa. Nada é apagado, e o que está escondido não conta no dia.</p>' : ''}
+      ${mantra && !editing ? `<div class="mantra-banner mb-3"><div class="mantra-text">“${esc(mantra.content || '')}”</div></div>` : ''}
+      ${VIDA_GROUPS.map((g) => {
+        const tabs = g.tabs.filter((t) => editing || !isHidden(t.id));
+        return tabs.length ? `${g.label ? `<div class="label mt-3">${g.label}</div>` : ''}<div class="hub-grid vida-hub">${tabs.map(tile).join('')}</div>` : '';
+      }).join('')}
     </section>
   `;
 }

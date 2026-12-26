@@ -492,6 +492,7 @@ export function normalizeState(parsed) {
     inbox: Array.isArray(migrated.inbox) ? migrated.inbox : defaults.inbox,
     standaloneTasks: Array.isArray(migrated.standaloneTasks) ? migrated.standaloneTasks : [],
     ideaBank: Array.isArray(migrated.ideaBank) ? migrated.ideaBank : defaults.ideaBank,
+    mods: migrated.mods && typeof migrated.mods === 'object' && !Array.isArray(migrated.mods) ? migrated.mods : {},
     vida: {
       ...defaults.vida,
       ...(migrated.vida || {}),
@@ -548,7 +549,8 @@ function userDataView(src) {
 
 function computeFingerprint(src) {
   try {
-    return JSON.stringify(userDataView(src));
+    // dayScore é calculado a partir do resto: sozinho não conta como edição.
+    return JSON.stringify(userDataView(src), (k, v) => (k === 'dayScore' ? undefined : v));
   } catch (err) {
     return '';
   }
@@ -853,6 +855,10 @@ export function serializeState() {
   });
 }
 
+/** % do dia: calculado em services/dayPlan.js, ligado por app.js (evita import circular). */
+var scoreProvider = null; // var: snapshotToday() roda durante o carregamento, antes desta linha
+export function setScoreProvider(fn) { scoreProvider = fn; }
+
 /* -------------------- SNAPSHOT & PERSISTÊNCIA -------------------- */
 export function snapshotToday() {
   const today = todayISO();
@@ -876,6 +882,7 @@ export function snapshotToday() {
     workout: state.tracker.workoutDoneDate === today,
     study: doneStudy
   };
+  if (scoreProvider) state.tracker.history[today].dayScore = scoreProvider(today);
 }
 
 let saveTimer = null;

@@ -10,8 +10,10 @@ import { haptic } from '../services/permissions.js';
 import { playSfx } from '../services/sound.js';
 import { renderSwipeRow } from '../services/swipe.js';
 import { buildAgenda, contactOverdue, countdownLabel, daysBetween, monthMoney, nextYearly, shiftMonth } from '../services/lifeModel.js';
+import { modulesAgenda } from '../services/registry.js';
 import { upcomingDates } from '../services/weather.js';
 import { renderVidaHeader } from './vidaShell.js';
+import { addBtn, byId, empty, field, input, num, openForm, removeWithUndo, select, val } from './formKit.js';
 
 const SPEND_CATS = ['Mercado', 'Comida fora', 'Transporte', 'Casa', 'Saúde', 'Lazer', 'Compras', 'Educação', 'Pets', 'Outros'];
 const INCOME_CATS = ['Salário', 'Freela', 'Venda', 'Presente', 'Outros'];
@@ -31,10 +33,6 @@ const AGENDA_META = {
   conta: { ico: 'clock', label: 'Conta' }
 };
 
-const byId = (id) => document.getElementById(id);
-const val = (id) => byId(id)?.value.trim() || '';
-const num = (id) => Math.max(0, Number(String(val(id)).replace(',', '.')) || 0);
-
 /** Coleções de state.vida, criadas na primeira vez que são usadas. */
 function col(key) {
   if (!Array.isArray(state.vida[key])) state.vida[key] = [];
@@ -47,59 +45,12 @@ function wallet() {
   return state.vida.money;
 }
 
-const addBtn = (action, label) => `<button type="button" class="btn btn-sm btn-primary" data-action="${action}">+ ${label}</button>`;
-
-const empty = (title, text, action = '', label = '') => `
-  <div class="empty-state-box">
-    <div class="empty-state-title">${title}</div>
-    <div class="tiny muted">${text}</div>
-    ${action ? `<button type="button" class="btn btn-sm btn-primary mt-2" data-action="${action}">+ ${label}</button>` : ''}
-  </div>`;
-
-const field = (label, control, last = false) => `<div class="field${last ? ' mb-0' : ''}"><label class="label">${label}</label>${control}</div>`;
-const input = (id, value = '', attrs = '') => `<input class="input" id="${id}" value="${esc(value ?? '')}" ${attrs}>`;
-const select = (id, options, current) => `<select class="select" id="${id}">${options.map((o) => `<option ${o === current ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
-
-/** Modal de formulário: `read()` devolve os dados ou uma mensagem de erro (texto). */
-function openForm({ title, body, list, item, make, read, render, done }) {
-  openModal(title, body, `
-    ${item ? '<button type="button" class="btn btn-ghost" id="vg-del">Apagar</button>' : ''}
-    <button type="button" class="btn btn-primary" id="vg-save">Salvar</button>`);
-  byId('vg-save').onclick = () => {
-    const data = read();
-    if (typeof data === 'string') return toast(data, 'amber');
-    if (item) Object.assign(item, data);
-    else list.unshift({ id: uid('vg'), ...make, ...data });
-    haptic('success');
-    saveState();
-    closeModal();
-    render();
-    if (done) toast(done, 'emerald');
-  };
-  const del = byId('vg-del');
-  if (del) del.onclick = () => { closeModal(); removeWithUndo(list, item, render); };
-}
-
-function removeWithUndo(list, item, render) {
-  const idx = list.indexOf(item);
-  if (idx < 0) return;
-  list.splice(idx, 1);
-  haptic('warning');
-  saveState();
-  render();
-  toastUndo(`"${item.title || item.name || item.label}" apagado`, () => {
-    list.splice(Math.min(idx, list.length), 0, item);
-    saveState();
-    render();
-  });
-}
-
 const find = (key, el) => col(key).find((x) => x.id === el.dataset.id);
 
 /* ==================== AGENDA ==================== */
 export function renderAgenda() {
   const today = todayISO();
-  const items = buildAgenda(state, today, 30);
+  const items = buildAgenda(state, today, 30, modulesAgenda(today, 30));
   const groups = [
     ['Atrasado', items.filter((i) => i.date < today)],
     ['Hoje', items.filter((i) => i.date === today)],
@@ -107,7 +58,7 @@ export function renderAgenda() {
     ['Depois', items.filter((i) => daysBetween(today, i.date) > 7)]
   ];
   const row = (i) => {
-    const m = AGENDA_META[i.kind];
+    const m = AGENDA_META[i.kind] || { ico: i.ico || 'clock', label: i.label || '' };
     const late = i.date < today;
     return `
       <button type="button" class="diet-pick-row" data-action="${i.kind === 'evento' ? 'ev-open' : 'vida-sub'}" data-sub="${i.sub}" data-id="${esc(i.id)}">
@@ -462,7 +413,7 @@ export function gestaoStatus() {
   const items = col('lists').reduce((n, l) => n + l.items.filter((i) => !i.done).length, 0);
   const late = col('people').filter((p) => contactOverdue(p, today)).length;
   const docs = col('documents').filter((d) => d.expires && daysBetween(today, d.expires) <= 30).length;
-  const agenda = buildAgenda(state, today, 7);
+  const agenda = buildAgenda(state, today, 7, modulesAgenda(today, 7));
   return {
     agenda: { text: agenda.length ? `${agenda[0].title} · ${countdownLabel(daysBetween(today, agenda[0].date))}` : 'Semana livre', badge: agenda.filter((a) => a.date <= today).length },
     gastos: { text: m.spent ? `${money(m.spent)} no mês` : 'Anotar gasto' },

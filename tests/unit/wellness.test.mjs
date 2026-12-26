@@ -17,7 +17,7 @@ test('agora: remédio atrasado vem antes da rotina, e a água segue o ritmo do d
 test('semana: soma movimento e só faz média dos dias registrados', () => {
   const src = { vida: { wellness: { '2026-12-26': { energy: 4, moveMin: 30, habits: ['luz'] }, '2026-12-24': { energy: 2, moveMin: 20 }, '2026-12-01': { moveMin: 500 } } }, tracker: { history: { '2026-12-25': { sleep: 7, workout: true } } } };
   const w = W.weekWellness(src, '2026-12-26');
-  assert.deepEqual([w.moveMin, w.strengthDays, w.sleepAvg, w.energyAvg, w.habitCount.luz], [50, 1, 7, 3, 1]);
+  assert.deepEqual([w.moveMin, w.strengthDays, w.sleepAvg, w.energyAvg], [50, 1, 7, 3]);
 });
 
 test('tempo restante: passo atual usa o relógio, sem duração conta 2 min', () => {

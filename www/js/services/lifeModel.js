@@ -52,7 +52,7 @@ function nextBill(sub, today) {
 }
 
 /** Tudo que tem data nos próximos `days` dias (mais o que ficou pendente), em ordem. */
-export function buildAgenda(src, today, days = 30) {
+export function buildAgenda(src, today, days = 30, extra = []) {
   const v = src.vida || {};
   const out = [];
   const limit = addDays(today, days);
@@ -62,11 +62,12 @@ export function buildAgenda(src, today, days = 30) {
     const date = eventDate(e, today);
     if (e.status !== 'Feito' && date >= today) push(date, { time: e.time || '', kind: 'evento', id: e.id, sub: 'eventos', title: e.title });
   });
-  (v.people || []).forEach((p) => push(nextYearly(p.birthday, today), { kind: 'aniversario', id: p.id, sub: 'pessoas', title: `Aniversário de ${p.name}` }));
+  (v.people || []).forEach((p) => push(nextYearly(p.birthday, today), { kind: 'aniversario', id: p.id, sub: 'relacoes', title: `Aniversário de ${p.name}` }));
   (v.documents || []).forEach((d) => push(isIso(d.expires) ? d.expires : '', { kind: 'documento', id: d.id, sub: 'documentos', title: `${d.name} vence` }));
   (v.goals || []).forEach((g) => { if (!g.done && isIso(g.deadline)) push(g.deadline, { kind: 'meta', id: g.id, sub: 'metas', title: `Prazo: ${g.title}` }); });
-  (src.subs || []).filter((s) => s.using).forEach((s) => push(nextBill(s, today), { kind: 'conta', id: s.id, sub: 'financas', title: s.name, amount: Number(s.price) || 0 }));
+  (src.subs || []).filter((s) => s.using).forEach((s) => push(nextBill(s, today), { kind: 'conta', id: s.id, sub: 'dinheiro', title: s.name, amount: Number(s.price) || 0 }));
 
+  extra.forEach((i) => push(i.date, i));
   return out.sort((a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99')));
 }
 
@@ -91,12 +92,12 @@ export function shiftMonth(month, delta) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
 }
 
-/** Avisos de véspera e do dia para eventos, aniversários e documentos. */
-export function buildDateReminders(src, today, daysAhead = 7) {
+/** Avisos de véspera e do dia para eventos, aniversários, documentos e itens de módulo com `remind: true`. */
+export function buildDateReminders(src, today, daysAhead = 7, extra = []) {
   const kinds = new Set(['evento', 'aniversario', 'documento']);
   const muted = new Set((src.vida?.events || []).filter((e) => e.remind === false).map((e) => e.id));
-  return buildAgenda(src, today, daysAhead + 1)
-    .filter((a) => kinds.has(a.kind) && a.date >= today && !muted.has(a.id))
+  return buildAgenda(src, today, daysAhead + 1, extra)
+    .filter((a) => (kinds.has(a.kind) || a.remind) && a.date >= today && !muted.has(a.id))
     .flatMap((a) => [
       { key: `ev_${a.id}_v`, date: addDays(a.date, -1), hour: 19, minute: 0, title: `Amanhã: ${a.title}`, body: a.time ? `Às ${a.time}` : 'Lembrete da sua Agenda' },
       { key: `ev_${a.id}_d`, date: a.date, hour: 9, minute: 0, title: `Hoje: ${a.title}`, body: a.time ? `Às ${a.time}` : 'Lembrete da sua Agenda' }

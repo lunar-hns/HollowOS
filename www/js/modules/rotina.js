@@ -11,7 +11,7 @@ import {
   toastUndo,
   dispatchAction
 } from '../utils.js';
-import { confirmModal, openActionSheet } from '../ui.js';
+import { confirmModal, closeModal, openActionSheet, openModal } from '../ui.js';
 import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
 import { applyTaskSync, syncLabel } from '../services/sync.js';
@@ -23,31 +23,16 @@ import {
   getTodayDynamicItems,
   getRoutedItemsForRoutine
 } from '../services/sessionBuilders.js';
-import { calcDayScore, calcCurrentStreak, renderWeeklyTracker, renderStatisticsView, renderDadosSection } from './dados.js';
+import { calcCurrentStreak, renderWeeklyTracker, renderStatisticsView, renderDadosSection } from './dados.js';
 import { renderScale } from './bemestar.js';
 import { LEVELS, suggestNow, wellnessDay } from '../services/wellness.js';
+import { isStandaloneTaskActiveToday, isStandaloneTaskDoneToday } from '../services/standaloneTasks.js';
+import { dayItems, moduleItems, scoreOf } from '../services/dayPlan.js';
+import { habitsOn, toggleHabit } from '../services/habits.js';
+import { isHidden } from '../services/registry.js';
 import { openSleepModal, openHojeMealsModal, openStandaloneTaskModal, openRoutineModal } from './rotinaModais.js';
 
 /* -------------------- HELPERS: TAREFAS AVULSAS / RECORRENTES (FORA DA ROTINA) -------------------- */
-function isStandaloneTaskDoneToday(task, today) {
-  if (!task) return false;
-  if (task.recurrence === 'daily' || task.recurrence === 'weekdays') {
-    return task.completedDate === today;
-  }
-  return !!task.done;
-}
-
-function isStandaloneTaskActiveToday(task, dayKey, today) {
-  if (!task) return false;
-  const rec = task.recurrence || 'once';
-  if (rec === 'daily') return true;
-  if (rec === 'weekdays') return Array.isArray(task.days) && task.days.includes(dayKey);
-  if (rec === 'today') return task.onlyDate === today;
-  // 'once': fica ativa até concluir; se concluída hoje, aparece no olhinho
-  if (!task.done) return true;
-  return task.completedDate === today;
-}
-
 function standaloneRecurrenceLabel(task) {
   const rec = task.recurrence || 'once';
   if (rec === 'daily') return 'Todos os dias';
@@ -82,6 +67,23 @@ function renderStandaloneTaskRow(task, doneToday) {
       { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'standalone-task-edit', attrs: { id: task.id } },
       { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'standalone-task-del', attrs: { id: task.id } }
     ]
+  });
+}
+
+/** Linha de um item vindo de um módulo: com `open`, o toque leva à página; sem, marca na hora. */
+function renderModuleRow(it) {
+  const action = it.open ? 'goto-tab-sub' : 'day-toggle';
+  const attrs = it.open ? { tab: '07', mod: 'vida', sub: it.mod } : { mod: it.mod, id: it.id };
+  const attrStr = Object.entries(attrs).map(([k, v]) => `data-${k}="${esc(String(v))}"`).join(' ');
+  return renderSwipeRow({
+    id: `mod_${it.mod}_${it.id}`,
+    cls: it.done ? 'is-done' : '',
+    surfaceAttrs: `data-action="${action}" ${attrStr} role="button" tabindex="0"`,
+    leadingHtml: `<span class="chk ${it.done ? 'on' : ''}" aria-hidden="true">${it.done ? '✓' : (it.open ? icon(it.ico, 11) : '')}</span>`,
+    titleHtml: esc(it.title),
+    metaHtml: `<span class="primary">${esc(it.label)}</span>${it.sub ? `<span class="meta-sep">·</span><span>${esc(it.sub)}</span>` : ''}`,
+    rightSwipe: { label: it.open ? 'Abrir' : (it.done ? 'Desfazer' : 'Feito'), ico: it.open ? 'chevronRight' : 'check', tone: 'accent', action, attrs },
+    showDesktopMore: false
   });
 }
 
@@ -147,7 +149,7 @@ function renderDynamicTaskRow(it, isDone = false) {
 function getEligibleDynamicTasks(dayKey, today) {
   // Inclui tudo (mesmo se estiver em rotina), mas EXCLUI água, sono, treino e dieta (já estão no widget Hoje)
   return getTodayDynamicItems(dayKey, today).filter(
-    it => it.kind !== 'workout' && it.kind !== 'meal'
+    it => it.kind !== 'workout' && it.kind !== 'meal' && !(it.kind === 'news' && isHidden('noticias'))
   );
 }
 
@@ -251,8 +253,13 @@ function renderOutOfRoutineRadar(today) {
   // Itens da Estante rastreados pelo sino (opt-in)
   const trackedMedia = (state.vida?.mediaItems || []).filter(m => !!m.tracked && m.status !== 'Concluído');
 
-  const totalItems = pendingStandalone.length + filteredPending.length + nextProjectActions.length + trackedMedia.length;
-  const doneCount = doneStandalone.length + unroutedDone.length + doneProjectActionsToday.length;
+  // O que os módulos da Vida trazem para hoje (casa, skincare, pet, contas…)
+  const fromModules = moduleItems(today);
+  const pendingModules = fromModules.filter(i => !i.done);
+  const doneModules = fromModules.filter(i => i.done);
+
+  const totalItems = pendingStandalone.length + pendingModules.length + filteredPending.length + nextProjectActions.length + trackedMedia.length;
+  const doneCount = doneStandalone.length + doneModules.length + unroutedDone.length + doneProjectActionsToday.length;
 
   const collapsed = !!state.ui.hojeTasksCollapsed;
   const eyeBtn = (doneCount > 0 || showDone) ? `
@@ -319,6 +326,7 @@ function renderOutOfRoutineRadar(today) {
           ${totalItems ? `
             <div class="list-stack">
               ${pendingStandalone.map(t => renderStandaloneTaskRow(t, false)).join('')}
+              ${pendingModules.map(renderModuleRow).join('')}
               ${filteredPending.map(it => renderDynamicTaskRow(it, false)).join('')}
 
               ${nextProjectActions.map(pa => renderSwipeRow({
@@ -377,6 +385,7 @@ function renderOutOfRoutineRadar(today) {
               ${doneCount ? `
                 <div class="list-stack">
                   ${doneStandalone.map(t => renderStandaloneTaskRow(t, true)).join('')}
+                  ${doneModules.map(renderModuleRow).join('')}
                   ${unroutedDone.map(it => renderDynamicTaskRow(it, true)).join('')}
                   ${doneProjectActionsToday.map(pa => renderSwipeRow({
                     id: `done_pa_${pa.task.id}`,
@@ -421,7 +430,7 @@ export function getPendingTasksCount() {
     }
   });
   const trackedMedia = (state.vida?.mediaItems || []).filter(m => !!m.tracked && m.status !== 'Concluído').length;
-  return pendingStandalone + allDynamic + projCount + trackedMedia;
+  return pendingStandalone + allDynamic + moduleItems(today).filter(i => !i.done).length + projCount + trackedMedia;
 }
 
 /** Métrica do dia: ícone, valor e barra de progresso. */
@@ -432,6 +441,55 @@ function metric({ ico, label, val, pct, color, attrs }) {
       <span class="gh-metric-val">${esc(val)}</span>
       <span class="gh-metric-bar"><i style="width:${Math.min(100, pct)}%"></i></span>
     </button>`;
+}
+
+/** Hábitos de hoje, um toque cada. */
+function renderHabitsRow(today) {
+  if (isHidden('bemestar')) return '';
+  const list = habitsOn(today);
+  const done = list.filter((h) => h.done).length;
+  return `
+    <section class="panel habit-strip" id="hoje-habits-card">
+      <div class="between" style="gap:8px">
+        <button type="button" class="habit-strip-title" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="bemestar"><span class="sec-title">Hábitos</span>${icon('chevronRight', 14)}</button>
+        ${list.length ? `<span class="${done === list.length ? 'done-pill' : 'badge'}">${done === list.length ? 'Concluído' : `${done}/${list.length}`}</span>` : ''}
+      </div>
+      <div class="habit-chips">
+        ${list.map((h) => `
+          <button type="button" class="habit-chip ${h.done ? 'on' : ''}" data-action="habit-toggle" data-id="${esc(h.id)}" aria-pressed="${h.done}">
+            <span class="habit-chip-ico">${icon(h.done ? 'check' : h.ico, 16)}</span><span>${esc(h.label)}</span>
+          </button>`).join('') || '<span class="tiny muted">Nenhum hábito para hoje.</span>'}
+      </div>
+    </section>`;
+}
+
+/** Tudo que falta para os 100%, com um toque para resolver ou abrir. */
+function openDayLeftModal() {
+  dayLeftOpen = true;
+  const today = todayISO();
+  const items = dayItems(today);
+  const left = items.filter((i) => !i.done);
+  openModal(`Hoje: ${scoreOf(items)}%`, `
+    ${left.length ? `<p class="small muted mb-3">${left.length === 1 ? 'Falta 1 item' : `Faltam ${left.length} itens`} para fechar o dia.</p>` : '<p class="small mb-3">Tudo de hoje está feito.</p>'}
+    <div class="list-stack">
+      ${left.map((i) => `
+        <button type="button" class="diet-pick-row day-left-row" ${i.nav ? 'data-nav="1"' : ''} ${i.attrs}>
+          <span class="hub-tile-ico">${icon(i.ico, 15)}</span>
+          <span class="flex-1" style="min-width:0;text-align:left"><strong class="small trunc-1">${esc(i.title)}</strong><span class="tiny muted">${esc(i.group)}${i.sub ? ` · ${esc(i.sub)}` : ''}</span></span>
+          <span class="dim">${icon(i.nav ? 'chevronRight' : 'check', 15)}</span>
+        </button>`).join('')}
+    </div>`,
+  `<button type="button" class="btn w-full day-left-nav" data-nav="1" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="dados">Ver histórico</button>`, { noAutoFocus: true, preserveScroll: true, onClose: () => { dayLeftOpen = false; } });
+}
+
+/** Itens que abrem outra tela fecham a lista antes; os que marcam na hora a atualizam. */
+let dayLeftOpen = false;
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (e) => {
+    const row = e.target.closest?.('.day-left-row, .day-left-nav');
+    if (row?.dataset.nav) closeModal();
+    else if (row) setTimeout(() => { if (dayLeftOpen) openDayLeftModal(); }, 0);
+  }, true);
 }
 
 /** Energia de agora em um toque; com pouca energia, oferece o modo Lite. */
@@ -495,7 +553,9 @@ function renderTodayStrip(today) {
   const doneMeals = meals.filter(m => m.done).length;
   const totalMeals = meals.length;
   const workoutDone = state.tracker.workoutDoneDate === today;
-  const scoreToday = calcDayScore(today);
+  const items = dayItems(today);
+  const left = items.filter((i) => !i.done).length;
+  const scoreToday = scoreOf(items);
   const streak = calcCurrentStreak();
   const userName = String(state.profile?.name || '').trim();
 
@@ -532,11 +592,8 @@ function renderTodayStrip(today) {
           type="button"
           class="gh-rings-wrap"
           style="background:none;border:none;padding:0;cursor:pointer"
-          data-action="goto-tab-sub"
-          data-tab="07"
-          data-mod="vida"
-          data-sub="dados"
-          aria-label="Progresso diário ${scoreToday}%"
+          data-action="day-left-open"
+          aria-label="Dia em ${scoreToday}%. ${left ? `${left === 1 ? 'Falta 1 item' : `Faltam ${left} itens`}` : 'Tudo feito'}"
         >
           <svg class="gh-rings-svg" viewBox="0 0 128 128" aria-hidden="true">
             <circle class="gh-ring-bg" cx="64" cy="64" r="${r1}"></circle>
@@ -550,7 +607,7 @@ function renderTodayStrip(today) {
           </svg>
           <div class="gh-rings-center">
             <span class="gh-score-val">${scoreToday}%</span>
-            <span class="gh-score-sub">DIA</span>
+            <span class="gh-score-sub">${left ? `${left === 1 ? 'FALTA' : 'FALTAM'} ${left}` : 'TUDO FEITO'}</span>
           </div>
         </button>
 
@@ -1287,13 +1344,21 @@ export function renderTrackerAndRoutines(view = 'hoje') {
   if (view === 'rotinas') {
     return renderRoutinesSection(today);
   }
-  return renderTodayStrip(today) + renderCompactRoutineCard(today) + renderOutOfRoutineRadar(today) + renderHojeNoticiasButton();
+  return renderTodayStrip(today) + renderHabitsRow(today) + renderCompactRoutineCard(today) + renderOutOfRoutineRadar(today) + renderHojeNoticiasButton();
 }
 
 /* -------------------- EVENTOS -------------------- */
 const findRoutine = (id) => state.routines.find(item => item.id === id);
 
 const CLICK_ACTIONS = {
+  'day-left-open': () => openDayLeftModal(),
+  'habit-toggle': (el, render) => {
+    const on = toggleHabit(el.dataset.id, todayISO());
+    haptic('light');
+    playSfx(on ? 'check' : 'uncheck');
+    saveState();
+    render();
+  },
   'compact-tasks-toggle': (_, render) => {
     state.ui.hojeTasksCollapsed = !state.ui.hojeTasksCollapsed;
     haptic('light');
@@ -1561,6 +1626,7 @@ const CLICK_ACTIONS = {
       entry[field] = (entry[field] || 0) >= 2 ? 0 : (entry[field] || 0) + 1;
     }
 
+    if (date !== todayISO()) delete entry.dayScore; // dia corrigido à mão: volta a contar pelos campos
     state.tracker.history[date] = entry;
     playSfx('click');
     persistRawState();

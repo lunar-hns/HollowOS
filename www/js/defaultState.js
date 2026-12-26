@@ -918,6 +918,7 @@ export function createDefaultState() {
     ],
 
     /* -------------------- ABA 07: VIDA (AUTOCONHECIMENTO + EVENTOS + ESTANTES + FINANÇAS) -------------------- */
+    mods: {}, // dados dos módulos da Vida: { [id]: {...} } (docs/MODULOS.md)
     vida: {
       money: { budget: 0, entries: [] },
       wellness: {}, // { [data]: { energy, mood, moveMin, habits: [] } }

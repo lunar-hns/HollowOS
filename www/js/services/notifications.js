@@ -1,5 +1,6 @@
 import { logError } from './logger.js';
 import { buildDateReminders } from './lifeModel.js';
+import { modulesAgenda } from './registry.js';
 import { state, onStateSaved } from '../state.js';
 import { todayISO, nowHHMM, toast } from '../utils.js';
 import { playSfx } from './sound.js';
@@ -288,7 +289,7 @@ export function buildReminderPlan(src = state, now = new Date()) {
   }
   // Véspera e dia de eventos, aniversários e documentos da Vida.
   const nowIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  buildDateReminders(src, nowIso, REMINDER_DAYS_AHEAD).forEach(r => {
+  buildDateReminders(src, nowIso, REMINDER_DAYS_AHEAD, modulesAgenda(nowIso, REMINDER_DAYS_AHEAD + 1)).forEach(r => {
     const [y, m, d] = r.date.split('-').map(Number);
     const at = new Date(y, m - 1, d, r.hour, r.minute, 0, 0);
     if (at.getTime() > now.getTime() + 15000) plan.push({ key: r.key, at, title: r.title, body: r.body });
@@ -422,7 +423,7 @@ function checkScheduledReminders() {
   }
 
   // 3. Eventos, aniversários e documentos (véspera e no dia)
-  buildDateReminders(state, today, 1).forEach(r => {
+  buildDateReminders(state, today, 1, modulesAgenda(today, 2)).forEach(r => {
     if (r.date !== today || r.hour !== hour || r.minute !== minute || firedKeys.has(r.key)) return;
     firedKeys.add(r.key);
     fireSystemNotification(r.title, r.body);

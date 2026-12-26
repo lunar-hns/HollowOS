@@ -12,11 +12,15 @@ import {
   fmtShortDate,
   fmtMinutesHours
 } from '../utils.js';
+import { dayItems, scoreOf } from '../services/dayPlan.js';
 import { renderWeeklyReviewCard } from './revisao.js';
 /* -------------------- HELPER: SCORE DE CONSISTÊNCIA DIÁRIO -------------------- */
 export function calcDayScore(dateIso) {
   const h = state.tracker.history?.[dateIso];
+  if (dateIso === todayISO()) return scoreOf(dayItems(dateIso));
   if (!h) return 0;
+  if (Number.isFinite(h.dayScore)) return h.dayScore;
+  // Dias de antes da v7: pontos por área.
   let pts = 0;
   if ((h.water || 0) >= 6) pts += 20;
   else if ((h.water || 0) >= 3) pts += 10;

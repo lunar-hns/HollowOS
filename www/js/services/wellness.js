@@ -32,8 +32,7 @@ export function weekWellness(src, today) {
     moveMin: days.reduce((n, d) => n + d.moveMin, 0),
     strengthDays: days.filter((d) => d.strength).length,
     sleepAvg: Math.round(avg('sleep') * 10) / 10,
-    energyAvg: Math.round(avg('energy') * 10) / 10,
-    habitCount: Object.fromEntries(BASE_HABITS.map((h) => [h.id, days.filter((d) => d.habits.includes(h.id)).length]))
+    energyAvg: Math.round(avg('energy') * 10) / 10
   };
 }
 
