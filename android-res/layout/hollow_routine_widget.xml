@@ -33,8 +33,8 @@
             android:text="HollowOS"
             android:textAllCaps="true"
             android:letterSpacing="0.08"
-            android:textColor="#8FA8A2"
-            android:textSize="11sp"
+            android:textColor="#A9BFB9"
+            android:textSize="12sp"
             android:maxLines="1"
             android:ellipsize="end" />
 
@@ -43,8 +43,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:fontFamily="monospace"
-            android:textColor="#8FA8A2"
-            android:textSize="11sp" />
+            android:textColor="#A9BFB9"
+            android:textSize="12sp" />
     </LinearLayout>
 
     <TextView
@@ -52,18 +52,20 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="Nenhuma rotina em andamento"
+        android:text="Abrir minhas rotinas"
         android:textColor="#F2FFFB"
-        android:textSize="15sp"
+        android:textSize="17sp"
         android:textStyle="bold"
-        android:maxLines="1"
+        android:maxLines="2"
         android:ellipsize="end" />
 
     <LinearLayout
+        android:id="@+id/hw_timer_row"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:gravity="center_vertical">
+        android:gravity="center_vertical"
+        android:visibility="gone">
 
         <FrameLayout
             android:layout_width="0dp"
@@ -93,10 +95,10 @@
 
         <ImageView
             android:id="@+id/hw_btn_toggle"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:layout_marginStart="8dp"
-            android:padding="9dp"
+            android:padding="10dp"
             android:background="@drawable/hollow_widget_btn_bg"
             android:src="@drawable/ic_hw_pause"
             android:contentDescription="Pausar ou continuar"
@@ -104,10 +106,10 @@
 
         <ImageView
             android:id="@+id/hw_btn_skip"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:layout_marginStart="8dp"
-            android:padding="9dp"
+            android:padding="10dp"
             android:background="@drawable/hollow_widget_btn_bg"
             android:src="@drawable/ic_hw_skip"
             android:contentDescription="Pular passo"
@@ -118,8 +120,8 @@
         android:id="@+id/hw_progress"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="4dp"
-        android:layout_marginTop="2dp"
+        android:layout_height="6dp"
+        android:layout_marginTop="4dp"
         android:max="100"
         android:progress="0"
         android:progressTint="#40EAC4"
@@ -132,8 +134,8 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:text="Toque para abrir"
-        android:textColor="#8FA8A2"
-        android:textSize="11sp"
+        android:textColor="#A9BFB9"
+        android:textSize="12sp"
         android:maxLines="1"
         android:ellipsize="end" />
 </LinearLayout>

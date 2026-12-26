@@ -47,6 +47,7 @@ test('revisão semanal: compara semanas, salva e mostra o foco na semana seguint
     for (let i = 0; i < 14; i++) {
       S.state.tracker.history[U.isoDaysAgo(i)] = { water: i < 7 ? 6 : 2, sleep: 7, routines: i < 7 ? 2 : 1, meds: 1, medsTotal: 1, meals: 3, workout: i % 2 === 0, study: i < 7 };
     }
+    S.snapshotToday(); // sem depender do salvamento adiado, que nem sempre terminava a tempo
     // foco salvo numa semana anterior
     S.state.weeklyReviews = [{ week: '2000-01-03', focus: 'Dormir antes da meia-noite', savedAt: '2000-01-09T20:00:00Z' }];
     S.state.activeTab = '07'; S.state.subTabs.vida = 'dados';

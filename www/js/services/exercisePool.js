@@ -1,9 +1,9 @@
 import { logError } from './logger.js';
 /**
- * Piscina completa de Exercícios & Alongamentos (Academia, Casa, Praça e Mobilidade)
- * - GIFs fluidos multi-frame via ExerciseDB v1 OSS (static.exercisedb.dev/media/*.gif)
- * - Fallback offline/secundário via free-exercise-db + SVG biomecânico
- * - Cada exercício inclui nome em português (name), inglês (nameEn) e query canônica de GIF (gifQuery).
+ * Catálogo de exercícios e alongamentos (Academia, Casa, Praça e Mobilidade).
+ * - Fotos de início e fim embutidas no app (assets/exercises, do free-exercise-db, domínio público):
+ *   a animação de 2 quadros funciona sempre, inclusive offline.
+ * - GIF contínuo do ExerciseDB v1, quando há internet.
  */
 
 const FDB_IMG_BASE = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
@@ -13,8 +13,18 @@ const EXERCISEDB_ENDPOINTS = [
   'https://exercisedb-api.vercel.app/api/v1/exercises'
 ];
 
+/** Exercícios com fotos embutidas no app. */
+let bundledIds = null;
+function isBundled(folderId) {
+  if (!bundledIds) bundledIds = new Set(EXERCISE_POOL.map(p => p.fdbId).filter(Boolean));
+  return bundledIds.has(folderId);
+}
+
 export function fdbFrames(folderId) {
   if (!folderId) return [];
+  if (isBundled(folderId)) {
+    return [`./assets/exercises/${folderId}-0.webp`, `./assets/exercises/${folderId}-1.webp`];
+  }
   return [
     `${FDB_IMG_BASE}${folderId}/0.jpg`,
     `${FDB_IMG_BASE}${folderId}/1.jpg`
@@ -114,6 +124,9 @@ async function getFreeExerciseDbIndex() {
   return cachedFdbList;
 }
 
+/** Abaixo disso o resultado é outro exercício. */
+const MIN_GIF_SCORE = 38;
+
 function normalizeTokens(text) {
   return String(text || '')
     .toLowerCase()
@@ -149,7 +162,7 @@ function scoreExerciseMatch(candidateName, queryText) {
  * Consulta ExerciseDB v1 OSS (GIFs animados fluidos de movimento completo).
  * Tenta o endpoint principal e faz fallback para mirror se necessário.
  */
-export async function fetchFluidExerciseGifs(query, limit = 10) {
+export async function fetchFluidExerciseGifs(query, limit = 25) {
   const clean = String(query || '').trim();
   if (!clean) return [];
 
@@ -157,7 +170,8 @@ export async function fetchFluidExerciseGifs(query, limit = 10) {
     try {
       const controller = new AbortController();
       const t = setTimeout(() => controller.abort(), 5500);
-      const res = await fetch(`${base}?search=${encodeURIComponent(clean)}&limit=${limit}`, {
+      // O ExerciseDB trocou `search` por `name`: com o nome antigo ele ignora a busca e devolve a lista geral.
+      const res = await fetch(`${base}?name=${encodeURIComponent(clean)}&limit=${limit}`, {
         signal: controller.signal
       });
       clearTimeout(t);
@@ -178,7 +192,7 @@ export async function fetchFluidExerciseGifs(query, limit = 10) {
             score: scoreExerciseMatch(title, clean)
           };
         })
-        .filter(x => x.url && x.isGif)
+        .filter(x => x.url && x.isGif && x.score >= MIN_GIF_SCORE)
         .sort((a, b) => b.score - a.score);
 
       if (valid.length) return valid;
@@ -215,13 +229,9 @@ export async function findBestFluidGifUrl(itemOrQuery) {
   }
 
   for (const q of tries) {
-    const gifs = await fetchFluidExerciseGifs(q, 8);
+    const gifs = await fetchFluidExerciseGifs(q);
     if (gifs.length) {
-      const best = gifs[0];
-      // Exige correspondência razoável para não trocar por exercício nada a ver
-      if (best.score >= 38 || gifs.length === 1) {
-        return best.url;
-      }
+      return gifs[0].url;
     }
   }
   return '';
@@ -240,7 +250,7 @@ export async function searchExerciseMediaOnline(queryPtOrEn) {
 
   // 1. GIFs animados fluidos (ExerciseDB v1 OSS) SEMPRE EM PRIMEIRO LUGAR!
   try {
-    const gifs = await fetchFluidExerciseGifs(searchTerm, 10);
+    const gifs = await fetchFluidExerciseGifs(searchTerm);
     gifs.forEach(item => {
       if (item.url && !seen.has(item.url)) {
         seen.add(item.url);

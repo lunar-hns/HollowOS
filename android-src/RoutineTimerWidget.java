@@ -258,7 +258,7 @@ public class RoutineTimerWidget extends AppWidgetProvider {
         v.setViewVisibility(R.id.hw_chrono, View.GONE);
         v.setChronometer(R.id.hw_chrono, SystemClock.elapsedRealtime(), null, false);
         v.setViewVisibility(R.id.hw_time, View.VISIBLE);
-        v.setTextColor(R.id.hw_time, 0xFF5C7570);
+        v.setViewVisibility(R.id.hw_timer_row, View.GONE);
         v.setViewVisibility(R.id.hw_progress, View.GONE);
         v.setViewVisibility(R.id.hw_btn_toggle, View.GONE);
         v.setViewVisibility(R.id.hw_btn_skip, View.GONE);
@@ -272,9 +272,13 @@ public class RoutineTimerWidget extends AppWidgetProvider {
             return v;
         }
         if (!active) {
+            // Sem relógio vazio: mostra a próxima rotina do dia (texto vindo do app).
             boolean done = st.optBoolean("done", false) && fresh;
-            v.setTextViewText(R.id.hw_step, done ? "Rotina concluída" : "Nenhuma rotina em andamento");
-            v.setTextViewText(R.id.hw_next, "Toque para abrir");
+            String idle = fresh ? st.optString("idleTitle", "") : "";
+            v.setTextViewText(R.id.hw_title, idle.isEmpty() || done ? "HollowOS" : "Próxima rotina");
+            v.setTextViewText(R.id.hw_step, done ? "Rotina encerrada" : (idle.isEmpty() ? "Abrir minhas rotinas" : idle));
+            String sub = done || idle.isEmpty() ? "" : st.optString("idleSub", "");
+            v.setTextViewText(R.id.hw_next, sub.isEmpty() ? "Toque para abrir" : sub + " · toque para começar");
             return v;
         }
 
@@ -282,6 +286,7 @@ public class RoutineTimerWidget extends AppWidgetProvider {
         v.setTextViewText(R.id.hw_title, st.optString("title", "HollowOS"));
         v.setTextViewText(R.id.hw_pos, pos + "/" + total);
         v.setTextViewText(R.id.hw_step, st.optString("step", ""));
+        v.setViewVisibility(R.id.hw_timer_row, View.VISIBLE);
         v.setViewVisibility(R.id.hw_progress, View.VISIBLE);
         v.setProgressBar(R.id.hw_progress, total, pos, false);
         v.setViewVisibility(R.id.hw_btn_skip, View.VISIBLE);
@@ -299,7 +304,7 @@ public class RoutineTimerWidget extends AppWidgetProvider {
             } else {
                 setStatic(v, fmt((endAt - now) / 1000), true);
             }
-            status = "Em andamento";
+            status = "Até " + new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date(endAt));
             canToggle = true;
             // Ao zerar, redesenha mostrando "concluída" em vez de tempo negativo
             if (am != null) am.set(AlarmManager.RTC, endAt + 500, refresh);

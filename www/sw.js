@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hollowos-shell-6.11.0';
+const CACHE_NAME = 'hollowos-shell-6.12.0';
 // Músicas ficam num cache separado que NÃO é apagado a cada versão (são grandes e não mudam).
 const MEDIA_CACHE = 'hollowos-media-v1';
 
@@ -49,6 +49,7 @@ const APP_SHELL = [
   './js/modules/rotina.js',
   './js/modules/dados.js',
   './js/modules/dietaPlanner.js',
+  './js/modules/bemestar.js',
   './js/modules/vidaGestao.js',
   './js/modules/vidaShell.js',
   './js/morph.js',
@@ -92,7 +93,8 @@ const APP_SHELL = [
   './js/services/touchFx.js',
   './js/services/trackers.js',
   './js/services/wallpaper.js',
-  './js/services/weather.js'
+  './js/services/weather.js',
+  './js/services/wellness.js'
 ];
 
 /* Opcional e pequeno: tenta cachear, mas uma falha aqui não impede a instalação. */

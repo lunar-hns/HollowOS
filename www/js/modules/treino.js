@@ -1378,10 +1378,7 @@ function openStretchItemModal(rt, item, render) {
         <div class="field"><label class="label">Nome (PT)</label><input class="input" id="fsi-n" value="${esc(item ? item.name : '')}"></div>
         <div class="field"><label class="label">Nome (EN)</label><input class="input" id="fsi-en" value="${esc(item ? resolveNameEn(item) : '')}"></div>
       </div>
-      <div class="grid-2">
-        <div class="field"><label class="label">Duração (s)</label><input class="input" type="number" min="5" id="fsi-s" value="${esc(item ? item.durationSec : 45)}"></div>
-        <div class="field"><label class="label">URL GIF</label><input class="input" id="fsi-m" value="${esc(item ? item.mediaUrl : '')}"></div>
-      </div>
+      <div class="field"><label class="label">Duração (s)</label><input class="input" type="number" min="5" id="fsi-s" value="${esc(item ? item.durationSec : 45)}"></div>
       <div class="field mb-0"><label class="label">Instrução</label><input class="input" id="fsi-no" value="${esc(item ? item.note : '')}"></div>
     `,
     `<button type="button" class="btn btn-primary" id="fsi-save">Salvar</button>`
@@ -1393,12 +1390,11 @@ function openStretchItemModal(rt, item, render) {
       name,
       nameEn: document.getElementById('fsi-en').value.trim(),
       durationSec: Math.max(5, Number(document.getElementById('fsi-s').value) || 45),
-      mediaUrl: document.getElementById('fsi-m').value.trim(),
       note: document.getElementById('fsi-no').value.trim(),
       demoKey: item?.demoKey || 'stretch'
     };
     if (item) Object.assign(item, payload);
-    else rt.items.push({ id: uid('si'), fdbId: '', ...payload });
+    else rt.items.push({ id: uid('si'), fdbId: '', mediaUrl: '', ...payload });
     saveState();
     closeModal();
     render();

@@ -920,6 +920,7 @@ export function createDefaultState() {
     /* -------------------- ABA 07: VIDA (AUTOCONHECIMENTO + EVENTOS + ESTANTES + FINANÇAS) -------------------- */
     vida: {
       money: { budget: 0, entries: [] },
+      wellness: {}, // { [data]: { energy, mood, moveMin, habits: [] } }
       goals: [],
       lists: [],
       people: [],

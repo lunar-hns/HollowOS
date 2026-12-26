@@ -2,7 +2,7 @@ import { logError } from './logger.js';
 import { state, saveState } from '../state.js';
 import { esc, safeHref, safeImageUrl, extractYouTubeId, todayISO, todayDayPT, fmtShortDate, fmtTimer, uid, toast, dispatchAction } from '../utils.js';
 import { icon } from '../icons.js';
-import { closeModal } from '../ui.js';
+import { openModal, closeModal } from '../ui.js';
 import { playSfx, playBreathCue } from './sound.js';
 import { acquireWakeLock, releaseWakeLock, haptic } from './permissions.js';
 import {
@@ -22,6 +22,7 @@ import {
   buildStudySteps,
   isTaskActiveToday
 } from './sessionBuilders.js';
+import { remainingSeconds } from './wellness.js';
 
 /* -------------------- GUIA EMBUTIDO DE MEDITAÇÃO & RESPIRAÇÃO -------------------- */
 export const MIND_GUIDES_HTML = `
@@ -82,6 +83,7 @@ function persistActiveSession() {
       endTime: session.endTime,
       stopwatchSec: session.stopwatchSec,
       stopwatchStartMs: session.stopwatchStartMs,
+      startedAt: session.startedAt,
       running: session.running,
       alertEnabled: session.alertEnabled
     }));
@@ -92,10 +94,20 @@ function clearPersistedSession() {
   try { localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY); } catch (err) { logError('session.js:91', err); }
 }
 
+/** Sem sessão aberta, o widget mostra a próxima rotina do dia em vez de um relógio vazio. */
+function idleWidgetText() {
+  const today = todayISO();
+  const next = (state.routines || []).find((r) => r.completedDate !== today && r.tasks.some((t) => isTaskActiveToday(t) && !t.done));
+  if (!next) return { idleTitle: 'Tudo feito por hoje', idleSub: 'Bom descanso' };
+  const left = next.tasks.filter((t) => isTaskActiveToday(t) && !t.done);
+  const min = Math.max(1, Math.round(remainingSeconds(left) / 60));
+  return { idleTitle: next.name, idleSub: `${left.length} ${left.length === 1 ? 'passo' : 'passos'} · cerca de ${min} min` };
+}
+
 /** Descreve o passo atual para o widget da tela inicial (ver routineWidget.js). */
 function buildWidgetSnapshot() {
   const step = session.steps[session.idx];
-  if (!session.active || session.finished || !step) return { active: false };
+  if (!session.active || session.finished || !step) return { active: false, ...idleWidgetText() };
   const next = session.steps[session.idx + 1];
   const snap = {
     active: true,
@@ -141,6 +153,7 @@ function handleWidgetCommand(cmd) {
       else startSessionTimer();
       syncSessionTimerButtonDom();
     } else if (cmd === 'skip') {
+      markStep('skip');
       loadSessionStep(session.idx + 1);
     }
     persistActiveSession();
@@ -249,6 +262,7 @@ export function restoreActiveSessionIfAny() {
     session.refId = snap.refId || null;
     session.sid = Number(snap.sid) || Number(snap.savedAt) || Date.now();
     session.title = snap.title || 'Sessão';
+    session.startedAt = Number(snap.startedAt) || Number(snap.savedAt) || Date.now();
     session.steps = snap.steps;
     session.idx = Math.max(0, Math.min(snap.steps.length - 1, Number(snap.idx) || 0));
     session.secTotal = Number(snap.secTotal) || 0;
@@ -365,6 +379,7 @@ export const session = {
   stopwatchStartMs: 0,
   running: false,
   finished: false,
+  startedAt: 0,
   alertEnabled: true,
   checklistOpen: false,
   stepsDrawerOpen: false,
@@ -478,6 +493,9 @@ function updateTimerDom() {
     timerEl.textContent = fmtTimer(session.secLeft);
     timerEl.classList.toggle('urgent', isUrgent);
   }
+
+  const etaEl = document.getElementById('sess-eta');
+  if (etaEl) etaEl.textContent = etaText();
 
   const ratio = session.secTotal > 0
     ? Math.max(0, Math.min(1, (session.secTotal - session.secLeft) / session.secTotal))
@@ -641,7 +659,7 @@ if (typeof document !== 'undefined') {
 }
 
 /* -------------------- INÍCIO & EXPANSÃO DE ROTINAS + SESSÕES EMBUTIDAS -------------------- */
-export function startCustomSession({ mode, refId, title, steps }) {
+export function startCustomSession({ mode, refId, title, steps, startIdx = 0 }) {
   if (!steps || !steps.length) {
     toast('Nenhuma etapa disponível para iniciar.', 'amber');
     return;
@@ -652,12 +670,12 @@ export function startCustomSession({ mode, refId, title, steps }) {
   session.refId = refId;
   session.title = title;
   session.steps = steps;
-  session.idx = 0;
+  session.startedAt = Date.now();
   session.finished = false;
   session.stepsDrawerOpen = false;
   session.checklistOpen = false;
 
-  loadSessionStep(0);
+  loadSessionStep(startIdx);
   acquireWakeLock('session');
   bindImmersionListeners();
   document.body.classList.add('session-open');
@@ -855,11 +873,17 @@ export function launchRoutineSession(routineId) {
     return;
   }
 
+  // Retoma de onde parou: o que já foi marcado hoje não volta a ser pedido.
+  const doneToday = (st) => !!(state.routines.find(r => r.id === st.routineId)?.tasks.find(t => t.id === (st.parentTaskId || st.id))?.done);
+  const firstOpen = steps.findIndex(st => !doneToday(st));
+  if (firstOpen > 0 || (firstOpen === 0 && steps.some(doneToday))) steps.forEach(st => { if (doneToday(st)) st.result = 'done'; });
+
   startCustomSession({
     mode: 'routine',
     refId: routine.id,
     title: routine.name,
-    steps
+    steps,
+    startIdx: Math.max(0, firstOpen)
   });
 }
 
@@ -882,6 +906,20 @@ export function launchPrepSession() {
   });
 }
 
+/** Anota o que aconteceu com o passo atual: 'done' (feito) ou 'skip' (pulado). */
+function markStep(result) {
+  const step = session.steps[session.idx];
+  if (step && step.result !== 'done') step.result = result;
+}
+
+const stepsDone = () => session.steps.filter(s => s.result === 'done').length;
+
+/** Próximo passo ainda não feito depois de `from` (pula os que já estavam marcados). */
+function nextOpenIndex(from) {
+  const i = session.steps.findIndex((s, k) => k > from && s.result !== 'done');
+  return i < 0 ? session.steps.length : i;
+}
+
 function finishSession() {
   clearSessionTimer();
   clearPersistedSession();
@@ -891,12 +929,14 @@ function finishSession() {
 
   if (session.mode === 'routine') {
     const routine = state.routines.find(item => item.id === session.refId);
-    if (routine) routine.completedDate = today;
+    // Só conta como concluída se nada foi pulado.
+    if (routine && stepsDone() === session.steps.length) routine.completedDate = today;
   }
-  if (session.mode === 'workout' || session.steps.some(s => s.kind === 'exercise')) {
+  const didKind = (kind) => session.steps.some(s => s.kind === kind && s.result === 'done');
+  if (didKind('exercise') || (session.mode === 'workout' && !session.steps.some(s => s.kind === 'exercise') && stepsDone())) {
     state.tracker.workoutDoneDate = today;
   }
-  if (session.mode === 'study' || session.steps.some(s => s.kind === 'study-focus')) {
+  if (didKind('study-focus')) {
     state.tracker.history[today] = state.tracker.history[today] || {
       water: state.tracker.waterBlocks, routines: 0, meds: 0, meals: 0, workout: false, study: true
     };
@@ -928,8 +968,8 @@ function loadSessionStep(index) {
     initBreathState(step.pattern);
   }
 
-  // Pré-carrega imagem/GIF do próximo exercício para transição instantânea sem travar!
-  const nextStep = session.steps[index + 1];
+  // Pré-carrega a demonstração do próximo exercício
+  const nextStep = session.steps[nextOpenIndex(index)];
   if (nextStep && (nextStep.kind === 'exercise' || nextStep.kind === 'stretch-item')) {
     preloadExerciseMedia(nextStep.demoItem || nextStep);
   }
@@ -967,22 +1007,49 @@ function renderFinishedScreen() {
     ? `<button type="button" class="btn btn-sm btn-ghost" data-action="session-unmark-restart">Refazer</button>`
     : '';
 
+  const total = session.steps.length;
+  const done = stepsDone();
+  const left = total - done;
+  const min = Math.max(1, Math.round((Date.now() - (session.startedAt || Date.now())) / 60000));
+  const leftSteps = session.steps.filter(s => s.result !== 'done');
+
   return `
     <div class="zen-stage" style="margin:auto">
-      <div style="font-size:38px;color:var(--primary)">✓</div>
-      <h2 class="zen-title primary">Sessão Concluída</h2>
-      <p class="small muted">${esc(session.title)} registrada no seu histórico de hoje.</p>
+      <div class="zen-finish-ico ${left ? 'is-partial' : ''}" aria-hidden="true">${left ? `${done}/${total}` : icon('check', 34)}</div>
+      <h2 class="zen-title">${left ? (done ? `Você fez ${done} de ${total}` : 'Sessão encerrada') : 'Tudo feito'}</h2>
+      <p class="small muted">${esc(session.title)} · ${min} min${left && done ? '. O que você fez já conta.' : ''}</p>
+      ${left ? `
+        <div class="card col" style="width:100%;max-width:420px;text-align:left;gap:6px">
+          <span class="tiny muted">Ficou para depois</span>
+          ${leftSteps.slice(0, 4).map(s => `<span class="small trunc-1">${esc(s.title)}</span>`).join('')}
+          ${leftSteps.length > 4 ? `<span class="tiny muted">e mais ${leftSteps.length - 4}</span>` : ''}
+        </div>` : ''}
       <div class="row-wrap mt-2" style="justify-content:center">
         ${studyStep ? `
           <button type="button" class="btn btn-sm btn-cyan" data-action="session-study-plus-lesson" data-cid="${esc(studyStep.courseId)}" data-sid="${esc(studyStep.subjectId)}">
-            +1 Aula Concluída na Matéria
+            +1 aula concluída na matéria
           </button>
         ` : ''}
-        <button type="button" class="btn btn-sm btn-primary" data-action="session-close">Voltar ao HollowOS</button>
-        ${restartBtn}
+        ${left ? '<button type="button" class="btn btn-ghost" data-action="session-do-left">Fazer o que faltou</button>' : ''}
+        <button type="button" class="btn btn-primary" data-action="session-close">Voltar ao HollowOS</button>
+        ${left ? '' : restartBtn}
       </div>
     </div>
   `;
+}
+
+/** "Este passo até 21:40 · tudo até 22:05": ajuda quem perde a noção do tempo. */
+function etaText() {
+  const step = session.steps[session.idx];
+  if (!step) return '';
+  const now = Date.now();
+  const stepLeft = step.stopwatch || step.kind === 'breathing' ? null : session.secLeft;
+  const open = session.steps.filter((s, i) => i === session.idx || (i > session.idx && s.result !== 'done'));
+  const all = formatEndHHMM(now + remainingSeconds(open, 0, stepLeft > 0 ? stepLeft : null) * 1000);
+  const parts = [];
+  if (stepLeft > 0) parts.push(`Este passo até ${formatEndHHMM(now + stepLeft * 1000)}`);
+  if (open.length > 1) parts.push(`${parts.length ? 'tudo' : 'Tudo'} até cerca de ${all}`);
+  return parts.join(' · ');
 }
 
 function renderChecklistSection(pre, sub) {
@@ -1132,9 +1199,10 @@ export function renderSessionOverlay() {
   const step = session.steps[session.idx];
   overlay.dataset.stepKind = step?.kind || '';
   const realItem = getSessionRealItem(step);
-  const remainingCount = Math.max(0, session.steps.length - session.idx - 1);
-  const nextStep = session.steps[session.idx + 1] || null;
-  const isLastStep = session.idx >= session.steps.length - 1;
+  const remainingCount = session.steps.filter((x, i) => i > session.idx && x.result !== 'done').length;
+  const nextIdx = nextOpenIndex(session.idx);
+  const nextStep = session.steps[nextIdx] || null;
+  const isLastStep = !nextStep;
   const ratio = session.secTotal > 0 ? Math.max(0, Math.min(1, (session.secTotal - session.secLeft) / session.secTotal)) : 0;
   const timerPct = Math.round(ratio * 100);
   const ringOffset = RING_CIRCUMFERENCE * (1 - ratio);
@@ -1149,7 +1217,7 @@ export function renderSessionOverlay() {
     : (!step.stopwatch && session.secLeft === 0 && session.secTotal > 0 ? 'CONCLUÍDO' : 'PAUSADO');
 
   const segBars = session.steps.length <= 24
-    ? `<div class="zen-seg-track" aria-hidden="true">${session.steps.map((_, i) => `<span class="zen-seg ${i < session.idx ? 'done' : (i === session.idx ? 'now' : '')}"></span>`).join('')}</div>`
+    ? `<div class="zen-seg-track" aria-hidden="true">${session.steps.map((_, i) => `<span class="zen-seg ${i === session.idx ? 'now' : (session.steps[i].result || '')}"></span>`).join('')}</div>`
     : `<div class="zen-progress-rail"><i style="width:${Math.round(((session.idx + 1) / session.steps.length) * 100)}%"></i></div>`;
 
   overlay.innerHTML = `
@@ -1195,8 +1263,8 @@ export function renderSessionOverlay() {
       </div>
       <div class="col" style="gap:4px">
         ${session.steps.map((s, i) => `
-          <button type="button" class="sub-row ${i === session.idx ? 'primary bold' : (i < session.idx ? 'muted' : '')}" style="justify-content:space-between;width:100%;min-height:36px" data-action="session-jump-step" data-idx="${i}">
-            <span>${i < session.idx ? '✓' : (i === session.idx ? '▸' : '○')} ${esc(s.title)}</span>
+          <button type="button" class="sub-row ${i === session.idx ? 'primary bold' : (s.result ? 'muted' : '')}" style="justify-content:space-between;width:100%;min-height:36px" data-action="session-jump-step" data-idx="${i}">
+            <span class="row" style="gap:8px;min-width:0"><span class="zen-step-mark ${i === session.idx ? 'now' : (s.result || '')}" aria-label="${s.result === 'done' ? 'Feito' : (s.result === 'skip' ? 'Pulado' : 'A fazer')}">${s.result === 'done' ? icon('check', 11) : ''}</span><span class="trunc-1">${esc(s.title)}</span></span>
             <span class="tiny dim">${esc(s.sectionName || s.badge || '')}</span>
           </button>
         `).join('')}
@@ -1267,6 +1335,8 @@ export function renderSessionOverlay() {
         </button>
       ` : `<div class="tiny mono dim" style="letter-spacing:0.08em">ÚLTIMO PASSO</div>`}
 
+      <div class="zen-eta tiny muted" id="sess-eta">${esc(etaText())}</div>
+
       <div class="zen-immersion-hint" aria-hidden="true">Toque na tela para mostrar controles</div>
     </div>
 
@@ -1299,14 +1369,40 @@ export function renderSessionOverlay() {
 
       <div class="zen-cta-row">
         <button type="button" class="btn btn-ghost zen-nav-btn" data-action="session-prev" ${session.idx === 0 ? 'disabled' : ''} aria-label="Passo anterior">${icon('chevronLeft', 18)}</button>
-        <button type="button" class="btn btn-ghost zen-skip-btn" data-action="session-skip">Pular</button>
+        <button type="button" class="btn btn-ghost zen-skip-btn" data-action="session-stuck">Travei</button>
         <button type="button" class="btn btn-primary zen-done-btn" data-action="session-done-next">
           ${icon('check', 16)}
-          <span>${isLastStep ? 'Finalizar' : 'Concluir e Avançar'}</span>
+          <span>${isLastStep ? 'Finalizar' : 'Concluir'}</span>
         </button>
       </div>
     </div>
   `;
+}
+
+/** Travou no passo: quatro saídas prontas, sem precisar pensar no que fazer. */
+function openStuckModal() {
+  const step = session.steps[session.idx];
+  if (!step) return;
+  const canSplit = !!getSessionRealItem(step) && !step.parentTaskId;
+  const canTime = !step.stopwatch && step.kind !== 'breathing';
+  const option = (action, ico, title, sub) => `
+    <button type="button" class="diet-pick-row" data-action="${action}">
+      <span class="hub-tile-ico" aria-hidden="true">${icon(ico, 15)}</span>
+      <span class="flex-1"><span class="small bold" style="display:block">${title}</span><span class="tiny muted">${sub}</span></span>
+    </button>`;
+  openModal('Travou? Tudo bem', `
+    <div class="col" style="gap:8px">
+      <p class="small muted">${esc(step.title)}</p>
+      ${canTime ? option('session-two-min', 'clock', 'Fazer só 2 minutos', 'Começar é a parte mais difícil') : ''}
+      ${option('session-later', 'refresh', 'Deixar para o fim', 'Vai para o fim da fila de hoje')}
+      ${option('session-skip', 'chevronRight', 'Pular hoje', 'Sem culpa: segue para o próximo')}
+      ${canSplit ? `
+        <div class="card col" style="gap:8px">
+          <label class="small bold" for="sess-split">Dividir em passos pequenos</label>
+          <textarea class="textarea" id="sess-split" rows="3" placeholder="Um por linha. Ex: pegar o copo"></textarea>
+          <button type="button" class="btn btn-sm btn-primary" data-action="session-split-save">Dividir</button>
+        </div>` : ''}
+    </div>`, '<button type="button" class="btn btn-ghost" data-action="close-modal">Voltar</button>', { noAutoFocus: true });
 }
 
 /* -------------------- EVENTOS (SEM RE-RENDERIZAR IMAGENS/GIFS!) -------------------- */
@@ -1502,11 +1598,54 @@ const CLICK_ACTIONS = {
   'session-prev': () => {
     if (session.idx > 0) loadSessionStep(session.idx - 1);
   },
-  'session-skip': () => loadSessionStep(session.idx + 1),
+  'session-skip': () => {
+    closeModal();
+    markStep('skip');
+    loadSessionStep(nextOpenIndex(session.idx));
+  },
+  'session-stuck': () => openStuckModal(),
+  'session-two-min': () => {
+    closeModal();
+    clearSessionTimer();
+    session.secTotal = 120;
+    session.secLeft = 120;
+    renderSessionOverlay();
+    startSessionTimer();
+    toast('Só 2 minutos. Depois você decide se continua.', 'emerald');
+  },
+  'session-later': () => {
+    closeModal();
+    if (nextOpenIndex(session.idx) >= session.steps.length) return toast('Este já é o último passo.', '');
+    const [step] = session.steps.splice(session.idx, 1);
+    session.steps.push(step);
+    loadSessionStep(nextOpenIndex(session.idx - 1));
+    toast('Foi para o fim da fila.', '');
+  },
+  'session-split-save': () => {
+    const item = getSessionRealItem(session.steps[session.idx]);
+    const lines = (document.getElementById('sess-split')?.value || '').split('\n').map(l => l.trim()).filter(Boolean);
+    if (!item || !lines.length) return toast('Escreva pelo menos um passo pequeno.', 'amber');
+    item.subTasks = [...(item.subTasks || []), ...lines.map(text => ({ id: uid('s'), text, done: false }))];
+    session.checklistOpen = true;
+    saveState();
+    closeModal();
+    renderSessionOverlay();
+  },
+  'session-do-left': () => {
+    session.steps = session.steps.filter(s => s.result !== 'done');
+    session.steps.forEach(s => { delete s.result; });
+    session.finished = false;
+    session.startedAt = Date.now();
+    acquireWakeLock('session');
+    loadSessionStep(0);
+  },
   'session-done-next': () => {
     const curStep = session.steps[session.idx];
     const realItem = getSessionRealItem(curStep);
-    if (realItem) {
+    markStep('done');
+    // Treino ou estudo dentro da rotina vira vários passos: a tarefa só fecha quando todos foram feitos.
+    const taskClosed = !curStep?.parentTaskId || session.steps.every(s => s.parentTaskId !== curStep.parentTaskId || s.result === 'done');
+    if (realItem && taskClosed) {
       realItem.done = true;
       if (session.mode === 'routine') applyTaskSync(realItem, true);
     }
@@ -1559,9 +1698,13 @@ const CLICK_ACTIONS = {
       }
     }
     saveState();
-    haptic('success');
-    playSfx('check');
-    loadSessionStep(session.idx + 1);
+    const next = nextOpenIndex(session.idx);
+    // No último passo quem toca é a tela final: um som só.
+    if (next < session.steps.length) {
+      haptic('success');
+      playSfx('check');
+    }
+    loadSessionStep(next);
   },
   'session-study-plus-lesson': (el, render) => {
     const crs = state.courses.find(c => c.id === el.dataset.cid);
@@ -1572,7 +1715,7 @@ const CLICK_ACTIONS = {
     playSfx('complete');
     toast(`+1 aula em "${sub.name}" (${sub.completedLessons}/${sub.totalLessons})!`, 'emerald');
     el.disabled = true;
-    el.textContent = `✓ Aula registrada (${sub.completedLessons}/${sub.totalLessons})`;
+    el.textContent = `Aula registrada (${sub.completedLessons}/${sub.totalLessons})`;
     render();
   },
   'session-unmark-restart': () => {
@@ -1585,6 +1728,8 @@ const CLICK_ACTIONS = {
       });
     }
     saveState();
+    session.steps.forEach(s => { delete s.result; });
+    session.startedAt = Date.now();
     session.finished = false;
     loadSessionStep(0);
   }

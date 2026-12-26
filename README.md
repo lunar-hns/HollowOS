@@ -1,6 +1,6 @@
 <div align="center">
 
-# HOLLOWOS `v6.9`
+# HOLLOWOS `v6.12`
 
 **Sistema Operacional Pessoal Offline-First Anti-TDAH**
 
@@ -54,8 +54,9 @@ O cérebro com TDAH esquece o que não está visível — e trava quando a inter
 ### 6. Projetos (`Hoje | Projetos | Inbox | Ideias`)
 - Projetos estruturados com marcos (etapas), micro-tarefas, orçamento e **Quick Dump** sempre acessível na barra superior.
 
-### 7. Vida (botões: Agenda, Eventos, Notícias, Cuidados, Listas, Finanças, Gastos, Metas, Pessoas, Documentos, Estantes, Reflexão, Dados)
+### 7. Vida (botões: Agenda, Bem-estar, Eventos, Notícias, Cuidados, Listas, Finanças, Gastos, Metas, Pessoas, Documentos, Estantes, Reflexão, Dados)
 - **Agenda:** eventos, aniversários, contas, prazos e vencimentos dos próximos 30 dias num lugar só, com aviso na véspera e no dia.
+- **Bem-estar:** energia e humor em um toque, movimento, hábitos base e a semana ao lado das recomendações gerais (OMS e sono).
 - **Gastos, Metas, Listas, Pessoas e Documentos:** entradas e saídas com limite do mês, metas com progresso, listas com modelos, lembrete de falar com quem importa e validade de documentos e garantias.
 - **Quadro Personalizável de Autoconhecimento:** blocos editáveis de Valores, Manual de Energia (recarrega vs drena), Gatilhos TDAH, Limites, Mantras e **Pergunta de Reflexão do Dia**.
 - **Saúde + Bioimpedância:** medicações, suplementos e histórico de composição corporal.
@@ -68,6 +69,8 @@ O cérebro com TDAH esquece o que não está visível — e trava quando a inter
 ## Experiência Zen, Som & Personalização
 
 - **Setup Inicial & Manual Profissional em Tela Cheia:** primeira configuração passo a passo (foto do aparelho, cidade, tema ao vivo, rotina e alertas) + manual completo navegável por teclado (`← / → / Esc`).
+- **Sprint de rotina:** hora prevista de término, botão **Travei** (só 2 minutos, dividir, deixar para o fim ou pular), retoma de onde parou e mostra no final o que ficou para depois.
+- **Agora:** a tela inicial sugere uma coisa por vez, com "Outra" para trocar.
 - **Sessão Zen sem distrações:** fundo configurável (*Aurora Escura*, *Tema Limpo*, *Relevo Sutil* ou *Foto do Aparelho*), barra segmentada de progresso e prévia **"A seguir"** do que falta fazer.
 - **Áudio & Lo-fi Offline:** rádio sintetizada 100% offline (Lo-fi Rhodes, Chuva, Ruído Marrom), temas de som customizáveis e upload de MP3 próprios via IndexedDB.
 

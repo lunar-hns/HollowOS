@@ -20,6 +20,8 @@ const st = (page, fn) => page.evaluate(async (src) => { const S = await import('
 
 test('instalação nova: Hoje mostra o plano padrão com calorias coerentes', async () => {
   const ctx = await browser.newContext();
+  // Quarta-feira: no fim de semana o plano padrão tem refeições em aberto de propósito.
+  await ctx.clock.setFixedTime(new Date('2026-12-23T12:00:00'));
   const { page, errors } = await openApp(ctx, server.url);
   await openDiet(page, 'today');
   const rows = await page.locator('.diet-meal-card').count();

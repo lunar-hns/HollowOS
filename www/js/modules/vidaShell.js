@@ -12,6 +12,7 @@ import { calcCurrentStreak } from './dados.js';
 /** Seções da Vida, na ordem dos botões da tela inicial. */
 export const VIDA_TABS = [
   { id: 'agenda', label: 'Agenda', ico: 'clock', wide: true },
+  { id: 'bemestar', label: 'Bem-estar', ico: 'activity' },
   { id: 'eventos', label: 'Eventos', ico: 'calendar' },
   { id: 'noticias', label: 'Notícias', ico: 'globe' },
   { id: 'cuidados', label: 'Cuidados', ico: 'heart' },
@@ -23,7 +24,7 @@ export const VIDA_TABS = [
   { id: 'documentos', label: 'Documentos', ico: 'folder' },
   { id: 'estantes', label: 'Estantes', ico: 'book' },
   { id: 'autoconhecimento', label: 'Reflexão', ico: 'sparkles' },
-  { id: 'dados', label: 'Dados', ico: 'activity' }
+  { id: 'dados', label: 'Dados', ico: 'layers', wide: true }
 ];
 
 export const vidaEdit = () => !!state.ui.vidaEditMode;

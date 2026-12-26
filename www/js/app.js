@@ -590,6 +590,7 @@ export function render() {
   closeAllSwipes(false);
   renderNav();
   renderWaterWidget();
+  refreshRoutineWidget(); // só envia ao Android se algo mudou
 
   const main = document.getElementById('app-main');
   const renderTab = TAB_RENDERERS[state.activeTab];
@@ -1443,7 +1444,7 @@ const GLOBAL_CLICK_ACTIONS = {
     playSfx(reachedFull ? 'task_complete' : 'water_drop');
     saveState();
     render();
-    toast(reachedFull ? 'Água concluída! 3.0L ✓' : `Água: ${(next * 0.5).toFixed(1)}L`, reachedFull ? 'emerald' : '');
+    toast(reachedFull ? 'Água do dia completa: 3 L' : `Água: ${(next * 0.5).toFixed(1)}L`, reachedFull ? 'emerald' : '');
   },
   'open-session-picker': () => openSessionPickerModal(),
   'open-quick-dump': () => openQuickDumpModal(),

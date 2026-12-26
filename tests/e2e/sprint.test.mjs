@@ -1,0 +1,90 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { startServer, openApp } from '../helpers/server.mjs';
+
+let server;
+let browser;
+before(async () => { server = await startServer(); browser = await chromium.launch(); });
+after(async () => { await browser?.close(); await server?.close(); });
+const OV = '#session-overlay';
+
+async function start(ctx) {
+  const { page, errors } = await openApp(ctx, server.url);
+  await page.evaluate(async () => { (await import('./js/services/session.js')).launchRoutineSession((await import('./js/state.js')).state.routines[0].id); });
+  return { page, errors, tasks: () => page.evaluate(async () => (await import('./js/state.js')).state.routines[0].tasks.map((t) => !!t.done)) };
+}
+
+test('sprint: concluir tudo fecha a rotina com um único certo por item', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const { page, errors, tasks } = await start(ctx);
+  assert.match(await page.textContent('#sess-eta'), /Este passo até \d\d:\d\d · tudo até/);
+  const n = (await tasks()).length;
+  for (let i = 0; i < n; i++) await page.click(`${OV} [data-action="session-done-next"]`);
+  assert.ok((await page.textContent(OV)).includes('Tudo feito'));
+  await page.click(`${OV} [data-action="session-close"]`);
+  const pill = page.locator('.rt-pill-card').first();
+  assert.equal(await pill.locator('svg').count(), 1);
+  assert.ok(!(await pill.textContent()).includes('✓'));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('sprint: travei divide, adia e pula; o final é honesto e retoma o que faltou', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const { page, errors, tasks } = await start(ctx);
+  const first = await page.textContent(`${OV} .zen-title`);
+  await page.click(`${OV} [data-action="session-stuck"]`);
+  await page.fill('#sess-split', 'Pegar o copo\nEncher');
+  await page.click('[data-action="session-split-save"]');
+  assert.ok((await page.textContent('#sess-checklist-rows')).includes('Pegar o copo'));
+  await page.click(`${OV} [data-action="session-stuck"]`);
+  await page.click('[data-action="session-two-min"]');
+  assert.match(await page.textContent('#sess-timer-val'), /0?2:00|0?1:5\d/);
+  await page.click(`${OV} [data-action="session-stuck"]`);
+  await page.click('[data-action="session-later"]');
+  assert.notEqual(await page.textContent(`${OV} .zen-title`), first);
+  await page.click(`${OV} [data-action="session-stuck"]`);
+  await page.click('.modal-box [data-action="session-skip"]');
+  const n = (await tasks()).length;
+  for (let i = 0; i < n - 1; i++) await page.click(`${OV} [data-action="session-done-next"]`);
+  assert.ok((await page.textContent(OV)).includes(`Você fez ${n - 1} de ${n}`));
+  assert.equal(await page.evaluate(async () => { const S = (await import('./js/state.js')).state; return S.routines[0].completedDate === (await import('./js/utils.js')).todayISO(); }), false);
+  await page.click(`${OV} [data-action="session-close"]`);
+  await page.evaluate(async () => { (await import('./js/services/session.js')).launchRoutineSession((await import('./js/state.js')).state.routines[0].id); });
+  await page.click(`${OV} [data-action="session-done-next"]`);
+  assert.ok((await page.textContent(OV)).includes('Tudo feito'), 'retoma só o que faltava');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('exercícios: fotos embutidas aparecem sem internet e GIF quebrado cai para elas', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx.route(/exercisedb|githubusercontent/, (r) => r.abort());
+  const { page } = await openApp(ctx, server.url);
+  const open = (mediaUrl) => page.evaluate(async (url) => {
+    const ex = { ...(await import('./js/state.js')).state.workout.locations.academia.splits[0].exercises[0], mediaUrl: url };
+    (await import('./js/services/session.js')).startCustomSession({ mode: 'workout', refId: 'x', title: 'Treino', steps: [{ id: ex.id, kind: 'exercise', title: ex.name, rawName: ex.name, demoItem: ex, durationSec: 0 }] });
+  }, mediaUrl);
+  const loaded = () => page.waitForFunction(() => { const i = [...document.querySelectorAll('#sess-demo-slot img')]; return i.length === 2 && i.every((x) => x.complete && x.naturalWidth > 100 && x.src.includes('/assets/exercises/')); }, null, { timeout: 5000 });
+  await open('');
+  await loaded();
+  await open('https://static.exercisedb.dev/media/sumiu.gif');
+  await loaded();
+  await ctx.close();
+});
+
+test('hoje: energia baixa oferece o Lite e o cartão Agora troca de sugestão', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  await page.click('.gh-energy [data-action="wl-set"][data-v="1"]');
+  await page.click('.gh-energy [data-action="toggle-low-battery"]');
+  assert.equal(await page.evaluate(async () => (await import('./js/state.js')).state.ui.lowBattery), true);
+  const a = await page.textContent('.now-title');
+  if (await page.locator('[data-action="now-other"]').count()) {
+    await page.click('[data-action="now-other"]');
+    assert.notEqual(await page.textContent('.now-title'), a);
+  }
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

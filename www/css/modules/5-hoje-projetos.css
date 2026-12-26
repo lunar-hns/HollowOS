@@ -109,21 +109,25 @@
 .gh-metric-head {
   display: flex;
   align-items: center;
-  gap: 5px;
-  font-size: 11px;
+  gap: 6px;
+  font-size: 11.5px;
   color: var(--muted);
 }
 
-.gh-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
+.gh-metric-ico {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
   flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  background: color-mix(in srgb, var(--m) 24%, transparent);
 }
 
 .gh-metric-val {
   font-family: var(--mono);
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--text);
   white-space: nowrap;
@@ -131,6 +135,61 @@
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
+
+.gh-metric-bar {
+  height: 4px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  overflow: hidden;
+}
+
+.gh-metric-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--m);
+  transition: width 0.3s ease;
+}
+
+.gh-energy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* Escala de 5 toques (energia, humor): barras que crescem */
+.wl-scale { display: flex; gap: 4px; }
+.wl-dot {
+  width: 34px;
+  height: 34px;
+  padding: 6px 9px;
+  display: flex;
+  align-items: flex-end;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  cursor: pointer;
+}
+.wl-dot > i { display: block; width: 100%; border-radius: 3px; background: color-mix(in srgb, var(--text) 38%, transparent); }
+.wl-dot.on { border-color: var(--accent); background: var(--accent-soft); }
+.wl-dot.on > i { background: var(--accent); }
+.card .wl-scale .wl-dot { flex: 1; width: auto; min-width: 0; }
+
+.wl-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 64px; margin-top: 6px; }
+.wl-week > span { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+.wl-week i { width: 100%; max-width: 22px; border-radius: 4px; background: var(--accent); min-height: 3px; }
+.wl-week b { font-size: 10px; font-weight: 500; color: var(--muted); }
+
+/* Agora: uma coisa por vez */
+.now-card { display: flex; align-items: center; gap: 12px; border-color: var(--accent-line); }
+.now-ico { width: 40px; height: 40px; flex-shrink: 0; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.now-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.now-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+.now-actions { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
 
 .gh-timer-cta {
   width: 100%;
@@ -140,13 +199,9 @@
 }
 
 @media (max-width: 440px) {
-  .gh-body {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .gh-rings-wrap {
-    margin: 0 auto;
-  }
+  .gh-body { gap: 12px; }
+  .gh-rings-wrap { width: 112px; height: 112px; }
+  .gh-metric-btn { padding: 8px 9px; }
 }
 
 /* ==================== ROTINAS EM ÍCONES GRANDES (DESLIZÁVEIS) ==================== */

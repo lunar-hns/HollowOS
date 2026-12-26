@@ -18,7 +18,7 @@ async function openVida(page, sub, ui = {}) {
 }
 const st = (page, fn) => page.evaluate(async (src) => { const S = await import('./js/state.js'); return new Function('state', `return (${src})(state)`)(S.state); }, fn.toString());
 
-const ALL = ['agenda', 'eventos', 'noticias', 'cuidados', 'listas', 'financas', 'gastos', 'metas', 'pessoas', 'documentos', 'estantes', 'autoconhecimento', 'dados'];
+const ALL = ['agenda', 'bemestar', 'eventos', 'noticias', 'cuidados', 'listas', 'financas', 'gastos', 'metas', 'pessoas', 'documentos', 'estantes', 'autoconhecimento', 'dados'];
 
 test('botões: cada um abre a sua seção e a seta volta', async () => {
   const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });

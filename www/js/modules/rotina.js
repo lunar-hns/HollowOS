@@ -24,6 +24,8 @@ import {
   getRoutedItemsForRoutine
 } from '../services/sessionBuilders.js';
 import { calcDayScore, calcCurrentStreak, renderWeeklyTracker, renderStatisticsView, renderDadosSection } from './dados.js';
+import { renderScale } from './bemestar.js';
+import { LEVELS, suggestNow, wellnessDay } from '../services/wellness.js';
 import { openSleepModal, openHojeMealsModal, openStandaloneTaskModal, openRoutineModal } from './rotinaModais.js';
 
 /* -------------------- HELPERS: TAREFAS AVULSAS / RECORRENTES (FORA DA ROTINA) -------------------- */
@@ -274,7 +276,7 @@ function renderOutOfRoutineRadar(today) {
           <div class="row flex-1" style="gap:9px;min-width:0">
             <span class="compact-mod-ico">${icon('check', 15)}</span>
             <strong class="small">Tarefas</strong>
-            <span class="done-pill">Concluído ✓</span>
+            <span class="done-pill">Concluído</span>
           </div>
           <div class="row" style="gap:4px;flex-shrink:0">
             ${eyeBtn}
@@ -298,7 +300,7 @@ function renderOutOfRoutineRadar(today) {
           <div class="compact-mod-info">
             <div class="row" style="gap:6px;min-width:0">
               <strong class="small">Tarefas</strong>
-              ${allDone ? `<span class="done-pill">Concluído ✓</span>` : ''}
+              ${allDone ? `<span class="done-pill">Concluído</span>` : ''}
             </div>
           </div>
           ${!allDone ? `<span class="pending-badge">${totalItems}</span>` : ''}
@@ -422,6 +424,68 @@ export function getPendingTasksCount() {
   return pendingStandalone + allDynamic + projCount + trackedMedia;
 }
 
+/** Métrica do dia: ícone, valor e barra de progresso. */
+function metric({ ico, label, val, pct, color, attrs }) {
+  return `
+    <button type="button" class="gh-metric-btn ${pct >= 100 ? 'is-done' : ''}" style="--m:${color}" ${attrs}>
+      <span class="gh-metric-head"><span class="gh-metric-ico">${icon(pct >= 100 ? 'check' : ico, 13)}</span>${label}</span>
+      <span class="gh-metric-val">${esc(val)}</span>
+      <span class="gh-metric-bar"><i style="width:${Math.min(100, pct)}%"></i></span>
+    </button>`;
+}
+
+/** Energia de agora em um toque; com pouca energia, oferece o modo Lite. */
+function renderEnergyRow(today) {
+  const { energy } = wellnessDay(state, today);
+  const low = energy > 0 && energy <= 2;
+  return `
+    <div class="gh-energy">
+      <span class="tiny muted">${energy ? `Energia ${LEVELS[energy - 1].toLowerCase()}` : 'Sua energia agora?'}</span>
+      ${low && !state.ui.lowBattery
+        ? '<button type="button" class="btn btn-xs btn-primary" data-action="toggle-low-battery">Ligar modo Lite</button>'
+        : renderScale('energy', energy, 'Energia')}
+    </div>`;
+}
+
+let nowSkip = 0;
+
+/** Uma coisa por vez: evita ter que escolher no meio da lista. */
+function renderNowCard(today) {
+  const dayKey = todayDayPT();
+  const rt = resolveShiftRoutine(today);
+  const open = rt && rt.completedDate !== today
+    ? rt.tasks.filter((t) => isTaskActiveToday(t, dayKey, today) && !t.done && (!state.ui.lowBattery || t.essential))
+    : [];
+  const tasks = (state.standaloneTasks || []).filter((t) => isStandaloneTaskActiveToday(t, dayKey, today) && !isStandaloneTaskDoneToday(t, today));
+  const d = new Date();
+  const list = suggestNow(state, d.getHours() * 60 + d.getMinutes(), {
+    routine: open.length ? { id: rt.id, name: rt.name, next: open[0].title, left: open.length } : null,
+    tasks
+  });
+  if (!list.length) return '';
+  const it = list[nowSkip % list.length];
+  const look = {
+    med: ['heart', 'Já tomei', `data-action="med-toggle" data-gid="${esc(it.gid)}" data-id="${esc(it.id)}"`],
+    routine: ['play', 'Começar', `data-action="session-start-routine" data-id="${esc(it.id)}"`],
+    meal: ['utensils', 'Já comi', `data-action="meal-toggle" data-id="${esc(it.id)}"`],
+    task: ['target', 'Só 5 min', `data-action="session-start-task-focus" data-id="${esc(it.id)}" data-title="${esc(it.title)}" data-min="5"`],
+    water: ['droplet', 'Bebi', 'data-action="water-quick-inc"']
+  }[it.kind];
+  return `
+    <section class="panel now-card" aria-label="Agora">
+      <span class="now-ico" aria-hidden="true">${icon(look[0], 18)}</span>
+      <span class="now-body">
+        <span class="tiny mono primary">AGORA</span>
+        <strong class="small now-title">${esc(it.title)}</strong>
+        <span class="tiny muted">${esc(it.sub)}</span>
+      </span>
+      <span class="now-actions">
+        <button type="button" class="btn btn-sm btn-primary" ${look[2]}>${look[1]}</button>
+        ${list.length > 1 ? '<button type="button" class="btn btn-xs btn-ghost" data-action="now-other">Outra</button>' : ''}
+      </span>
+    </section>`;
+}
+
 /* -------------------- RENDER: WIDGET PRINCIPAL ESTILO GOOGLE HEALTH (HOJE) -------------------- */
 function renderTodayStrip(today) {
   const waterBlocks = Math.max(0, Math.min(6, Number(state.tracker.waterBlocks) || 0));
@@ -435,12 +499,9 @@ function renderTodayStrip(today) {
   const streak = calcCurrentStreak();
   const userName = String(state.profile?.name || '').trim();
 
-  const waterFull = waterBlocks >= 6;
   const waterPct = Math.round((waterBlocks / 6) * 100);
-  const sleepOk = sleepHours >= sleepGoal;
   const sleepPct = Math.min(100, Math.round((sleepHours / sleepGoal) * 100));
   const sleepText = sleepHours > 0 ? `${String(sleepHours.toFixed(1)).replace(/\.0$/, '')}h` : '—';
-  const mealsAll = totalMeals > 0 && doneMeals >= totalMeals;
   const mealsPct = totalMeals ? Math.round((doneMeals / totalMeals) * 100) : 0;
 
   // 3 anéis concêntricos estilo Google Health (Água, Dieta, Sono/Treino)
@@ -494,28 +555,15 @@ function renderTodayStrip(today) {
         </button>
 
         <div class="gh-metrics">
-          <button type="button" class="gh-metric-btn ${waterFull ? 'is-done' : ''}" data-action="water-quick-inc" aria-label="Água +500ml">
-            <span class="gh-metric-head"><i class="gh-dot" style="background:#38bdf8"></i>Água</span>
-            <span class="gh-metric-val">${waterFull ? '3.0L ✓' : `${(waterBlocks * 0.5).toFixed(1)}/3L`}</span>
-          </button>
-
-          <button type="button" class="gh-metric-btn ${mealsAll ? 'is-done' : ''}" data-action="hoje-meals-modal" aria-label="Concluir refeições">
-            <span class="gh-metric-head"><i class="gh-dot" style="background:#3ee8c0"></i>Dieta</span>
-            <span class="gh-metric-val">${mealsAll ? `${doneMeals}/${totalMeals} ✓` : `${doneMeals}/${totalMeals}`}</span>
-          </button>
-
-          <button type="button" class="gh-metric-btn ${sleepOk ? 'is-done' : ''}" data-action="sleep-log-open" aria-label="Sono">
-            <span class="gh-metric-head"><i class="gh-dot" style="background:#c084fc"></i>Sono</span>
-            <span class="gh-metric-val">${sleepOk ? `${sleepText} ✓` : `${sleepText}/${sleepGoal}h`}</span>
-          </button>
-
-          <button type="button" class="gh-metric-btn ${workoutDone ? 'is-done' : ''}" data-action="switch-tab" data-tab="04" aria-label="Treino">
-            <span class="gh-metric-head"><i class="gh-dot" style="background:#fbbf24"></i>Treino</span>
-            <span class="gh-metric-val">${workoutDone ? 'Feito ✓' : 'Pendente'}</span>
-          </button>
+          ${metric({ ico: 'droplet', label: 'Água', val: `${(waterBlocks * 0.5).toFixed(1).replace('.', ',')}/3 L`, pct: waterPct, color: '#38bdf8', attrs: 'data-action="water-quick-inc" aria-label="Água: somar 500 ml"' })}
+          ${metric({ ico: 'utensils', label: 'Dieta', val: `${doneMeals}/${totalMeals}`, pct: mealsPct, color: '#3ee8c0', attrs: 'data-action="hoje-meals-modal" aria-label="Refeições de hoje"' })}
+          ${metric({ ico: 'moon', label: 'Sono', val: sleepHours > 0 ? `${sleepText.replace('.', ',')}/${sleepGoal}h` : 'Anotar', pct: sleepPct, color: '#c084fc', attrs: 'data-action="sleep-log-open" aria-label="Registrar sono"' })}
+          ${metric({ ico: 'dumbbell', label: 'Treino', val: workoutDone ? 'Feito' : 'Abrir', pct: workoutDone ? 100 : 0, color: '#fbbf24', attrs: 'data-action="switch-tab" data-tab="04" aria-label="Treino"' })}
         </div>
       </div>
+      ${renderEnergyRow(today)}
     </section>
+    ${renderNowCard(today)}
   `;
 }
 
@@ -726,7 +774,7 @@ function renderCompactRoutineCard(today) {
           <div class="row" style="gap:6px;min-width:0">
             <strong class="small trunc-1">${esc(openRoutine.name)}</strong>
             ${routineDone
-              ? `<span class="done-pill">Concluído ✓</span>`
+              ? `<span class="done-pill">Concluído</span>`
               : `<span class="badge">${doneCount}/${totalShown}</span>`}
           </div>
           <div class="row" style="gap:5px;flex-shrink:0">
@@ -792,7 +840,7 @@ function renderCompactRoutineCard(today) {
               >
                 <div class="rt-pill-top">
                   <span class="rt-pill-ico">${icon(isDone ? 'check' : icoName, 18)}</span>
-                  <span class="rt-pill-cnt">${isDone ? '✓' : `${rDone}/${rTotal}`}</span>
+                  <span class="rt-pill-cnt">${isDone ? 'Feita' : `${rDone}/${rTotal}`}</span>
                 </div>
                 <div class="rt-pill-name">${esc(rt.name)}</div>
                 <div class="rt-pill-bar"><i style="width:${rPct}%"></i></div>
@@ -847,7 +895,7 @@ function renderRoutinesSection(today) {
 
   const statusText = [
     activeRoutine?.reminderTime || '',
-    isDone ? 'Concluído ✓' : (totalShown ? `${pct}% · ${plural(totalShown - doneShown, 'restante', 'restantes')}` : 'Vazio')
+    isDone ? 'Concluído' : (totalShown ? `${pct}% · ${plural(totalShown - doneShown, 'restante', 'restantes')}` : 'Vazio')
   ].filter(Boolean).join(' · ');
 
   return `
@@ -892,7 +940,7 @@ function renderRoutinesSection(today) {
             >
               <div class="routine-card-top">
                 <span class="routine-card-ico">${icon(shiftIco, 13)}</span>
-                <span class="routine-card-count">${rDone ? '✓' : `${rDoneCount}/${rTotal}`}</span>
+                <span class="routine-card-count">${rDone ? 'Feita' : `${rDoneCount}/${rTotal}`}</span>
               </div>
               <div class="routine-card-name">${esc(routine.name)}</div>
               <div class="routine-card-bar"><i style="width:${rPct}%"></i></div>
@@ -1267,6 +1315,7 @@ const CLICK_ACTIONS = {
     saveState({ notify: false });
     render();
   },
+  'now-other': (_, render) => { nowSkip++; playSfx('click'); render(); },
   'sleep-log-open': (_, render) => openSleepModal(render),
   'tasks-toggle-completed': (_, render) => {
     state.ui.showCompletedTasksToday = !state.ui.showCompletedTasksToday;
@@ -1293,7 +1342,7 @@ const CLICK_ACTIONS = {
     playSfx(allClear ? 'complete' : (nextDone ? 'check' : 'uncheck'));
     saveState();
     render();
-    if (allClear) toast('Todas as tarefas concluídas! ✓', 'emerald');
+    if (allClear) toast('Todas as tarefas concluídas!', 'emerald');
   },
   'standalone-task-del': (el, render) => {
     state.standaloneTasks = state.standaloneTasks || [];
@@ -1649,7 +1698,7 @@ const CLICK_ACTIONS = {
       routine.completedDate = today;
       playSfx('complete');
       saveState();
-      toast(`${routine.name} concluída! ✓`, 'emerald');
+      toast(`${routine.name} concluída!`, 'emerald');
     } else if (!nowRoutineDone && wasRoutineDone) {
       routine.completedDate = null;
       saveState();
@@ -1682,14 +1731,14 @@ const CLICK_ACTIONS = {
       const isDone = routine.completedDate === today;
       bannerStatus.textContent = [
         routine.reminderTime || '',
-        isDone ? 'Concluído ✓' : `${pct}% · ${plural(total - done, 'restante', 'restantes')}`
+        isDone ? 'Concluído' : `${pct}% · ${plural(total - done, 'restante', 'restantes')}`
       ].filter(Boolean).join(' · ');
     }
 
     const cardTab = document.querySelector(`.routine-card-tab[data-id="${CSS.escape(routine.id)}"]`);
     if (cardTab) {
       const cnt = cardTab.querySelector('.routine-card-count');
-      if (cnt) cnt.textContent = (total > 0 && done === total) ? '✓' : `${done}/${total}`;
+      if (cnt) cnt.textContent = (total > 0 && done === total) ? 'Feita' : `${done}/${total}`;
       const bar = cardTab.querySelector('.routine-card-bar > i');
       if (bar) bar.style.width = `${pct}%`;
     }

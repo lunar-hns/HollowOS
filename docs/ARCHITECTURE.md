@@ -91,3 +91,11 @@ Planos e auditorias anteriores ficam em [`docs/archive/`](archive/).
 - `services/lifeModel.js`: funções puras. `buildAgenda()` junta eventos, aniversários, documentos, prazos de metas e contas; `buildDateReminders()` gera os avisos de véspera e do dia.
 - `services/news.js`: cada categoria tem portais fixos e, de reserva, a busca do Bing Notícias. Notícia sem data ou com mais de 7 dias é descartada, porque há feeds abandonados que continuam no ar.
 - Imagens vêm sempre do aparelho; o app não pede URL de imagem.
+- Bem-estar: `services/wellness.js` (contas puras, inclusive `suggestNow()` do cartão Agora) e `modules/bemestar.js`. Registros em `state.vida.wellness[data]`.
+
+## Imagens e sons próprios
+
+- `www/assets/exercises/`: fotos de início e fim dos 62 exercícios do catálogo, do [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (domínio público, Unlicense). Exercício novo no catálogo precisa das duas fotos `<fdbId>-0.webp` e `-1.webp`.
+- GIF contínuo: ExerciseDB v1, só online. A versão gratuita pede atribuição e é para uso não comercial.
+- `www/assets/covers/`: capas das músicas, geradas por `node scripts/build-covers.mjs`.
+- `www/assets/audio/sfx/`: sons de toque gerados por `python3 scripts/build-sounds.py` (graves, curtos e baixos). `task_complete` e `timer_finish` são os originais.

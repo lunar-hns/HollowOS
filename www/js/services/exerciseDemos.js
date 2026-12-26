@@ -5,6 +5,8 @@ import { state, saveState } from '../state.js';
 
 const gifInFlight = new Map();
 const gifSessionMiss = new Set();
+/** GIFs que falharam ao carregar nesta sessão: não são mais usados e a foto embutida assume. */
+const brokenUrls = new Set();
 
 function ensureGifCache() {
   if (!state.workout) return {};
@@ -20,6 +22,30 @@ function getCacheKeyForItem(item) {
   const q = String(item?.gifQuery || item?.nameEn || item?.enQuery || item?.name || '').toLowerCase().trim();
   return q ? `q:${q}` : '';
 }
+
+/** `onerror` das demonstrações: esquece o endereço quebrado e mostra as fotos embutidas. */
+function handleBrokenMedia(img) {
+  const url = img.getAttribute('src') || '';
+  if (!url || brokenUrls.has(url)) return;
+  brokenUrls.add(url);
+  const cache = ensureGifCache();
+  Object.keys(cache).forEach((k) => { if (cache[k] === url) delete cache[k]; });
+  saveState({ notify: false });
+  const box = img.closest('[data-demo-name]');
+  if (!box) return;
+  const item = { name: box.dataset.demoName, fdbId: box.dataset.demoFdb, demoKey: box.dataset.demoKey };
+  const holder = document.createElement('div');
+  holder.innerHTML = box.dataset.demoKind === 'thumb' ? renderExerciseThumb(item) : renderDemoVisual(item, box.classList.contains('compact'));
+  if (holder.firstElementChild) box.replaceWith(holder.firstElementChild);
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+  // Erros de <img> não sobem na árvore: só a fase de captura os vê.
+  document.addEventListener('error', (e) => {
+    if (e.target?.classList?.contains('js-demo-media')) handleBrokenMedia(e.target);
+  }, true);
+}
+
+const demoData = (item, kind) => `data-demo-kind="${kind}" data-demo-name="${esc(item?.name || '')}" data-demo-fdb="${esc(item?.fdbId || '')}" data-demo-key="${esc(item?.demoKey || '')}"`;
 
 function getCachedFluidGif(item) {
   const cache = ensureGifCache();
@@ -244,7 +270,7 @@ export function resolveExerciseImages(item) {
   const poolEntry = getDefaultPoolEntryForName(item?.name, item?.fdbId);
   const cachedOverride = poolEntry?.id ? state.workout?.poolMediaOverrides?.[poolEntry.id] : '';
   const cachedGif = getCachedFluidGif(item);
-  const href = safeHref(item?.mediaUrl || cachedOverride || cachedGif || '');
+  const href = [item?.mediaUrl, cachedOverride, cachedGif].map((u) => safeHref(u || '')).find((u) => u && !brokenUrls.has(u)) || '';
   const ytId = extractYouTubeId(href);
   if (href && ytId) return { kind: 'youtube', ytId, href, isFluidGif: false };
   if (href) {
@@ -308,9 +334,8 @@ export function renderExerciseThumb(item) {
 
   if (resolved.kind === 'image') {
     return `
-      <div class="ex-thumb-box ${resolved.isFluidGif ? 'is-fluid-gif' : ''}" ${pendingAttrs}>
-        <img src="${esc(resolved.url)}" alt="" class="ex-thumb-img" loading="lazy" decoding="async" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
-        <div class="ex-thumb-fallback" style="display:none">${meta.svg}</div>
+      <div class="ex-thumb-box ${resolved.isFluidGif ? 'is-fluid-gif' : ''}" ${demoData(item, 'thumb')} ${pendingAttrs}>
+        <img src="${esc(resolved.url)}" alt="" class="ex-thumb-img js-demo-media" loading="lazy" decoding="async">
       </div>
     `;
   }
@@ -368,8 +393,7 @@ export function hydrateVisibleExerciseGifs(root = document) {
         box.classList.remove('demo-flipbook', 'ex-thumb-svg-only', 'img-failed');
         box.classList.add('is-fluid-gif');
         box.dataset.gifPending = 'done';
-        const fallback = box.querySelector('.ex-thumb-fallback')?.outerHTML || '';
-        box.innerHTML = `<img src="${esc(url)}" alt="" class="ex-thumb-img" decoding="async" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='flex'">${fallback}`;
+        box.innerHTML = `<img src="${esc(url)}" alt="" class="ex-thumb-img" decoding="async">`;
       };
       pre.onerror = () => {
         if (box.isConnected) box.dataset.gifPending = 'done';
@@ -438,13 +462,13 @@ export function preloadExerciseMedia(item) {
   } catch (err) { logError('exerciseDemos.js:438', err); }
 }
 
-export function renderExerciseDemoBlock(item, { compact = false, showRefetch = false, refetchAttrs = '' } = {}) {
+/** GIF, fotos de início e fim ou desenho: o melhor que estiver disponível. */
+function renderDemoVisual(item, compact = false) {
   const meta = getDemoMeta(item?.demoKey, item?.name);
   const resolved = resolveExerciseImages(item);
 
-  let visualHtml;
   if (resolved.kind === 'youtube' && !compact) {
-    visualHtml = `
+    return `
       <div class="yt-embed-wrap">
         <iframe
           src="https://www.youtube-nocookie.com/embed/${esc(resolved.ytId)}"
@@ -455,28 +479,28 @@ export function renderExerciseDemoBlock(item, { compact = false, showRefetch = f
         ></iframe>
       </div>
     `;
-  } else if (resolved.kind === 'image') {
-    visualHtml = `
-      <div class="demo-frame ${resolved.isFluidGif ? 'is-fluid-gif' : ''} ${compact ? 'compact' : ''}">
-        <img src="${esc(resolved.url)}" alt="Execução de ${esc(item?.name || 'exercício')}" class="demo-img" decoding="async" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
-        <div style="display:none;width:100%">${meta.svg}</div>
+  }
+  if (resolved.kind === 'image') {
+    return `
+      <div class="demo-frame ${resolved.isFluidGif ? 'is-fluid-gif' : ''} ${compact ? 'compact' : ''}" ${demoData(item, 'block')}>
+        <img src="${esc(resolved.url)}" alt="Execução de ${esc(item?.name || 'exercício')}" class="demo-img js-demo-media" decoding="async">
       </div>
     `;
-  } else if (resolved.kind === 'frames' && resolved.frames.length >= 2) {
-    visualHtml = `
+  }
+  if (resolved.kind === 'frames' && resolved.frames.length >= 2) {
+    return `
       <div class="demo-frame demo-flipbook ${compact ? 'compact' : ''}">
         <img src="${esc(resolved.frames[0])}" alt="Posição inicial — ${esc(item?.name || '')}" class="demo-img flip-a" decoding="async" onerror="this.parentElement.classList.add('img-failed')">
         <img src="${esc(resolved.frames[1])}" alt="Posição final — ${esc(item?.name || '')}" class="demo-img flip-b" decoding="async" onerror="this.style.display='none'">
         <div class="flip-fallback">${meta.svg}</div>
       </div>
     `;
-  } else {
-    visualHtml = `
-      <div class="demo-frame ${compact ? 'compact' : ''}">
-        ${meta.svg}
-      </div>
-    `;
   }
+  return `<div class="demo-frame ${compact ? 'compact' : ''}">${meta.svg}</div>`;
+}
+
+export function renderExerciseDemoBlock(item, { compact = false, showRefetch = false, refetchAttrs = '' } = {}) {
+  const meta = getDemoMeta(item?.demoKey, item?.name);
 
   const ytSearch = buildYouTubeSearchUrl(
     item?.name || 'exercicio',
@@ -485,7 +509,7 @@ export function renderExerciseDemoBlock(item, { compact = false, showRefetch = f
 
   return `
     <div class="demo-box">
-      ${visualHtml}
+      ${renderDemoVisual(item, compact)}
       <div class="tiny muted mt-2">${esc(item?.note || meta.cue)}</div>
       <div class="row-wrap mt-2" style="justify-content:center">
         ${showRefetch ? `<button type="button" class="btn btn-xs btn-cyan" ${refetchAttrs}>↻ Trocar GIF</button>` : ''}

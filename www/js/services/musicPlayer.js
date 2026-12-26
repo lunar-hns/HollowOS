@@ -9,39 +9,49 @@ export const OFFLINE_STATIONS = MUSIC_TRACKS;
 export const FREE_STREAM_STATIONS = [];
 
 /* ==================== CENAS MULTI-CAMADAS LOCAIS ==================== */
+/** Ilustrações próprias (scripts/build-covers.mjs). */
+const coverImg = (id) => `<img class="calm-card-img" src="./assets/covers/${esc(id)}.webp" alt="" loading="lazy" decoding="async">`;
+const SCRIM = '<span class="calm-card-scrim" aria-hidden="true"></span>';
+
 const FOCUS_SCENES = [
   {
     id: 'scene_lofi_rain',
+    cover: 'lofi_focus',
     name: 'Lo-Fi na Chuva',
     bg: 'linear-gradient(145deg, #161433, #173a54)',
     layers: { lofi_focus: 0.80, rain_gentle: 0.50 }
   },
   {
     id: 'scene_cafe_lofi',
+    cover: 'cafe_ambient',
     name: 'Café & Lo-Fi',
     bg: 'linear-gradient(145deg, #291c0d, #3b205e)',
     layers: { lofi_focus: 0.78, cafe_ambient: 0.45 }
   },
   {
     id: 'scene_piano_ocean',
+    cover: 'ocean_waves',
     name: 'Piano & Maré',
     bg: 'linear-gradient(145deg, #0d1d33, #14364a)',
     layers: { piano_calm: 0.80, ocean_waves: 0.48 }
   },
   {
     id: 'scene_cabin_fire',
+    cover: 'fireplace_warm',
     name: 'Cabana & Lareira',
     bg: 'linear-gradient(145deg, #2e1509, #1e2d4f)',
     layers: { fireplace_warm: 0.76, thunder_soft: 0.48 }
   },
   {
     id: 'scene_forest_stream',
+    cover: 'forest_birds',
     name: 'Floresta & Riacho',
     bg: 'linear-gradient(145deg, #0b2416, #0f5245)',
     layers: { forest_birds: 0.68, river_stream: 0.55 }
   },
   {
     id: 'scene_night_zen',
+    cover: 'night_crickets',
     name: 'Noite Zen',
     bg: 'linear-gradient(145deg, #171230, #172347)',
     layers: { ambient_zen: 0.76, night_crickets: 0.46 }
@@ -386,6 +396,7 @@ export async function openMusicModal(render = () => {}, { preserveScroll = false
           const active = player.playing && player.activeSceneId === sc.id;
           return `
             <button type="button" class="calm-scene-pill ${active ? 'active' : ''}" style="background:${sc.bg}" data-action="music-play-scene" data-scid="${esc(sc.id)}">
+              ${coverImg(sc.cover)}${SCRIM}
               <span class="calm-scene-pill-body">
                 <strong class="calm-scene-pill-title">${esc(sc.name)}</strong>
               </span>
@@ -400,6 +411,7 @@ export async function openMusicModal(render = () => {}, { preserveScroll = false
           const inMix = player.playing && player.sourceType === 'offline' && audioManager.hasMusicLayer(st.id);
           return `
             <div class="calm-sound-card ${inMix ? 'active' : ''}" style="background:${st.bg};--calm-accent:${st.accent}">
+              ${coverImg(st.id)}${SCRIM}
               <button type="button" class="calm-card-hit" data-action="music-play-offline" data-sid="${esc(st.id)}" aria-label="Tocar ${esc(st.name)}">
                 <div class="calm-card-top">
                   <span class="calm-card-tag">${esc(st.tag)}</span>
@@ -436,6 +448,7 @@ export async function openMusicModal(render = () => {}, { preserveScroll = false
           return `
             <div class="calm-mixer-row ${on ? 'active' : ''}" style="--calm-accent:${st.accent}">
               <button type="button" class="calm-mixer-thumb" style="background:${st.bg}" data-action="music-toggle-layer" data-sid="${esc(st.id)}" aria-label="${on ? 'Desligar' : 'Ligar'} ${esc(st.name)}">
+                ${coverImg(st.id)}
                 <span class="calm-mixer-play">${on ? '■' : '▶'}</span>
               </button>
               <div class="calm-mixer-body">

@@ -8,6 +8,7 @@ import { PLACE_KINDS, searchPlaces } from '../services/places.js';
 import { countdownLabel, daysBetween, eventDate, nextYearly } from '../services/lifeModel.js';
 import { parseReminderTime } from '../services/notifications.js';
 import { renderNoticiasSection } from './noticias.js';
+import { BEMESTAR_ACTIONS, bemEstarStatus, renderBemEstar } from './bemestar.js';
 import { GESTAO_ACTIONS, GESTAO_RENDERERS, gestaoStatus } from './vidaGestao.js';
 import {
   fetchAniListUserMedia,
@@ -142,7 +143,7 @@ async function populateWeatherBox(elId, cityQuery, isoDate) {
 }
 
 function renderVidaTodaySubTab() {
-  return renderVidaHub(gestaoStatus());
+  return renderVidaHub({ ...gestaoStatus(), bemestar: bemEstarStatus() });
 }
 
 /* -------------------- SUB-ABA: QUADRO PERSONALIZÁVEL DE AUTOCONHECIMENTO -------------------- */
@@ -833,6 +834,7 @@ export function renderVida(render = () => {}) {
   const sub = state.subTabs.vida || 'hoje';
   if (sub === 'hoje') return renderVidaTodaySubTab();
   if (sub === 'noticias') return renderNoticiasSection(render, { action: 'vida-sub' });
+  if (sub === 'bemestar') return renderBemEstar();
   if (GESTAO_RENDERERS[sub]) return GESTAO_RENDERERS[sub]();
   if (sub === 'dados') return `<section class="panel">${renderVidaHeader('dados', { pencil: false })}</section>${renderDadosSection()}`;
   if (sub === 'autoconhecimento') return renderAutoconhecimentoSubTab();
@@ -1487,6 +1489,7 @@ function mergeImportedMedia(imported, sourceKey) {
 /* -------------------- EVENTOS -------------------- */
 const CLICK_ACTIONS = {
   ...GESTAO_ACTIONS,
+  ...BEMESTAR_ACTIONS,
   'vida-sub': (el, render) => {
     state.subTabs.vida = el.dataset.sub;
     state.ui.openListId = '';
