@@ -13,7 +13,7 @@ let browser;
 before(async () => { server = await startServer(); browser = await chromium.launch(); });
 after(async () => { await browser?.close(); await server?.close(); });
 
-const THEMES = ['dark-default', 'midnight', 'ember', 'amethyst', 'rose-dark', 'light-default', 'paper', 'latte'];
+const THEMES = ['dark-default', 'midnight', 'ember', 'amethyst', 'rose-dark', 'forest', 'black', 'petal', 'light-default', 'paper', 'latte'];
 
 for (const themeId of THEMES) {
   test(`contraste AA em todas as telas: tema ${themeId}`, async () => {

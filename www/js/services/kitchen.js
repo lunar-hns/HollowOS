@@ -139,10 +139,10 @@ export function renderKitchenOverlay() {
           <span class="badge badge-cyan">${icon('flame', 12)} Modo Cozinha</span>
           <select class="select tiny" id="kt-recipe-sel" style="max-width:260px;padding:5px 8px" data-action="kitchen-pick-recipe" aria-label="Escolher receita">
             <optgroup label="Meu Cardápio">
-              ${all.filter(r => r.source === 'combo').map(r => `<option value="${esc(r.id)}" ${recipe?.id === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
+              ${all.filter(r => r.source === 'mine').map(r => `<option value="${esc(r.id)}" ${recipe?.id === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
             </optgroup>
-            <optgroup label="Pool de Receitas">
-              ${all.filter(r => r.source === 'pool').map(r => `<option value="${esc(r.id)}" ${recipe?.id === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
+            <optgroup label="Catálogo">
+              ${all.filter(r => r.source === 'catalog').map(r => `<option value="${esc(r.id)}" ${recipe?.id === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
             </optgroup>
           </select>
         </div>

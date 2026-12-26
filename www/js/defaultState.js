@@ -143,7 +143,7 @@ export function createDefaultState() {
       sleepGoal: 8,
       workoutDoneDate: null,
       history: {
-        [isoDaysAgo(2)]: { water: 5, sleep: 7.5, routines: 2, meds: 2, meals: 4, workout: true, study: true },
+        [isoDaysAgo(2)]: { water: 5, sleep: 7.5, routines: 2, meds: 2, meals: 4, workout: false, study: true },
         [isoDaysAgo(1)]: { water: 6, sleep: 8, routines: 3, meds: 3, meals: 3, workout: false, study: true }
       }
     },
@@ -555,7 +555,7 @@ export function createDefaultState() {
       Qua: { courseId: '', subjectId: '', minutes: 25, mode: 'pomodoro' },
       Qui: { courseId: '', subjectId: '', minutes: 25, mode: 'pomodoro' },
       Sex: { courseId: '', subjectId: '', minutes: 25, mode: 'pomodoro' },
-      Sab: { courseId: '', subjectId: '', minutes: 30, mode: 'free' },
+      'Sáb': { courseId: '', subjectId: '', minutes: 30, mode: 'free' },
       Dom: { courseId: 'off', subjectId: '', minutes: 0, mode: 'off' }
     },
     /* -------------------- ABA 04: TREINO (LAÉRCIO ABC 3x1 + CASA + PRAÇA CALISTENIA) -------------------- */
@@ -567,7 +567,7 @@ export function createDefaultState() {
         Qua: { loc: 'academia', splitId: 'sp_ac_c' },
         Qui: { loc: 'off', splitId: '' },
         Sex: { loc: 'academia', splitId: 'sp_ac_a' },
-        Sab: { loc: 'praca', splitId: 'sp_pr_a' },
+        'Sáb': { loc: 'praca', splitId: 'sp_pr_a' },
         Dom: { loc: 'off', splitId: '' }
       },
       sessionTemplate: [

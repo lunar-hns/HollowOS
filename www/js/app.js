@@ -1,6 +1,6 @@
 import { quietSyncDrive, setDriveRenderFn } from './services/drive.js';
 import { logError, installGlobalErrorHandlers } from './services/logger.js';
-import { state, saveState, checkRollover, getStartupIssue, resolveStartupIssue, hydrateStateMedia, pruneUnusedMedia, setScoreProvider } from './state.js';
+import { state, saveState, checkRollover, getStartupIssue, resolveStartupIssue, hydrateStateMedia, pruneUnusedMedia, setScoreProvider, onStateSaved } from './state.js';
 import { saveSnapshot, listSnapshots, getSnapshot } from './services/localBackup.js';
 import { getOrderedNavGroups, getGroupForTab, NAV_GROUPS, DAYS_PT, todayISO, todayDayPT, fmtShortDate, uid, esc, plural, toast } from './utils.js';
 import { icon } from './icons.js';
@@ -34,6 +34,8 @@ import { renderDiario, hydrateDiaryView, handleDiarioClick, handleDiarioChange, 
 import { renderProjetos, handleProjetosClick, handleProjetosChange, handleProjetosInput } from './modules/projetos.js';
 import { renderVida, handleVidaClick, handleVidaChange } from './modules/vida.js';
 import { LIFE_MODULES } from './modules/mod/index.js';
+import { homeQuickActions } from './modules/rotinaModais.js';
+import { awardText, checkAwards } from './modules/mod/conquistas.js';
 import { registerModules } from './services/registry.js';
 import { dayItems, scoreOf } from './services/dayPlan.js';
 import { bindListEnter } from './modules/vidaGestao.js';
@@ -63,6 +65,7 @@ const TAB_RENDERERS = {
 registerModules(LIFE_MODULES);
 setScoreProvider((today) => scoreOf(dayItems(today)));
 bindListEnter(() => render());
+onStateSaved(() => { const text = awardText(checkAwards()); if (text) toast(text, 'emerald'); });
 
 /* -------------------- TOPBAR & NAVEGAÇÃO -------------------- */
 function renderTopActions() {
@@ -336,18 +339,7 @@ function getFabActions() {
 
   if (tab === '01') {
     if (state.ui.routineItemEditor || state.ui.openRoutineDetailId) return [];
-    const sub = state.subTabs.routine || 'hoje';
-    const items = [];
-    if (sub === 'noticias') {
-      items.push({ action: 'brief-add', label: 'Novo tópico', ico: 'globe', tone: 'accent' });
-    }
-    items.push(
-      { action: 'standalone-task-add', label: 'Nova tarefa', ico: 'check', tone: 'accent' },
-      { action: 'sleep-log-open', label: 'Registrar sono', ico: 'moon', tone: 'violet' },
-      { action: 'water-quick-inc', label: '+500ml de água', ico: 'droplet', tone: 'cyan' },
-      { action: 'diary-add', label: 'Nova nota', ico: 'notebook', tone: 'rose' }
-    );
-    return items.slice(0, 5);
+    return homeQuickActions();
   }
 
   if (tab === '02') {
@@ -428,10 +420,10 @@ function getFabActions() {
   if (tab === '07') {
     return [
       { action: 'ev-add', label: 'Novo evento', ico: 'calendar', tone: 'accent' },
-      { action: 'vg-money-add', label: 'Anotar gasto', ico: 'barChart', tone: 'amber' },
+      { action: 'dinheiro-novo', label: 'Anotar gasto', ico: 'wallet', tone: 'amber', dataset: { type: 'saida' } },
       { action: 'vg-goal-add', label: 'Nova meta', ico: 'target', tone: 'cyan' },
-      { action: 'media-search-add', label: 'Estante (filmes/livros)', ico: 'book', tone: 'cyan' },
-      { action: 'hg-add', label: 'Novo cuidado', ico: 'heart', tone: 'rose' },
+      { action: 'media-search-add', label: 'Livro, filme, série…', ico: 'book', tone: 'cyan' },
+      { action: 'med-add', label: 'Novo remédio', ico: 'heart', tone: 'rose' },
       { action: 'sleep-log-open', label: 'Registrar sono', ico: 'moon', tone: 'violet' }
     ];
   }
@@ -1139,6 +1131,9 @@ function resetAllSubViews() {
   state.subTabs.projects = 'hoje';
   state.subTabs.vida = 'hoje';
 
+  state.ui.openListId = '';
+  state.ui.openTripId = '';
+  state.ui.openPersonId = '';
   state.ui.openRoutineDetailId = '';
   state.ui.routineItemEditor = null;
   state.ui.activeCourseId = '';
@@ -1314,6 +1309,13 @@ function handleHardwareBack() {
     render();
     return true;
   }
+  const openKey = { viagens: 'openTripId', relacoes: 'openPersonId', pessoas: 'openPersonId' }[state.subTabs.vida];
+  if (tab === '07' && openKey && state.ui[openKey]) {
+    state.ui[openKey] = '';
+    playSfx('tap_soft');
+    render();
+    return true;
+  }
   if (tab === '07' && state.subTabs.vida && state.subTabs.vida !== 'hoje') {
     state.subTabs.vida = 'hoje';
     playSfx('tap_soft');
@@ -1442,7 +1444,8 @@ const GLOBAL_CLICK_ACTIONS = {
   },
   'water-quick-inc': () => {
     const cur = Number(state.tracker.waterBlocks) || 0;
-    const next = cur >= 6 ? 0 : cur + 1;
+    if (cur >= 6) { toast('Água do dia completa: 3 L', 'emerald'); return; }
+    const next = cur + 1;
     const reachedFull = next >= 6;
     state.tracker.waterBlocks = next;
     haptic(reachedFull ? 'success' : 'light');

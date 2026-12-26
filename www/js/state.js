@@ -235,6 +235,7 @@ export function normalizeState(parsed) {
           subtitle: v.subtitle || '',
           rules: v.rules || '',
           coverTone: v.coverTone || 'emerald',
+          icon: v.icon || 'dumbbell',
           splits: Array.isArray(v.splits) ? v.splits : []
         };
       }
@@ -526,7 +527,8 @@ const DEVICE_LINK_KEYS = ['driveAccount', 'driveAutoSync', 'driveLastSync', 'dri
 const SYNCED_UI_KEYS = [
   'navOrder', 'navGroupOrder', 'themeId', 'themeMode', 'themeDarkId', 'themeLightId',
   'geometry', 'surface', 'glass', 'wallpaper', 'sessionBg', 'animations', 'customThemes',
-  'activeSplitIds', 'onboardingSeen', 'autoTimer', 'showCompletedTasksToday'
+  'activeSplitIds', 'onboardingSeen', 'autoTimer', 'showCompletedTasksToday',
+  'quickActions', 'hiddenMods'
 ];
 
 function pickKeys(obj, keys) {
@@ -964,6 +966,7 @@ export function checkRollover() {
   // Grava antes qualquer alteração pendente do dia anterior (com o snapshot daquele dia).
   if (saveTimer) flushStorageNow();
 
+  const prevDate = state.lastDate;
   state.lastDate = today;
   state.tracker.waterBlocks = 0;
   state.tracker.sleepHours = 0;
@@ -980,6 +983,8 @@ export function checkRollover() {
 
   state.healthGroups.forEach(group => {
     group.items.forEach(item => {
+      // Estoque: o que foi tomado ontem por qualquer caminho (rotina, sessão) entra no registro uma vez.
+      if (item.taken && Array.isArray(item.stock?.log) && !item.stock.log.includes(prevDate)) item.stock.log.push(prevDate);
       item.taken = false;
       item.takenAt = null;
     });

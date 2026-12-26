@@ -1,5 +1,5 @@
 /**
- * Vida › gestão do dia a dia: Agenda, Gastos, Metas, Listas, Pessoas e Documentos.
+ * Vida › gestão do dia a dia: Agenda, Metas, Listas e Documentos.
  * Tudo em state.vida (vai no backup e no sync). Tocar num item abre para editar.
  */
 import { state, saveState } from '../state.js';
@@ -9,19 +9,15 @@ import { icon } from '../icons.js';
 import { haptic } from '../services/permissions.js';
 import { playSfx } from '../services/sound.js';
 import { renderSwipeRow } from '../services/swipe.js';
-import { buildAgenda, contactOverdue, countdownLabel, daysBetween, monthMoney, nextYearly, shiftMonth } from '../services/lifeModel.js';
+import { buildAgenda, countdownLabel, daysBetween } from '../services/lifeModel.js';
 import { modulesAgenda } from '../services/registry.js';
 import { HORIZONS, goalHorizon, goalProgress, linesToSteps, nextStep, stepTaskState } from '../services/models/eu.js';
 import { upcomingDates } from '../services/weather.js';
 import { renderVidaHeader } from './vidaShell.js';
 import { addBtn, byId, empty, field, input, num, openForm, removeWithUndo, select, val } from './formKit.js';
-
-const SPEND_CATS = ['Mercado', 'Comida fora', 'Transporte', 'Casa', 'Saúde', 'Lazer', 'Compras', 'Educação', 'Pets', 'Outros'];
-const INCOME_CATS = ['Salário', 'Freela', 'Venda', 'Presente', 'Outros'];
 const GOAL_AREAS = ['Pessoal', 'Saúde', 'Dinheiro', 'Trabalho', 'Estudos', 'Casa', 'Relações'];
 const DOC_TYPES = ['Documento', 'Seguro', 'Garantia', 'Contrato', 'Veículo', 'Exame', 'Outro'];
 const LIST_MODELS = [
-  { name: 'Mercado', items: [] },
   { name: 'Mala de viagem', items: ['Documentos', 'Carregador', 'Remédios', 'Roupas', 'Itens de higiene'] },
   { name: 'Sair de casa', items: ['Chaves', 'Carteira', 'Celular', 'Fone', 'Água'] },
   { name: 'Desejos', items: [] }
@@ -40,12 +36,6 @@ function col(key) {
   return state.vida[key];
 }
 
-function wallet() {
-  const m = state.vida.money;
-  if (!m || typeof m !== 'object' || !Array.isArray(m.entries)) state.vida.money = { budget: Number(m?.budget) || 0, entries: [] };
-  return state.vida.money;
-}
-
 const find = (key, el) => col(key).find((x) => x.id === el.dataset.id);
 
 /* ==================== AGENDA ==================== */
@@ -62,7 +52,7 @@ export function renderAgenda() {
     const m = AGENDA_META[i.kind] || { ico: i.ico || 'clock', label: i.label || '' };
     const late = i.date < today;
     return `
-      <button type="button" class="diet-pick-row" data-action="${i.kind === 'evento' ? 'ev-open' : 'vida-sub'}" data-sub="${i.sub}" data-id="${esc(i.id)}">
+      <button type="button" class="diet-pick-row" data-action="${i.kind === 'evento' ? 'ev-open' : i.tab ? 'switch-tab' : 'vida-sub'}" ${i.tab ? `data-tab="${esc(i.tab)}"` : ''} data-sub="${i.sub}" data-id="${esc(i.id)}">
         <span class="hub-tile-ico" aria-hidden="true">${icon(m.ico, 15)}</span>
         <span class="flex-1" style="min-width:0">
           <span class="small bold trunc-1" style="display:block">${esc(i.title)}</span>
@@ -92,84 +82,6 @@ export function renderAgenda() {
           </div>
         </details>` : ''}
     </section>`;
-}
-
-/* ==================== GASTOS ==================== */
-const currentMonth = () => (/^\d{4}-\d{2}$/.test(state.ui.moneyMonth || '') ? state.ui.moneyMonth : todayISO().slice(0, 7));
-
-export function renderGastos() {
-  const w = wallet();
-  const month = currentMonth();
-  const m = monthMoney(w.entries, month);
-  const label = new Date(`${month}-15T12:00:00`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-  const budget = Number(w.budget) || 0;
-  const pct = budget ? Math.min(100, Math.round((m.spent / budget) * 100)) : 0;
-  const top = m.categories[0]?.total || 1;
-  return `
-    <section class="panel">
-      ${renderVidaHeader('gastos', { pencil: false })}
-      <div class="between mb-3">
-        <button type="button" class="btn btn-icon" data-action="vg-month" data-dir="-1" aria-label="Mês anterior">${icon('chevronLeft', 16)}</button>
-        <strong class="small">${esc(label.charAt(0).toUpperCase() + label.slice(1))}</strong>
-        <button type="button" class="btn btn-icon" data-action="vg-month" data-dir="1" aria-label="Próximo mês" ${month >= todayISO().slice(0, 7) ? 'disabled' : ''}>${icon('chevronRight', 16)}</button>
-      </div>
-      <div class="vida-care-sum mb-3">
-        <div><b class="mono">${money(m.income)}</b><span class="tiny muted">entrou</span></div>
-        <div><b class="mono">${money(m.spent)}</b><span class="tiny muted">saiu</span></div>
-        <div><b class="mono ${m.balance < 0 ? 'amber' : ''}">${money(m.balance)}</b><span class="tiny muted">saldo</span></div>
-      </div>
-      <div class="hub-grid mb-3">
-        <button type="button" class="hub-tile" data-action="vg-money-add" data-type="saida"><span class="hub-tile-ico">${icon('plus', 15)}</span><span class="hub-tile-body"><span class="hub-tile-title">Gastei</span></span></button>
-        <button type="button" class="hub-tile" data-action="vg-money-add" data-type="entrada"><span class="hub-tile-ico">${icon('barChart', 15)}</span><span class="hub-tile-body"><span class="hub-tile-title">Recebi</span></span></button>
-      </div>
-      <button type="button" class="card col mb-3" style="width:100%;text-align:left;gap:6px;color:inherit;cursor:pointer" data-action="vg-budget">
-        <span class="between"><span class="small bold">Limite do mês</span><span class="tiny mono ${pct >= 100 ? 'amber' : 'muted'}">${budget ? `${money(m.spent)} de ${money(budget)}` : 'Definir'}</span></span>
-        ${budget ? `<span class="prog"><i style="width:${pct}%"></i></span>` : ''}
-      </button>
-      ${m.categories.length ? `
-        <div class="label">Por categoria</div>
-        <div class="col mb-3" style="gap:8px">
-          ${m.categories.map((c) => `
-            <div>
-              <div class="between"><span class="tiny">${esc(c.name)}</span><span class="tiny mono muted">${money(c.total)}</span></div>
-              <div class="prog"><i style="width:${Math.round((c.total / top) * 100)}%"></i></div>
-            </div>`).join('')}
-        </div>` : ''}
-      <div class="list-stack">
-        ${m.list.map((e) => renderSwipeRow({
-          id: e.id,
-          surfaceAttrs: `data-action="vg-money-edit" data-id="${esc(e.id)}" role="button" tabindex="0"`,
-          titleHtml: esc(e.label || e.category),
-          metaHtml: `${fmtShortDate(e.date)}<span class="meta-sep">·</span>${esc(e.category)}`,
-          trailingHtml: `<strong class="mono ${e.type === 'entrada' ? 'primary' : ''}">${e.type === 'entrada' ? '+' : '−'} ${money(e.amount)}</strong>`,
-          showDesktopMore: false
-        })).join('') || empty('Nada registrado neste mês', 'Anote o que entra e o que sai. As contas fixas ficam em Finanças.')}
-      </div>
-    </section>`;
-}
-
-function openMoneyForm(type, item, render) {
-  const w = wallet();
-  const t = item?.type || type;
-  const cats = t === 'entrada' ? INCOME_CATS : SPEND_CATS;
-  openForm({
-    title: item ? 'Editar lançamento' : (t === 'entrada' ? 'Recebi' : 'Gastei'),
-    body: `
-      <div class="grid-2">
-        ${field('Valor (R$)', input('vg-a', item?.amount || '', 'type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"'))}
-        ${field('Data', input('vg-d', item?.date || todayISO(), 'type="date"'))}
-      </div>
-      ${field('Categoria', select('vg-c', cats, item?.category))}
-      ${field('Descrição (opcional)', input('vg-l', item?.label, 'placeholder="Ex: Feira da semana"'), true)}`,
-    list: w.entries, item, make: { type: t }, render,
-    read: () => (num('vg-a') ? { amount: num('vg-a'), date: val('vg-d') || todayISO(), category: val('vg-c'), label: val('vg-l') } : 'Informe o valor.')
-  });
-}
-
-function openBudgetForm(render) {
-  openModal('Limite do mês', field('Quanto você quer gastar no máximo (R$)', input('vg-b', wallet().budget || '', 'type="number" min="0" inputmode="decimal"'), true),
-    '<button type="button" class="btn btn-primary" id="vg-bsave">Salvar</button>');
-  byId('vg-bsave').onclick = () => { wallet().budget = num('vg-b'); saveState(); closeModal(); render(); };
 }
 
 /* ==================== METAS ==================== */
@@ -418,51 +330,6 @@ function addListItem(render) {
   byId('vg-li')?.focus();
 }
 
-/* ==================== PESSOAS ==================== */
-export function renderPessoas() {
-  const today = todayISO();
-  const rank = (p) => (contactOverdue(p, today) ? 0 : 1);
-  const people = [...col('people')].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
-  return `
-    <section class="panel">
-      ${renderVidaHeader('pessoas', { pencil: false, actions: addBtn('vg-person-add', 'Pessoa') })}
-      <div class="col" style="gap:8px">
-        ${people.map((p) => {
-          const late = contactOverdue(p, today);
-          const bday = nextYearly(p.birthday, today);
-          const last = p.lastContact ? daysBetween(p.lastContact, today) : null;
-          return `
-            <article class="card between" style="gap:10px">
-              <button type="button" class="diet-row-main" data-action="vg-person-edit" data-id="${esc(p.id)}">
-                <span class="small bold">${esc(p.name)}</span>
-                <span class="tiny muted">${[esc(p.relation || ''), bday ? `aniversário ${countdownLabel(daysBetween(today, bday))}` : ''].filter(Boolean).join(' · ')}</span>
-                <span class="tiny ${late ? 'amber' : 'muted'}">${last == null ? 'Sem conversa registrada' : last === 0 ? 'Falou hoje' : `Última conversa há ${last} ${last === 1 ? 'dia' : 'dias'}`}${late ? ' · hora de falar' : ''}</span>
-              </button>
-              <button type="button" class="btn btn-sm ${p.lastContact === today ? 'btn-cyan' : 'btn-ghost'}" data-action="vg-person-talk" data-id="${esc(p.id)}" aria-pressed="${p.lastContact === today}">${p.lastContact === today ? 'Falei ✓' : 'Falei hoje'}</button>
-            </article>`;
-        }).join('') || empty('Ninguém por aqui ainda', 'Guarde aniversários e receba um aviso quando fizer tempo que não fala com alguém.')}
-      </div>
-    </section>`;
-}
-
-function openPersonForm(item, render) {
-  openForm({
-    title: item ? 'Editar pessoa' : 'Nova pessoa',
-    body: `
-      <div class="grid-2">
-        ${field('Nome', input('vg-n', item?.name))}
-        ${field('Relação', input('vg-r', item?.relation, 'placeholder="Mãe, amigo, colega"'))}
-      </div>
-      <div class="grid-2">
-        ${field('Aniversário', input('vg-bd', item?.birthday, 'type="date"'))}
-        ${field('Falar a cada (dias)', input('vg-ev', item?.everyDays || '', 'type="number" min="0" placeholder="Sem lembrete"'))}
-      </div>
-      ${field('Notas e ideias de presente', `<textarea class="textarea" id="vg-no">${esc(item?.notes || '')}</textarea>`, true)}`,
-    list: col('people'), item, make: { lastContact: '' }, render,
-    read: () => (val('vg-n') ? { name: val('vg-n'), relation: val('vg-r'), birthday: val('vg-bd'), everyDays: num('vg-ev'), notes: val('vg-no') } : 'Informe o nome.')
-  });
-}
-
 /* ==================== DOCUMENTOS ==================== */
 export function renderDocumentos() {
   const today = todayISO();
@@ -506,33 +373,23 @@ function openDocForm(item, render) {
 /** Linha de status dos botões da tela inicial da Vida. */
 export function gestaoStatus() {
   const today = todayISO();
-  const m = monthMoney(wallet().entries, today.slice(0, 7));
   const goals = col('goals').filter((g) => !g.done).length;
   const items = col('lists').reduce((n, l) => n + l.items.filter((i) => !i.done).length, 0);
-  const late = col('people').filter((p) => contactOverdue(p, today)).length;
   const docs = col('documents').filter((d) => d.expires && daysBetween(today, d.expires) <= 30).length;
   const agenda = buildAgenda(state, today, 7, modulesAgenda(today, 7));
   return {
     agenda: { text: agenda.length ? `${agenda[0].title} · ${countdownLabel(daysBetween(today, agenda[0].date))}` : 'Semana livre', badge: agenda.filter((a) => a.date <= today).length },
-    gastos: { text: m.spent ? `${money(m.spent)} no mês` : 'Anotar gasto' },
     metas: { text: goals ? `${goals} em aberto` : 'Criar meta' },
-    listas: { text: items ? `${items} ${items === 1 ? 'item' : 'itens'} a fazer` : 'Mercado, mala…' },
-    pessoas: { text: late ? 'Hora de falar' : `${col('people').length || 'Nenhum'} ${col('people').length === 1 ? 'contato' : 'contatos'}`, badge: late },
+    listas: { text: items ? `${items} ${items === 1 ? 'item' : 'itens'} a fazer` : 'Desejos, afazeres…' },
     documentos: { text: docs ? 'Vencendo' : 'Validade e garantia', badge: docs }
   };
 }
 
 export const GESTAO_RENDERERS = {
-  agenda: renderAgenda, gastos: renderGastos, metas: renderMetas,
-  listas: renderListas, pessoas: renderPessoas, documentos: renderDocumentos
+  agenda: renderAgenda, metas: renderMetas, listas: renderListas, documentos: renderDocumentos
 };
 
 export const GESTAO_ACTIONS = {
-  'vg-month': (el, render) => { state.ui.moneyMonth = shiftMonth(currentMonth(), Number(el.dataset.dir)); render(); },
-  'vg-money-add': (el, render) => openMoneyForm(el.dataset.type || 'saida', null, render),
-  'vg-money-edit': (el, render) => { const e = wallet().entries.find((x) => x.id === el.dataset.id); if (e) openMoneyForm(e.type, e, render); },
-  'vg-budget': (_, render) => openBudgetForm(render),
-
   'vg-goal-add': (_, render) => openGoalForm(null, render),
   'vg-goal-edit': (el, render) => { const g = find('goals', el); if (g) openGoalForm(g, render); },
   'vg-goal-today': (el, render) => { const g = find('goals', el); if (g) stepToToday(g, render); },
@@ -584,21 +441,6 @@ export const GESTAO_ACTIONS = {
     saveState();
     render();
     toastUndo('Itens marcados apagados', () => { list.items = before; saveState(); render(); });
-  },
-
-  'vg-person-add': (_, render) => openPersonForm(null, render),
-  'vg-person-edit': (el, render) => { const p = find('people', el); if (p) openPersonForm(p, render); },
-  'vg-person-talk': (el, render) => {
-    const p = find('people', el);
-    if (!p) return;
-    const prev = p.lastContact;
-    if (prev === todayISO()) return;
-    p.lastContact = todayISO();
-    haptic('success');
-    playSfx('check');
-    saveState();
-    render();
-    toastUndo(`Conversa com ${p.name} registrada`, () => { p.lastContact = prev; saveState(); render(); });
   },
 
   'vg-doc-add': (_, render) => openDocForm(null, render),

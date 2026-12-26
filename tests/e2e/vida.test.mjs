@@ -101,7 +101,7 @@ test('gestão: gasto, meta, lista, pessoa e documento', async () => {
   const ctx = await browser.newContext({ viewport: { width: 412, height: 900 } });
   const { page, errors } = await openApp(ctx, server.url);
   await openVida(page, 'gastos');
-  await page.click('.hub-tile[data-action="vg-money-add"][data-type="saida"]');
+  await page.click('.din-big[data-type="saida"]');
   await page.fill('#vg-a', '45.90'); await page.click('#vg-save');
   assert.ok((await page.textContent('.vida-care-sum')).includes('R$ 45,90'));
 
@@ -112,17 +112,17 @@ test('gestão: gasto, meta, lista, pessoa e documento', async () => {
   assert.equal(await st(page, (s) => s.vida.goals[0].done), true);
 
   await openVida(page, 'listas');
-  await page.click('[data-action="vg-list-model"][data-idx="0"]');
+  await page.click('[data-action="vg-list-model"][data-idx="2"]');
   await page.fill('#vg-li', 'Arroz'); await page.press('#vg-li', 'Enter');
   await page.fill('#vg-li', 'Feijão'); await page.press('#vg-li', 'Enter');
   await page.locator('[data-action="vg-item-toggle"]').first().click();
   assert.deepEqual(await st(page, (s) => s.vida.lists[0].items.map((i) => [i.text, i.done])), [['Arroz', true], ['Feijão', false]]);
 
   await openVida(page, 'pessoas');
-  await page.locator('[data-action="vg-person-add"]').first().click();
-  await page.fill('#vg-n', 'Bia'); await page.fill('#vg-ev', '7'); await page.click('#vg-save');
+  await page.locator('[data-action="relacoes-add"]').first().click();
+  await page.fill('#rel-n', 'Bia'); await page.fill('#rel-e', '7'); await page.click('#vg-save');
   assert.ok((await page.textContent('#app-main')).includes('hora de falar'));
-  await page.click('[data-action="vg-person-talk"]');
+  await page.click('[data-action="relacoes-talk"]');
   assert.ok((await page.textContent('#app-main')).includes('Falou hoje'));
 
   await openVida(page, 'documentos');
@@ -135,18 +135,16 @@ test('gestão: gasto, meta, lista, pessoa e documento', async () => {
   await ctx.close();
 });
 
-test('lápis: sem ele não há controles de edição; com ele aparecem', async () => {
+test('lápis da Vida: esconde e mostra seções', async () => {
   const ctx = await browser.newContext({ viewport: { width: 412, height: 900 } });
   const { page, errors } = await openApp(ctx, server.url);
-  const editControls = '[data-action="hg-add"], [data-action="hg-del"], [data-action="med-add"], [data-action="radar-add"], [data-action="sk-del"], [data-action="sub-add"], .swipe-tray-right';
-  for (const sub of ['cuidados', 'autoconhecimento', 'financas']) {
-    await openVida(page, sub, { vidaEditMode: false });
-    assert.equal(await page.locator(`#app-main ${editControls.split(', ').join(', #app-main ')}`).count(), 0, `${sub} sem lápis`);
-  }
-  await openVida(page, 'cuidados', { vidaEditMode: false });
+  await openVida(page, 'hoje', { vidaEditMode: false });
+  assert.equal(await page.locator('[data-action="vida-hide"]').count(), 0);
   await page.click('[data-action="vida-toggle-edit"]');
-  assert.ok(await page.locator('[data-action="hg-add"]').count() === 1);
-  assert.ok(await page.locator('[data-action="med-add"]').count() >= 1);
+  await page.click('[data-action="vida-hide"][data-id="pet"]');
+  await page.click('[data-action="vida-toggle-edit"]');
+  assert.equal(await page.locator('.vida-hub [data-sub="pet"]').count(), 0, 'seção escondida some dos botões');
+  assert.equal(await page.locator('.vida-hub [data-sub="casa"]').count(), 1);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -156,11 +154,11 @@ test('finanças: marcar conta como paga no mês e desfazer', async () => {
   const { page } = await openApp(ctx, server.url);
   await openVida(page, 'financas', { vidaEditMode: false });
   const id = await st(page, (s) => s.subs.find((x) => x.using).id);
-  await page.click(`.swipe-surface[data-action="sub-paid"][data-id="${id}"]`);
+  await page.click(`.din-check-btn[data-id="${id}"]`);
   const month = new Date().toISOString().slice(0, 7);
   assert.ok(await page.evaluate(async ([i, m]) => !!(await import('./js/state.js')).state.subs.find((x) => x.id === i).paid?.[m], [id, month]));
-  assert.ok((await page.textContent('.bobby-hero')).match(/[1-9]\d*% pago/));
-  await page.click(`.swipe-surface[data-action="sub-paid"][data-id="${id}"]`);
+  assert.ok((await page.textContent('.din-sum')).match(/[1-9]\d*%/));
+  await page.click(`.din-check-btn[data-id="${id}"]`);
   assert.equal(await page.evaluate(async ([i, m]) => !!(await import('./js/state.js')).state.subs.find((x) => x.id === i).paid?.[m], [id, month]), false);
   await ctx.close();
 });

@@ -22,7 +22,7 @@ export const VIDA_GROUPS = [
     { id: 'autocuidado', label: 'Autocuidado', ico: 'sparkles' }
   ] },
   { label: 'Casa e dinheiro', tabs: [
-    { id: 'dinheiro', label: 'Dinheiro', ico: 'barChart' },
+    { id: 'dinheiro', label: 'Dinheiro', ico: 'wallet' },
     { id: 'casa', label: 'Casa', ico: 'home' },
     { id: 'listas', label: 'Listas', ico: 'check' },
     { id: 'documentos', label: 'Documentos', ico: 'folder' }
@@ -55,30 +55,6 @@ export const vidaEdit = () => !!state.ui.vidaEditMode;
 
 /** Ações de deslizar/menu só existem no modo edição. */
 export const editOnly = (actions) => (vidaEdit() ? actions : []);
-
-/* ---------- contas: vencimento e pagamento do mês ---------- */
-export const monthKey = (iso = todayISO()) => iso.slice(0, 7);
-
-export function isPaidThisMonth(sub) {
-  return !!sub?.paid?.[monthKey()];
-}
-
-/** Dias até o próximo vencimento (0 = hoje). Se já foi paga neste mês, conta até o mês seguinte. */
-export function daysUntilDue(sub) {
-  const today = new Date(`${todayISO()}T12:00:00`);
-  const month = today.getMonth() + (isPaidThisMonth(sub) ? 1 : 0);
-  // Dia 29, 30 ou 31 em mês mais curto: vale o último dia do mês.
-  const day = Math.min(new Date(today.getFullYear(), month + 1, 0).getDate(), Math.max(1, Number(sub.day) || 1));
-  const due = new Date(today.getFullYear(), month, day, 12);
-  return Math.round((due - today) / 86400000);
-}
-
-export function dueLabel(days) {
-  if (days < 0) return `Pendente · venceu há ${-days}d`;
-  if (days === 0) return 'Vence hoje';
-  if (days === 1) return 'Vence amanhã';
-  return `Vence em ${days}d`;
-}
 
 /* ---------- cuidados ---------- */
 export function careStatus() {
