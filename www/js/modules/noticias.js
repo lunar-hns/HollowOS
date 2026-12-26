@@ -4,12 +4,7 @@ import { openModal, closeModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
-import {
-  fetchLiveNewsDetailed,
-  buildInAppNewsSummary,
-  openGeminiWebWithPrompt,
-  buildNewsBriefingPrompt
-} from '../services/ai.js';
+import { fetchLiveNewsDetailed, buildNewsSummary } from '../services/news.js';
 import { fetchCurrentWeather, detectCurrentCity, fetchTodayCalendarEvents } from '../services/weather.js';
 
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutos
@@ -28,6 +23,9 @@ const DEFAULT_NEWS_CATEGORIES = [
 
 let liveWeatherState = { cityKey: '', loading: false, data: null, error: '' };
 let fetchingNews = false;
+/** Depois de uma falha, só tenta de novo sozinho passados alguns minutos. */
+const RETRY_MS = 5 * 60 * 1000;
+let lastFailMs = 0;
 let lastFetchMeta = { failedCategories: [], usedFallback: false, error: '' };
 let fetchingCalendar = false;
 let schedulerStarted = false;
@@ -111,12 +109,13 @@ export async function runNewsBriefingFetch({ silent = false, render = () => {} }
     lastFetchMeta = { failedCategories, usedFallback, error: '' };
 
     if (!items.length) {
-      lastFetchMeta.error = 'Nenhuma fonte respondeu agora (possível bloqueio temporário de rede/CORS).';
+      lastFailMs = Date.now();
+      lastFetchMeta.error = 'Nenhuma fonte respondeu agora. Tente de novo em alguns minutos.';
       if (!silent) toast('Fontes indisponíveis no momento. Tente novamente.', 'amber');
       return false;
     }
 
-    const summary = await buildInAppNewsSummary(items, state.userCity, liveWeatherState.data);
+    const summary = buildNewsSummary(items, state.userCity, liveWeatherState.data);
 
     if (state.news.todayBrief && state.news.todayBrief.date && state.news.todayBrief.date !== today) {
       state.news.yesterdayBrief = state.news.todayBrief;
@@ -151,6 +150,7 @@ export async function runNewsBriefingFetch({ silent = false, render = () => {} }
     }
     return true;
   } catch (err) {
+    lastFailMs = Date.now();
     lastFetchMeta.error = err.message || 'Falha ao atualizar o briefing.';
     if (!silent) toast(lastFetchMeta.error, 'rose');
     return false;
@@ -180,9 +180,7 @@ export function startDailyNewsScheduler(render) {
     }
 
     const online = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
-    if (online && hour >= targetHour && state.news.lastAutoBriefDate !== today && !fetchingNews) {
-      state.news.lastAutoBriefDate = today;
-      saveState({ notify: false });
+    if (online && hour >= targetHour && state.news.lastAutoBriefDate !== today && !fetchingNews && Date.now() - lastFailMs > RETRY_MS) {
       runNewsBriefingFetch({ silent: true, render });
     }
   };
@@ -220,7 +218,7 @@ function renderCompactContextBar(render) {
           ` : `
             <span class="small muted">${city ? (liveWeatherState.loading ? 'Atualizando clima...' : esc(city)) : 'Definir cidade'}</span>
           `}
-          ${hasHighlight ? `<span class="badge badge-amber">${myTodayEvents[0]?.title || cal.holidays[0]}</span>` : ''}
+          ${hasHighlight ? `<span class="badge badge-amber">${esc(myTodayEvents[0]?.title || cal.holidays[0])}</span>` : ''}
         </div>
         <span class="tiny mono dim">Detalhes ▾</span>
       </summary>
@@ -351,7 +349,8 @@ function openCategoriesModal(render) {
 }
 
 /* -------------------- RENDER PRINCIPAL: BRIEFING DIÁRIO -------------------- */
-export function renderNoticiasSection(render) {
+/** `back`: ação do botão voltar (a tela abre tanto pelo Início quanto pela Vida). */
+export function renderNoticiasSection(render, back = { action: 'routine-sub' }) {
   const news = state.news;
   const briefView = news.briefView === 'yesterday' && news.yesterdayBrief ? 'yesterday' : 'today';
   const activeBrief = briefView === 'yesterday' ? news.yesterdayBrief : news.todayBrief;
@@ -360,7 +359,7 @@ export function renderNoticiasSection(render) {
 
   // Auto-refresh silencioso quando cache > 30 min e usuário está online
   const online = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
-  if (briefView === 'today' && online && !fetchingNews && !lastFetchMeta.error && isBriefCacheStale(news.todayBrief)) {
+  if (briefView === 'today' && online && !fetchingNews && Date.now() - lastFailMs > RETRY_MS && isBriefCacheStale(news.todayBrief)) {
     setTimeout(() => runNewsBriefingFetch({ silent: allItems.length > 0, render }), 30);
   }
 
@@ -381,7 +380,7 @@ export function renderNoticiasSection(render) {
       <div class="news-masthead mb-3">
         <div class="between" style="gap:10px">
           <div class="row" style="gap:8px;min-width:0">
-            <button type="button" class="btn btn-icon" data-action="routine-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+            <button type="button" class="btn btn-icon" data-action="${back.action}" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
             <div class="sec-title">Notícias</div>
           </div>
           <div class="row" style="gap:6px">
@@ -418,8 +417,8 @@ export function renderNoticiasSection(render) {
             ${lastFetchMeta.error
               ? esc(lastFetchMeta.error)
               : (lastFetchMeta.usedFallback
-                ? 'Fontes RSS oscilaram — exibindo destaques da fonte reserva.'
-                : `Algumas fontes oscilaram (${esc(lastFetchMeta.failedCategories.join(', '))}).`)}
+                ? 'Os portais não responderam. Mostrando a fonte reserva.'
+                : `Sem notícias recentes em: ${esc(lastFetchMeta.failedCategories.join(', '))}.`)}
           </span>
           <button type="button" class="btn btn-xs btn-ghost" data-action="news-fetch-real">Tentar</button>
         </div>
@@ -478,7 +477,6 @@ export function renderNoticiasSection(render) {
             <div class="small bold">Briefing vazio</div>
             <div class="row-wrap mt-2">
               <button type="button" class="btn btn-sm btn-primary" data-action="news-fetch-real">${icon('refresh', 13)} Atualizar</button>
-              <button type="button" class="btn btn-sm btn-ghost" data-action="news-open-gemini">Gemini ${icon('external', 12)}</button>
             </div>
           </div>
         `)
@@ -490,7 +488,6 @@ export function renderNoticiasSection(render) {
       <section class="panel">
         <div class="between mb-2">
           <div class="sec-title">Salvos (${news.items.length})</div>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="brief-add">+ Link</button>
         </div>
 
         <div class="grid-2">
@@ -518,15 +515,15 @@ export function renderNoticiasSection(render) {
 }
 
 function openBriefingModal(item, render) {
+  if (!item) return;
   openModal(
-    item ? 'Editar Link' : 'Salvar Link',
+    'Editar notícia salva',
     `
       <div class="grid-2">
-        <div class="field"><label class="label">Título</label><input class="input" id="fb-t" value="${esc(item ? item.title : '')}"></div>
-        <div class="field"><label class="label">Categoria</label><input class="input" id="fb-c" value="${esc(item ? item.category : 'Geral')}"></div>
+        <div class="field"><label class="label">Título</label><input class="input" id="fb-t" value="${esc(item.title)}"></div>
+        <div class="field"><label class="label">Categoria</label><input class="input" id="fb-c" value="${esc(item.category)}"></div>
       </div>
-      <div class="field"><label class="label">Nota</label><textarea class="textarea" id="fb-s">${esc(item ? item.summary : '')}</textarea></div>
-      <div class="field mb-0"><label class="label">URL</label><input class="input" id="fb-u" value="${esc(item ? item.url : '')}"></div>
+      <div class="field mb-0"><label class="label">Nota</label><textarea class="textarea" id="fb-s">${esc(item.summary)}</textarea></div>
     `,
     `<button type="button" class="btn btn-primary" id="fb-save">Salvar</button>`
   );
@@ -537,11 +534,9 @@ function openBriefingModal(item, render) {
     const payload = {
       title,
       category: document.getElementById('fb-c').value.trim() || 'Geral',
-      summary: document.getElementById('fb-s').value.trim(),
-      url: document.getElementById('fb-u').value.trim()
+      summary: document.getElementById('fb-s').value.trim()
     };
-    if (item) Object.assign(item, payload);
-    else state.news.items.unshift({ id: uid('br'), ...payload });
+    Object.assign(item, payload);
     saveState();
     closeModal();
     render();
@@ -695,9 +690,6 @@ const CLICK_ACTIONS = {
     }
     await runNewsBriefingFetch({ silent: false, render });
   },
-  'news-open-gemini': () => {
-    openGeminiWebWithPrompt(buildNewsBriefingPrompt(state.news.selectedCategories, state.userCity));
-  },
   'news-clear-summary': (_, render) => {
     if (state.news.briefView === 'yesterday') state.news.yesterdayBrief = null;
     else {
@@ -708,7 +700,6 @@ const CLICK_ACTIONS = {
     saveState();
     render();
   },
-  'brief-add': (_, render) => openBriefingModal(null, render),
   'brief-edit': (el, render) => openBriefingModal(state.news.items.find(entry => entry.id === el.dataset.id), render),
   'brief-del': (el, render) => {
     const idx = state.news.items.findIndex(item => item.id === el.dataset.id);
@@ -716,11 +707,11 @@ const CLICK_ACTIONS = {
     const [removed] = state.news.items.splice(idx, 1);
     saveState();
     render();
-    toastUndo('Link removido.', () => {
+    toastUndo('Notícia removida.', () => {
       state.news.items.splice(Math.min(idx, state.news.items.length), 0, removed);
       saveState();
       render();
-      toast('Link restaurado!', 'emerald');
+      toast('Notícia restaurada!', 'emerald');
     });
   }
 };

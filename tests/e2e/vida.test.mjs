@@ -18,17 +18,119 @@ async function openVida(page, sub, ui = {}) {
 }
 const st = (page, fn) => page.evaluate(async (src) => { const S = await import('./js/state.js'); return new Function('state', `return (${src})(state)`)(S.state); }, fn.toString());
 
-test('resumo: cartões levam às seções e a navegação fica visível em todas', async () => {
-  const ctx = await browser.newContext({ viewport: { width: 412, height: 900 } });
+const ALL = ['agenda', 'eventos', 'noticias', 'cuidados', 'listas', 'financas', 'gastos', 'metas', 'pessoas', 'documentos', 'estantes', 'autoconhecimento', 'dados'];
+
+test('botões: cada um abre a sua seção e a seta volta', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
   const { page, errors } = await openApp(ctx, server.url);
   await openVida(page, 'hoje');
-  assert.equal(await page.locator('.vida-card').count(), 6);
-  const overflow = await page.evaluate(() => [...document.querySelectorAll('.vida-card')].some((c) => c.getBoundingClientRect().right > window.innerWidth));
-  assert.equal(overflow, false, 'cartões cabem na tela');
-  for (const sub of ['cuidados', 'eventos', 'estantes', 'financas', 'autoconhecimento', 'dados']) {
-    await page.click(`.vida-nav-item[data-sub="${sub}"]`);
-    assert.equal(await page.locator(`.vida-nav-item.active[data-sub="${sub}"]`).count(), 1, sub);
+  assert.equal(await page.locator('.vida-hub .hub-tile').count(), ALL.length);
+  for (const sub of ALL) {
+    await page.click(`.vida-hub .hub-tile[data-sub="${sub}"]`);
+    assert.equal(await st(page, (s) => s.subTabs.vida), sub);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    assert.equal(wide, false, `${sub} cabe na tela`);
+    await page.locator('#app-main [data-action="vida-sub"][data-sub="hoje"]').first().click();
+    assert.equal(await page.locator('.vida-hub').count(), 1, `voltar de ${sub}`);
   }
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('eventos: aniversário com foto e repetição anual; feito passa para o ano seguinte', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 412, height: 900 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  await openVida(page, 'eventos', { vidaEditMode: false });
+  await page.click('[data-action="ev-add"][data-model="aniversario"]');
+  await page.fill('#fev-t', 'Aniversário da Ana');
+  const today = await page.evaluate(async () => (await import('./js/utils.js')).todayISO());
+  await page.fill('#fev-d', today);
+  await page.fill('#fev-hr', '19:30');
+  await page.setInputFiles('#fev-img-file', { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
+  await page.waitForFunction(() => document.getElementById('fev-img-prev').src.startsWith('data:image/'));
+  await page.click('#fev-save');
+  const ev = await st(page, (s) => s.vida.events[0]);
+  assert.equal(ev.repeat, 'ano'); assert.equal(ev.time, '19:30'); assert.ok(ev.imageUrl.startsWith('data:image/'));
+  await page.click(`.swipe-surface[data-action="ev-open"][data-id="${ev.id}"]`);
+  assert.ok((await page.getAttribute('#modal-box a[href*="calendar.google.com"]', 'href')).includes('RRULE'));
+  await page.click('#evd-done');
+  assert.equal((await st(page, (s) => s.vida.events[0].date)).slice(0, 4), String(Number(today.slice(0, 4)) + 1));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('eventos: achar lugares e planejar a partir do resultado', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 412, height: 900 } });
+  await ctx.route('**geocoding-api.open-meteo.com/**', (r) => r.fulfill({ json: { results: [{ name: 'Curitiba', admin1: 'Paraná', country_code: 'BR', latitude: -25.4, longitude: -49.2 }] }, headers: { 'access-control-allow-origin': '*' } }));
+  await ctx.route('**overpass-api.de/**', (r) => r.fulfill({ json: { elements: [{ tags: { name: 'Cantina Teste', 'addr:street': 'Rua A', opening_hours: '18:00-23:00' } }, { tags: { name: 'Cantina Teste' } }] }, headers: { 'access-control-allow-origin': '*' } }));
+  const { page } = await openApp(ctx, server.url);
+  await openVida(page, 'eventos');
+  await page.click('[data-action="ev-discover"]');
+  await page.fill('#evp-city', 'Curitiba, PR');
+  await page.click('[data-place-kind="comer"]');
+  await page.click('[data-place-plan="0"]');
+  assert.equal(await page.inputValue('#fev-pl'), 'Cantina Teste');
+  await page.click('#fev-save');
+  assert.equal(await st(page, (s) => s.vida.events[0].placeName), 'Cantina Teste');
+  await ctx.close();
+});
+
+test('notícias: usa portais, descarta as antigas e volta para a Vida', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 412, height: 900 } });
+  const stamp = (h) => new Date(Date.now() - h * 3600000).toISOString().slice(0, 19).replace('T', ' ');
+  const asked = [];
+  await ctx.route('**api.rss2json.com/**', (r) => {
+    const feed = new URL(r.request().url()).searchParams.get('rss_url');
+    asked.push(feed);
+    const old = feed.includes('/economia/');
+    r.fulfill({ json: { status: 'ok', items: [{ title: `Matéria de ${feed}`, link: 'https://exemplo.com/x', pubDate: old ? '2018-07-23 10:00:00' : stamp(2) }] }, headers: { 'access-control-allow-origin': '*' } });
+  });
+  const { page, errors } = await openApp(ctx, server.url);
+  await page.evaluate(async () => { const S = await import('./js/state.js'); S.state.news.selectedCategories = ['Geral', 'Economia']; S.state.news.todayBrief = null; });
+  await openVida(page, 'noticias');
+  await page.click('[data-action="news-fetch-real"]:not([disabled])', { timeout: 5000 }).catch(() => {});
+  await page.waitForFunction(async () => ((await import('./js/state.js')).state.news.todayBrief?.feedItems || []).length === 2);
+  const items = await st(page, (s) => s.news.todayBrief.feedItems);
+  assert.ok(items.every((i) => Date.now() - Date.parse(i.pubDate) < 3 * 3600000), 'só recentes');
+  assert.ok(asked.some((f) => f.includes('bing.com')), 'economia velha cai na busca');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('gestão: gasto, meta, lista, pessoa e documento', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 412, height: 900 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  await openVida(page, 'gastos');
+  await page.click('.hub-tile[data-action="vg-money-add"][data-type="saida"]');
+  await page.fill('#vg-a', '45.90'); await page.click('#vg-save');
+  assert.ok((await page.textContent('.vida-care-sum')).includes('R$ 45,90'));
+
+  await openVida(page, 'metas');
+  await page.locator('[data-action="vg-goal-add"]').first().click();
+  await page.fill('#vg-t', 'Ler livros'); await page.fill('#vg-tg', '2'); await page.click('#vg-save');
+  await page.click('[data-action="vg-goal-step"]'); await page.click('[data-action="vg-goal-step"]');
+  assert.equal(await st(page, (s) => s.vida.goals[0].done), true);
+
+  await openVida(page, 'listas');
+  await page.click('[data-action="vg-list-model"][data-idx="0"]');
+  await page.fill('#vg-li', 'Arroz'); await page.press('#vg-li', 'Enter');
+  await page.fill('#vg-li', 'Feijão'); await page.press('#vg-li', 'Enter');
+  await page.locator('[data-action="vg-item-toggle"]').first().click();
+  assert.deepEqual(await st(page, (s) => s.vida.lists[0].items.map((i) => [i.text, i.done])), [['Arroz', true], ['Feijão', false]]);
+
+  await openVida(page, 'pessoas');
+  await page.locator('[data-action="vg-person-add"]').first().click();
+  await page.fill('#vg-n', 'Bia'); await page.fill('#vg-ev', '7'); await page.click('#vg-save');
+  assert.ok((await page.textContent('#app-main')).includes('hora de falar'));
+  await page.click('[data-action="vg-person-talk"]');
+  assert.ok((await page.textContent('#app-main')).includes('Falou hoje'));
+
+  await openVida(page, 'documentos');
+  await page.locator('[data-action="vg-doc-add"]').first().click();
+  const soon = await page.evaluate(async () => { const { todayISO } = await import('./js/utils.js'); return (await import('./js/services/lifeModel.js')).addDays(todayISO(), 10); });
+  await page.fill('#vg-n', 'CNH'); await page.fill('#vg-ex', soon); await page.click('#vg-save');
+  await openVida(page, 'agenda');
+  assert.ok((await page.textContent('#app-main')).includes('CNH vence'));
   assert.deepEqual(errors, []);
   await ctx.close();
 });

@@ -1,22 +1,29 @@
 /**
- * Vida: cabeçalho, navegação entre seções, modo edição (lápis) e o Resumo do dia.
+ * Vida: cabeçalho, navegação entre seções, modo edição (lápis) e a tela inicial com os botões.
  *
  * Regra do app: sem o lápis, as telas servem para ver e marcar (tomar remédio, avançar
  * episódio, pagar conta). Com o lápis, aparecem os controles para editar, mover e apagar.
  */
 import { state } from '../state.js';
-import { esc, todayISO, diffDaysFromToday, fmtShortDate, money } from '../utils.js';
+import { esc, todayISO, diffDaysFromToday } from '../utils.js';
 import { icon } from '../icons.js';
-import { calcDayScore, calcCurrentStreak } from './dados.js';
+import { calcCurrentStreak } from './dados.js';
 
+/** Seções da Vida, na ordem dos botões da tela inicial. */
 export const VIDA_TABS = [
-  { id: 'hoje', label: 'Resumo', ico: 'home' },
-  { id: 'cuidados', label: 'Cuidados', ico: 'heart' },
+  { id: 'agenda', label: 'Agenda', ico: 'clock', wide: true },
   { id: 'eventos', label: 'Eventos', ico: 'calendar' },
-  { id: 'estantes', label: 'Estantes', ico: 'book' },
+  { id: 'noticias', label: 'Notícias', ico: 'globe' },
+  { id: 'cuidados', label: 'Cuidados', ico: 'heart' },
+  { id: 'listas', label: 'Listas', ico: 'check' },
   { id: 'financas', label: 'Finanças', ico: 'shield' },
+  { id: 'gastos', label: 'Gastos', ico: 'barChart' },
+  { id: 'metas', label: 'Metas', ico: 'target' },
+  { id: 'pessoas', label: 'Pessoas', ico: 'user' },
+  { id: 'documentos', label: 'Documentos', ico: 'folder' },
+  { id: 'estantes', label: 'Estantes', ico: 'book' },
   { id: 'autoconhecimento', label: 'Reflexão', ico: 'sparkles' },
-  { id: 'dados', label: 'Dados', ico: 'barChart' }
+  { id: 'dados', label: 'Dados', ico: 'activity' }
 ];
 
 export const vidaEdit = () => !!state.ui.vidaEditMode;
@@ -34,9 +41,10 @@ export function isPaidThisMonth(sub) {
 /** Dias até o próximo vencimento (0 = hoje). Se já foi paga neste mês, conta até o mês seguinte. */
 export function daysUntilDue(sub) {
   const today = new Date(`${todayISO()}T12:00:00`);
-  const day = Math.min(28, Math.max(1, Number(sub.day) || 1));
-  let due = new Date(today.getFullYear(), today.getMonth(), day, 12);
-  if (isPaidThisMonth(sub)) due = new Date(today.getFullYear(), today.getMonth() + 1, day, 12);
+  const month = today.getMonth() + (isPaidThisMonth(sub) ? 1 : 0);
+  // Dia 29, 30 ou 31 em mês mais curto: vale o último dia do mês.
+  const day = Math.min(new Date(today.getFullYear(), month + 1, 0).getDate(), Math.max(1, Number(sub.day) || 1));
+  const due = new Date(today.getFullYear(), month, day, 12);
   return Math.round((due - today) / 86400000);
 }
 
@@ -60,108 +68,64 @@ export function careStatus() {
   return { meds: meds.length, medsTaken, nextMed, late, pending: (meds.length - medsTaken) + late.length };
 }
 
-/* ---------- cabeçalho + navegação ---------- */
+/* ---------- cabeçalho das seções ---------- */
 export function renderVidaHeader(sub, { pencil = true, actions = '' } = {}) {
-  const care = careStatus();
+  const tab = VIDA_TABS.find((t) => t.id === sub);
   return `
     <div class="between mb-3" style="gap:8px">
-      <div class="sec-title">Vida</div>
-      <div class="row" style="gap:6px">
+      <div class="row" style="gap:8px;min-width:0">
+        ${tab ? `<button type="button" class="btn btn-icon" data-action="vida-sub" data-sub="hoje" aria-label="Voltar para Vida">${icon('chevronLeft', 18)}</button>` : ''}
+        <div class="sec-title">${tab ? tab.label : 'Vida'}</div>
+      </div>
+      <div class="row" style="gap:6px;flex-shrink:0">
         ${actions}
         ${pencil ? `<button type="button" class="btn btn-icon edit-pencil-btn ${vidaEdit() ? 'active' : ''}" data-action="vida-toggle-edit" aria-pressed="${vidaEdit()}" aria-label="Modo edição" title="Editar">${icon('edit', 15)}</button>` : ''}
       </div>
     </div>
-    <nav class="vida-nav mb-3" aria-label="Seções da Vida">
-      ${VIDA_TABS.map((t) => `
-        <button type="button" class="vida-nav-item ${sub === t.id ? 'active' : ''}" data-action="vida-sub" data-sub="${t.id}" aria-current="${sub === t.id ? 'page' : 'false'}">
-          ${icon(t.ico, 14)}<span>${t.label}</span>
-          ${t.id === 'cuidados' && care.pending > 0 ? `<span class="vida-nav-badge" aria-label="${care.pending} pendentes">${care.pending}</span>` : ''}
-        </button>`).join('')}
-    </nav>
   `;
 }
 
-/* ---------- Resumo ---------- */
-function card({ sub, ico, title, main, meta = '', tone = '' }) {
-  return `
-    <button type="button" class="vida-card ${tone}" data-action="vida-sub" data-sub="${sub}">
-      <span class="vida-card-ico" aria-hidden="true">${icon(ico, 16)}</span>
-      <span class="vida-card-body">
-        <span class="vida-card-title">${title}</span>
-        <span class="vida-card-main">${main}</span>
-        ${meta ? `<span class="vida-card-meta">${meta}</span>` : ''}
-      </span>
-      <span class="dim" aria-hidden="true">${icon('chevronRight', 14)}</span>
-    </button>`;
-}
-
-export function renderVidaSummary({ reflectionPrompt = '' } = {}) {
+/* ---------- tela inicial: botões ---------- */
+/** `extra`: status das seções calculadas em outros módulos ({ [id]: { text, badge } }). */
+export function renderVidaHub(extra = {}) {
   const today = todayISO();
   const mantra = (state.vida.selfKnowledge || []).find((b) => b.kind === 'mantra');
   const care = careStatus();
-
-  const nextEvent = (state.vida.events || [])
-    .filter((e) => e.status !== 'Feito' && e.date && e.date >= today)
-    .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))[0];
-  const ideas = (state.vida.events || []).filter((e) => e.status !== 'Feito' && !e.date).length;
-
-  const reading = (state.vida.mediaItems || []).filter((m) => m.status === 'Consumindo');
-
-  const activeSubs = (state.subs || []).filter((s) => s.using);
-  const nextBill = activeSubs.filter((s) => !isPaidThisMonth(s)).map((s) => ({ s, d: daysUntilDue(s) })).sort((a, b) => a.d - b.d)[0];
-  const monthly = activeSubs.reduce((n, s) => n + (Number(s.price) || 0), 0);
-
+  const events = (state.vida.events || []).filter((e) => e.status !== 'Feito').length;
+  const reading = (state.vida.mediaItems || []).filter((m) => m.status === 'Consumindo').length;
+  const active = (state.subs || []).filter((s) => s.using);
+  const bill = active.filter((s) => !isPaidThisMonth(s)).map((s) => ({ s, d: daysUntilDue(s) })).sort((a, b) => a.d - b.d)[0];
+  const news = state.news?.todayBrief?.date === today ? (state.news.todayBrief.feedItems || []).length : 0;
   const answered = (state.vida.selfReflectionLog || []).some((x) => x.date === today);
-  const scores = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(`${today}T12:00:00`); d.setDate(d.getDate() - i);
-    return calcDayScore(d.toISOString().slice(0, 10));
-  });
-  const avg7 = Math.round(scores.reduce((a, b) => a + b, 0) / 7);
-  const streak = calcCurrentStreak();
 
-  const countdown = (iso) => {
-    const d = -diffDaysFromToday(iso);
-    return d === 0 ? 'hoje' : d === 1 ? 'amanhã' : `em ${d} dias`;
+  const status = {
+    eventos: { text: events ? `${events} ${events === 1 ? 'plano' : 'planos'}` : 'Planejar algo' },
+    noticias: { text: news ? `${news} de hoje` : 'Atualizar' },
+    cuidados: { text: care.pending ? 'Pendente hoje' : 'Em dia', badge: care.pending },
+    financas: { text: bill ? `${bill.s.name} · ${bill.d < 0 ? 'venceu' : bill.d === 0 ? 'hoje' : `em ${bill.d}d`}` : (active.length ? 'Tudo pago' : 'Contas fixas'), badge: bill && bill.d <= 0 ? '!' : 0 },
+    estantes: { text: reading ? `${reading} em andamento` : 'Filmes, livros…' },
+    autoconhecimento: { text: answered ? 'Respondida hoje' : 'Pergunta do dia' },
+    dados: { text: `Sequência de ${calcCurrentStreak()}d` },
+    ...extra
   };
 
   return `
     <section class="panel">
       ${renderVidaHeader('hoje', { pencil: false })}
       ${mantra ? `<div class="mantra-banner mb-3"><div class="mantra-text">“${esc(mantra.content || '')}”</div></div>` : ''}
-      <div class="vida-cards">
-        ${card({
-          sub: 'cuidados', ico: 'heart', title: 'Cuidados',
-          tone: care.pending ? 'warn' : 'ok',
-          main: care.meds ? `${care.medsTaken} de ${care.meds} itens de saúde hoje` : 'Nenhum remédio ou suplemento',
-          meta: [care.nextMed ? `Próximo: ${esc(care.nextMed.name)}${care.nextMed.timeHint ? ` às ${esc(care.nextMed.timeHint)}` : ''}` : '', care.late.length ? `${care.late.length} ${care.late.length === 1 ? 'manutenção atrasada' : 'manutenções atrasadas'}` : ''].filter(Boolean).join(' · ')
-        })}
-        ${card({
-          sub: 'eventos', ico: 'calendar', title: 'Próximo plano',
-          main: nextEvent ? esc(nextEvent.title) : 'Nada marcado',
-          meta: nextEvent ? `${fmtShortDate(nextEvent.date)}${nextEvent.time ? ` ${esc(nextEvent.time)}` : ''} · ${countdown(nextEvent.date)}` : (ideas ? `${ideas} ${ideas === 1 ? 'ideia' : 'ideias'} sem data` : 'Toque para planejar algo')
-        })}
-        ${card({
-          sub: 'estantes', ico: 'book', title: 'Em andamento',
-          main: reading.length ? esc(reading.slice(0, 2).map((m) => m.title).join(', ')) : 'Nada em andamento',
-          meta: reading.length ? reading.slice(0, 2).map((m) => `${esc(m.title.split(':')[0])} ${m.progress || 0}${m.total ? `/${m.total}` : ''}`).join(' · ') : 'Filmes, séries, livros e jogos'
-        })}
-        ${card({
-          sub: 'financas', ico: 'shield', title: 'Contas',
-          tone: nextBill && nextBill.d <= 3 ? 'warn' : '',
-          main: nextBill ? `${esc(nextBill.s.name)} · ${money(nextBill.s.price)}` : (activeSubs.length ? 'Tudo pago neste mês' : 'Nenhuma conta fixa'),
-          meta: nextBill ? `${dueLabel(nextBill.d)} · ${money(monthly)}/mês no total` : (activeSubs.length ? `${money(monthly)}/mês` : '')
-        })}
-        ${card({
-          sub: 'autoconhecimento', ico: 'sparkles', title: 'Reflexão de hoje',
-          tone: answered ? 'ok' : '',
-          main: answered ? 'Respondida' : esc(reflectionPrompt),
-          meta: answered ? 'Veja o seu histórico de reflexões' : 'Toque para responder'
-        })}
-        ${card({
-          sub: 'dados', ico: 'barChart', title: 'Sua semana',
-          main: `${avg7}% de consistência`,
-          meta: `Sequência de ${streak} ${streak === 1 ? 'dia' : 'dias'}`
-        })}
+      <div class="hub-grid vida-hub">
+        ${VIDA_TABS.map((t) => {
+          const st = status[t.id] || {};
+          return `
+          <button type="button" class="hub-tile ${t.wide ? 'hub-tile-wide' : ''}" data-action="vida-sub" data-sub="${t.id}">
+            <span class="hub-tile-ico">${icon(t.ico, 15)}</span>
+            <span class="hub-tile-body">
+              <span class="hub-tile-title">${t.label}</span>
+              ${st.text ? `<span class="hub-tile-sub">${esc(st.text)}</span>` : ''}
+            </span>
+            ${st.badge ? `<span class="pending-badge">${st.badge}</span>` : ''}
+          </button>`;
+        }).join('')}
       </div>
     </section>
   `;

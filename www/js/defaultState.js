@@ -133,7 +133,7 @@ export function createDefaultState() {
     driveLastSync: null,
     driveLastSyncAt: '',
     driveAccount: null,
-    geminiApiKey: '',
+    geminiApiKey: '', // legado: sem uso. Continua na lista de segredos para nunca sair do aparelho
     userCity: '',
 
     /* -------------------- TRACKER DIÁRIO & HISTÓRICO -------------------- */
@@ -332,7 +332,7 @@ export function createDefaultState() {
       { id: 'rad_pet2', name: 'Repor ração e itens do pet', category: 'Pets', intervalDays: 25, history: [isoDaysAgo(18)] }
     ],
     news: {
-      selectedCategories: ['TI & IA', 'Games', 'Cultura Pop & Fofocas', 'Política & Economia', 'Clima', 'Sua Cidade'],
+      selectedCategories: ['Geral', 'Tecnologia', 'Economia', 'Games', 'Cultura Pop & Fofocas', 'Sua Cidade'],
       customCategories: [],
       autoBriefHour: 6,
       lastAutoBriefDate: '',
@@ -919,6 +919,11 @@ export function createDefaultState() {
 
     /* -------------------- ABA 07: VIDA (AUTOCONHECIMENTO + EVENTOS + ESTANTES + FINANÇAS) -------------------- */
     vida: {
+      money: { budget: 0, entries: [] },
+      goals: [],
+      lists: [],
+      people: [],
+      documents: [],
       selfKnowledge: [
         {
           id: 'sk_mantra',

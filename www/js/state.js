@@ -387,7 +387,7 @@ export function normalizeState(parsed) {
       ...defaults.subTabs,
       ...(migrated.subTabs || {}),
       routine: migrated.subTabs?.routine === 'stats' ? 'hoje' : (migrated.subTabs?.routine || 'hoje'),
-      vida: migrated.subTabs?.vida === 'noticias' ? 'hoje' : (migrated.subTabs?.vida || 'hoje')
+      vida: migrated.subTabs?.vida || 'hoje'
     },
     ui: {
       ...defaults.ui,

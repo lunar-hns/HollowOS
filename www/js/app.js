@@ -33,6 +33,7 @@ import { renderMente, handleMenteClick } from './modules/mente.js';
 import { renderDiario, hydrateDiaryView, handleDiarioClick, handleDiarioChange, handleDiarioInput } from './modules/diario.js';
 import { renderProjetos, handleProjetosClick, handleProjetosChange, handleProjetosInput } from './modules/projetos.js';
 import { renderVida, handleVidaClick, handleVidaChange } from './modules/vida.js';
+import { bindListEnter } from './modules/vidaGestao.js';
 import { handleContatoClick } from './modules/contato.js';
 import { handleRevisaoClick } from './modules/revisao.js';
 import { morphInnerHTML } from './morph.js';
@@ -55,6 +56,8 @@ const TAB_RENDERERS = {
   '07': () => renderVida(render),
   '08': renderMente
 };
+
+bindListEnter(() => render());
 
 /* -------------------- TOPBAR & NAVEGAÇÃO -------------------- */
 function renderTopActions() {
@@ -419,10 +422,11 @@ function getFabActions() {
 
   if (tab === '07') {
     return [
-      { action: 'ev-add', label: 'Novo plano', ico: 'calendar', tone: 'accent' },
+      { action: 'ev-add', label: 'Novo evento', ico: 'calendar', tone: 'accent' },
+      { action: 'vg-money-add', label: 'Anotar gasto', ico: 'barChart', tone: 'amber' },
+      { action: 'vg-goal-add', label: 'Nova meta', ico: 'target', tone: 'cyan' },
       { action: 'media-search-add', label: 'Estante (filmes/livros)', ico: 'book', tone: 'cyan' },
       { action: 'hg-add', label: 'Novo cuidado', ico: 'heart', tone: 'rose' },
-      { action: 'sub-add', label: 'Nova assinatura', ico: 'shield', tone: 'amber' },
       { action: 'sleep-log-open', label: 'Registrar sono', ico: 'moon', tone: 'violet' }
     ];
   }
@@ -1298,6 +1302,12 @@ function handleHardwareBack() {
   }
 
   // 07: Vida
+  if (tab === '07' && state.subTabs.vida === 'listas' && state.ui.openListId) {
+    state.ui.openListId = '';
+    playSfx('tap_soft');
+    render();
+    return true;
+  }
   if (tab === '07' && state.subTabs.vida && state.subTabs.vida !== 'hoje') {
     state.subTabs.vida = 'hoje';
     playSfx('tap_soft');

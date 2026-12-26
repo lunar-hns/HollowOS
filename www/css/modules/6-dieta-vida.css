@@ -1,9 +1,6 @@
 /* Parte de css/modules/ — os arquivos são carregados em ordem numérica (index.html) e a ordem importa: seções posteriores sobrescrevem anteriores. */
 
 /* ==================== DIETA: NAVEGAÇÃO, HOJE, SEMANA, CATÁLOGO ==================== */
-.diet-nav { display: flex; }
-.diet-nav .seg-option { flex: 1; }
-
 .search-field {
   display: flex;
   align-items: center;
@@ -16,27 +13,7 @@
 .search-field .input { border: 0; background: transparent; padding-left: 0; box-shadow: none; }
 .search-field:focus-within { border-color: var(--accent); }
 
-/* Resumo do dia */
-.diet-sum {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  background: var(--card);
-}
-.diet-sum-big { font-family: var(--mono); font-size: 1.6rem; font-weight: 700; line-height: 1; }
-.diet-bar { height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--text) 9%, transparent); overflow: hidden; }
-.diet-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.3s ease; }
-.diet-bar.thin { height: 4px; }
-.diet-bar.p > span { background: var(--accent); }
-.diet-bar.c > span { background: #5fb4f0; }
-.diet-bar.f > span { background: #f2b544; }
-.diet-macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.diet-macro { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-
-/* Lista de refeições (Hoje e Semana) */
+/* Lista de refeições (Semana) */
 .diet-day-list { display: flex; flex-direction: column; gap: 6px; }
 .diet-row {
   display: flex;
@@ -48,26 +25,10 @@
   border-radius: var(--radius-md);
   background: var(--card);
 }
-.diet-row.is-done { opacity: 0.62; }
-.diet-row.is-done .diet-row-dish { text-decoration: line-through; }
-.diet-check {
-  flex-shrink: 0;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  border: 2px solid var(--cat);
-  background: transparent;
-  color: var(--accent-fg, #fff);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-.diet-row.is-done .diet-check { background: var(--accent); border-color: var(--accent); }
 .diet-row-dot { flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: var(--cat); background: color-mix(in srgb, var(--cat) 14%, transparent); }
 .diet-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; }
 .diet-row-meal { font-size: 0.72rem; color: var(--muted); }
 .diet-row-dish { font-size: 0.9rem; font-weight: 500; }
-.diet-row-kcal { flex-shrink: 0; font-size: 0.72rem; color: var(--muted); }
 .diet-portion { display: flex; align-items: center; gap: 4px; }
 .diet-portion .btn-icon { width: 26px; height: 26px; }
 
@@ -197,56 +158,16 @@
 .diet-tags-row::-webkit-scrollbar { display: none; }
 .diet-tags-row .notes-tag-pill { flex-shrink: 0; }
 
-/* ==================== VIDA: NAVEGAÇÃO, RESUMO E DETALHES ==================== */
-.vida-nav { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
-.vida-nav::-webkit-scrollbar { display: none; }
-.vida-nav-item {
-  position: relative;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 99px;
-  background: var(--card);
-  color: var(--muted);
-  font-size: 0.78rem;
-  cursor: pointer;
-}
-.vida-nav-item.active { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--card)); }
-.vida-nav-item.active svg { color: var(--accent); }
-.vida-nav-badge { min-width: 17px; height: 17px; padding: 0 4px; border-radius: 99px; display: grid; place-items: center; font-size: 0.62rem; font-weight: 700; background: color-mix(in srgb, var(--danger) 78%, #000); color: #fff; }
-
-.vida-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-@media (min-width: 720px) { .vida-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.vida-card {
-  --tone: var(--accent);
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--border-subtle);
-  border-left: 3px solid var(--tone);
-  border-radius: var(--radius-md);
-  background: var(--card);
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  min-width: 0;
-  overflow: hidden;
-}
-.vida-card.warn { --tone: var(--warn); }
-.vida-card.ok { --tone: var(--accent); }
-.vida-card-ico { width: 34px; height: 34px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; color: var(--tone); background: color-mix(in srgb, var(--tone) 14%, transparent); }
-.vida-card-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.vida-card-title { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-.vida-card-main { font-size: 0.92rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.vida-card-meta { font-size: 0.74rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ==================== VIDA E DIETA: BOTÕES E DETALHES ==================== */
+/* Botões um pouco maiores: são a navegação principal destas telas. */
+.vida-hub .hub-tile, .page-diet-luminous .hub-tile { min-height: 60px; }
+.hub-tile[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.diet-planned { text-align: center; }
 
 .vida-care-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .vida-care-sum > div { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: var(--radius-md); background: var(--card); border: 1px solid var(--border-subtle); min-width: 0; }
 .vida-care-sum b { font-size: 1.1rem; }
+.vida-care-sum > div > b.mono { font-size: 0.95rem; overflow-wrap: anywhere; }
 
 .vida-details > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; cursor: pointer; list-style: none; }
 .vida-details > summary::-webkit-details-marker { display: none; }
@@ -255,6 +176,5 @@
 
 .shelf-poster-fallback[data-type] { background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 16%, var(--card)), var(--card) 70%); }
 .shelf-poster-ico { color: color-mix(in srgb, var(--accent) 70%, var(--muted)); margin-bottom: auto; }
-.vida-head-only .vida-nav { margin-bottom: 0 !important; }
 .vida-care-sum > .card { padding: 10px; }
 .vida-care-sum > .card strong { font-size: 18px !important; }

@@ -22,13 +22,19 @@ test('instalação nova: Hoje mostra o plano padrão com calorias coerentes', as
   const ctx = await browser.newContext();
   const { page, errors } = await openApp(ctx, server.url);
   await openDiet(page, 'today');
-  const rows = await page.locator('.diet-row').count();
+  const rows = await page.locator('.diet-meal-card').count();
   assert.ok(rows >= 4);
-  const text = await page.textContent('.diet-day-list');
-  assert.ok(!text.includes('Sem prato'), 'o plano padrão aparece');
-  const planned = await page.textContent('.diet-sum');
+  const text = await page.textContent('.diet-meal-list');
+  assert.ok(!text.includes('Escolher prato'), 'o plano padrão aparece');
+  const planned = await page.textContent('.diet-hero-stage');
   const kcal = Number(planned.match(/Planejado hoje: (\d+)/)?.[1] || 0);
   assert.ok(kcal > 800 && kcal < 3500, `planejado ${kcal}`);
+  for (const sub of ['cardapio', 'plan', 'prep', 'conteudos']) {
+    await page.click(`.hub-tile[data-action="diet-sub"][data-sub="${sub}"]`);
+    await page.click('[data-action="diet-sub"][data-sub="today"]');
+  }
+  await page.locator('.diet-meal-check-wrap').first().click();
+  assert.equal(await page.locator('.diet-meal-card.is-done').count(), 1);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

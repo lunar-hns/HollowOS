@@ -59,18 +59,21 @@ function mealOf(slotKey) {
 }
 
 /* ==================== CABEÇALHO E NAVEGAÇÃO ==================== */
-export function renderDietHeader(sub, { pencil = true } = {}) {
-  const tabs = [['today', 'Hoje'], ['plan', 'Semana'], ['cardapio', 'Pratos'], ['prep', 'Compras']];
+const SECTION_TITLES = { plan: 'Semana', cardapio: 'Pratos', prep: 'Compras' };
+
+export function renderDietHeader(sub, { pencil = true, badge = '' } = {}) {
+  const title = SECTION_TITLES[sub];
   return `
     <div class="between mb-3" style="gap:8px">
-      <div class="sec-title">Dieta</div>
-      <div class="row" style="gap:6px">
+      <div class="row" style="gap:8px;min-width:0">
+        ${title ? `<button type="button" class="btn btn-icon" data-action="diet-sub" data-sub="today" aria-label="Voltar para Dieta">${icon('chevronLeft', 18)}</button>` : ''}
+        <div class="sec-title">${title || 'Dieta'}</div>
+        ${badge}
+      </div>
+      <div class="row" style="gap:6px;flex-shrink:0">
         ${pencil ? `<button type="button" class="btn btn-icon edit-pencil-btn ${editMode() ? 'active' : ''}" data-action="diet-toggle-edit" aria-pressed="${editMode()}" aria-label="Modo edição" title="Editar">${icon('edit', 15)}</button>` : ''}
         <button type="button" class="btn btn-icon" data-action="diet-more" aria-label="Mais opções da dieta" title="Mais">${icon('moreVert', 16)}</button>
       </div>
-    </div>
-    <div class="seg-control diet-nav mb-3" role="tablist" aria-label="Seções da dieta">
-      ${tabs.map(([id, label]) => `<button type="button" role="tab" aria-selected="${sub === id}" class="seg-option ${sub === id ? 'active' : ''}" data-action="diet-sub" data-sub="${id}">${label}</button>`).join('')}
     </div>
   `;
 }
@@ -80,59 +83,112 @@ function renderSummary(consumed, planned) {
   const t = state.diet.targets || {};
   const goal = Number(t.kcal) || 0;
   const pct = goal ? Math.min(100, Math.round((consumed.kcal / goal) * 100)) : 0;
-  const macro = (label, val, target, cls) => {
-    const p = target ? Math.min(100, Math.round((val / target) * 100)) : 0;
-    return `
-      <div class="diet-macro">
-        <div class="between"><span class="tiny muted">${label}</span><span class="tiny mono">${val}<span class="dim">/${target || '—'}g</span></span></div>
-        <div class="diet-bar thin ${cls}"><span style="width:${p}%"></span></div>
-      </div>`;
-  };
+  const over = goal && consumed.kcal > goal ? consumed.kcal - goal : 0;
+  const circ = 2 * Math.PI * 42;
+  const macro = (label, val, target, color) => `
+    <div class="diet-macro-row">
+      <div class="between">
+        <span class="diet-macro-lbl"><i style="background:${color}"></i>${label}</span>
+        <span class="tiny mono"><strong>${val}</strong><span class="muted">/${target || '—'}g</span></span>
+      </div>
+      <div class="diet-macro-bar"><i style="width:${target ? Math.min(100, Math.round((val / target) * 100)) : 0}%;background:${color}"></i></div>
+    </div>`;
   return `
-    <div class="diet-sum">
-      <div class="between" style="align-items:flex-end;gap:8px">
-        <div>
-          <span class="diet-sum-big">${consumed.kcal}</span>
-          <span class="muted small"> / ${goal || '—'} kcal</span>
+    <div class="diet-hero-stage mb-3">
+      <div class="diet-hero-grid">
+        <button type="button" class="diet-kcal-ring-wrap diet-kcal-ring-btn" data-action="diet-open-goals" aria-label="${consumed.kcal} de ${goal || 0} calorias. Editar metas" title="Editar metas">
+          <svg class="diet-kcal-svg" viewBox="0 0 104 104" aria-hidden="true">
+            <circle class="diet-ring-track" cx="52" cy="52" r="42" />
+            <circle class="diet-ring-fill ${over ? 'over' : ''}" cx="52" cy="52" r="42" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${(circ * (1 - pct / 100)).toFixed(2)}" ${pct ? '' : 'style="stroke:none"'} />
+          </svg>
+          <span class="diet-kcal-center">
+            <strong class="diet-kcal-val">${consumed.kcal}</strong>
+            <span class="diet-kcal-unit">de ${goal || '—'}</span>
+            <span class="diet-kcal-rem ${over ? 'amber' : 'primary'}">${over ? `+${over}` : goal ? (goal === consumed.kcal ? 'Meta ✓' : `−${goal - consumed.kcal}`) : 'kcal'}</span>
+          </span>
+        </button>
+        <div class="diet-macros-stack">
+          ${macro('Proteína', consumed.proteinG, t.proteinG, '#3ee8c0')}
+          ${macro('Carbo', consumed.carbsG, t.carbsG, '#38bdf8')}
+          ${macro('Gordura', consumed.fatG, t.fatG, '#fbbf24')}
         </div>
-        <span class="tiny muted">Planejado hoje: <b class="mono">${planned.kcal}</b> kcal</span>
       </div>
-      <div class="diet-bar" role="progressbar" aria-label="Calorias consumidas" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${consumed.kcal}"><span style="width:${pct}%"></span></div>
-      <div class="diet-macros">
-        ${macro('Proteína', consumed.proteinG, t.proteinG, 'p')}
-        ${macro('Carbo', consumed.carbsG, t.carbsG, 'c')}
-        ${macro('Gordura', consumed.fatG, t.fatG, 'f')}
-      </div>
+      <div class="tiny muted diet-planned">Planejado hoje: <b class="mono">${planned.kcal}</b> kcal</div>
     </div>
   `;
 }
 
-function renderMealRow(item, day, { showCheck }) {
+const MEAL_LOOK = {
+  cafe: { ico: 'coffee', rgb: '251, 191, 36' },
+  almoco: { ico: 'sun', rgb: '62, 232, 192' },
+  lanche: { ico: 'sparkles', rgb: '56, 189, 248' },
+  jantar: { ico: 'moon', rgb: '192, 132, 252' }
+};
+
+/** Cartão de refeição da tela Hoje: a bolinha marca como feita, o resto abre o prato. */
+function renderMealCard(item, day) {
+  const { meal, dish, free, portion, nutrition } = item;
+  const look = MEAL_LOOK[meal.slotKey] || { ico: 'utensils', rgb: '251, 113, 133' };
+  const summary = free ? 'Refeição livre' : dish ? esc(dish.name) : 'Escolher prato';
+  return `
+    <article class="diet-meal-card ${meal.done ? 'is-done' : ''}" style="--meal-color:rgb(${look.rgb});--meal-bg:rgba(${look.rgb}, 0.15)">
+      <button type="button" class="diet-meal-check-wrap" data-action="meal-toggle" data-id="${esc(meal.id)}" aria-pressed="${!!meal.done}" aria-label="${meal.done ? 'Desmarcar' : 'Marcar'} ${esc(meal.name)}">
+        <span class="diet-meal-orb">${icon(meal.done ? 'check' : look.ico, 16)}</span>
+      </button>
+      <button type="button" class="diet-meal-main" data-action="diet-slot-open" data-day="${esc(day)}" data-slot="${esc(meal.slotKey)}" data-pick="1">
+        <span class="diet-meal-top">
+          <strong class="diet-meal-title trunc-1">${esc(meal.name)}</strong>
+          <span class="tiny mono muted">${esc(meal.time || '')}</span>
+        </span>
+        <span class="diet-meal-summary trunc-1">${summary}</span>
+        ${dish ? `<span class="diet-meal-macros"><span class="diet-kcal-chip">${nutrition.kcal} kcal</span><span class="diet-prot-chip">${nutrition.proteinG}g P</span>${portion !== 1 ? `<span class="tiny mono muted">${fmtPortion(portion)}</span>` : ''}</span>` : ''}
+      </button>
+      ${editMode() ? `
+        <div class="diet-meal-side">
+          <button type="button" class="btn btn-icon" data-action="meal-edit" data-id="${esc(meal.id)}" aria-label="Editar refeição ${esc(meal.name)}">${icon('edit', 13)}</button>
+          <button type="button" class="btn btn-icon danger" data-action="meal-del" data-id="${esc(meal.id)}" aria-label="Remover refeição ${esc(meal.name)}">${icon('trash', 13)}</button>
+        </div>` : ''}
+    </article>`;
+}
+
+function renderDietTiles() {
+  const filled = WEEK_DAYS.filter((d) => getDay(state, d).free || dayFilled(state, d).filled > 0).length;
+  const tiles = [
+    ['utensils', 'Pratos', `${DISH_CATALOG.length + userDishes(state).length} receitas`, 'data-action="diet-sub" data-sub="cardapio"'],
+    ['calendar', 'Semana', `${filled}/7 dias`, 'data-action="diet-sub" data-sub="plan"'],
+    ['check', 'Compras', 'Lista pronta', 'data-action="diet-sub" data-sub="prep"'],
+    ['link', 'Conteúdos', 'Referências salvas', 'data-action="diet-sub" data-sub="conteudos"'],
+    ['target', 'Metas', 'Calorias e macros', 'data-action="diet-open-goals"'],
+    ['sparkles', 'Montar semana', 'Preenche sozinho', 'data-action="diet-autofill-open"']
+  ];
+  return `
+    <div class="hub-grid mt-3">
+      ${tiles.map(([ico, title, sub, attrs]) => `
+        <button type="button" class="hub-tile" ${attrs}>
+          <span class="hub-tile-ico">${icon(ico, 15)}</span>
+          <span class="hub-tile-body"><span class="hub-tile-title">${title}</span><span class="hub-tile-sub">${sub}</span></span>
+        </button>`).join('')}
+    </div>`;
+}
+
+/** Linha de refeição da tela Semana. */
+function renderMealRow(item, day) {
   const { meal, dish, free, portion, nutrition } = item;
   const cat = dish ? catOf(dish) : null;
   const what = free
     ? '<span class="diet-row-dish muted">Refeição livre</span>'
     : dish
       ? `<span class="diet-row-dish trunc-1">${esc(dish.name)}</span>`
-      : `<span class="diet-row-dish dim">${editMode() || !showCheck ? 'Escolher prato' : 'Sem prato'}</span>`;
+      : '<span class="diet-row-dish dim">Escolher prato</span>';
   const kcal = dish ? `${nutrition.kcal} kcal${portion !== 1 ? ` · ${fmtPortion(portion)}` : ''}` : '';
   return `
-    <article class="diet-row ${showCheck && meal.done ? 'is-done' : ''}" style="--cat:${cat ? cat.color : 'var(--border-strong)'}">
-      ${showCheck ? `
-        <button type="button" class="diet-check" data-action="meal-toggle" data-id="${esc(meal.id)}" aria-pressed="${!!meal.done}" aria-label="${meal.done ? 'Desmarcar' : 'Marcar'} ${esc(meal.name)}">
-          ${meal.done ? icon('check', 14) : ''}
-        </button>` : `<span class="diet-row-dot" aria-hidden="true">${cat ? icon(cat.icon, 14) : icon('plus', 14)}</span>`}
+    <article class="diet-row" style="--cat:${cat ? cat.color : 'var(--border-strong)'}">
+      <span class="diet-row-dot" aria-hidden="true">${cat ? icon(cat.icon, 14) : icon('plus', 14)}</span>
       <button type="button" class="diet-row-main" data-action="diet-slot-open" data-day="${esc(day)}" data-slot="${esc(meal.slotKey)}">
-        <span class="diet-row-meal">${esc(meal.name)}${meal.time ? ` · ${esc(meal.time)}` : ''}${!showCheck && kcal ? ` · <span class="mono">${esc(kcal)}</span>` : ''}</span>
+        <span class="diet-row-meal">${esc(meal.name)}${meal.time ? ` · ${esc(meal.time)}` : ''}${kcal ? ` · <span class="mono">${esc(kcal)}</span>` : ''}</span>
         ${what}
       </button>
-      ${kcal && showCheck ? `<span class="diet-row-kcal mono">${esc(kcal)}</span>` : ''}
-      ${editMode() && showCheck ? `
-        <div class="row" style="gap:2px">
-          <button type="button" class="btn btn-icon" data-action="meal-edit" data-id="${esc(meal.id)}" aria-label="Editar refeição ${esc(meal.name)}">${icon('edit', 13)}</button>
-          <button type="button" class="btn btn-icon danger" data-action="meal-del" data-id="${esc(meal.id)}" aria-label="Remover refeição ${esc(meal.name)}">${icon('trash', 13)}</button>
-        </div>` : ''}
-      ${editMode() && !showCheck && dish && !free ? `
+      ${editMode() && dish && !free ? `
         <div class="diet-portion" role="group" aria-label="Porção">
           <button type="button" class="btn btn-icon" data-action="diet-portion" data-day="${esc(day)}" data-slot="${esc(meal.slotKey)}" data-dir="-1" aria-label="Diminuir porção">−</button>
           <span class="tiny mono">${fmtPortion(Number(item.entry?.portion) || 1)}</span>
@@ -154,25 +210,17 @@ export function renderDietToday({ loggedNutrition = () => null } = {}) {
   const dayInfo = getDay(state, day);
 
   return `
-    <section class="panel page-diet-panel">
-      ${renderDietHeader('today')}
+    <section class="panel panel-hero page-diet-panel page-diet-luminous">
+      ${renderDietHeader('today', { badge: `<span class="${list.length && done === list.length ? 'done-pill' : 'badge'}">${list.length && done === list.length ? 'Concluído ✓' : `${done}/${list.length}`}</span>` })}
       ${renderSummary(consumed, planned)}
-      <div class="between mt-3 mb-2">
+      <div class="between mb-2">
         <span class="label mb-0">${esc(DAY_FULL[day] || day)}${dayInfo.free ? ' · dia livre' : ''}</span>
-        <span class="tiny muted">${done}/${list.length} feitas</span>
+        ${editMode() ? '<button type="button" class="btn btn-xs btn-primary" data-action="meal-add">+ Refeição</button>' : ''}
       </div>
-      <div class="diet-day-list">
-        ${list.map((m) => renderMealRow(m, day, { showCheck: true })).join('')}
+      <div class="diet-meal-list">
+        ${list.map((m) => renderMealCard(m, day)).join('')}
       </div>
-      ${editMode() ? '<button type="button" class="btn btn-sm btn-ghost mt-2" data-action="meal-add">+ Refeição</button>' : ''}
-      ${!list.some((m) => m.dish) && !dayInfo.free ? `
-        <div class="diet-empty mt-3">
-          <div class="small">Nada planejado para hoje.</div>
-          <div class="row" style="gap:6px;justify-content:center">
-            <button type="button" class="btn btn-sm btn-primary" data-action="diet-sub" data-sub="cardapio">Ver pratos</button>
-            <button type="button" class="btn btn-sm btn-ghost" data-action="diet-autofill-open">Montar semana</button>
-          </div>
-        </div>` : ''}
+      ${renderDietTiles()}
     </section>
   `;
 }
@@ -219,7 +267,7 @@ export function renderDietWeek() {
           <div class="tiny muted">Coma com atenção à fome e à saciedade.</div>
         </div>` : `
         <div class="diet-day-list">
-          ${list.map((m) => renderMealRow(m, day, { showCheck: false })).join('')}
+          ${list.map((m) => renderMealRow(m, day)).join('')}
         </div>`}
 
       ${!editMode() ? '<p class="tiny muted mt-3" style="text-align:center">Toque no lápis para alterar o plano.</p>' : `
@@ -668,7 +716,7 @@ const CLICK = {
     const entry = getDay(state, day).slots[slot];
     const dayFree = getDay(state, day).free;
     if (entry?.dishId && findDish(state, entry.dishId) && !dayFree) return openDishSheet(entry.dishId, { day, slot });
-    if (editMode()) return openPicker(day, slot);
+    if (editMode() || (el.dataset.pick && !entry?.free && !dayFree)) return openPicker(day, slot);
     if (entry?.free || dayFree) {
       const meal = mealOf(slot);
       return CLICK_FALLBACK.freeMeal?.(meal, render);

@@ -13,7 +13,7 @@ PWA em **HTML + CSS + JavaScript puro (ES Modules)**, sem framework nem etapa de
 | Registro de erros (últimos 60) | `localStorage` → `hollowos_error_log_v1` | `services/logger.js` |
 | Backup na nuvem | Drive `appDataFolder` | `hollowos_v3_sync.json`, `…_prev.json` (versão substituída), `hollowos_media_<id>` (anexos) |
 
-Segredos (`geminiApiKey`, `driveClientId`) **nunca** saem do aparelho: não vão para o Drive nem para backups exportados. A conta Google ligada (`driveAccount`) também fica só no aparelho e sobrevive a importar/resetar.
+Segredos (`driveClientId` e a antiga `geminiApiKey`, hoje sem uso) **nunca** saem do aparelho: não vão para o Drive nem para backups exportados. A conta Google ligada (`driveAccount`) também fica só no aparelho e sobrevive a importar/resetar.
 
 Login com Google: `services/googleAuth.js` (nativo no Android via `@capgo/capacitor-social-login`, Google Identity Services na web), com o ID do app em `js/config.js`. Configuração no Google Cloud: [GOOGLE_LOGIN.md](GOOGLE_LOGIN.md).
 
@@ -52,10 +52,10 @@ www/
     │   ├── session.js, sessionBuilders.js, timer.js, kitchen.js   # Sessões guiadas e timers
     │   ├── audioManager.js, musicPlayer.js, sound.js              # Efeitos e música
     │   ├── themes.js, wallpaper.js, swipe.js, touchFx.js, tabConfig.js
-    │   ├── ai.js, ocr.js, weather.js, trackers.js
+    │   ├── news.js (notícias por RSS), places.js (lugares, OpenStreetMap), lifeModel.js (agenda e contas de datas), weather.js, trackers.js
     │   └── exercisePool.js, exerciseDemos.js, recipePool.js, sync.js
     ├── morph.js            # Reconciliação de DOM: render() altera só o que mudou (exceto Treino e Cadernos)
-    └── modules/            # Uma tela por arquivo: rotina, saude, noticias, dieta, estudos, treino, mente, diario, projetos, vida, contato, revisao (revisão semanal), dados (estatísticas e sequências), rotinaModais, dietaPlanner (Hoje, Semana e Pratos da dieta), vidaShell (cabeçalho, navegação e resumo da Vida)
+    └── modules/            # Uma tela por arquivo: rotina, saude, noticias, dieta, estudos, treino, mente, diario, projetos, vida, contato, revisao (revisão semanal), dados (estatísticas e sequências), rotinaModais, dietaPlanner (Hoje, Semana e Pratos da dieta), vidaShell (cabeçalho e botões da Vida), vidaGestao (Agenda, Gastos, Metas, Listas, Pessoas, Documentos)
 ```
 
 ## Desenvolvimento
@@ -84,3 +84,10 @@ Planos e auditorias anteriores ficam em [`docs/archive/`](archive/).
 - `services/dietModel.js`: funções puras (nutrição por porção, etiquetas, benefícios, plano da semana, lista de compras). Testadas em `tests/unit/diet.test.mjs`.
 - Plano: `state.diet.plan[dia] = { free, slots: { [slotKey]: { dishId, portion } | { free: true } } }`. O antigo `weekPlan` é migrado na carga e mantido só por compatibilidade.
 - Porção efetiva = porção da refeição × `state.diet.portionScale`. A lista de compras multiplica por `state.diet.household`.
+
+## Vida
+
+- A tela inicial é uma grade de botões (`VIDA_TABS` em `vidaShell.js`); cada seção tem a seta de voltar. Não há barra de sub-abas.
+- `services/lifeModel.js`: funções puras. `buildAgenda()` junta eventos, aniversários, documentos, prazos de metas e contas; `buildDateReminders()` gera os avisos de véspera e do dia.
+- `services/news.js`: cada categoria tem portais fixos e, de reserva, a busca do Bing Notícias. Notícia sem data ou com mais de 7 dias é descartada, porque há feeds abandonados que continuam no ar.
+- Imagens vêm sempre do aparelho; o app não pede URL de imagem.

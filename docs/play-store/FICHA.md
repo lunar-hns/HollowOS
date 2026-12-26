@@ -88,11 +88,10 @@ consultados sem identificar o usuário, ficam como abaixo:
 
 | Pergunta | Resposta |
 |---|---|
-| O app coleta ou compartilha algum dos tipos de dados exigidos? | **Sim** (por causa da localização aproximada enviada ao serviço de clima e do conteúdo enviado à IA, quando usados) |
+| O app coleta ou compartilha algum dos tipos de dados exigidos? | **Sim** (por causa da localização aproximada enviada ao serviço de clima, quando usado) |
 | Todos os dados são criptografados em trânsito? | **Sim** (só HTTPS) |
 | Os usuários podem pedir a exclusão dos dados? | **Sim** (Configurações › Sync › Apagar dados do Drive; Restaurar dados iniciais) |
 | **Localização aproximada** | Coletada, não compartilhada · opcional · finalidade: funcionalidade do app (clima) · processada de forma efêmera |
-| **Mensagens / conteúdo gerado pelo usuário** (pedidos à IA) | Coletado, não compartilhado · opcional · funcionalidade do app · efêmero |
 | **Fotos** | Não coletadas (ficam no aparelho; no Drive, só na conta da própria pessoa) |
 | **Informações pessoais (nome, e-mail)** | Não coletadas (usadas só no aparelho para mostrar a conta conectada) |
 | **Saúde e fitness** | Não coletados (ficam no aparelho) |

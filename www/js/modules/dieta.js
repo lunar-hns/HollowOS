@@ -26,12 +26,6 @@ import {
   handleDietPlannerClick, handleDietPlannerInput, handleDietPlannerChange, CLICK_FALLBACK
 } from './dietaPlanner.js';
 import { findDish, dayMeals, dishNutrition, normalizeUserDish, shoppingFromPlan, WEEK_DAYS } from '../services/dietModel.js';
-import {
-  hasGeminiKey,
-  callGeminiAPI,
-  openGeminiWebWithPrompt,
-  buildFullDietPlanPrompt
-} from '../services/ai.js';
 
 const MEAL_SLOTS = [
   { key: 'cafe', label: 'Café', fullLabel: 'Café da Manhã', category: 'cafe' },
@@ -507,7 +501,7 @@ function loggedMealNutrition(meal) {
 
 CLICK_FALLBACK.freeMeal = (meal, render) => openMealFoodBuilderModal(meal, render);
 
-/* ==================== MODAIS: GERADOR DE DIETA, BIO, COMBO, REFEIÇÃO ==================== */
+/* ==================== MODAIS: GERADOR DE PLANO, BIO, COMBO, REFEIÇÃO ==================== */
 function applyGeneratedCombosAndFillWeek(combos, render) {
   const addedIds = { cafe: [], principal: [], lanche: [] };
   combos.forEach(item => {
@@ -547,28 +541,21 @@ function openDietGeneratorModal(render) {
     : '';
 
   openModal(
-    'Gerador de Dieta (IA + Offline)',
+    'Gerar plano da semana',
     `
       <div class="col">
         ${latestBio
           ? `<div class="card" style="border-color:var(--primary-line);background:var(--primary-soft)"><div class="tiny bold primary">Bioimpedância carregada</div><div class="tiny muted">${esc(bioSummary)}</div></div>`
           : ''
         }
-        <div class="grid-2">
-          <div class="field mb-0"><label class="label">Objetivo</label><select class="select" id="dg-goal"><option value="secar">Perder Gordura</option><option value="manter" selected>Manter & Saúde</option><option value="ganhar">Ganhar Massa</option></select></div>
-          <div class="field mb-0"><label class="label">Orçamento</label><select class="select" id="dg-budget"><option value="econômico">Econômico</option><option value="equilibrado" selected>Equilibrado</option><option value="livre">Livre</option></select></div>
-        </div>
+                  <div class="field mb-0"><label class="label">Objetivo</label><select class="select" id="dg-goal"><option value="secar">Perder Gordura</option><option value="manter" selected>Manter & Saúde</option><option value="ganhar">Ganhar Massa</option></select></div>
         <div class="grid-2">
           <div class="field mb-0"><label class="label">Meta kcal/dia</label><input class="input" type="number" id="dg-kcal" value="${est.kcal}"></div>
           <div class="field mb-0"><label class="label">Meta Proteína g/dia</label><input class="input" type="number" id="dg-prot" value="${est.proteinG}"></div>
         </div>
         <div class="field mb-0"><label class="label">Restrições</label><input class="input" id="dg-rest" placeholder="Ex: sem lactose, sem peixe"></div>
         <div class="col mt-1" style="gap:6px">
-          <button type="button" class="btn btn-primary" id="dg-run-offline">⚡ Gerar Dieta Agora (Offline)</button>
-          ${hasGeminiKey()
-            ? `<button type="button" class="btn btn-cyan" id="dg-run-ai">✦ Gerar com Gemini IA</button>`
-            : `<button type="button" class="btn btn-cyan" id="dg-run-web">✦ Abrir Prompt no Gemini Web</button>`
-          }
+          <button type="button" class="btn btn-primary" id="dg-run-offline">Gerar plano</button>
         </div>
       </div>
     `,
@@ -602,47 +589,6 @@ function openDietGeneratorModal(render) {
     applyGeneratedCombosAndFillWeek(picked, render);
     toast(`Dieta gerada com ${picked.length} opções!`, 'emerald');
   };
-
-  const aiBtn = document.getElementById('dg-run-ai');
-  if (aiBtn) {
-    aiBtn.onclick = async () => {
-      aiBtn.disabled = true;
-      aiBtn.textContent = 'Gerando com Gemini...';
-      try {
-        const prompt = buildFullDietPlanPrompt({
-          goal: goalSel.options[goalSel.selectedIndex].text,
-          kcalTarget: document.getElementById('dg-kcal').value,
-          proteinTarget: document.getElementById('dg-prot').value,
-          restrictions: document.getElementById('dg-rest').value.trim(),
-          budget: document.getElementById('dg-budget').value,
-          bioSummary
-        });
-        const res = await callGeminiAPI(prompt, { expectJson: true });
-        const list = Array.isArray(res?.combos) ? res.combos : [];
-        if (!list.length) throw new Error('Sem opções retornadas.');
-        applyGeneratedCombosAndFillWeek(list, render);
-        toast(res.summary || 'Dieta gerada com IA!', 'emerald');
-      } catch (err) {
-        toast(err.message || 'Erro ao gerar com IA.', 'rose');
-        aiBtn.disabled = false;
-        aiBtn.textContent = '✦ Gerar com Gemini IA';
-      }
-    };
-  }
-
-  const webBtn = document.getElementById('dg-run-web');
-  if (webBtn) {
-    webBtn.onclick = () => {
-      openGeminiWebWithPrompt(buildFullDietPlanPrompt({
-        goal: goalSel.options[goalSel.selectedIndex].text,
-        kcalTarget: document.getElementById('dg-kcal').value,
-        proteinTarget: document.getElementById('dg-prot').value,
-        restrictions: document.getElementById('dg-rest').value.trim(),
-        budget: document.getElementById('dg-budget').value,
-        bioSummary
-      }));
-    };
-  }
 }
 
 function openBioModal(render) {

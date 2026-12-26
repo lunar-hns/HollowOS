@@ -26,7 +26,6 @@ import {
   hydrateVisibleExerciseGifs
 } from '../services/exerciseDemos.js';
 import { EXERCISE_POOL, getDefaultPoolEntryForName, searchExerciseMediaOnline } from '../services/exercisePool.js';
-import { hasGeminiKey, callGeminiAPI } from '../services/ai.js';
 import { playSfx } from '../services/sound.js';
 import { getTodayScheduledWorkout } from '../services/sessionBuilders.js';
 import { haptic } from '../services/permissions.js';
@@ -282,7 +281,7 @@ export function openRefetchMediaModal(itemLabel, currentQuery, onSelectUrl) {
   runSearch();
 }
 
-/* -------------------- AUTO-CRIAR EXERCÍCIO (ONLINE + IA) -------------------- */
+/* -------------------- AUTO-CRIAR EXERCÍCIO (BUSCA A DEMONSTRAÇÃO ONLINE) -------------------- */
 async function autoCreateExerciseInSplit(name, split, locKey, render) {
   const cleanName = String(name || '').trim();
   if (!cleanName || !split) return;
@@ -290,8 +289,8 @@ async function autoCreateExerciseInSplit(name, split, locKey, render) {
   toast(`Montando "${cleanName}"...`, '');
   let mediaUrl = '';
   let nameEn = '';
-  let group = inferMuscleGroup(cleanName);
-  let note = 'Execute com controle na fase excêntrica e postura firme.';
+  const group = inferMuscleGroup(cleanName);
+  const note = 'Execute com controle na fase excêntrica e postura firme.';
 
   try {
     const mediaResults = await searchExerciseMediaOnline(cleanName);
@@ -300,22 +299,6 @@ async function autoCreateExerciseInSplit(name, split, locKey, render) {
       nameEn = mediaResults[0].title || '';
     }
   } catch (err) { logError('treino.js:290', err); }
-
-  if (hasGeminiKey()) {
-    try {
-      const aiData = await callGeminiAPI(
-        `Para o exercício "${cleanName}", responda APENAS JSON válido: {"group":"Grupo muscular curto em português","note":"1 frase técnica curta em português","nameEn":"Nome padrão em inglês"}`,
-        { expectJson: true }
-      );
-      if (aiData?.group) group = aiData.group;
-      if (aiData?.note) note = aiData.note;
-      if (aiData?.nameEn) nameEn = aiData.nameEn;
-      if (!mediaUrl && aiData?.nameEn) {
-        const res2 = await searchExerciseMediaOnline(aiData.nameEn);
-        if (res2.length) mediaUrl = res2[0].url;
-      }
-    } catch (err) { logError('treino.js:305', err); }
-  }
 
   split.exercises.push({
     id: uid('ex'),
@@ -1299,16 +1282,19 @@ function openExerciseModal(split, exercise, render) {
       </div>
       <div class="field"><label class="label">Nota técnica</label><input class="input" id="fex-no" value="${esc(exercise ? exercise.note : '')}"></div>
       <div class="field mb-0">
-        <label class="label">URL de GIF Animado</label>
-        <div class="row">
-          <input class="input flex-1" id="fex-mu" value="${esc(exercise ? exercise.mediaUrl : '')}" placeholder="https://...gif">
-          <button type="button" class="btn btn-xs btn-cyan" id="fex-refetch">Buscar GIF</button>
+        <span class="label">Demonstração</span>
+        <div class="row" style="gap:8px">
+          <button type="button" class="btn btn-sm btn-cyan" id="fex-refetch">${exercise?.mediaUrl ? 'Trocar GIF' : 'Buscar GIF'}</button>
+          ${exercise?.mediaUrl ? '<button type="button" class="btn btn-sm btn-ghost" id="fex-nogif">Remover GIF</button>' : ''}
         </div>
       </div>
     `,
     `<button type="button" class="btn btn-primary" id="fex-save">Salvar</button>`
   );
 
+  let mediaUrl = exercise?.mediaUrl || '';
+  const noGif = document.getElementById('fex-nogif');
+  if (noGif) noGif.onclick = () => { mediaUrl = ''; noGif.textContent = 'GIF removido'; noGif.disabled = true; };
   document.getElementById('fex-refetch').onclick = () => {
     const nm = document.getElementById('fex-en').value.trim() || document.getElementById('fex-n').value.trim() || exercise?.name || 'exercise';
     openRefetchMediaModal(document.getElementById('fex-n').value.trim() || nm, nm, (newUrl) => {
@@ -1335,7 +1321,7 @@ function openExerciseModal(split, exercise, render) {
       restSec: Math.max(0, Number(document.getElementById('fex-d').value) || 0),
       note: document.getElementById('fex-no').value.trim(),
       demoKey: document.getElementById('fex-dk').value,
-      mediaUrl: document.getElementById('fex-mu').value.trim()
+      mediaUrl
     };
     if (exercise && exercise.id) Object.assign(exercise, payload);
     else split.exercises.push({ id: uid('ex'), load: '', fdbId: '', history: [], ...payload });

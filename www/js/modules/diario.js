@@ -14,7 +14,6 @@ import {
 } from '../utils.js';
 import { icon } from '../icons.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
-import { setPendingPhoto, clearPendingPhoto, readDiaryPhotoWithAI } from '../services/ocr.js';
 import { haptic } from '../services/permissions.js';
 import { renderSwipeRow } from '../services/swipe.js';
 import { playSfx } from '../services/sound.js';
@@ -1104,33 +1103,9 @@ async function handleScanPhotoFile(file, render) {
     entry.attachments = entry.attachments || [];
     entry.attachments.push({ id: mid, type: 'image', name: 'Escaneado', mime: blob.type });
     saveState();
+    playSfx('task_complete');
     render();
-
-    const base64 = dataUrl.split(',')[1] || '';
-    setPendingPhoto(base64, blob.type || 'image/jpeg', dataUrl);
-    if (String(state.geminiApiKey || '').trim()) {
-      readDiaryPhotoWithAI((parsed) => {
-        clearPendingPhoto();
-        const cur = getActiveEditorEntry();
-        if (!cur) return;
-        if (parsed?.title && (!cur.title || cur.title === 'Sem título')) {
-          cur.title = parsed.title;
-        }
-        if (parsed?.content) {
-          const extra = plainTextToHtml(parsed.content);
-          cur.contentHtml = sanitizeRichHtml((cur.contentHtml || '') + extra);
-          cur.content = htmlToPlainText(cur.contentHtml);
-        }
-        saveState();
-        playSfx('task_complete');
-        render();
-        toast('Texto escaneado inserido!', 'emerald');
-      });
-    } else {
-      clearPendingPhoto();
-      playSfx('task_complete');
-      toast('Foto escaneada fixada!', 'emerald');
-    }
+    toast('Foto adicionada à página!', 'emerald');
   } catch (err) {
     toast('Não foi possível ler a imagem.', 'rose');
   }

@@ -65,7 +65,6 @@ import {
 import { audioManager, MUSIC_TRACKS } from './audioManager.js';
 import { isNativeAndroid } from './permissions.js';
 import { stopMusic } from './musicPlayer.js';
-import { callGeminiAPI, hasGeminiKey } from './ai.js';
 import { detectCurrentCity } from './weather.js';
 import { icon } from '../icons.js';
 import {
@@ -132,10 +131,6 @@ function renderSettingsPerfilTab() {
         <div class="field mb-0">
           <label class="label">Foco da semana (opcional)</label>
           <input class="input" id="cfg-prof-focus" value="${esc(p.focus || '')}" placeholder="Ex: Consistência nos treinos e estudos">
-        </div>
-        <div class="field mb-0">
-          <label class="label">Ou cole URL de avatar (opcional)</label>
-          <input class="input" id="cfg-prof-avatar" value="${esc(p.avatarUrl && !p.avatarUrl.startsWith('data:') ? p.avatarUrl : '')}" placeholder="https://... (deixe vazio se enviou do aparelho)">
         </div>
         <div class="row-wrap mt-1">
           <button type="button" class="btn btn-sm btn-primary" data-action="cfg-save-profile">Salvar</button>
@@ -216,7 +211,6 @@ function renderSettingsSobreTab() {
       <details class="card">
         <summary class="tiny bold muted" style="cursor:pointer">APIs gratuitas & bibliotecas usadas</summary>
         <div class="col mt-2 tiny muted" style="gap:4px">
-          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="primary">• Google Gemini API (AI Studio) — IA opcional ↗</a>
           <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">• Open-Meteo — Clima ao vivo e previsão detalhada (sem chave) ↗</a>
           <a href="https://brasilapi.com.br/" target="_blank" rel="noopener noreferrer">• BrasilAPI & Wikipedia — Feriados e Hoje na História (sem chave) ↗</a>
           <a href="https://nominatim.openstreetmap.org/" target="_blank" rel="noopener noreferrer">• OpenStreetMap / Nominatim — Busca real de lugares ↗</a>
@@ -425,10 +419,6 @@ function renderSettingsAparenciaTab() {
 
         ${wp.mode === 'image' ? `
           <div class="col mt-1">
-            <div class="row">
-              <input class="input flex-1" id="wp-url-inp" value="${esc(wp.imageUrl && !wp.imageUrl.startsWith('data:') ? wp.imageUrl : '')}" placeholder="URL da imagem (https://...)">
-              <button type="button" class="btn btn-xs btn-cyan" data-action="wp-save-url">Aplicar</button>
-            </div>
             <div class="between">
               <label class="btn btn-xs btn-cyan" style="cursor:pointer">
                 Escolher
@@ -747,21 +737,10 @@ function renderSettingsSyncTab() {
         <div class="col" id="local-snapshots-list" style="gap:6px"><div class="tiny muted">Carregando…</div></div>
       </div>
 
-      <details class="card vida-details">
-        <summary><span class="small bold">Assistente de IA (opcional)</span><span class="tiny muted" style="margin-left:auto">${hasGeminiKey() ? 'Ativo' : 'Desligado'}</span></summary>
-        <div class="col mt-2" style="gap:8px">
-          <div class="tiny muted">As funções de IA (sugestões de eventos, notícias, planos) usam o Gemini com uma chave sua. Sem ela, o resto do app funciona normalmente.</div>
-          <div class="row">
-            <input class="input flex-1" type="password" id="f-gemini" value="${esc(state.geminiApiKey || '')}" placeholder="Chave do Google AI Studio" autocomplete="off">
-            <button type="button" class="btn btn-xs btn-primary" data-action="drive-save-gemini">Salvar</button>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="drive-test-gemini">Testar</button>
-          </div>
-          <div class="row-wrap" style="gap:6px">
-            <a class="btn btn-xs btn-ghost" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Criar chave gratuita ↗</a>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="drive-md">Copiar resumo dos dados</button>
-          </div>
-        </div>
-      </details>
+      <div class="card between">
+        <div class="tiny muted flex-1">Copia um resumo dos seus dados em texto.</div>
+        <button type="button" class="btn btn-xs btn-ghost" data-action="drive-md">Copiar resumo</button>
+      </div>
 
       <div class="card late-card between">
         <div class="col" style="gap:2px">
@@ -892,7 +871,7 @@ function openImportPreview(parsed, fileName, render) {
         </table>
         ${newerHere ? '<div class="tiny amber">⚠ Os dados deste aparelho são mais recentes que o arquivo.</div>' : ''}
         ${losing.length ? `<div class="tiny amber">⚠ Você tem mais ${esc(losing.map(r => r.label.toLowerCase()).join(', '))} aqui do que no arquivo.</div>` : ''}
-        <div class="tiny muted">Importar substitui os dados deste aparelho. Uma cópia dos dados atuais fica em Sync › Cópias automáticas. A conta Google e a chave da IA continuam como estão.</div>
+        <div class="tiny muted">Importar substitui os dados deste aparelho. Uma cópia dos dados atuais fica em Sync › Cópias automáticas. A conta Google continua conectada.</div>
       </div>
     `,
     `
@@ -1076,22 +1055,6 @@ const CLICK_ACTIONS = {
     toast('Som restaurado para o padrão.', '');
     openSettingsModal(render);
   },
-  'drive-test-gemini': async () => {
-    const inp = document.getElementById('f-gemini');
-    if (inp?.value.trim()) {
-      state.geminiApiKey = inp.value.trim();
-      saveState({ notify: false });
-    }
-    if (!hasGeminiKey()) return toast('Cole sua chave do Google AI Studio primeiro.', 'amber');
-    toast('Testando conexão com Gemini...', '');
-    try {
-      const reply = await callGeminiAPI('Responda apenas: OK HollowOS conectado!');
-      playSfx('complete');
-      toast(reply.slice(0, 60) || 'Gemini funcionando!', 'emerald');
-    } catch (err) {
-      toast(err.message || 'Falha no teste do Gemini.', 'rose');
-    }
-  },
   'drive-share-backup': async () => {
     try {
       await whenMediaReady();
@@ -1138,13 +1101,10 @@ const CLICK_ACTIONS = {
     openSettingsModal(render);
   },
   'cfg-save-profile': (_, render) => {
-    const typedUrl = document.getElementById('cfg-prof-avatar')?.value.trim() || '';
-    const existingDataUrl = state.profile?.avatarUrl?.startsWith('data:') ? state.profile.avatarUrl : '';
-    state.profile = {
+    state.profile = Object.assign(state.profile || {}, {
       name: document.getElementById('cfg-prof-name')?.value.trim() || '',
-      focus: document.getElementById('cfg-prof-focus')?.value.trim() || '',
-      avatarUrl: typedUrl || existingDataUrl
-    };
+      focus: document.getElementById('cfg-prof-focus')?.value.trim() || ''
+    });
     state.userCity = document.getElementById('cfg-city')?.value.trim() || '';
     saveState();
     render();
@@ -1285,15 +1245,6 @@ const CLICK_ACTIONS = {
     saveState();
     openSettingsModal(render);
   },
-  'wp-save-url': (_, render) => {
-    state.ui.wallpaper = state.ui.wallpaper || {};
-    state.ui.wallpaper.imageUrl = document.getElementById('wp-url-inp')?.value.trim() || '';
-    state.ui.wallpaper.mode = 'image';
-    applyWallpaper();
-    saveState();
-    openSettingsModal(render);
-    toast('Wallpaper aplicado!', 'emerald');
-  },
   'notif-enable': async (_, render) => {
     await requestNotificationPermission(() => openSettingsModal(render));
     scheduleNativeRemindersSoon(300, true);
@@ -1318,12 +1269,6 @@ const CLICK_ACTIONS = {
   },
   'drive-export': () => exportBackupJson(),
   'drive-md': () => safeCopy(buildMarkdownSummary()),
-  'drive-save-gemini': (_, render) => {
-    state.geminiApiKey = document.getElementById('f-gemini')?.value.trim() || '';
-    saveState();
-    render();
-    toast('Chave Gemini salva localmente!', 'emerald');
-  },
   'drive-connect': async (_, render) => {
     try {
       const pending = connectDrive(render);

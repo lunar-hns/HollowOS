@@ -74,6 +74,18 @@ const FIXED_BR_DATES = {
   '12-31': ['Véspera de Ano Novo (Réveillon)']
 };
 
+/** Feriados e datas comemorativas fixas nos próximos `days` dias (offline). */
+export function upcomingDates(todayIso, days = 45) {
+  const out = [];
+  const d = new Date(`${todayIso}T12:00:00`);
+  for (let i = 0; i <= days; i++) {
+    const mmdd = `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    (FIXED_BR_DATES[mmdd] || []).forEach((label) => out.push({ date: `${d.getFullYear()}-${mmdd}`, label }));
+    d.setDate(d.getDate() + 1);
+  }
+  return out;
+}
+
 export function decodeWmo(code) {
   return WMO_LABELS[Number(code)] || {
     icon: '🌤️',
@@ -92,6 +104,14 @@ function uvLevelLabel(uv) {
   return 'Baixo';
 }
 
+const BR_STATES = {
+  AC: 'Acre', AL: 'Alagoas', AP: 'Amapá', AM: 'Amazonas', BA: 'Bahia', CE: 'Ceará', DF: 'Distrito Federal', ES: 'Espírito Santo',
+  GO: 'Goiás', MA: 'Maranhão', MT: 'Mato Grosso', MS: 'Mato Grosso do Sul', MG: 'Minas Gerais', PA: 'Pará', PB: 'Paraíba', PR: 'Paraná',
+  PE: 'Pernambuco', PI: 'Piauí', RJ: 'Rio de Janeiro', RN: 'Rio Grande do Norte', RS: 'Rio Grande do Sul', RO: 'Rondônia', RR: 'Roraima',
+  SC: 'Santa Catarina', SP: 'São Paulo', SE: 'Sergipe', TO: 'Tocantins'
+};
+const normalizeText = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+
 export async function geocodeCity(cityQuery) {
   const clean = String(cityQuery || '').trim();
   if (!clean) throw new Error('Informe uma cidade para consultar o clima.');
@@ -100,11 +120,17 @@ export async function geocodeCity(cityQuery) {
   if (geoCache.has(key)) return geoCache.get(key);
 
   const primaryName = clean.split(',')[0].trim();
-  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(primaryName)}&count=5&language=pt&format=json`;
+  const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(primaryName)}&count=10&language=pt&format=json`;
   const res = await fetch(url);
   if (!res.ok) throw new Error('Serviço de localização indisponível.');
   const data = await res.json();
-  const hit = data.results?.[0];
+  const results = data.results || [];
+  // "Santos, SP" / "Santa Maria, Rio Grande do Sul": respeita o estado e prefere o Brasil.
+  const uf = normalizeText(clean.split(',')[1] || '');
+  const state = normalizeText(BR_STATES[uf.toUpperCase()] || uf);
+  const hit = (state && results.find((r) => normalizeText(r.admin1) === state))
+    || results.find((r) => r.country_code === 'BR')
+    || results[0];
   if (!hit) throw new Error(`Cidade "${clean}" não encontrada.`);
 
   const result = {

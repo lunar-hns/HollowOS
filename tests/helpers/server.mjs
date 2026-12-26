@@ -33,7 +33,11 @@ export async function openApp(context, url) {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+  // Serviço externo fora do ar não é erro do app (os testes não dependem da internet).
+  page.on('console', (m) => {
+    const external = m.location().url && !m.location().url.startsWith(url);
+    if (m.type() === 'error' && !(external && /Failed to load resource|CORS|ERR_FAILED/.test(m.text()))) errors.push(`console: ${m.text()}`);
+  });
   await page.goto(url);
   await waitForApp(page);
   return { page, errors };

@@ -1,0 +1,105 @@
+/** Vida: contas puras sobre datas (eventos, aniversários, documentos, contas). Sem DOM, testável. */
+
+const pad = (n) => String(n).padStart(2, '0');
+const isIso = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+
+export function daysBetween(fromIso, toIso) {
+  return Math.round((new Date(`${toIso}T12:00:00`) - new Date(`${fromIso}T12:00:00`)) / 86400000);
+}
+
+export function addDays(iso, n) {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** Próxima vez que o dia/mês acontece, a partir de hoje (29/02 vira 28/02 fora de ano bissexto). */
+export function nextYearly(iso, today) {
+  if (!isIso(iso)) return '';
+  const [, mm, dd] = iso.split('-');
+  const inYear = (y) => (mm === '02' && dd === '29' && new Date(y, 1, 29).getMonth() !== 1 ? `${y}-02-28` : `${y}-${mm}-${dd}`);
+  const year = Number(today.slice(0, 4));
+  return inYear(year) >= today ? inYear(year) : inYear(year + 1);
+}
+
+/** Data que vale para o evento: a que repete todo ano anda sozinha para a próxima. */
+export function eventDate(ev, today) {
+  if (!isIso(ev?.date)) return '';
+  return ev.repeat === 'ano' && ev.date < today ? nextYearly(ev.date, today) : ev.date;
+}
+
+export function countdownLabel(days) {
+  if (days < 0) return `há ${-days}d`;
+  if (days === 0) return 'hoje';
+  if (days === 1) return 'amanhã';
+  return `em ${days} dias`;
+}
+
+/** Dias desde a última conversa além do combinado (0 = em dia). */
+export function contactOverdue(person, today) {
+  const every = Number(person?.everyDays) || 0;
+  if (!every) return 0;
+  if (!isIso(person.lastContact)) return 1;
+  return Math.max(0, daysBetween(person.lastContact, today) - every + 1);
+}
+
+function nextBill(sub, today) {
+  const month = today.slice(0, 7);
+  const [y, m] = month.split('-').map(Number);
+  const inMonth = (yy, mm) => `${yy}-${pad(mm)}-${pad(Math.min(new Date(yy, mm, 0).getDate(), Math.max(1, Number(sub.day) || 1)))}`;
+  if (!sub.paid?.[month]) return inMonth(y, m);
+  return m === 12 ? inMonth(y + 1, 1) : inMonth(y, m + 1);
+}
+
+/** Tudo que tem data nos próximos `days` dias (mais o que ficou pendente), em ordem. */
+export function buildAgenda(src, today, days = 30) {
+  const v = src.vida || {};
+  const out = [];
+  const limit = addDays(today, days);
+  const push = (date, item) => { if (date && date <= limit) out.push({ date, time: '', ...item }); };
+
+  (v.events || []).forEach((e) => {
+    const date = eventDate(e, today);
+    if (e.status !== 'Feito' && date >= today) push(date, { time: e.time || '', kind: 'evento', id: e.id, sub: 'eventos', title: e.title });
+  });
+  (v.people || []).forEach((p) => push(nextYearly(p.birthday, today), { kind: 'aniversario', id: p.id, sub: 'pessoas', title: `Aniversário de ${p.name}` }));
+  (v.documents || []).forEach((d) => push(isIso(d.expires) ? d.expires : '', { kind: 'documento', id: d.id, sub: 'documentos', title: `${d.name} vence` }));
+  (v.goals || []).forEach((g) => { if (!g.done && isIso(g.deadline)) push(g.deadline, { kind: 'meta', id: g.id, sub: 'metas', title: `Prazo: ${g.title}` }); });
+  (src.subs || []).filter((s) => s.using).forEach((s) => push(nextBill(s, today), { kind: 'conta', id: s.id, sub: 'financas', title: s.name, amount: Number(s.price) || 0 }));
+
+  return out.sort((a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99')));
+}
+
+/** Entradas, saídas e categorias de um mês ("2026-12"). */
+export function monthMoney(entries, month) {
+  const list = (entries || []).filter((e) => String(e.date || '').startsWith(month));
+  const sum = (type) => list.filter((e) => e.type === type).reduce((n, e) => n + (Number(e.amount) || 0), 0);
+  const cats = new Map();
+  list.filter((e) => e.type === 'saida').forEach((e) => cats.set(e.category, (cats.get(e.category) || 0) + (Number(e.amount) || 0)));
+  const income = sum('entrada');
+  const spent = sum('saida');
+  return {
+    list: [...list].sort((a, b) => b.date.localeCompare(a.date)),
+    income, spent, balance: income - spent,
+    categories: [...cats].map(([name, total]) => ({ name, total })).sort((a, b) => b.total - a.total)
+  };
+}
+
+export function shiftMonth(month, delta) {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+}
+
+/** Avisos de véspera e do dia para eventos, aniversários e documentos. */
+export function buildDateReminders(src, today, daysAhead = 7) {
+  const kinds = new Set(['evento', 'aniversario', 'documento']);
+  const muted = new Set((src.vida?.events || []).filter((e) => e.remind === false).map((e) => e.id));
+  return buildAgenda(src, today, daysAhead + 1)
+    .filter((a) => kinds.has(a.kind) && a.date >= today && !muted.has(a.id))
+    .flatMap((a) => [
+      { key: `ev_${a.id}_v`, date: addDays(a.date, -1), hour: 19, minute: 0, title: `Amanhã: ${a.title}`, body: a.time ? `Às ${a.time}` : 'Lembrete da sua Agenda' },
+      { key: `ev_${a.id}_d`, date: a.date, hour: 9, minute: 0, title: `Hoje: ${a.title}`, body: a.time ? `Às ${a.time}` : 'Lembrete da sua Agenda' }
+    ])
+    .filter((r) => r.date >= today);
+}

@@ -49,16 +49,18 @@ O cérebro com TDAH esquece o que não está visível — e trava quando a inter
 
 ### 5. Cadernos (`Hoje | [Seus Cadernos] | Todos`)
 - Múltiplos cadernos personalizáveis com **cor própria** e **Tracker de escrita de 30 dias colorido** + **Mapa Emocional (Humor)** abaixo das notas.
-- Leitor em tela cheia, tags, favoritos, busca instantânea, exportação Markdown e OCR de fotos de caderno físico via Gemini IA.
+- Leitor em tela cheia, tags, favoritos, busca instantânea, exportação Markdown e fotos de caderno físico.
 
 ### 6. Projetos (`Hoje | Projetos | Inbox | Ideias`)
-- Projetos estruturados com marcos (etapas), micro-tarefas, quebra automática com IA, orçamento e **Quick Dump** sempre acessível na barra superior.
+- Projetos estruturados com marcos (etapas), micro-tarefas, orçamento e **Quick Dump** sempre acessível na barra superior.
 
-### 7. Vida (`Hoje | Autoconhecimento | Eventos | Saúde | Manutenção | Estantes | Finanças`)
+### 7. Vida (botões: Agenda, Eventos, Notícias, Cuidados, Listas, Finanças, Gastos, Metas, Pessoas, Documentos, Estantes, Reflexão, Dados)
+- **Agenda:** eventos, aniversários, contas, prazos e vencimentos dos próximos 30 dias num lugar só, com aviso na véspera e no dia.
+- **Gastos, Metas, Listas, Pessoas e Documentos:** entradas e saídas com limite do mês, metas com progresso, listas com modelos, lembrete de falar com quem importa e validade de documentos e garantias.
 - **Quadro Personalizável de Autoconhecimento:** blocos editáveis de Valores, Manual de Energia (recarrega vs drena), Gatilhos TDAH, Limites, Mantras e **Pergunta de Reflexão do Dia**.
 - **Saúde + Bioimpedância:** medicações, suplementos e histórico de composição corporal.
 - **Manutenção:** controle periódico de casa, pets e cuidados pessoais.
-- **Eventos & Presentes:** planejador com previsão do tempo automática na data do encontro + Google Maps.
+- **Eventos & Presentes:** criação rápida por tipo, repetição anual, previsão do tempo na data, busca de lugares perto, mapa e Google Agenda.
 - **Estantes Conectadas & Finanças:** AniList, MyAnimeList, importação CSV (Letterboxd/Goodreads), assinaturas e **Freio de Impulso**.
 
 ---
@@ -76,8 +78,7 @@ O cérebro com TDAH esquece o que não está visível — e trava quando a inter
 - **100% Local-First:** nenhum dado é enviado a servidores próprios; tudo fica no seu navegador/dispositivo (`localStorage` + `IndexedDB`).
 - **Backup & Sync opcionais:** exportação/importação `.json` com proteção contra prototype pollution, ou sincronização com um toque em "Entrar com Google" (pasta privada `appDataFolder` do seu Drive), automática ao abrir o app e a cada alteração.
 - **Higiene de URLs e Mídia:** validação estrita de links (`http/https`) e imagens (`safeImageUrl`) contra scripts embutidos e CSS injection.
-- **IA 100% Opcional:** recursos de IA usam diretamente a chave gratuita do Google AI Studio que você salvar localmente.
-- **Segredos ficam no aparelho:** a chave Gemini e a conta Google ligada não vão para o backup do Drive nem para os arquivos exportados.
+- **Segredos ficam no aparelho:** a conta Google ligada não vai para o backup do Drive nem para os arquivos exportados.
 - **Sem perda silenciosa:** antes de baixar do Drive, importar, resetar ou restaurar, uma cópia local é guardada em *Configurações › Sync › Cópias automáticas*. Em conflito de sincronização o app pergunta qual versão manter.
 
 ---

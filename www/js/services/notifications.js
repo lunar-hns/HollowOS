@@ -1,4 +1,5 @@
 import { logError } from './logger.js';
+import { buildDateReminders } from './lifeModel.js';
 import { state, onStateSaved } from '../state.js';
 import { todayISO, nowHHMM, toast } from '../utils.js';
 import { playSfx } from './sound.js';
@@ -285,6 +286,14 @@ export function buildReminderPlan(src = state, now = new Date()) {
       plan.push({ key: `${r.key}_${d}`, at, title: r.title, body: r.body });
     });
   }
+  // Véspera e dia de eventos, aniversários e documentos da Vida.
+  const nowIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  buildDateReminders(src, nowIso, REMINDER_DAYS_AHEAD).forEach(r => {
+    const [y, m, d] = r.date.split('-').map(Number);
+    const at = new Date(y, m - 1, d, r.hour, r.minute, 0, 0);
+    if (at.getTime() > now.getTime() + 15000) plan.push({ key: r.key, at, title: r.title, body: r.body });
+  });
+
   plan.sort((a, b) => a.at - b.at);
   return plan.slice(0, REMINDER_ID_MAX - REMINDER_ID_BASE + 1);
 }
@@ -412,7 +421,14 @@ function checkScheduledReminders() {
     });
   }
 
-  // 3. Lembrete periódico de Água (ex: a cada 2h entre 08h e 22h)
+  // 3. Eventos, aniversários e documentos (véspera e no dia)
+  buildDateReminders(state, today, 1).forEach(r => {
+    if (r.date !== today || r.hour !== hour || r.minute !== minute || firedKeys.has(r.key)) return;
+    firedKeys.add(r.key);
+    fireSystemNotification(r.title, r.body);
+  });
+
+  // 4. Lembrete periódico de Água (ex: a cada 2h entre 08h e 22h)
   const waterHours = Number(cfg.waterEveryHours) || 0;
   if (waterHours > 0 && state.tracker.waterBlocks < 6 && hour >= 8 && hour <= 22 && minute === 0) {
     if ((hour - 8) % waterHours === 0) {

@@ -1,17 +1,14 @@
 import { state, saveState } from '../state.js';
-import { uid, esc, safeHref, todayISO, diffDaysFromToday, fmtShortDate, fmtFullDateBR, money, toast, toastUndo, dispatchAction } from '../utils.js';
+import { uid, esc, safeHref, safeImageUrl, compressImageFileToDataUrl, todayISO, fmtShortDate, fmtFullDateBR, money, toast, toastUndo, dispatchAction } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { haptic } from '../services/permissions.js';
 import { renderSwipeRow } from '../services/swipe.js';
-import {
-  hasGeminiKey,
-  callGeminiAPI,
-  openGeminiWebWithPrompt,
-  buildEventPlannerPrompt,
-  buildEventPlannerJsonPrompt,
-  searchRealPlacesInCity
-} from '../services/ai.js';
+import { PLACE_KINDS, searchPlaces } from '../services/places.js';
+import { countdownLabel, daysBetween, eventDate, nextYearly } from '../services/lifeModel.js';
+import { parseReminderTime } from '../services/notifications.js';
+import { renderNoticiasSection } from './noticias.js';
+import { GESTAO_ACTIONS, GESTAO_RENDERERS, gestaoStatus } from './vidaGestao.js';
 import {
   fetchAniListUserMedia,
   fetchMalUserFavorites,
@@ -22,7 +19,7 @@ import { fetchWeatherForDate } from '../services/weather.js';
 import { renderSaudeSection, renderTrackerSection } from './saude.js';
 import { renderDadosSection } from './dados.js';
 import { playSfx } from '../services/sound.js';
-import { renderVidaHeader, renderVidaSummary, vidaEdit, editOnly, isPaidThisMonth, daysUntilDue, dueLabel, monthKey, careStatus } from './vidaShell.js';
+import { renderVidaHeader, renderVidaHub, vidaEdit, editOnly, isPaidThisMonth, daysUntilDue, dueLabel, monthKey, careStatus } from './vidaShell.js';
 
 const SELF_COLORS = ['#40eac4', '#38bdf8', '#4ade80', '#f59e0b', '#a855f7', '#fb7185'];
 
@@ -79,24 +76,32 @@ function getDailyReflectionPrompt() {
   return DAILY_REFLECTION_PROMPTS[seed % DAILY_REFLECTION_PROMPTS.length];
 }
 
-const EVENT_OCCASIONS = ['Encontro', 'Amigos', 'Família', 'Aniversário', 'Presente', 'Outro'];
+const EVENT_OCCASIONS = ['Encontro', 'Amigos', 'Família', 'Aniversário', 'Presente', 'Viagem', 'Compromisso', 'Outro'];
 const EVENT_TYPES = ['Passeio', 'Jantar', 'Presente', 'Viagem', 'Surpresa', 'Evento'];
 const EVENT_STATUSES = ['Ideia', 'Planejando', 'Confirmado', 'Feito'];
 
 const MEDIA_TYPES = ['Todos', 'Filme', 'Série', 'Anime', 'Mangá', 'Livro', 'Jogo'];
 const MEDIA_STATUSES = ['Todos', 'Consumindo', 'Na fila', 'Concluído', 'Pausado'];
 
-const DEFAULT_LEADER_CHECKLIST = [
-  'Confirmar horário de funcionamento e endereço no Google Maps',
-  'Fazer reserva ou checar fila/ingressos com antecedência',
-  'Definir transporte, rota e estacionamento',
-  'Ter um Plano B pronto caso chova ou esteja lotado',
-  'Confirmar horário com quem vai junto'
+const DEFAULT_CHECKLIST = [
+  'Confirmar horário de funcionamento e endereço',
+  'Fazer reserva ou comprar ingresso',
+  'Definir transporte',
+  'Ter um plano B se chover ou lotar',
+  'Confirmar com quem vai junto'
+];
+
+/** Botões de criação rápida: já abrem o formulário com o tipo e o checklist certos. */
+const EVENT_MODELS = [
+  { id: 'encontro', label: 'Encontro', ico: 'heart', occasion: 'Encontro', type: 'Passeio', checklist: DEFAULT_CHECKLIST },
+  { id: 'aniversario', label: 'Aniversário', ico: 'sparkles', occasion: 'Aniversário', type: 'Evento', repeat: 'ano', checklist: ['Comprar presente', 'Mandar mensagem no dia'] },
+  { id: 'viagem', label: 'Viagem', ico: 'compass', occasion: 'Viagem', type: 'Viagem', checklist: ['Reservar hospedagem', 'Comprar passagem', 'Conferir documentos', 'Fazer a mala'] },
+  { id: 'compromisso', label: 'Compromisso', ico: 'clock', occasion: 'Compromisso', type: 'Evento', checklist: [] }
 ];
 
 function buildMapsHref(ev) {
   const saved = safeHref(ev.mapsUrl);
-  if (saved) return saved;
+  if (saved && !ev.placeName && !ev.address) return saved;
   const query = [ev.placeName, ev.address, state.userCity].filter(Boolean).join(', ');
   if (!query) return '';
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
@@ -137,7 +142,7 @@ async function populateWeatherBox(elId, cityQuery, isoDate) {
 }
 
 function renderVidaTodaySubTab() {
-  return renderVidaSummary({ reflectionPrompt: getDailyReflectionPrompt() });
+  return renderVidaHub(gestaoStatus());
 }
 
 /* -------------------- SUB-ABA: QUADRO PERSONALIZÁVEL DE AUTOCONHECIMENTO -------------------- */
@@ -425,25 +430,19 @@ function openAnswerPromptModal(render) {
   };
 }
 
-/* -------------------- SUB-ABA 1: EVENTOS & PRESENTES (LIMPO + SWIPE) -------------------- */
+/* -------------------- EVENTOS -------------------- */
 function renderEventRow(ev) {
+  const today = todayISO();
   const done = ev.status === 'Feito';
-  let countdown = '';
-  if (ev.date && !done) {
-    const diff = -diffDaysFromToday(ev.date);
-    if (diff === 0) countdown = 'Hoje';
-    else if (diff === 1) countdown = 'Amanhã';
-    else if (diff > 1 && diff <= 30) countdown = `em ${diff}d`;
-  }
-  const metaParts = [
-    ev.date ? `<span class="primary">${fmtShortDate(ev.date)}${ev.time ? ` ${ev.time}` : ''}</span>` : '',
-    countdown ? `<span class="amber">${countdown}</span>` : '',
-    `<span>${esc(ev.occasion || 'Plano')}</span>`,
-    ev.status && ev.status !== 'Feito' ? `<span class="dim">${esc(ev.status)}</span>` : '',
-    ev.placeName ? `<span class="dim">${esc(ev.placeName)}</span>` : ''
-  ].filter(Boolean).join('<span class="meta-sep">·</span>');
+  const date = eventDate(ev, today);
   const checklist = ev.checklist || [];
-  const ckDone = checklist.filter((c) => c.done).length;
+  const metaParts = [
+    date ? `<span class="primary">${fmtShortDate(date)}${ev.time ? ` ${esc(ev.time)}` : ''}</span>` : '',
+    date && !done ? `<span class="amber">${countdownLabel(daysBetween(today, date))}</span>` : '',
+    `<span>${esc(ev.occasion || 'Plano')}</span>`,
+    ev.repeat === 'ano' ? '<span>todo ano</span>' : '',
+    ev.placeName ? `<span class="muted">${esc(ev.placeName)}</span>` : ''
+  ].filter(Boolean).join('<span class="meta-sep">·</span>');
 
   return renderSwipeRow({
     id: ev.id,
@@ -451,7 +450,7 @@ function renderEventRow(ev) {
     surfaceAttrs: `data-action="${vidaEdit() ? 'ev-edit' : 'ev-open'}" data-id="${esc(ev.id)}" role="button" tabindex="0"`,
     titleHtml: esc(ev.title),
     metaHtml: metaParts,
-    trailingHtml: `${checklist.length ? `<span class="tiny mono dim">${ckDone}/${checklist.length}</span>` : ''}${Number(ev.budget) ? `<span class="tiny mono">${money(ev.budget)}</span>` : ''}${vidaEdit() ? `<button type="button" class="btn btn-icon danger" data-action="ev-del" data-id="${esc(ev.id)}" aria-label="Apagar ${esc(ev.title)}">${icon('trash', 13)}</button>` : `<span class="dim">${icon('chevronRight', 14)}</span>`}`,
+    trailingHtml: `${checklist.length ? `<span class="tiny mono muted">${checklist.filter((c) => c.done).length}/${checklist.length}</span>` : ''}${vidaEdit() ? `<button type="button" class="btn btn-icon danger" data-action="ev-del" data-id="${esc(ev.id)}" aria-label="Apagar ${esc(ev.title)}">${icon('trash', 13)}</button>` : `<span class="dim">${icon('chevronRight', 14)}</span>`}`,
     rightSwipe: done ? null : { label: 'Feito', ico: 'check', tone: 'accent', action: 'ev-done', attrs: { id: ev.id } },
     leftActions: editOnly([
       { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'ev-edit', attrs: { id: ev.id } },
@@ -462,31 +461,43 @@ function renderEventRow(ev) {
 }
 
 function renderEventosSubTab() {
-  const filter = state.ui.eventFilter || 'Todos';
   const today = todayISO();
-  const events = (state.vida.events || []).filter(ev => filter === 'Todos' || ev.occasion === filter || ev.type === filter);
-  const upcoming = events.filter((e) => e.status !== 'Feito' && e.date && e.date >= today).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
-  const ideas = events.filter((e) => e.status !== 'Feito' && !e.date);
-  const past = events.filter((e) => e.status === 'Feito' || (e.date && e.date < today)).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-  const group = (title, list, hint = '') => list.length ? `
+  const all = state.vida.events || [];
+  const cats = ['Todos', ...EVENT_OCCASIONS.filter((o) => all.some((e) => e.occasion === o || e.type === o))];
+  const filter = cats.includes(state.ui.eventFilter) ? state.ui.eventFilter : 'Todos';
+  const events = all.filter((ev) => filter === 'Todos' || ev.occasion === filter || ev.type === filter);
+  const when = (e) => eventDate(e, today);
+  const open = events.filter((e) => e.status !== 'Feito');
+  const upcoming = open.filter((e) => when(e) >= today).sort((a, b) => (when(a) + (a.time || '')).localeCompare(when(b) + (b.time || '')));
+  const ideas = open.filter((e) => !when(e));
+  const past = events.filter((e) => e.status === 'Feito' || (when(e) && when(e) < today)).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const group = (title, list) => list.length ? `
     <div class="col mb-3" style="gap:6px">
       <div class="between"><span class="label mb-0">${title}</span><span class="tiny muted">${list.length}</span></div>
-      ${hint ? `<div class="tiny muted">${hint}</div>` : ''}
       <div class="list-stack">${list.map(renderEventRow).join('')}</div>
     </div>` : '';
 
   return `
     <section class="panel">
-      ${renderVidaHeader('eventos', { actions: `<button type="button" class="btn btn-icon" data-action="ev-ai-discover" aria-label="Descobrir lugares e ideias" title="Descobrir">${icon('sparkles', 15)}</button>` })}
+      ${renderVidaHeader('eventos')}
 
-      <div class="between mb-3" style="gap:8px">
-        <div class="notes-tags-strip flex-1" style="margin:0">
-          ${['Todos', 'Encontro', 'Amigos', 'Família', 'Presente', 'Viagem'].map(cat => `
-            <button type="button" class="notes-tag-pill ${filter === cat ? 'active' : ''}" data-action="ev-filter" data-cat="${cat}" aria-pressed="${filter === cat}">${cat}</button>
-          `).join('')}
-        </div>
-        <button type="button" class="btn btn-sm btn-primary" data-action="ev-add" style="flex-shrink:0">+ Plano</button>
+      <div class="hub-grid mb-3">
+        ${EVENT_MODELS.map((m) => `
+          <button type="button" class="hub-tile" data-action="ev-add" data-model="${m.id}">
+            <span class="hub-tile-ico">${icon(m.ico, 15)}</span>
+            <span class="hub-tile-body"><span class="hub-tile-title">+ ${m.label}</span></span>
+          </button>`).join('')}
+        <button type="button" class="hub-tile hub-tile-wide" data-action="ev-discover">
+          <span class="hub-tile-ico">${icon('mapPin', 15)}</span>
+          <span class="hub-tile-body"><span class="hub-tile-title">Achar lugares perto</span><span class="hub-tile-sub">${esc(state.userCity || 'Defina a sua cidade')}</span></span>
+          <span class="dim">${icon('chevronRight', 14)}</span>
+        </button>
       </div>
+
+      ${cats.length > 2 ? `
+        <div class="notes-tags-strip mb-3">
+          ${cats.map((cat) => `<button type="button" class="notes-tag-pill ${filter === cat ? 'active' : ''}" data-action="ev-filter" data-cat="${cat}" aria-pressed="${filter === cat}">${cat}</button>`).join('')}
+        </div>` : ''}
 
       ${group('Próximos', upcoming)}
       ${group('Ideias sem data', ideas)}
@@ -497,8 +508,8 @@ function renderEventosSubTab() {
         </details>` : ''}
       ${!events.length ? `
         <div class="empty-state-box">
-          <div class="empty-state-title">Nenhum plano${filter !== 'Todos' ? ` em ${esc(filter)}` : ''}</div>
-          <div class="tiny muted">Encontros, aniversários, presentes e viagens. Use ✦ para descobrir lugares.</div>
+          <div class="empty-state-title">Nenhum plano</div>
+          <div class="tiny muted">Use os botões acima para criar o primeiro.</div>
         </div>` : ''}
     </section>
   `;
@@ -518,7 +529,7 @@ function renderEstantesSubTab() {
   const consumingCount = consumingList.length;
   return `
     <section class="panel page-shelf-gallery">
-      ${renderVidaHeader('estantes', { actions: `<button type="button" class="btn btn-icon" data-action="open-trackers-modal" aria-label="Importar do Letterboxd, AniList ou MyAnimeList e links" title="Importar e links">${icon('refresh', 15)}</button>` })}
+      ${renderVidaHeader('estantes', { actions: `<button type="button" class="btn btn-icon" data-action="open-trackers-modal" aria-label="Importar do Letterboxd, AniList ou MyAnimeList" title="Importar">${icon('refresh', 15)}</button>` })}
       <div class="row mb-3" style="gap:8px">
         <div class="tiny muted flex-1">${items.length} ${items.length === 1 ? 'item' : 'itens'} · ${items.filter(i => i.status === 'Concluído').length} concluídos</div>
         <button type="button" class="btn btn-sm btn-primary" data-action="media-search-add">${icon('search', 13)} Adicionar</button>
@@ -529,7 +540,7 @@ function renderEstantesSubTab() {
           <div class="notes-group-head"><span class="primary">Em andamento agora</span><span class="dim">${consumingCount}</span></div>
           <div class="shelf-now-strip">
             ${consumingList.slice(0, 6).map(item => {
-              const cover = safeHref(item.coverUrl);
+              const cover = safeImageUrl(item.coverUrl);
               const pct = item.total > 0 ? Math.min(100, Math.round((item.progress / item.total) * 100)) : 25;
               return `
                 <button type="button" class="shelf-now-card" data-action="media-sheet" data-id="${esc(item.id)}">
@@ -562,7 +573,7 @@ function renderEstantesSubTab() {
 
       <div class="shelf-grid shelf-grid-clean">
         ${filtered.map(item => {
-          const cover = safeHref(item.coverUrl);
+          const cover = safeImageUrl(item.coverUrl);
           const pct = item.total > 0
             ? Math.min(100, Math.round((item.progress / item.total) * 100))
             : (item.status === 'Concluído' ? 100 : 0);
@@ -603,7 +614,7 @@ function renderEstantesSubTab() {
 function openMediaQuickSheet(itemId, render) {
   const item = (state.vida.mediaItems || []).find(x => x.id === itemId);
   if (!item) return;
-  const cover = safeHref(item.coverUrl);
+  const cover = safeImageUrl(item.coverUrl);
   const href = safeHref(item.url);
   const statuses = MEDIA_STATUSES.slice(1);
 
@@ -818,10 +829,12 @@ function renderFinancasSubTab() {
   `;
 }
 
-export function renderVida() {
+export function renderVida(render = () => {}) {
   const sub = state.subTabs.vida || 'hoje';
   if (sub === 'hoje') return renderVidaTodaySubTab();
-  if (sub === 'dados') return `<section class="panel vida-head-only">${renderVidaHeader('dados', { pencil: false })}</section>${renderDadosSection()}`;
+  if (sub === 'noticias') return renderNoticiasSection(render, { action: 'vida-sub' });
+  if (GESTAO_RENDERERS[sub]) return GESTAO_RENDERERS[sub]();
+  if (sub === 'dados') return `<section class="panel">${renderVidaHeader('dados', { pencil: false })}</section>${renderDadosSection()}`;
   if (sub === 'autoconhecimento') return renderAutoconhecimentoSubTab();
   if (sub === 'cuidados' || sub === 'saude' || sub === 'tracker') {
     const care = careStatus();
@@ -838,74 +851,94 @@ export function renderVida() {
   }
   if (sub === 'estantes') return renderEstantesSubTab();
   if (sub === 'financas') return renderFinancasSubTab();
-  return renderEventosSubTab();
+  if (sub === 'eventos') return renderEventosSubTab();
+  return renderVidaTodaySubTab();
 }
 
-/* -------------------- MODAIS: EVENTO (COM PREVISÃO DO TEMPO!) -------------------- */
+/* -------------------- MODAIS: EVENTO -------------------- */
+/** "Adicionar ao Google Agenda" com os dados preenchidos. */
+function buildCalendarHref(ev, date) {
+  if (!date) return '';
+  const d = date.replace(/-/g, '');
+  const t = parseReminderTime(ev.time);
+  let dates;
+  if (t) {
+    const start = new Date(`${date}T${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}:00`);
+    const end = new Date(start.getTime() + 2 * 3600000);
+    const f = (x) => `${x.getFullYear()}${String(x.getMonth() + 1).padStart(2, '0')}${String(x.getDate()).padStart(2, '0')}T${String(x.getHours()).padStart(2, '0')}${String(x.getMinutes()).padStart(2, '0')}00`;
+    dates = `${f(start)}/${f(end)}`;
+  } else {
+    const next = new Date(`${date}T12:00:00`);
+    next.setDate(next.getDate() + 1);
+    dates = `${d}/${next.getFullYear()}${String(next.getMonth() + 1).padStart(2, '0')}${String(next.getDate()).padStart(2, '0')}`;
+  }
+  const params = new URLSearchParams({
+    action: 'TEMPLATE', text: ev.title || 'Evento', dates,
+    details: ev.notes || '', location: [ev.placeName, ev.address].filter(Boolean).join(', ')
+  });
+  if (ev.repeat === 'ano') params.set('recur', 'RRULE:FREQ=YEARLY');
+  return `https://calendar.google.com/calendar/render?${params}`;
+}
+
 function openEventDetailModal(ev, render) {
-  const imgHref = safeHref(ev.imageUrl);
+  const date = eventDate(ev, todayISO());
+  const img = safeImageUrl(ev.imageUrl);
   const mapsHref = buildMapsHref(ev);
   const linkHref = safeHref(ev.linkUrl);
-  const cityForWx = state.userCity || ev.address || '';
+  const calHref = buildCalendarHref(ev, date);
+  const hasPlace = !!(ev.placeName || ev.address || safeHref(ev.mapsUrl));
 
   openModal(
     ev.title,
     `
       <div class="col">
-        ${imgHref ? `<img src="${esc(imgHref)}" alt="${esc(ev.title)}" class="event-cover-lg">` : ''}
+        ${img ? `<img src="${esc(img)}" alt="" class="event-cover-lg">` : ''}
         <div class="row-wrap">
           <span class="badge badge-cyan">${esc(ev.occasion)}</span>
-          <span class="badge">${esc(ev.type)}</span>
           <span class="badge">${esc(ev.status)}</span>
-          <span class="badge">${money(ev.budget)}</span>
-          ${ev.date ? `<span class="badge">📅 ${fmtFullDateBR(ev.date)}${ev.time ? ` · ${ev.time}` : ''}</span>` : ''}
+          ${Number(ev.budget) ? `<span class="badge">${money(ev.budget)}</span>` : ''}
+          ${date ? `<span class="badge">${fmtFullDateBR(date)}${ev.time ? ` · ${esc(ev.time)}` : ''}</span>` : '<span class="badge">Sem data</span>'}
+          ${ev.repeat === 'ano' ? '<span class="badge">Todo ano</span>' : ''}
         </div>
 
-        <!-- PREVISÃO DO TEMPO PARA O DIA DO ENCONTRO -->
-        <div class="card" id="ev-wx-box">
-          <div class="tiny muted">Carregando previsão do tempo...</div>
-        </div>
+        ${date ? '<div class="card" id="ev-wx-box"><div class="tiny muted">Carregando previsão do tempo...</div></div>' : ''}
 
-        ${(ev.placeName || ev.address) ? `
+        ${hasPlace ? `
           <div class="card">
-            <div class="label mb-1">Local</div>
-            <div class="small bold">${esc(ev.placeName || 'Local')}</div>
-            ${ev.address ? `<div class="tiny muted mt-1">${esc(ev.address)}</div>` : ''}
-            <div class="row-wrap mt-2">
-              ${mapsHref ? `<a class="btn btn-xs btn-primary" href="${esc(mapsHref)}" target="_blank" rel="noopener noreferrer">📍 Google Maps ↗</a>` : ''}
-              ${linkHref ? `<a class="btn btn-xs btn-cyan" href="${esc(linkHref)}" target="_blank" rel="noopener noreferrer">Site / Cardápio ↗</a>` : ''}
-            </div>
-          </div>
-        ` : (linkHref ? `<a class="btn btn-xs btn-cyan" href="${esc(linkHref)}" target="_blank" rel="noopener noreferrer">Abrir link salvo ↗</a>` : '')}
+            <div class="small bold">${esc(ev.placeName || ev.address || 'Local')}</div>
+            ${ev.placeName && ev.address ? `<div class="tiny muted mt-1">${esc(ev.address)}</div>` : ''}
+          </div>` : ''}
+        ${(hasPlace && mapsHref) || calHref || linkHref ? `
+          <div class="row-wrap" style="gap:6px">
+            ${hasPlace && mapsHref ? `<a class="btn btn-sm btn-ghost" href="${esc(mapsHref)}" target="_blank" rel="noopener noreferrer">${icon('mapPin', 13)} Abrir no mapa</a>` : ''}
+            ${calHref ? `<a class="btn btn-sm btn-ghost" href="${esc(calHref)}" target="_blank" rel="noopener noreferrer">${icon('calendar', 13)} Google Agenda</a>` : ''}
+            ${linkHref ? `<a class="btn btn-sm btn-ghost" href="${esc(linkHref)}" target="_blank" rel="noopener noreferrer">${icon('external', 13)} Site salvo</a>` : ''}
+          </div>` : ''}
 
-        ${ev.notes ? `
-          <div class="card">
-            <div class="label mb-1">Roteiro & Plano B</div>
-            <p class="small muted" style="white-space:pre-line">${esc(ev.notes)}</p>
-          </div>
-        ` : ''}
+        ${ev.notes ? `<div class="card"><p class="small muted" style="white-space:pre-line">${esc(ev.notes)}</p></div>` : ''}
 
         <div class="card col">
           <div class="between">
-            <div class="label mb-0">Checklist de Protagonista</div>
+            <div class="label mb-0">Checklist</div>
             <button type="button" class="btn btn-xs btn-ghost" id="evd-add-default">+ Itens padrão</button>
           </div>
           ${(ev.checklist || []).map(ck => `
-            <button type="button" class="sub-row" data-ev-ck="${esc(ck.id)}">
+            <button type="button" class="sub-row" data-ev-ck="${esc(ck.id)}" aria-pressed="${!!ck.done}">
               <span class="chk ${ck.done ? 'on' : ''}" style="width:16px;height:16px;font-size:10px" aria-hidden="true">${ck.done ? '✓' : ''}</span>
               <span class="small ${ck.done ? 'strike' : ''}">${esc(ck.text)}</span>
             </button>
-          `).join('') || `<p class="tiny dim">Sem checklist ainda.</p>`}
+          `).join('') || '<p class="tiny muted">Sem checklist ainda.</p>'}
         </div>
       </div>
     `,
     `
-      <button type="button" class="btn btn-ghost" data-action="close-modal">Fechar</button>
-      <button type="button" class="btn btn-primary" id="evd-edit">✎ Editar Plano</button>
-    `
+      <button type="button" class="btn btn-ghost" id="evd-edit">Editar</button>
+      ${ev.status === 'Feito' ? '<button type="button" class="btn btn-primary" data-action="close-modal">Fechar</button>' : '<button type="button" class="btn btn-primary" id="evd-done">Marcar como feito</button>'}
+    `,
+    { noAutoFocus: true }
   );
 
-  populateWeatherBox('ev-wx-box', cityForWx, ev.date);
+  if (date) populateWeatherBox('ev-wx-box', state.userCity || ev.address || '', date);
 
   document.querySelectorAll('[data-ev-ck]').forEach(btn => {
     btn.onclick = () => {
@@ -920,10 +953,8 @@ function openEventDetailModal(ev, render) {
 
   document.getElementById('evd-add-default').onclick = () => {
     ev.checklist = ev.checklist || [];
-    DEFAULT_LEADER_CHECKLIST.forEach(text => {
-      if (!ev.checklist.some(c => c.text === text)) {
-        ev.checklist.push({ id: uid('ec'), text, done: false });
-      }
+    DEFAULT_CHECKLIST.forEach(text => {
+      if (!ev.checklist.some(c => c.text === text)) ev.checklist.push({ id: uid('ec'), text, done: false });
     });
     saveState();
     render();
@@ -931,55 +962,68 @@ function openEventDetailModal(ev, render) {
   };
 
   document.getElementById('evd-edit').onclick = () => openEventFormModal(ev, render);
+  const doneBtn = document.getElementById('evd-done');
+  if (doneBtn) doneBtn.onclick = () => { closeModal(); completeEvent(ev, render); };
 }
 
-function openEventFormModal(ev, render) {
+/** Evento comum vira "Feito"; o que repete todo ano pula para a próxima data. */
+function completeEvent(ev, render) {
+  const prev = { status: ev.status, date: ev.date, checklist: ev.checklist };
+  const yearly = ev.repeat === 'ano' && ev.date;
+  if (yearly) {
+    const current = eventDate(ev, todayISO());
+    const after = new Date(`${current}T12:00:00`);
+    after.setDate(after.getDate() + 1);
+    ev.date = nextYearly(ev.date, `${after.getFullYear()}-${String(after.getMonth() + 1).padStart(2, '0')}-${String(after.getDate()).padStart(2, '0')}`);
+    ev.checklist = (ev.checklist || []).map((c) => ({ ...c, done: false }));
+  } else {
+    ev.status = 'Feito';
+  }
+  haptic('success');
+  playSfx('check');
+  saveState();
+  render();
+  toastUndo(yearly ? `"${ev.title}" fica para ${fmtFullDateBR(ev.date)}` : `"${ev.title}" marcado como feito`, () => {
+    Object.assign(ev, prev);
+    saveState();
+    render();
+  });
+}
+
+/** `ev` = evento salvo (edição) ou null; `preset` preenche um evento novo. */
+function openEventFormModal(ev, render, preset = null) {
+  const cur = ev || preset || {};
+  const t = parseReminderTime(cur.time);
+  const timeValue = t ? `${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}` : '';
+  let imageUrl = cur.imageUrl || '';
   openModal(
-    ev ? 'Editar Plano / Presente' : 'Novo Plano / Presente',
+    ev ? 'Editar plano' : 'Novo plano',
     `
-      <div class="field"><label class="label">Título</label><input class="input" id="fev-t" value="${esc(ev ? ev.title : '')}" placeholder="Ex: Jantar, Aniversário, Presente"></div>
-      <div class="grid-3">
-        <div class="field">
-          <label class="label">Ocasião</label>
-          <select class="select" id="fev-o">
-            ${EVENT_OCCASIONS.map(o => `<option ${ev?.occasion === o ? 'selected' : ''}>${o}</option>`).join('')}
-          </select>
-        </div>
-        <div class="field">
-          <label class="label">Tipo</label>
-          <select class="select" id="fev-ty">
-            ${EVENT_TYPES.map(t => `<option ${ev?.type === t ? 'selected' : ''}>${t}</option>`).join('')}
-          </select>
-        </div>
-        <div class="field">
-          <label class="label">Status</label>
-          <select class="select" id="fev-st">
-            ${EVENT_STATUSES.map(s => `<option ${ev?.status === s ? 'selected' : ''}>${s}</option>`).join('')}
-          </select>
-        </div>
+      <div class="field"><label class="label">Título</label><input class="input" id="fev-t" value="${esc(cur.title || '')}" placeholder="Ex: Jantar, Aniversário da Ana"></div>
+      <div class="grid-2">
+        <div class="field"><label class="label">Data</label><input class="input" type="date" id="fev-d" value="${esc(cur.date || '')}"></div>
+        <div class="field"><label class="label">Horário</label><input class="input" type="time" id="fev-hr" value="${timeValue}"></div>
       </div>
-      <div class="grid-3">
-        <div class="field"><label class="label">Data (checa o clima)</label><input class="input" type="date" id="fev-d" value="${esc(ev ? ev.date : '')}"></div>
-        <div class="field"><label class="label">Horário</label><input class="input" id="fev-hr" value="${esc(ev ? ev.time : '')}" placeholder="19:30"></div>
-        <div class="field"><label class="label">Orçamento (R$)</label><input class="input" type="number" min="0" id="fev-b" value="${esc(ev ? ev.budget : 0)}"></div>
-      </div>
-      <div class="card mb-3" id="fev-wx-preview">
-        <div class="tiny dim">Escolha uma data acima para ver a previsão do tempo na hora.</div>
+      <div class="card mb-3" id="fev-wx-preview"><div class="tiny muted">Escolha a data para ver a previsão do tempo.</div></div>
+      <div class="grid-2">
+        <div class="field"><label class="label">Ocasião</label><select class="select" id="fev-o">${EVENT_OCCASIONS.map(o => `<option ${cur.occasion === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
+        <div class="field"><label class="label">Status</label><select class="select" id="fev-st">${EVENT_STATUSES.map(s => `<option ${(cur.status || 'Planejando') === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
       </div>
       <div class="grid-2">
-        <div class="field"><label class="label">Nome do local / loja</label><input class="input" id="fev-pl" value="${esc(ev ? ev.placeName : '')}"></div>
-        <div class="field"><label class="label">Endereço / Bairro</label><input class="input" id="fev-ad" value="${esc(ev ? ev.address : '')}"></div>
+        <div class="field"><label class="label">Repetir</label><select class="select" id="fev-rp"><option value="">Não repete</option><option value="ano" ${cur.repeat === 'ano' ? 'selected' : ''}>Todo ano</option></select></div>
+        <div class="field"><label class="label">Lembrete</label><select class="select" id="fev-rm"><option value="1">Véspera e no dia</option><option value="0" ${cur.remind === false ? 'selected' : ''}>Sem lembrete</option></select></div>
       </div>
       <div class="grid-2">
-        <div class="field"><label class="label">Link Google Maps</label><input class="input" id="fev-mp" value="${esc(ev ? ev.mapsUrl : '')}" placeholder="https://maps.google.com/..."></div>
-        <div class="field"><label class="label">Link site / Instagram</label><input class="input" id="fev-lk" value="${esc(ev ? ev.linkUrl : '')}" placeholder="https://..."></div>
+        <div class="field"><label class="label">Local</label><input class="input" id="fev-pl" value="${esc(cur.placeName || '')}" placeholder="Nome do lugar"></div>
+        <div class="field"><label class="label">Endereço / Bairro</label><input class="input" id="fev-ad" value="${esc(cur.address || '')}"></div>
       </div>
-      <div class="field"><label class="label">URL da Imagem de referência</label><input class="input" id="fev-im" value="${esc(ev ? ev.imageUrl : '')}" placeholder="https://...jpg"></div>
-      <div class="field"><label class="label">Roteiro / Plano B</label><textarea class="textarea" id="fev-no">${esc(ev ? ev.notes : '')}</textarea></div>
-      <div class="field mb-0">
-        <label class="label">Checklist (um passo por linha)</label>
-        <textarea class="textarea" id="fev-ck">${esc(ev ? (ev.checklist || []).map(c => c.text).join('\n') : '')}</textarea>
+      <div class="grid-2">
+        <div class="field"><label class="label">Tipo</label><select class="select" id="fev-ty">${EVENT_TYPES.map(x => `<option ${cur.type === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+        <div class="field"><label class="label">Orçamento (R$)</label><input class="input" type="number" min="0" id="fev-b" value="${esc(cur.budget || '')}" placeholder="0"></div>
       </div>
+      <div class="field"><label class="label">Notas</label><textarea class="textarea" id="fev-no">${esc(cur.notes || '')}</textarea></div>
+      <div class="field"><label class="label">Checklist (um passo por linha)</label><textarea class="textarea" id="fev-ck">${esc((cur.checklist || []).map(c => c.text ?? c).join('\n'))}</textarea></div>
+      ${renderPhotoField('fev')}
     `,
     `
       <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
@@ -987,11 +1031,9 @@ function openEventFormModal(ev, render) {
     `
   );
 
+  bindPhotoField('fev', imageUrl, (url) => { imageUrl = url; });
   const dateInp = document.getElementById('fev-d');
-  const checkFormWeather = () => {
-    const city = state.userCity || document.getElementById('fev-ad')?.value.trim() || '';
-    populateWeatherBox('fev-wx-preview', city, dateInp.value);
-  };
+  const checkFormWeather = () => populateWeatherBox('fev-wx-preview', state.userCity || document.getElementById('fev-ad')?.value.trim() || '', dateInp.value);
   dateInp.addEventListener('change', checkFormWeather);
   if (dateInp.value) checkFormWeather();
 
@@ -1015,19 +1057,19 @@ function openEventFormModal(ev, render) {
       type: document.getElementById('fev-ty').value,
       status: document.getElementById('fev-st').value,
       date: dateInp.value,
-      time: document.getElementById('fev-hr').value.trim(),
+      time: document.getElementById('fev-hr').value,
+      repeat: document.getElementById('fev-rp').value,
+      remind: document.getElementById('fev-rm').value === '1',
       budget: Math.max(0, Number(document.getElementById('fev-b').value) || 0),
       placeName: document.getElementById('fev-pl').value.trim(),
       address: document.getElementById('fev-ad').value.trim(),
-      mapsUrl: document.getElementById('fev-mp').value.trim(),
-      linkUrl: document.getElementById('fev-lk').value.trim(),
-      imageUrl: document.getElementById('fev-im').value.trim(),
+      imageUrl,
       notes: document.getElementById('fev-no').value.trim(),
       checklist
     };
 
     if (ev) Object.assign(ev, payload);
-    else state.vida.events.unshift({ id: uid('ev'), ...payload });
+    else state.vida.events.unshift({ id: uid('ev'), mapsUrl: '', linkUrl: '', ...payload });
 
     saveState();
     closeModal();
@@ -1036,128 +1078,104 @@ function openEventFormModal(ev, render) {
   };
 }
 
-function openEventAiDiscoverModal(render) {
+/* Foto do aparelho (eventos e estantes). */
+const renderPhotoField = (id) => `
+  <div class="field mb-0">
+    <span class="label">Foto (opcional)</span>
+    <div class="row" style="gap:10px">
+      <img id="${id}-img-prev" alt="" class="media-cover" style="display:none">
+      <label class="btn btn-sm btn-ghost" style="cursor:pointer">${icon('image', 13)} Escolher foto<input type="file" accept="image/*" class="hidden" id="${id}-img-file"></label>
+      <button type="button" class="btn btn-sm btn-ghost" id="${id}-img-del" style="display:none">Remover</button>
+    </div>
+  </div>`;
+
+function bindPhotoField(id, initial, onChange) {
+  const prev = document.getElementById(`${id}-img-prev`);
+  const del = document.getElementById(`${id}-img-del`);
+  const show = (url) => {
+    const src = safeImageUrl(url);
+    if (src) prev.src = src;
+    prev.style.display = src ? '' : 'none';
+    del.style.display = src ? '' : 'none';
+  };
+  show(initial);
+  document.getElementById(`${id}-img-file`).onchange = (e) => {
+    compressImageFileToDataUrl(e.target.files?.[0], 900, 0.82)
+      .then((url) => { onChange(url); show(url); })
+      .catch(() => toast('Não foi possível ler esta imagem.', 'rose'));
+  };
+  del.onclick = () => { onChange(''); show(''); };
+}
+
+/* Lugares reais por perto (OpenStreetMap), por categoria ou por palavra. */
+function openDiscoverModal(render) {
+  let kindId = PLACE_KINDS[0].id;
+  let request = 0;
   openModal(
-    'Descobrir Lugares, Presentes & Roteiro',
+    'Achar lugares perto',
     `
       <div class="col">
-        <div class="grid-2">
-          <div class="field mb-0"><label class="label">Cidade / Bairro</label><input class="input" id="eai-city" value="${esc(state.userCity || '')}" placeholder="Ex: Curitiba, PR"></div>
-          <div class="field mb-0"><label class="label">Orçamento aprox. (R$)</label><input class="input" type="number" id="eai-bud" value="150"></div>
+        <div class="field mb-0"><label class="label">Cidade</label><input class="input" id="evp-city" value="${esc(state.userCity || '')}" placeholder="Ex: Curitiba, PR"></div>
+        <div class="hub-grid">
+          ${PLACE_KINDS.map((k) => `<button type="button" class="hub-tile" data-place-kind="${k.id}" aria-pressed="false"><span class="hub-tile-ico">${icon(k.ico, 15)}</span><span class="hub-tile-body"><span class="hub-tile-title">${k.label}</span></span></button>`).join('')}
         </div>
-        <div class="grid-2">
-          <div class="field mb-0"><label class="label">Ocasião</label><select class="select" id="eai-occ">${EVENT_OCCASIONS.map(o => `<option>${o}</option>`).join('')}</select></div>
-          <div class="field mb-0"><label class="label">Tipo</label><select class="select" id="eai-typ">${EVENT_TYPES.map(t => `<option>${t}</option>`).join('')}</select></div>
+        <div class="row" style="gap:6px">
+          <input class="input flex-1" id="evp-q" placeholder="Ou procure: sushi, boliche…" aria-label="Procurar lugar">
+          <button type="button" class="btn btn-primary" id="evp-go" aria-label="Procurar">${icon('search', 14)}</button>
         </div>
-        <div class="field mb-0"><label class="label">O que procura (ex: cafeteria, restaurante japonês, parque, cinema)</label><input class="input" id="eai-vibe" placeholder="Deixe vazio para sugestões gerais"></div>
-        <div id="eai-results" class="col"></div>
+        <div id="evp-out" class="col" aria-live="polite"></div>
       </div>
     `,
-    `
-      <button type="button" class="btn btn-ghost" data-action="close-modal">Fechar</button>
-      <button type="button" class="btn btn-ghost" id="eai-web">Gemini Web ↗</button>
-      <button type="button" class="btn btn-primary" id="eai-run">${hasGeminiKey() ? '✨ Gerar com IA' : '🔍 Buscar Lugares Reais'}</button>
-    `
+    '<button type="button" class="btn btn-ghost" data-action="close-modal">Fechar</button>',
+    { noAutoFocus: true }
   );
 
-  const readParams = () => ({
-    city: document.getElementById('eai-city').value.trim(),
-    budget: document.getElementById('eai-bud').value.trim(),
-    occasion: document.getElementById('eai-occ').value,
-    type: document.getElementById('eai-typ').value,
-    vibe: document.getElementById('eai-vibe').value.trim()
-  });
-
-  document.getElementById('eai-web').onclick = () => {
-    const p = readParams();
-    if (p.city && !state.userCity) {
-      state.userCity = p.city;
-      saveState();
-    }
-    openGeminiWebWithPrompt(buildEventPlannerPrompt(p));
-  };
-
-  const runBtn = document.getElementById('eai-run');
-  runBtn.onclick = async () => {
-    const p = readParams();
-    if (p.city && !state.userCity) {
-      state.userCity = p.city;
-      saveState();
-    }
-    runBtn.disabled = true;
-    runBtn.textContent = 'Buscando...';
-    const out = document.getElementById('eai-results');
-    out.innerHTML = `<p class="tiny muted">Buscando opções reais em ${esc(p.city || 'sua região')}...</p>`;
+  const run = async (query) => {
+    const city = document.getElementById('evp-city').value.trim();
+    const out = document.getElementById('evp-out');
+    if (!city) return toast('Informe a cidade.', 'amber');
+    if (!state.userCity) { state.userCity = city; saveState(); }
+    const mine = ++request;
+    out.innerHTML = '<p class="tiny muted">Procurando…</p>';
     try {
-      let list = [];
-      if (hasGeminiKey()) {
-        const res = await callGeminiAPI(buildEventPlannerJsonPrompt(p), { expectJson: true });
-        list = Array.isArray(res?.suggestions) ? res.suggestions : [];
-      } else {
-        list = await searchRealPlacesInCity(p);
-      }
-      if (!list.length) throw new Error('Nenhuma opção encontrada.');
-
-      out.innerHTML = list.map((s, idx) => {
-        const q = encodeURIComponent(s.searchQuery || `${s.placeName || s.title} ${p.city}`);
-        return `
-          <div class="card col" style="gap:6px">
-            <div class="between">
-              <strong class="small">${esc(s.title)}</strong>
-              <span class="badge">${money(s.budget)}</span>
-            </div>
-            <div class="tiny primary">📍 ${esc(s.placeName || '')}${s.address ? ` · ${esc(s.address)}` : ''}</div>
-            <p class="tiny muted">${esc(s.notes || '')}</p>
-            <div class="row-wrap">
-              <a class="btn btn-xs btn-ghost" href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener noreferrer">Maps ↗</a>
-              <a class="btn btn-xs btn-ghost" href="https://www.google.com/search?tbm=isch&q=${q}" target="_blank" rel="noopener noreferrer">Fotos ↗</a>
-              <button type="button" class="btn btn-xs btn-primary" data-save-sugg="${idx}">+ Salvar plano</button>
-            </div>
+      const list = await searchPlaces({ city, kindId, query });
+      if (mine !== request || !out.isConnected) return;
+      out.innerHTML = list.map((p, i) => `
+        <div class="card col" style="gap:6px">
+          <strong class="small">${esc(p.name)}</strong>
+          ${[p.detail, p.address, p.hours].filter(Boolean).map((x) => `<div class="tiny muted">${esc(x)}</div>`).join('')}
+          <div class="row-wrap" style="gap:6px">
+            <a class="btn btn-sm btn-ghost" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p.name} ${city}`)}" target="_blank" rel="noopener noreferrer">${icon('mapPin', 13)} Mapa</a>
+            <button type="button" class="btn btn-sm btn-primary" data-place-plan="${i}">Planejar aqui</button>
           </div>
-        `;
-      }).join('');
-
-      out.querySelectorAll('[data-save-sugg]').forEach(btn => {
+        </div>`).join('');
+      out.querySelectorAll('[data-place-plan]').forEach((btn) => {
         btn.onclick = () => {
-          const s = list[Number(btn.dataset.saveSugg)];
-          const q = encodeURIComponent(s.searchQuery || `${s.placeName || s.title} ${p.city}`);
-          state.vida.events.unshift({
-            id: uid('ev'),
-            title: s.title || 'Plano',
-            occasion: p.occasion,
-            type: p.type,
-            date: '',
-            time: '',
-            status: 'Planejando',
-            placeName: s.placeName || '',
-            address: s.address || p.city,
-            mapsUrl: `https://www.google.com/maps/search/?api=1&query=${q}`,
-            linkUrl: '',
-            imageUrl: '',
-            budget: Number(s.budget) || Number(p.budget) || 0,
-            notes: s.notes || '',
-            checklist: (s.checklist || DEFAULT_LEADER_CHECKLIST).map(t => ({ id: uid('ec'), text: String(t), done: false }))
-          });
-          saveState();
-          render();
-          btn.textContent = '✓ Salvo!';
-          btn.disabled = true;
-          toast('Plano adicionado!', 'emerald');
+          const p = list[Number(btn.dataset.placePlan)];
+          openEventFormModal(null, render, { title: p.name, placeName: p.name, address: p.address, checklist: DEFAULT_CHECKLIST });
         };
       });
     } catch (err) {
-      out.innerHTML = `<p class="tiny danger">${esc(err.message || 'Erro ao buscar lugares.')}</p>`;
-    } finally {
-      runBtn.disabled = false;
-      runBtn.textContent = hasGeminiKey() ? '✨ Gerar com IA' : '🔍 Buscar Lugares Reais';
+      if (mine === request && out.isConnected) out.innerHTML = `<p class="tiny amber">${esc(navigator.onLine === false ? 'Você está sem internet.' : (err.message || 'Não foi possível buscar agora.'))}</p>`;
     }
   };
+
+  document.querySelectorAll('[data-place-kind]').forEach((btn) => {
+    btn.onclick = () => {
+      kindId = btn.dataset.placeKind;
+      document.querySelectorAll('[data-place-kind]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+      run('');
+    };
+  });
+  const q = document.getElementById('evp-q');
+  document.getElementById('evp-go').onclick = () => run(q.value.trim());
+  q.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(q.value.trim()); });
 }
 
 /* -------------------- MODAIS: ESTANTES (BUSCA COM CAPAS + TRACKERS) -------------------- */
 function openMediaSearchModal(render) {
   openModal(
-    '🔍 Buscar Mídia com Capa Automática',
+    'Buscar para a estante',
     `
       <div class="col">
         <div class="row">
@@ -1167,6 +1185,7 @@ function openMediaSearchModal(render) {
             <option>Livro</option>
             <option>Filme</option>
             <option>Série</option>
+            <option>Jogo</option>
           </select>
           <input class="input flex-1" id="ms-q" placeholder="Digite o título...">
           <button type="button" class="btn btn-sm btn-primary" id="ms-go">Buscar</button>
@@ -1248,7 +1267,7 @@ function openMediaSearchModal(render) {
 function openTrackersAndLinksModal(render) {
   const cfg = state.vida.trackerConfig || {};
   openModal(
-    'Trackers & Links das Estantes',
+    'Importar para as estantes',
     `
       <div class="col">
         <div class="card col">
@@ -1278,56 +1297,24 @@ function openTrackersAndLinksModal(render) {
           </label>
         </div>
 
+        ${(state.vida.shelfLinks || []).some((l) => safeHref(l.url)) ? `
         <div class="card col">
-          <div class="between">
-            <div class="label mb-0">Links das suas Estantes Externas</div>
-            <button type="button" class="btn btn-xs btn-primary" data-action="slink-add">+ Link</button>
-          </div>
-          ${(state.vida.shelfLinks || []).map(link => `
-            <div class="health-row">
-              <div class="flex-1">
-                <div class="small">${esc(link.label)}</div>
-                <div class="tiny dim mono">${esc(link.url)}</div>
-              </div>
-              <div class="row" style="gap:2px">
-                <button type="button" class="btn btn-icon" data-action="slink-edit" data-id="${esc(link.id)}" aria-label="Editar">✎</button>
-                <button type="button" class="btn btn-icon danger" data-action="slink-del" data-id="${esc(link.id)}" aria-label="Excluir">✕</button>
-              </div>
+          <div class="label mb-0">Links já salvos</div>
+          ${state.vida.shelfLinks.filter((l) => safeHref(l.url)).map(link => `
+            <div class="between" style="gap:8px">
+              <a class="small primary flex-1" href="${esc(safeHref(link.url))}" target="_blank" rel="noopener noreferrer">${esc(link.label)} ↗</a>
+              <button type="button" class="btn btn-icon danger" data-action="slink-del" data-id="${esc(link.id)}" aria-label="Excluir ${esc(link.label)}">${icon('trash', 13)}</button>
             </div>
           `).join('')}
-        </div>
+        </div>` : ''}
       </div>
     `,
     `<button type="button" class="btn btn-ghost" data-action="close-modal">Fechar</button>`
   );
 }
 
-function openShelfLinkModal(link, render) {
-  openModal(
-    link ? 'Editar Link de Estante' : 'Novo Link de Estante',
-    `
-      <div class="field"><label class="label">Nome da Estante</label><input class="input" id="fsl-l" value="${esc(link ? link.label : '')}" placeholder="Ex: Letterboxd, AniList, Minha Estante"></div>
-      <div class="field mb-0"><label class="label">URL</label><input class="input" id="fsl-u" value="${esc(link ? link.url : '')}" placeholder="https://..."></div>
-    `,
-    `<button type="button" class="btn btn-primary" id="fsl-save">Salvar</button>`
-  );
-  document.getElementById('fsl-save').onclick = () => {
-    const label = document.getElementById('fsl-l').value.trim();
-    const url = document.getElementById('fsl-u').value.trim();
-    if (!label) return;
-    if (link) {
-      link.label = label;
-      link.url = url;
-    } else {
-      state.vida.shelfLinks.push({ id: uid('sl'), label, type: 'Geral', url });
-    }
-    saveState();
-    closeModal();
-    render();
-  };
-}
-
 function openMediaModal(item, render) {
+  let coverUrl = item?.coverUrl || '';
   openModal(
     item ? 'Editar Mídia' : 'Adicionar Manualmente',
     `
@@ -1348,14 +1335,12 @@ function openMediaModal(item, render) {
         <div class="field"><label class="label">Unidade</label><input class="input" id="fmd-u" value="${esc(item ? item.unit : 'ep')}"></div>
         <div class="field"><label class="label">Nota (0-10)</label><input class="input" type="number" min="0" max="10" id="fmd-r" value="${esc(item ? item.rating : 0)}"></div>
       </div>
-      <div class="grid-2">
-        <div class="field mb-0"><label class="label">Link externo</label><input class="input" id="fmd-url" value="${esc(item ? item.url : '')}" placeholder="https://..."></div>
-        <div class="field mb-0"><label class="label">URL da capa</label><input class="input" id="fmd-cov" value="${esc(item ? item.coverUrl : '')}" placeholder="https://..."></div>
-      </div>
+      ${renderPhotoField('fmd')}
     `,
     `<button type="button" class="btn btn-primary" id="fmd-save">Salvar</button>`
   );
 
+  bindPhotoField('fmd', coverUrl, (url) => { coverUrl = url; });
   document.getElementById('fmd-save').onclick = () => {
     const title = document.getElementById('fmd-t').value.trim();
     if (!title) return;
@@ -1367,8 +1352,7 @@ function openMediaModal(item, render) {
       total: Math.max(0, Number(document.getElementById('fmd-tot').value) || 0),
       unit: document.getElementById('fmd-u').value.trim() || 'ep',
       rating: Math.max(0, Math.min(10, Number(document.getElementById('fmd-r').value) || 0)),
-      url: document.getElementById('fmd-url').value.trim(),
-      coverUrl: document.getElementById('fmd-cov').value.trim()
+      coverUrl
     };
     if (item) Object.assign(item, payload);
     else state.vida.mediaItems.unshift({ id: uid('mi'), source: 'manual', notes: '', ...payload });
@@ -1502,13 +1486,14 @@ function mergeImportedMedia(imported, sourceKey) {
 
 /* -------------------- EVENTOS -------------------- */
 const CLICK_ACTIONS = {
+  ...GESTAO_ACTIONS,
   'vida-sub': (el, render) => {
     state.subTabs.vida = el.dataset.sub;
+    state.ui.openListId = '';
     playSfx('click');
     saveState();
     render();
     window.scrollTo({ top: 0 });
-    requestAnimationFrame(() => document.querySelector('.vida-nav-item.active')?.scrollIntoView({ inline: 'center', block: 'nearest' }));
   },
   'vida-toggle-edit': (_, render) => {
     state.ui.vidaEditMode = !state.ui.vidaEditMode;
@@ -1518,14 +1503,7 @@ const CLICK_ACTIONS = {
   },
   'ev-done': (el, render) => {
     const ev = state.vida.events.find(x => x.id === el.dataset.id);
-    if (!ev) return;
-    const prev = ev.status;
-    ev.status = 'Feito';
-    haptic('success');
-    playSfx('check');
-    saveState();
-    render();
-    toastUndo(`"${ev.title}" marcado como feito`, () => { ev.status = prev; saveState(); render(); });
+    if (ev) completeEvent(ev, render);
   },
   'sub-paid': (el, render) => {
     const sub = state.subs.find(x => x.id === el.dataset.id);
@@ -1546,7 +1524,7 @@ const CLICK_ACTIONS = {
     const ev = state.vida.events.find(x => x.id === el.dataset.id);
     if (ev) openEventDetailModal(ev, render);
   },
-  'ev-add': (_, render) => openEventFormModal(null, render),
+  'ev-add': (el, render) => openEventFormModal(null, render, EVENT_MODELS.find((m) => m.id === el?.dataset?.model) || null),
   'ev-edit': (el, render) => openEventFormModal(state.vida.events.find(x => x.id === el.dataset.id), render),
   'ev-del': (el, render) => {
     const idx = state.vida.events.findIndex(x => x.id === el.dataset.id);
@@ -1561,13 +1539,11 @@ const CLICK_ACTIONS = {
       render();
     });
   },
-  'ev-ai-discover': (_, render) => openEventAiDiscoverModal(render),
+  'ev-discover': (_, render) => openDiscoverModal(render),
 
   /* --- Estantes --- */
   'media-search-add': (_, render) => openMediaSearchModal(render),
   'open-trackers-modal': (_, render) => openTrackersAndLinksModal(render),
-  'slink-add': (_, render) => openShelfLinkModal(null, render),
-  'slink-edit': (el, render) => openShelfLinkModal(state.vida.shelfLinks.find(x => x.id === el.dataset.id), render),
   'slink-del': (el, render) => {
     state.vida.shelfLinks = state.vida.shelfLinks.filter(x => x.id !== el.dataset.id);
     saveState();

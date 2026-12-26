@@ -119,7 +119,7 @@ export async function searchMediaCatalogOnline(type, query) {
   }
 
   if (type === 'Filme') {
-    const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=movie&limit=6`);
+    const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=movie&country=BR&lang=pt_br&limit=6`);
     if (!res.ok) return [];
     const json = await res.json();
     return (json.results || []).map(m => ({
@@ -130,6 +130,21 @@ export async function searchMediaCatalogOnline(type, query) {
       coverUrl: (m.artworkUrl100 || '').replace('100x100bb', '400x600bb'),
       url: m.trackViewUrl || '',
       source: 'itunes'
+    }));
+  }
+
+  if (type === 'Jogo') {
+    const res = await fetch(`https://pt.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(`${q} jogo eletrônico`)}&gsrlimit=6&prop=pageimages|info&piprop=thumbnail&pithumbsize=400&inprop=url&format=json&origin=*`);
+    if (!res.ok) return [];
+    const json = await res.json();
+    return Object.values(json.query?.pages || {}).sort((a, b) => a.index - b.index).map(g => ({
+      type: 'Jogo',
+      title: g.title,
+      total: 0,
+      unit: 'h',
+      coverUrl: g.thumbnail?.source || '',
+      url: g.fullurl || '',
+      source: 'wikipedia'
     }));
   }
 
