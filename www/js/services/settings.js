@@ -933,7 +933,7 @@ export function buildMarkdownSummary() {
     '## Refeições',
     ...state.diet.meals.map(meal => `- [${meal.done ? 'x' : ' '}] ${meal.name} (${meal.time})`),
     '',
-    '## Inbox',
+    '## Caixa',
     ...state.inbox.map(item => `- [${item.done ? 'x' : ' '}] [${item.tag}] ${item.text}`)
   ].join('\n');
 }

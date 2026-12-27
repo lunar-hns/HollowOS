@@ -643,8 +643,8 @@ export function exampleState() {
       ]
     },
     subs: [
-      { id: 'sb1', name: 'Plataforma de Cursos', price: 89.90, day: 10, category: 'Educação', using: true },
-      { id: 'sb2', name: 'Música / Streaming', price: 19.90, day: 15, category: 'Entretenimento', using: true }
+      { id: 'sb1', name: 'Plataforma de Cursos', price: 99.90, day: 10, category: 'Educação', using: true },
+      { id: 'sb2', name: 'Música / Streaming', price: 21.90, day: 15, category: 'Entretenimento', using: true }
     ]
   };
 }

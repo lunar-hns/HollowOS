@@ -3,8 +3,9 @@ import { addDays, buildAgenda, buildDateReminders } from './lifeModel.js';
 import { isHidden, modulesAgenda } from './registry.js';
 import { WATER_GOAL, dayItems } from './dayPlan.js';
 import { habitsOn } from './habits.js';
+import { isStandaloneTaskDoneToday } from './standaloneTasks.js';
 import { state, onStateSaved } from '../state.js';
-import { todayISO, toast } from '../utils.js';
+import { DAYS_PT, todayISO, toast } from '../utils.js';
 import { playSfx } from './sound.js';
 import {
   getCachedNotificationStatus,
@@ -268,6 +269,12 @@ function dailyReminders(src, cfg, iso, isToday) {
     const list = habitsOn(iso, src);
     const left = list.filter((h) => !h.done).length;
     if (list.length) add('habits', timeOr(cfg.habitsTime, REMINDER_DEFAULTS.habitsTime), 'Hábitos', isToday ? (left === 1 ? 'Falta 1 hábito hoje.' : `Faltam ${left} hábitos hoje.`) : 'Veja os hábitos de hoje.', !left);
+  }
+  if (cfg.datesEnabled) {
+    // Tarefa com hora: no dia dela ou nos dias em que se repete.
+    const weekday = DAYS_PT[(new Date(`${iso}T12:00:00`).getDay() + 6) % 7];
+    const falls = (t) => t.recurrence === 'daily' || (t.recurrence === 'weekdays' ? (t.days || []).includes(weekday) : t.recurrence === 'today' && t.onlyDate === iso && !t.done);
+    (src.standaloneTasks || []).filter((t) => t.time && falls(t)).forEach((t) => add(`task_${t.id}`, parseReminderTime(t.time), t.title, 'Está na hora.', isStandaloneTaskDoneToday(t, today)));
   }
   if (cfg.closeEnabled) {
     // O número só existe para hoje; nos próximos dias o texto é geral e ganha o número quando o app abrir.

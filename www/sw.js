@@ -115,7 +115,6 @@ const APP_SHELL = [
   './js/services/musicPlayer.js',
   './js/services/notifications.js',
   './js/services/permissions.js',
-  './js/services/recipePool.js',
   './js/services/session.js',
   './js/services/routineWidget.js',
   './js/services/sessionBuilders.js',

@@ -986,6 +986,7 @@ export function checkRollover() {
   state.lastDate = today;
   state.tracker.waterBlocks = 0;
   state.tracker.sleepHours = 0;
+  state.ui.lowBattery = false; // o Lite vale só no dia
 
   state.routines.forEach(routine => {
     routine.completedDate = null;

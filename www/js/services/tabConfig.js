@@ -86,9 +86,9 @@ export function openTabConfigModal(tabId, render = () => {}) {
             <div class="small bold">Ritmo Padrão de Foco</div>
             <div class="row-wrap mt-1">
               ${[
-                ['sprint', 'Sprint TDAH (15/5)'],
-                ['pomodoro', 'Pomodoro (25/5)'],
-                ['deep', 'Deep Work (45/10)'],
+                ['sprint', 'Curto (15 + 3 min)'],
+                ['pomodoro', 'Pomodoro (25 + 5 min)'],
+                ['deep', 'Longo (50 + 10 min)'],
                 ['free', 'Livre']
               ].map(([k, lbl]) => `
                 <button type="button" class="btn btn-xs ${mode === k ? 'btn-cyan' : 'btn-ghost'}" data-action="tcfg-study-mode" data-mode="${k}">${lbl}</button>
@@ -109,7 +109,7 @@ export function openTabConfigModal(tabId, render = () => {}) {
       `
         <div class="col">
           <div class="card between">
-            <div class="small bold">Limpar Inbox concluídos (${doneInbox})</div>
+            <div class="small bold">Limpar feitas da Caixa (${doneInbox})</div>
             <button type="button" class="btn btn-xs btn-ghost" data-action="tcfg-inbox-clear" ${!doneInbox ? 'disabled' : ''}>Limpar</button>
           </div>
         </div>

@@ -410,7 +410,7 @@ function getFabActions() {
   if (tab === '06') {
     if (state.ui.projectConfigOpen) return [];
     const items = [
-      { action: 'inbox-add', label: 'Tarefa para depois', ico: 'check', tone: 'accent' },
+      { action: 'inbox-add', label: 'Tarefa na Caixa', ico: 'check', tone: 'accent' },
       { action: 'prj-config-new', label: 'Novo projeto', ico: 'folder', tone: 'cyan' },
       { action: 'idea-add', label: 'Nova ideia', ico: 'sparkles', tone: 'amber' }
     ];

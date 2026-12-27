@@ -215,7 +215,7 @@ export function fmtMinutesHours(totalMinutes) {
 /* -------------------- FORMATAÇÃO -------------------- */
 export function money(value) {
   const amount = Number(value) || 0;
-  return `R$ ${amount.toFixed(2).replace('.', ',')}`;
+  return `R$ ${amount.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
 }
 
 /** Concordância simples: plural(1, 'ativo', 'ativos') -> "1 ativo" */

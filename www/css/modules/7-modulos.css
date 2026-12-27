@@ -162,7 +162,6 @@ details[id^="din-"] > summary .tiny { flex: 1; min-width: 0; text-align: right; 
 .sd-photo { display: block; width: 100%; max-height: 60vh; object-fit: contain; border-radius: var(--radius-md); background: var(--surface-1); }
 .sd-file { position: relative; }
 .sd-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
-.sd-quiet { width: 100%; min-height: 44px; margin-top: 4px; padding: 0; border: 0; border-top: 1px solid var(--border-subtle); background: none; color: var(--muted); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 
 /* ===== autocuidado ===== */
 .ac-row { display: flex; align-items: center; gap: 6px; padding: 5px 4px 5px 12px; }

@@ -53,7 +53,7 @@ www/
     │   ├── audioManager.js, musicPlayer.js, sound.js              # Efeitos e música
     │   ├── themes.js, wallpaper.js, swipe.js, touchFx.js, tabConfig.js
     │   ├── news.js (notícias por RSS), places.js (lugares, OpenStreetMap), lifeModel.js (agenda e contas de datas), weather.js, trackers.js
-    │   └── exercisePool.js, exerciseDemos.js, recipePool.js, sync.js
+    │   └── exercisePool.js, exerciseDemos.js, sync.js
     ├── morph.js            # Reconciliação de DOM: render() altera só o que mudou (exceto Treino e Cadernos)
     └── modules/            # Uma tela por arquivo: rotina, saude, noticias, dieta, estudos, treino, mente, diario, projetos, vida, contato, revisao (revisão semanal), dados (estatísticas e sequências), rotinaModais, dietaPlanner (Hoje, Semana e Pratos da dieta), vidaShell (cabeçalho e botões da Vida), vidaGestao (Agenda, Metas, Listas, Documentos), formKit (formulários), mod/ (um arquivo por seção da Vida, veja MODULOS.md)
 ```

@@ -127,3 +127,22 @@ test('item de módulo com tab leva à aba; sem tab, à página da Vida; sem open
   registerModules([{ id: 'est', label: 'Estudos', ico: 'book', today: () => [{ id: '1', title: 'Revisar', open: true, tab: '03' }] }]);
   assert.match(D.dayItems(today).find((i) => i.key === 'est_1').attrs, /data-action="switch-tab" data-tab="03"/);
 });
+
+test('tarefa com hora avisa no dia dela; feita, sem hora ou com Compromissos desligado não avisa', () => {
+  const t = (id, extra) => ({ id, title: id, recurrence: 'today', onlyDate: today, days: [], done: false, time: '15:00', ...extra });
+  state.standaloneTasks = [t('hoje'), t('depois', { onlyDate: addDays(today, 2) }), t('ontem', { onlyDate: addDays(today, -1) }), t('feita', { done: true }), t('semhora', { time: '' }), t('todo', { recurrence: 'daily', onlyDate: '', completedDate: today })];
+  const got = keys('task_').map((p) => p.title);
+  assert.deepEqual(got.filter((x) => x !== 'todo'), ['hoje', 'depois']);
+  assert.equal(got.filter((x) => x === 'todo').length, 6, 'a diária feita hoje volta a avisar amanhã');
+  assert.equal(keys('task_')[0].at.getHours(), 15);
+  state.notifications.datesEnabled = false;
+  assert.equal(keys('task_').length, 0);
+  state.standaloneTasks = [];
+});
+
+test('dinheiro com ponto de milhar volta igual ao ser lido', async () => {
+  const { money } = await import(appModule('js/utils.js'));
+  const { parseMoney } = await import(appModule('js/services/models/dinheiro.js'));
+  assert.deepEqual([4400, 1234567.8, 999.9, 0].map(money), ['R$ 4.400,00', 'R$ 1.234.567,80', 'R$ 999,90', 'R$ 0,00']);
+  assert.equal(parseMoney(money(1234567.8)), 1234567.8);
+});
