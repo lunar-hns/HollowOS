@@ -15,10 +15,13 @@ const go = (page, tab, sub) => page.evaluate(async ([t, s]) => {
 }, [tab, sub]);
 const casa = (page) => page.evaluate(async () => (await import('./js/state.js')).state.mods.casa);
 const dayCasa = (page) => page.evaluate(async () => (await import('./js/services/dayPlan.js')).dayItems().filter((i) => i.key.startsWith('casa_')));
+/** Só a despensa: sem cardápio nem itens extras da Dieta. */
+const noDiet = (page) => page.evaluate(async () => { Object.assign((await import('./js/state.js')).state.diet, { plan: {}, shoppingManual: [] }); });
 
 test('casa: tarefa, mercado, manutenção na tela inicial, garantia e desfazer', async () => {
   const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
   const { page, errors } = await openApp(ctx, server.url);
+  await noDiet(page);
   await go(page, '07', 'casa');
   assert.deepEqual(await dayCasa(page), []);
 
@@ -97,6 +100,7 @@ test('casa: modelo em um toque, 10 minutos e lista Mercado trazida sem duplicar'
 test('casa: tarefa e compra sem digitar', async () => {
   const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
   const { page, errors } = await openApp(ctx, server.url);
+  await noDiet(page);
   await go(page, '07', 'casa');
   await page.click('[data-action="casa-chore-add"]');
   await page.click('.vc-strip .btn:has-text("Limpar a geladeira")');

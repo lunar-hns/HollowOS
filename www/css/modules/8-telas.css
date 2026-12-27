@@ -249,6 +249,8 @@
 .kt-top .select { min-width: 0; text-overflow: ellipsis; }
 .kt-top .btn { min-height: 44px; }
 .kt-top .btn-icon { min-width: 44px; }
+/* Timer tocando não balança: o botão fica parado para a mão molhada acertar. */
+.kt-timer-card.ringing { animation: none; }
 .kt-ing-row { min-height: 48px; color: var(--text); font: inherit; text-align: left; }
 .kt-ing-row.done { text-decoration: none; }
 .kt-ing-row.done .small { text-decoration: line-through; }

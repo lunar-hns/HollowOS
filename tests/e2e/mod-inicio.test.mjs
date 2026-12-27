@@ -57,7 +57,7 @@ test('painel do dia: 4 por urgência, "Ver mais" abre ali mesmo, item com tab le
 
   await page.click('[data-action="day-left-open"]');
   const heads = await page.locator('.day-left-group').allTextContents();
-  assert.match(heads[0], /^Atrasados/);
+  assert.match(heads[0], /^Passou da hora/);
   assert.ok(heads.some((h) => h.startsWith('Casa')) && heads.some((h) => h.startsWith('Hábitos')), heads.join('|'));
   assert.ok(await fits(page));
   await page.locator('.day-left-row', { hasText: 'Revisar' }).click();

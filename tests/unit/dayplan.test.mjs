@@ -11,7 +11,7 @@ const H = await import(appModule('js/services/habits.js'));
 
 const today = todayISO();
 const finish = () => {
-  state.routines.forEach((r) => { r.completedDate = today; });
+  state.routines.forEach((r) => { r.completedDate = today; r.tasks.forEach((t) => { t.done = true; }); });
   state.standaloneTasks = [];
   state.healthGroups.forEach((g) => g.items.forEach((i) => { i.taken = true; }));
   state.diet.meals.forEach((m) => { m.done = true; });

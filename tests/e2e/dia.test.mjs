@@ -125,3 +125,94 @@ test('rotina: criar já abre os passos, um campo só, editar não perde o víncu
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('fechar o dia pela lista: cada toque tira o item, as tarefas passam para amanhã juntas e voltam no desfazer', async () => {
+  const { ctx, page, errors, get, draw } = await openWed();
+  await draw((s) => { s.standaloneTasks = ['a', 'b', 'c'].map((id) => ({ id, title: id, recurrence: id === 'c' ? 'daily' : 'once', days: [], onlyDate: '', time: '', done: false, completedDate: '' })); });
+  await page.click('[data-action="day-left-open"]');
+  const rows = () => page.locator('.day-left-row').count();
+  const start = await rows();
+  for (let i = 1; i <= 3; i++) {
+    await page.locator('.day-left-row[data-action="habit-toggle"]').first().click();
+    await page.waitForFunction((n) => document.querySelectorAll('.day-left-row').length === n, start - i);
+  }
+  await page.click('[data-action="tasks-later-all"]');
+  assert.equal(await rows(), start - 5);
+  assert.deepEqual(await get((s) => s.standaloneTasks.map((t) => t.onlyDate)), ['2026-06-11', '2026-06-11', ''], 'a que se repete não muda');
+  await page.locator('.toast-undo-btn').last().click();
+  assert.equal(await rows(), start - 3);
+  assert.deepEqual(await get((s) => s.standaloneTasks.map((t) => t.recurrence)), ['once', 'once', 'daily']);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('várias tarefas seguidas sem fechar a folha', async () => {
+  const { ctx, page, errors, get, draw } = await openWed();
+  await draw((s) => { s.standaloneTasks = []; });
+  await page.click('[data-action="home-area"][data-id="tarefas"]');
+  await page.click('.area-body [data-action="standalone-task-add"]');
+  await page.fill('#fst-title', 'banco amanhã 10h');
+  await page.click('#fst-more');
+  assert.match(await page.textContent('#fst-ok'), /Guardada: Banco · Amanhã 10:00/);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'fst-title');
+  await page.keyboard.type('ração');
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await get((s) => s.standaloneTasks.map((t) => [t.title, t.onlyDate, t.time])), [['ração', '', ''], ['Banco', '2026-06-11', '10:00']]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('Lite: fechar o essencial fecha a rotina; ao desligar, o que falta volta a aparecer e marcar mais não faz o dia cair', async () => {
+  const { ctx, page, errors, get, draw } = await openWed();
+  await draw((s) => {
+    const step = (id, essential) => ({ id, title: id, durationSec: 0, essential, done: false, syncType: '', syncTargetId: '', preTasks: [], subTasks: [] });
+    s.routines = [{ id: 'r', name: 'R', completedDate: null, tasks: [step('a', true), step('b', false), step('c', false)] }];
+    Object.assign(s.ui, { homeArea: 'rotinas', homeAreaDate: s.lastDate, activeRoutineId: 'r', hojeRoutineExpanded: true });
+  });
+  const tile = () => page.locator('.area-tile[data-id="rotinas"] .area-count').textContent();
+  const lite = () => page.click('.area-body [data-action="toggle-low-battery"]');
+  await lite();
+  await page.locator('.rt-row-steps .swipe-surface').first().click();
+  assert.equal(await tile(), 'feito');
+  await lite();
+  assert.equal(await tile(), '0/1');
+  assert.match(await page.textContent('.rt-row-name'), /1\/3/);
+  const score = async () => Number((await page.getAttribute('.gh-rings-wrap', 'aria-label')).match(/\d+/)[0]);
+  const before1 = await score();
+  await page.locator('.rt-row-steps .swipe-surface').nth(1).click();
+  assert.ok(await score() >= before1);
+  assert.equal(await get((s) => s.routines[0].completedDate), null);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('modo guiado: toque duplo, "Não fiz", pausa fora da conta e sessão de ontem não abre de manhã', async () => {
+  const { ctx, page, errors, get, draw } = await openWed();
+  await draw((s) => {
+    const step = (id) => ({ id, title: id, durationSec: 60, done: false, syncType: '', syncTargetId: '', preTasks: [], subTasks: [] });
+    s.routines = [{ id: 'r', name: 'R', breakSec: 30, completedDate: null, tasks: ['a', 'b', 'c'].map(step) }];
+    Object.assign(s.ui, { homeArea: 'rotinas', homeAreaDate: s.lastDate });
+  });
+  const done = () => get((s) => s.routines[0].tasks.map((t) => Number(t.done)).join(''));
+  const pill = async () => (await page.textContent('.zen-step-pill .bold')).trim();
+  await page.click('.rt-row-play');
+  assert.equal(await pill(), 'Passo 1 de 3');
+  await page.locator('.zen-done-btn').dblclick();
+  assert.equal(await pill(), 'Pausa');
+  await page.click('[data-action="session-prev"]');
+  await page.click('[data-action="session-undo"]');
+  assert.equal(await done(), '000');
+  await page.click('[data-action="session-stuck"]');
+  await page.click('[data-action="session-skip"]');
+  assert.equal(await pill(), 'Passo 2 de 3', 'pulou: sem pausa antes do próximo');
+  await page.click('.zen-done-btn');
+  await page.click('[data-action="session-close"]');
+  assert.equal(await done(), '010');
+  await page.click('.rt-row-play');
+  await ctx.clock.setSystemTime(new Date('2026-06-11T07:30:00'));
+  await page.reload();
+  await page.waitForSelector('.gh-rings-wrap');
+  assert.equal(await page.locator('#session-overlay').evaluate((el) => el.classList.contains('hidden')), true);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

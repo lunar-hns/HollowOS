@@ -108,7 +108,7 @@ test('manutenção, consumo e agenda', () => {
 
 test('hoje: vazio sem cadastro, no máximo 3 itens, compras só no dia do mercado, tarefa dos outros não conta', () => {
   S.state.mods = {};
-  S.state.diet.plan = {};
+  Object.assign(S.state.diet, { plan: {}, shoppingManual: [] });
   assert.deepEqual(casaModule.today(HOJE), []);
   S.state.mods.casa = {
     residents: [{ id: 'r', name: 'Ana' }],

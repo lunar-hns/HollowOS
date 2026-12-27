@@ -1283,6 +1283,7 @@ export function renderSessionOverlay() {
   const nextIdx = nextOpenIndex(session.idx);
   const nextStep = session.steps[nextIdx] || null;
   const isLastStep = !nextStep;
+  const nextReal = session.steps.find((s, i) => i >= nextIdx && isStep(s) && s.result !== 'done');
   const ratio = session.secTotal > 0 ? Math.max(0, Math.min(1, (session.secTotal - session.secLeft) / session.secTotal)) : 0;
   const timerPct = Math.round(ratio * 100);
   const ringOffset = RING_CIRCUMFERENCE * (1 - ratio);
@@ -1407,11 +1408,11 @@ export function renderSessionOverlay() {
       ${renderStepSpecificBody(step)}
       ${renderChecklistSection(realItem?.preTasks || [], realItem?.subTasks || [])}
 
-      ${nextStep ? `
+      ${nextReal ? `
         <button type="button" class="zen-next-pill" data-action="session-toggle-drawer" title="Ver próximos passos">
           <span class="tiny mono dim">PRÓXIMO</span>
-          <span class="small flex-1" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(nextStep.title)}</span>
-          ${nextStep.durationSec ? `<span class="tiny mono muted">${fmtTimer(nextStep.durationSec)}</span>` : ''}
+          <span class="small flex-1" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(nextReal.title)}</span>
+          ${nextReal.durationSec ? `<span class="tiny mono muted">${fmtTimer(nextReal.durationSec)}</span>` : ''}
         </button>
       ` : (session.steps.length > 1 ? '<div class="tiny mono dim" style="letter-spacing:0.08em">ÚLTIMO PASSO</div>' : '')}
 
