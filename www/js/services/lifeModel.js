@@ -1,4 +1,5 @@
 /** Vida: contas puras sobre datas (eventos, aniversários, documentos, contas). Sem DOM, testável. */
+import { isSampleBill } from './models/dinheiro.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const isIso = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
@@ -66,7 +67,7 @@ export function buildAgenda(src, today, days = 30, extra = []) {
   (v.people || []).forEach((p) => push(nextYearly(p.birthday, today), { kind: 'aniversario', id: p.id, sub: 'relacoes', title: `Aniversário de ${p.name}` }));
   (v.documents || []).forEach((d) => push(isIso(d.expires) ? d.expires : '', { kind: 'documento', id: d.id, sub: 'documentos', title: `${d.name} vence` }));
   (v.goals || []).forEach((g) => { if (!g.done && isIso(g.deadline)) push(g.deadline, { kind: 'meta', id: g.id, sub: 'metas', title: `Prazo: ${g.title}` }); });
-  (src.subs || []).filter((s) => s.using).forEach((s) => push(nextBill(s, today), { kind: 'conta', id: s.id, sub: 'dinheiro', title: s.name, amount: Number(s.price) || 0 }));
+  (src.subs || []).filter((s) => s.using && !isSampleBill(s)).forEach((s) => push(nextBill(s, today), { kind: 'conta', id: s.id, sub: 'dinheiro', title: s.name, amount: Number(s.price) || 0 }));
   // Tarefa marcada para outro dia; a de hoje já está na tela inicial.
   (src.standaloneTasks || []).filter((t) => isIso(t.onlyDate) && t.onlyDate > today)
     .forEach((t) => push(t.onlyDate, { time: t.time || '', kind: 'tarefa', id: t.id, tab: '01', sub: '', title: t.title }));

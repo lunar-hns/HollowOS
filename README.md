@@ -1,6 +1,6 @@
 <div align="center">
 
-# HOLLOWOS `v7.2`
+# HOLLOWOS `v7.3`
 
 **Sistema Operacional Pessoal Offline-First Anti-TDAH**
 

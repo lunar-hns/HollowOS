@@ -1,5 +1,6 @@
 import { state } from '../state.js';
 import { todayISO, nowHHMM } from '../utils.js';
+import { settleRoutine } from './sessionBuilders.js';
 
 /* -------------------- SINCRONIZAÇÃO BIDIRECIONAL -------------------- */
 export function findHealthItem(id) {
@@ -123,10 +124,8 @@ export function syncLabel(task) {
 /** Reflete de volta na rotina quando o item é marcado em Saúde, Radar ou Dieta. */
 export function reflectSyncToTasks(syncType, syncTargetId, isDone) {
   state.routines.forEach(routine => {
-    routine.tasks.forEach(task => {
-      if (task.syncType === syncType && task.syncTargetId === syncTargetId) {
-        task.done = isDone;
-      }
-    });
+    const linked = routine.tasks.filter(task => task.syncType === syncType && task.syncTargetId === syncTargetId);
+    linked.forEach(task => { task.done = isDone; });
+    if (linked.length) settleRoutine(routine);
   });
 }

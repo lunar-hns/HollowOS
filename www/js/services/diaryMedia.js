@@ -41,6 +41,7 @@ export async function saveDiaryMediaBlob(id, blob, meta = {}) {
     });
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('Sem espaço'));
   });
   if (urlCache.has(id)) {
     try { URL.revokeObjectURL(urlCache.get(id)); } catch (err) { logError('diaryMedia.js:46', err); }

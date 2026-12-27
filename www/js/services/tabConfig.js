@@ -1,5 +1,5 @@
 import { state, saveState } from '../state.js';
-import { esc, toast, dispatchAction } from '../utils.js';
+import { esc, toast, toastUndo, dispatchAction } from '../utils.js';
 import { openModal, closeModal } from '../ui.js';
 import { playSfx } from './sound.js';
 
@@ -132,8 +132,8 @@ export function openTabConfigModal(tabId, render = () => {}) {
             </div>
           </div>
           <div class="card between">
-            <div class="small bold">Conectar / Importar Estantes</div>
-            <button type="button" class="btn btn-xs btn-cyan" data-action="shelf-connect">Conectar</button>
+            <div class="small bold">Importar livros e filmes</div>
+            <button type="button" class="btn btn-xs btn-cyan" data-action="bib-import">Conectar</button>
           </div>
         </div>
       `,
@@ -184,10 +184,12 @@ const CLICK_ACTIONS = {
     toast('Ritmo padrão de estudos salvo!', 'emerald');
   },
   'tcfg-inbox-clear': (_, render) => {
-    state.inbox = (state.inbox || []).filter(i => !i.done);
+    const gone = (state.inbox || []).filter(i => i.done);
+    if (!gone.length) return;
+    state.inbox = state.inbox.filter(i => !i.done);
     saveState();
     render();
-    toast('Itens concluídos removidos!', 'emerald');
+    toastUndo('Tarefas feitas apagadas.', () => { state.inbox = [...state.inbox, ...gone]; saveState(); render(); });
   },
   'tcfg-save-city': (_, render) => {
     state.userCity = document.getElementById('tcfg-vida-city')?.value.trim() || '';

@@ -12,8 +12,7 @@ const REST_NOTIF_ID = 9003; // 9001 = sessão, 9002 = notificação fixa de sess
 export const restTimer = { sec: 0, endTime: 0, id: null };
 
 function updateRestDisplay() {
-  const valueEl = document.getElementById('rest-val');
-  if (valueEl) valueEl.textContent = fmtTimer(restTimer.sec);
+  document.querySelectorAll('#rest-val, [data-rest-val]').forEach((el) => { el.textContent = fmtTimer(restTimer.sec); });
 }
 
 function tickRest() {

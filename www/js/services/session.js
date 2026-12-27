@@ -1443,6 +1443,7 @@ export function renderSessionOverlay() {
         </div>
       ` : `
         <div class="zen-quick-timer-row">
+          ${step.kind === 'exercise' && step.demoItem?.restSec ? `<button type="button" class="btn btn-sm btn-cyan" data-action="rest-start" data-sec="${Number(step.demoItem.restSec)}">Descanso <span data-rest-val>${fmtTimer(step.demoItem.restSec)}</span></button>` : ''}
           <button type="button" class="btn btn-xs btn-ghost" data-action="session-timer-delta" data-delta="60">+ Cronometrar 1m</button>
           <button type="button" class="btn btn-xs btn-ghost" data-action="session-timer-delta" data-delta="300">+ 5m</button>
         </div>
@@ -1767,7 +1768,12 @@ const CLICK_ACTIONS = {
       realItem.done = true;
       if (session.mode === 'routine') applyTaskSync(realItem, true);
     }
-    if (curStep?.kind === 'exercise') repeatLastLoad(state.workout, curStep.demoItem || curStep, todayISO());
+    if (curStep?.kind === 'exercise') {
+      const d = todayISO();
+      const done = state.tracker.workoutExDone || (state.tracker.workoutExDone = {});
+      (done[d] || (done[d] = {}))[curStep.id] = true;
+      repeatLastLoad(state.workout, curStep.demoItem || curStep, d);
+    }
     if (curStep?.kind === 'news-briefing') {
       state.news = state.news || {};
       state.news.lastReadDate = todayISO();
