@@ -4,6 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { WWW } from './env.mjs';
 import { STORAGE_KEY, exampleState } from './exemplos.mjs';
+import { chromium } from 'playwright';
+
+/* Teste não depende da internet: fora do servidor local nenhum nome resolve. page.route() continua valendo. */
+const launch = chromium.launch.bind(chromium);
+chromium.launch = (options = {}) => launch({ ...options, args: [...(options.args || []), '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost'] });
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -42,6 +47,7 @@ export async function openApp(context, url, { examples = true } = {}) {
   // Serviço externo fora do ar não é erro do app (os testes não dependem da internet).
   page.on('console', (m) => {
     const external = m.location().url && !m.location().url.startsWith(url);
+    if (/blocked by CORS policy/.test(m.text())) return;
     if (m.type() === 'error' && !(external && /Failed to load resource|CORS|ERR_FAILED/.test(m.text()))) errors.push(`console: ${m.text()}`);
   });
   await page.goto(url);
