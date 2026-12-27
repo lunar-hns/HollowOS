@@ -265,10 +265,41 @@ function hexToRgb(hex) {
   return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
 }
 
-function contrastFg(hex) {
+/** Luminância relativa e contraste entre duas cores (WCAG). */
+function luminance(hex) {
   const { r, g, b } = hexToRgb(hex);
-  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return lum > 0.56 ? '#0a0a0c' : '#ffffff';
+  const f = (v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+}
+export function contrast(a, b) {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+function mixHex(a, b, k) {
+  const [x, y] = [hexToRgb(a), hexToRgb(b)];
+  return `#${['r', 'g', 'b'].map((c) => Math.round(x[c] + (y[c] - x[c]) * k).toString(16).padStart(2, '0')).join('')}`;
+}
+/** A mesma cor, só o quanto for preciso mais perto de `toward`, até dar para ler em todos os fundos. */
+export function readableOn(hex, backgrounds, toward, min = 4.6) {
+  for (let k = 0; k < 1; k += 0.05) {
+    const c = mixHex(hex, toward, k);
+    if (backgrounds.every((bg) => contrast(c, bg) >= min)) return c;
+  }
+  return toward;
+}
+/** Preto ou branco sobre a cor: o que se lê melhor. */
+function contrastFg(hex) {
+  return contrast('#0a0a0c', hex) >= contrast('#ffffff', hex) ? '#0a0a0c' : '#ffffff';
+}
+
+/**
+ * Tema criado pela pessoa: as cores que ela escolheu ficam como estão. Só o que o app deduz
+ * (textos apagados e a letra sobre o destaque) é ajustado para dar para ler.
+ */
+export function withReadableText(theme) {
+  const backs = [theme.bg, theme.panel || theme.card, theme.card, theme.cardHi || theme.card];
+  const fg = theme.primaryFg && contrast(theme.primaryFg, theme.primary) >= 4.5 ? theme.primaryFg : contrastFg(theme.primary);
+  return { ...theme, muted: readableOn(theme.muted || theme.text, backs, theme.text), dim: readableOn(theme.dim || theme.muted || theme.text, backs, theme.text), primaryFg: fg };
 }
 
 export function getAllThemes() {
@@ -299,8 +330,9 @@ export function getActiveTheme() {
 export function applyThemePreferences() {
   bindSystemSchemeListener();
   const root = document.documentElement;
-  const theme = getActiveTheme();
-  const isCustom = !BUILTIN_THEMES.some(b => b.id === theme.id);
+  const chosen = getActiveTheme();
+  const isCustom = !BUILTIN_THEMES.some(b => b.id === chosen.id);
+  const theme = isCustom ? withReadableText(chosen) : chosen;
   const rgb = hexToRgb(theme.primary);
   const bgRgb = hexToRgb(theme.bg);
   const panelRgb = hexToRgb(theme.panel || theme.card);
@@ -419,7 +451,7 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
           <div class="ct-preview-panel" id="ct-prev-panel" style="background:${esc(base.panel || base.card)};border-color:${esc(base.border || '#2a2e38')}">
             <div class="between">
               <div class="col" style="gap:2px">
-                <span class="tiny mono" style="opacity:0.65">PREVIEW AO VIVO</span>
+                <span class="tiny mono" style="opacity:0.65">COMO VAI FICAR</span>
                 <strong class="small" id="ct-prev-title">${esc(editingTheme ? editingTheme.name : 'Meu Tema')}</strong>
               </div>
               <span class="ct-prev-btn" id="ct-prev-btn" style="background:${esc(base.primary)};color:${esc(contrastFg(base.primary))}">Iniciar</span>
@@ -427,8 +459,11 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
             <div class="ct-prev-bar" style="background:${esc(base.card)}">
               <i id="ct-prev-fill" style="width:68%;background:${esc(base.primary)}"></i>
             </div>
+            <div class="tone-demo" aria-hidden="true">${['amber', 'lime', 'emerald', 'rose', 'orange', 'sky', 'violet', 'pink'].map((t) => `<i data-tone="${t}"></i>`).join('')}</div>
           </div>
         </div>
+
+        <button type="button" class="btn btn-sm hidden" id="ct-fix">Destaque difícil de ler aqui. Ajustar</button>
 
         <div class="field mb-0">
           <label class="label">Nome</label>
@@ -437,7 +472,7 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
 
         <!-- Paletas prontas 1 clique -->
         <div class="col" style="gap:6px">
-          <div class="label mb-0">Paletas prontas (1 toque)</div>
+          <div class="label mb-0">Paletas prontas</div>
           <div class="notes-tags-strip">
             ${QUICK_PALETTES.map((pal, i) => `
               <button type="button" class="notes-tag-pill" data-ct-pal="${i}" style="display:inline-flex;align-items:center;gap:6px">
@@ -480,13 +515,6 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
         <details>
           <summary class="tiny mono muted" style="cursor:pointer;padding:4px 0">Ajuste fino de cores</summary>
           <div class="col mt-2" style="gap:8px">
-            <div class="field mb-0">
-              <label class="label">Polaridade</label>
-              <select class="select" id="ct-mode">
-                <option value="dark" ${base.mode !== 'light' ? 'selected' : ''}>Escuro</option>
-                <option value="light" ${base.mode === 'light' ? 'selected' : ''}>Claro</option>
-              </select>
-            </div>
             <div class="grid-3">
               <div class="field mb-0"><label class="label">Fundo</label><input class="input" type="color" id="ct-bg" value="${esc(base.bg || '#08090b')}" style="height:36px;padding:2px"></div>
               <div class="field mb-0"><label class="label">Painel</label><input class="input" type="color" id="ct-panel" value="${esc(base.panel || base.card || '#101216')}" style="height:36px;padding:2px"></div>
@@ -502,7 +530,7 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
     `,
     `
       <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
-      <button type="button" class="btn btn-primary" id="ct-save">Salvar Tema</button>
+      <button type="button" class="btn btn-primary" id="ct-save">Salvar</button>
     `,
     {
       noAutoFocus: true,
@@ -513,14 +541,14 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
   );
 
   const readDraft = () => {
-    const mode = document.getElementById('ct-mode').value;
     const bg = document.getElementById('ct-bg').value;
     const panel = document.getElementById('ct-panel').value;
     const card = document.getElementById('ct-card').value;
     const primary = document.getElementById('ct-pri').value;
     const text = document.getElementById('ct-txt').value;
     const border = document.getElementById('ct-brd').value;
-    return {
+    const mode = luminance(bg) > 0.3 ? 'light' : 'dark'; // claro ou escuro: o próprio fundo diz
+    return withReadableText({
       name: document.getElementById('ct-name').value.trim() || 'Meu Tema',
       tagline: mode === 'light' ? 'Claro · Custom' : 'Escuro · Custom',
       mode,
@@ -536,7 +564,7 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
       dim: mode === 'light' ? '#857e72' : '#666e7d',
       primary,
       primaryFg: contrastFg(primary)
-    };
+    });
   };
 
   const previewLive = () => {
@@ -546,11 +574,15 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
     const bgRgb = hexToRgb(draft.bg);
     const panelRgb = hexToRgb(draft.panel);
     const cardRgb = hexToRgb(draft.card);
+    document.getElementById('ct-fix').classList.toggle('hidden', contrast(draft.primary, draft.card) >= 3);
 
     root.setAttribute('data-mode', draft.mode);
     root.style.setProperty('--surface-0', draft.bg);
     root.style.setProperty('--surface-1', draft.panel);
     root.style.setProperty('--surface-2', draft.card);
+    root.style.setProperty('--surface-3', draft.cardHi);
+    root.style.setProperty('--muted', draft.muted);
+    root.style.setProperty('--dim', draft.dim);
     root.style.setProperty('--surface-0-rgb', `${bgRgb.r}, ${bgRgb.g}, ${bgRgb.b}`);
     root.style.setProperty('--surface-1-rgb', `${panelRgb.r}, ${panelRgb.g}, ${panelRgb.b}`);
     root.style.setProperty('--surface-2-rgb', `${cardRgb.r}, ${cardRgb.g}, ${cardRgb.b}`);
@@ -579,7 +611,6 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
     btn.onclick = () => {
       const pal = QUICK_PALETTES[Number(btn.dataset.ctPal)];
       if (!pal) return;
-      document.getElementById('ct-mode').value = pal.mode;
       document.getElementById('ct-bg').value = pal.bg;
       document.getElementById('ct-panel').value = pal.panel;
       document.getElementById('ct-card').value = pal.card;
@@ -607,7 +638,6 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
     btn.onclick = () => {
       const sf = PRESET_SURFACES[Number(btn.dataset.ctSurface)];
       if (!sf) return;
-      document.getElementById('ct-mode').value = sf.mode;
       document.getElementById('ct-bg').value = sf.bg;
       document.getElementById('ct-panel').value = sf.panel;
       document.getElementById('ct-card').value = sf.card;
@@ -616,6 +646,14 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
       previewLive();
     };
   });
+
+  document.getElementById('ct-fix').onclick = () => {
+    const d = readDraft();
+    const hex = readableOn(d.primary, [d.panel, d.card], d.text);
+    document.getElementById('ct-pri').value = hex;
+    document.getElementById('ct-pri-hex').value = hex;
+    previewLive();
+  };
 
   const priInp = document.getElementById('ct-pri');
   const hexInp = document.getElementById('ct-pri-hex');
@@ -635,7 +673,7 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
     });
   }
 
-  ['ct-name', 'ct-bg', 'ct-panel', 'ct-card', 'ct-txt', 'ct-brd', 'ct-mode'].forEach(id => {
+  ['ct-name', 'ct-bg', 'ct-panel', 'ct-card', 'ct-txt', 'ct-brd'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.addEventListener('input', previewLive);
   });

@@ -211,6 +211,7 @@
 .zen-finish-acts .btn { min-height: 48px; }
 .slp-chips { display: grid; grid-template-columns: repeat(4, 1fr); }
 .slp-chips .fill-chip { justify-content: center; min-height: 52px; font-size: 15px; }
+.rt-row-steps .list-row-title { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .rt-name { flex: 1; min-width: 0; font-weight: 600; }
 .rt-quick { display: flex; gap: 8px; }
 .rt-quick .input { flex: 1; min-width: 0; }
@@ -316,6 +317,15 @@
 @keyframes hollowSheetDown { from { transform: translate3d(0, var(--sheet-from, 0), 0); } to { transform: translate3d(0, 100%, 0); } }
 :root[data-animations="on"] :is(.modal-backdrop, .picker-backdrop, .fab-backdrop, .fab-menu) { transition: opacity 0.16s ease-in, display 0.16s allow-discrete; }
 :is(.modal-backdrop, .picker-backdrop, .fab-backdrop, .fab-menu).hidden { opacity: 0; pointer-events: none; }
+/* Configurações */
+a.btn { text-decoration: none; }
+.cfg-seg { display: flex; flex-direction: column; gap: 7px; }
+.cfg-seg .tone-demo { margin: 0; }
+.cfg-seg .seg-option { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 6px 4px; font-size: 11px; letter-spacing: 0; text-transform: none; }
+.cfg-seg .geom-preview { width: 16px; height: 12px; border-width: 1.5px; border-color: currentColor; background: none; flex-shrink: 0; }
+#modal-body > .col > .settings-section.vida-details { padding-block: 4px; }
+#modal-body > .col > .settings-section.vida-details[open] { padding-bottom: 12px; }
+#modal-body > .col > .card.vida-details { padding-block: 2px; }
 @starting-style { :root[data-animations="on"] :is(.modal-backdrop, .picker-backdrop) { opacity: 0; } }
 @media (max-width: 720px) {
   :root[data-animations="on"] :is(.modal-backdrop.hidden > .modal-box, .picker-backdrop.hidden > .picker-sheet) { animation: hollowSheetDown 0.18s ease-in both; }

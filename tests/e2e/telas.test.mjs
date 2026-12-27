@@ -127,6 +127,10 @@ test('preencher: "99.90" não vira 9990, dia 40 vira 31, plano e frase trocados 
   assert.equal(await phrase(), 'Minha');
   await page.locator('.toast-undo-btn').last().click();
   assert.equal(await phrase(), f);
+  await one('habitos'); await page.click('[data-action="fill-none"]');
+  assert.ok(await st(page, (s) => s.ui.hiddenMods.includes('bemestar')));
+  await page.locator('.toast-undo-btn').last().click();
+  assert.ok(!(await st(page, (s) => s.ui.hiddenMods.includes('bemestar'))), 'esconder por engano tem volta');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

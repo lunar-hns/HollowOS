@@ -30,6 +30,8 @@ import {
   toast,
   toastUndo,
   safeCopy,
+  NAV_GROUPS,
+  getOrderedNavGroups,
   dispatchAction,
   compressImageFileToDataUrl,
   stripProtoPollution
@@ -65,7 +67,7 @@ import {
   playSfx
 } from './sound.js';
 import { audioManager, MUSIC_TRACKS } from './audioManager.js';
-import { isNativeAndroid } from './permissions.js';
+import { haptic, isNativeAndroid } from './permissions.js';
 import { stopMusic } from './musicPlayer.js';
 import { detectCurrentCity } from './weather.js';
 import { icon } from '../icons.js';
@@ -94,7 +96,12 @@ const GITHUB_URL = 'https://github.com/lunar-hns/HollowOS';
 
 let lastRenderFn = () => {};
 let remRoutinesOpen = false; // a tela é redesenhada a cada toque: guarda se os horários estavam abertos
-let sfxEventsOpen = false;
+const cfgOpen = new Set(); // blocos abertos (data-cfg-open)
+
+/** A pessoa mudou a ordem das abas de baixo? */
+const navReordered = () => getOrderedNavGroups(state.ui.navGroupOrder).some((g, i) => g.id !== NAV_GROUPS[i].id);
+
+const switchBtn = (action, on, extra = '') => `<button type="button" class="btn btn-xs ${on ? 'btn-cyan' : 'btn-ghost'}" data-action="${action}" aria-pressed="${on}" ${extra}>${on ? 'Ligado' : 'Desligado'}</button>`;
 
 /* -------------------- RENDER DAS ABAS DE CONFIGURAÇÕES -------------------- */
 function renderSettingsPerfilTab() {
@@ -109,7 +116,7 @@ function renderSettingsPerfilTab() {
             : `<span class="user-avatar-lg user-avatar-initials">${esc(initials)}</span>`
           }
           <div class="col flex-1" style="gap:6px">
-            <div class="small bold">Avatar</div>
+            <div class="small bold">Foto</div>
             <div class="row-wrap">
               <label class="btn btn-xs btn-cyan" style="cursor:pointer">
                 Escolher
@@ -120,34 +127,28 @@ function renderSettingsPerfilTab() {
           </div>
         </div>
 
-        <div class="grid-2 mt-2">
-          <div class="field mb-0">
-            <label class="label">Nome / Apelido</label>
-            <input class="input" id="cfg-prof-name" value="${esc(p.name || '')}" placeholder="Como quer ser chamado(a)">
-          </div>
-          <div class="field mb-0">
-            <label class="label">Sua Cidade</label>
-            <div class="row" style="gap:5px">
-              <input class="input flex-1" id="cfg-city" value="${esc(state.userCity || '')}" placeholder="Ex: São Paulo, SP">
-              <button type="button" class="btn btn-icon" data-action="cfg-detect-city" aria-label="Detectar localização" title="Detectar pelo GPS">${icon('mapPin', 14)}</button>
-            </div>
-          </div>
+        <div class="field mb-0 mt-2">
+          <label class="label" for="cfg-prof-name">Nome ou apelido</label>
+          <input class="input" id="cfg-prof-name" value="${esc(p.name || '')}" placeholder="Como quer ser chamado" maxlength="40" data-action="cfg-profile">
         </div>
         <div class="field mb-0">
-          <label class="label">Foco da semana (opcional)</label>
-          <input class="input" id="cfg-prof-focus" value="${esc(p.focus || '')}" placeholder="Ex: Consistência nos treinos e estudos">
-        </div>
-        <div class="row-wrap mt-1">
-          <button type="button" class="btn btn-sm btn-primary" data-action="cfg-save-profile">Salvar</button>
+          <label class="label" for="cfg-city">Cidade (clima e feriados)</label>
+          <div class="row" style="gap:5px">
+            <input class="input flex-1" id="cfg-city" value="${esc(state.userCity || '')}" placeholder="Ex: São Paulo, SP" data-action="cfg-profile">
+            <button type="button" class="btn btn-icon" data-action="cfg-detect-city" aria-label="Detectar pelo GPS">${icon('mapPin', 14)}</button>
+          </div>
         </div>
       </div>
 
       <div class="card col">
         <div class="between">
-          <div class="small bold">Cronômetro automático</div>
-          <button type="button" class="btn btn-xs ${state.ui.autoTimer ? 'btn-cyan' : 'btn-ghost'}" data-action="cfg-toggle-autotimer">${state.ui.autoTimer ? 'Ligado' : 'Desligado'}</button>
+          <div>
+            <div class="small bold">Cronômetro automático</div>
+            <div class="tiny muted">O tempo já começa a contar em cada passo</div>
+          </div>
+          ${switchBtn('cfg-toggle-autotimer', !!state.ui.autoTimer, 'aria-label="Cronômetro automático"')}
         </div>
-        ${(Array.isArray(state.ui.navGroupOrder) && state.ui.navGroupOrder.length > 0) || (Array.isArray(state.ui.navOrder) && state.ui.navOrder.length > 0) ? `
+        ${navReordered() ? `
           <div class="between">
             <div class="small bold">Ordem das abas</div>
             <button type="button" class="btn btn-xs btn-ghost" data-action="cfg-reset-nav">Restaurar</button>
@@ -166,62 +167,37 @@ function renderSettingsSobreTab() {
           <span class="badge badge-cyan">HOLLOWOS v${esc(APP_VERSION)}</span>
           <span class="tiny mono muted">Funciona sem internet</span>
         </div>
-        <p class="small">
-          Sistema pessoal gratuito, privado (seus dados ficam no seu aparelho ou no seu Google Drive) e desenhado para mentes que precisam de clareza visual. Encontrou um bug ou tem uma ideia? Fale comigo!
-        </p>
+        <p class="small">Gratuito, sem conta, sem anúncios e sem rastreamento. Seus dados ficam no aparelho ou no seu Google Drive.</p>
       </div>
 
       <div class="card col">
-        <div class="small bold">${icon('mail', 14)} Contato direto (erros e sugestões)</div>
-        <div class="between" style="flex-wrap:wrap;gap:8px">
-          <code class="small primary">${CONTACT_EMAIL}</code>
-          <div class="row" style="gap:6px">
-            <button type="button" class="btn btn-xs btn-ghost" data-action="contact-copy-email">Copiar e-mail</button>
-            <a class="btn btn-xs btn-cyan" href="mailto:${CONTACT_EMAIL}?subject=HollowOS%20-%20Feedback%20ou%20Bug">Enviar e-mail ↗</a>
-          </div>
+        <div class="small bold">Achou um erro ou tem uma ideia?</div>
+        <div class="row-wrap" style="gap:6px">
+          <a class="btn btn-sm btn-cyan" href="mailto:${CONTACT_EMAIL}?subject=HollowOS%20-%20Feedback%20ou%20Bug">${icon('mail', 14)} Enviar e-mail</a>
+          <button type="button" class="btn btn-sm btn-ghost" data-action="contact-copy-email">Copiar endereço</button>
         </div>
       </div>
 
-      <div class="grid-2">
-        <div class="card col">
-          <div class="small bold">${icon('globe', 14)} Conheça meu trabalho</div>
-          <a class="btn btn-xs btn-cyan mt-1" href="${SITE_URL}" target="_blank" rel="noopener noreferrer">hollowns.com ↗</a>
-        </div>
-
-        <div class="card col">
-          <div class="small bold">${icon('code', 14)} Código Aberto (GitHub)</div>
-          <div class="row-wrap mt-1">
-            <a class="btn btn-xs btn-ghost" href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">Código ↗</a>
-            <a class="btn btn-xs btn-ghost" href="${GITHUB_URL}/releases" target="_blank" rel="noopener noreferrer">APK ↗</a>
-            <a class="btn btn-xs btn-ghost" href="${GITHUB_URL}/issues" target="_blank" rel="noopener noreferrer">Relatar erro ↗</a>
-          </div>
+      <div class="card col">
+        <div class="row-wrap" style="gap:6px">
+          <a class="btn btn-sm btn-ghost" href="${SITE_URL}" target="_blank" rel="noopener noreferrer">${icon('globe', 14)} hollowns.com</a>
+          <a class="btn btn-sm btn-ghost" href="${GITHUB_URL}" target="_blank" rel="noopener noreferrer">${icon('code', 14)} Código aberto</a>
+          <a class="btn btn-sm btn-ghost" href="${GITHUB_URL}/releases" target="_blank" rel="noopener noreferrer">Versões</a>
+          <button type="button" class="btn btn-sm btn-ghost" data-action="open-privacy">${icon('shield', 14)} Privacidade</button>
         </div>
       </div>
 
       ${renderDonateCard()}
 
-      <div class="card between">
-        <div class="col" style="gap:2px">
-          <div class="small bold">${icon('shield', 14)} Privacidade</div>
-          <div class="tiny muted">Sem conta, sem anúncios e sem rastreamento. Seus dados ficam no aparelho.</div>
-        </div>
-        <button type="button" class="btn btn-xs btn-ghost" data-action="open-privacy">Ler a política</button>
-      </div>
-
-      <div class="card between" style="border-style:dashed;opacity:0.9">
-        <div class="small bold">${icon('heart', 14)} Apoiar o Projeto</div>
-        <span class="badge badge-amber">Em breve</span>
-      </div>
-
       <details class="card">
-        <summary class="tiny bold muted" style="cursor:pointer">APIs gratuitas & bibliotecas usadas</summary>
+        <summary class="tiny bold muted" style="cursor:pointer">Serviços gratuitos usados</summary>
         <div class="col mt-2 tiny muted" style="gap:4px">
-          <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">• Open-Meteo — Clima ao vivo e previsão detalhada (sem chave) ↗</a>
-          <a href="https://brasilapi.com.br/" target="_blank" rel="noopener noreferrer">• BrasilAPI & Wikipedia — Feriados e Hoje na História (sem chave) ↗</a>
-          <a href="https://nominatim.openstreetmap.org/" target="_blank" rel="noopener noreferrer">• OpenStreetMap / Nominatim — Busca real de lugares ↗</a>
-          <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener noreferrer">• ExerciseDB & Free Exercise DB — GIFs de exercícios ↗</a>
-          <a href="https://anilist.co/" target="_blank" rel="noopener noreferrer">• AniList / OpenLibrary / TVMaze / iTunes — Capas reais ↗</a>
-          <a href="https://capacitorjs.com/" target="_blank" rel="noopener noreferrer">• Capacitor 8 — Empacotamento PWA + Android APK ↗</a>
+          <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo: Clima ao vivo e previsão detalhada</a>
+          <a href="https://brasilapi.com.br/" target="_blank" rel="noopener noreferrer">BrasilAPI & Wikipedia: Feriados e Hoje na História</a>
+          <a href="https://nominatim.openstreetmap.org/" target="_blank" rel="noopener noreferrer">OpenStreetMap / Nominatim: Busca real de lugares</a>
+          <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener noreferrer">ExerciseDB & Free Exercise DB: GIFs de exercícios</a>
+          <a href="https://anilist.co/" target="_blank" rel="noopener noreferrer">AniList / OpenLibrary / TVMaze / iTunes: Capas reais</a>
+          <a href="https://capacitorjs.com/" target="_blank" rel="noopener noreferrer">Capacitor 8: Empacotamento PWA + Android APK</a>
         </div>
       </details>
 
@@ -251,7 +227,7 @@ function renderErrorLogCard() {
             <button type="button" class="btn btn-xs btn-ghost" data-action="errlog-copy">Copiar</button>
             <button type="button" class="btn btn-xs btn-ghost" data-action="errlog-clear">Limpar</button>
           </div>
-        ` : '<div class="tiny muted">Nenhum erro registrado. 🎉</div>'}
+        ` : '<div class="tiny muted">Nenhum erro registrado.</div>'}
       </div>
     </details>
   `;
@@ -282,6 +258,14 @@ function renderSettingsAparenciaTab() {
   const geomPreviewRadii = { sharp: '0px', balanced: '5px', rounded: '12px' };
 
   /** Amostra: fundo do tema, um cartão e a cor de destaque. Um toque aplica. */
+  const segRow = (label, action, key, options, current, extra = '') => `
+    <div class="cfg-seg">
+      <div class="between"><span class="small bold">${label}</span>${extra}</div>
+      <div class="seg-control" style="grid-template-columns:repeat(${options.length},minmax(0,1fr))" role="group" aria-label="${label}">
+        ${options.map(([id, html]) => `<button type="button" class="seg-option ${current === id ? 'active' : ''}" data-action="${action}" data-${key}="${id}" aria-pressed="${current === id}">${html}</button>`).join('')}
+      </div>
+    </div>`;
+
   const renderThemeCard = (thm, selectedId, actionName) => {
     const active = selectedId === thm.id;
     return `
@@ -334,47 +318,12 @@ function renderSettingsAparenciaTab() {
         </div>
       </div>
 
-      <!-- CANTOS / GEOMETRIA -->
+      <!-- CORES, CANTOS E SUPERFÍCIE -->
       <div class="settings-section col">
-        <div class="small bold">Cantos</div>
-        <div class="geom-grid" role="radiogroup" aria-label="Estilo de cantos">
-          ${GEOMETRY_MODES.map(g => {
-            const active = geometry === g.id;
-            return `
-              <button type="button" class="geom-card ${active ? 'active' : ''}" data-action="ui-geometry" data-geom="${g.id}" aria-pressed="${active}">
-                <span class="geom-preview" style="border-radius:${geomPreviewRadii[g.id]}" aria-hidden="true"></span>
-                <span class="tiny bold">${g.label}</span>
-              </button>
-            `;
-          }).join('')}
-        </div>
-      </div>
-
-      <!-- CORES POR ASSUNTO -->
-      <div class="settings-section col">
-        <div class="small bold">Cores por assunto</div>
-        <div class="seg-control" role="radiogroup" aria-label="Cores por assunto">
-          ${[['suaves', 'Suaves'], ['tema', 'Só o tema'], ['vivas', 'Vivas']].map(([id, label]) => {
-            const active = (state.ui.tones || 'suaves') === id;
-            return `<button type="button" class="seg-option ${active ? 'active' : ''}" data-action="ui-tones" data-id="${id}" aria-pressed="${active}"><span class="bold">${label}</span></button>`;
-          }).join('')}
-        </div>
-        <div class="tone-demo" aria-hidden="true">${['amber', 'lime', 'emerald', 'rose', 'orange', 'sky', 'violet', 'pink'].map((t) => `<i data-tone="${t}"></i>`).join('')}</div>
-      </div>
-
-      <!-- SUPERFÍCIE -->
-      <div class="settings-section col">
-        <div class="small bold">Superfície</div>
-        <div class="seg-control" role="radiogroup" aria-label="Modo de superfície">
-          ${SURFACE_MODES.map(s => {
-            const active = surface === s.id;
-            return `
-              <button type="button" class="seg-option ${active ? 'active' : ''}" data-action="ui-surface" data-surface="${s.id}" aria-pressed="${active}">
-                <span class="bold">${s.label}</span>
-              </button>
-            `;
-          }).join('')}
-        </div>
+        ${segRow('Cores por assunto', 'ui-tones', 'id', [['suaves', 'Suaves'], ['tema', 'Só o tema'], ['vivas', 'Vivas']], state.ui.tones || 'suaves',
+          `<span class="tone-demo" aria-hidden="true">${['amber', 'lime', 'emerald', 'rose', 'orange', 'sky', 'violet', 'pink'].map((t) => `<i data-tone="${t}"></i>`).join('')}</span>`)}
+        ${segRow('Cantos', 'ui-geometry', 'geom', GEOMETRY_MODES.map(g => [g.id, `<span class="geom-preview" style="border-radius:${geomPreviewRadii[g.id]}" aria-hidden="true"></span>${g.label}`]), geometry)}
+        ${segRow('Superfície', 'ui-surface', 'surface', SURFACE_MODES.map(m => [m.id, m.label]), surface)}
 
         ${surface === 'glass' ? `
           <div class="col glass-controls-box">
@@ -403,9 +352,9 @@ function renderSettingsAparenciaTab() {
       </div>
 
       <!-- FUNDO / WALLPAPER -->
-      <div class="settings-section col">
-        <div class="small bold">Fundo</div>
-
+      <details class="settings-section vida-details" data-cfg-open="fundo" ${cfgOpen.has('fundo') ? 'open' : ''}>
+        <summary><span class="bold">Fundo</span><span class="tiny muted">${esc(WALLPAPER_MODES.find(m => m.id === wp.mode)?.label || '')}</span></summary>
+        <div class="col">
         <div class="seg-scroll" role="tablist" aria-label="Tipo de fundo">
           ${WALLPAPER_MODES.map(m => `
             <button type="button" class="seg-chip ${wp.mode === m.id ? 'active' : ''}" data-action="wp-mode" data-mode="${m.id}" aria-pressed="${wp.mode === m.id}">${m.label}</button>
@@ -457,15 +406,7 @@ function renderSettingsAparenciaTab() {
           </div>
         ` : ''}
 
-        <div class="between mt-1" style="padding-top:10px;border-top:1px solid var(--border-subtle)">
-          <span class="tiny muted">Animações</span>
-          <button type="button" class="btn btn-xs ${animationsOn ? 'btn-cyan' : 'btn-ghost'}" data-action="theme-animations" aria-pressed="${animationsOn}">${animationsOn ? 'Ligado' : 'Desligado'}</button>
-        </div>
-      </div>
-
-      <!-- SESSÃO -->
-      <div class="settings-section col">
-        <div class="small bold">Sessão</div>
+        <div class="small bold mt-1">Durante a rotina e o foco</div>
         <div class="seg-scroll">
           ${[
             ['aurora', 'Aurora'],
@@ -485,6 +426,12 @@ function renderSettingsAparenciaTab() {
             ${state.ui.sessionBg?.imageUrl ? `<span class="tiny primary">✓ Salva</span>` : `<span class="tiny dim">Sem foto</span>`}
           </div>
         ` : ''}
+      </div>
+      </details>
+
+      <div class="settings-section between">
+        <span class="small bold">Animações</span>
+        ${switchBtn('theme-animations', animationsOn, 'aria-label="Animações"')}
       </div>
     </div>
   `;
@@ -509,19 +456,23 @@ function renderSettingsSomTab() {
           <button type="button" class="btn btn-xs btn-ghost" data-action="sfx-test">▶ Testar</button>
         </div>
         <input type="range" class="range-input" min="5" max="100" value="${sfxVolPct}" data-action="sfx-volume" aria-label="Volume dos efeitos sonoros">
+        <div class="between" style="padding-top:8px;border-top:1px solid var(--border-subtle)">
+          <span class="small bold">Vibração</span>
+          ${switchBtn('cfg-haptics', state.ui.permissions?.haptics !== false, 'aria-label="Vibração"')}
+        </div>
       </div>
 
       <!-- CONTROLE INDEPENDENTE: MÚSICA & AMBIENTE -->
       <div class="settings-section col">
         <div class="between">
-          <div class="small bold">Música & Ambiente</div>
+          <div class="small bold">Música e ambiente</div>
           <div class="row" style="gap:6px">
             <button type="button" class="btn btn-xs ${musicOn ? 'btn-cyan' : 'btn-ghost'}" data-action="music-cfg-toggle" aria-pressed="${musicOn}">${musicOn ? 'Ativo' : 'Mudo'}</button>
             <button type="button" class="btn btn-xs btn-primary" data-action="open-music-modal">Tocar ▶</button>
           </div>
         </div>
         <div class="between">
-          <span class="tiny muted">Volume Música: <strong id="cfg-music-vol-lbl">${musicVolPct}%</strong></span>
+          <span class="tiny muted">Volume da música: <strong id="cfg-music-vol-lbl">${musicVolPct}%</strong></span>
         </div>
         <input type="range" class="range-input" min="2" max="100" value="${musicVolPct}" data-action="music-cfg-volume" aria-label="Volume da música e ambiente">
         ${offlineMusicSupported() ? `
@@ -532,7 +483,7 @@ function renderSettingsSomTab() {
       </div>
 
       <!-- PERSONALIZAR CADA EVENTO COM ARQUIVO PRÓPRIO -->
-      <details class="settings-section vida-details" data-sfx-events ${sfxEventsOpen ? 'open' : ''}>
+      <details class="settings-section vida-details" data-cfg-open="sons" ${cfgOpen.has('sons') ? 'open' : ''}>
         <summary><span class="bold">Trocar o som de cada ação</span></summary>
         <div class="list-stack">
           ${SFX_EVENTS.map(ev => {
@@ -662,7 +613,7 @@ function renderSettingsNotificacoesTab() {
         </div>
       </div>
 
-      ${renderRoutineWidgetSection()}
+      ${widgetSupported() ? renderRoutineWidgetSection() : ''}
 
       <div class="settings-section between">
         <span class="small">Permissões do aparelho</span>
@@ -693,7 +644,7 @@ function renderDriveCard() {
           <span class="sync-ico">${icon('refresh', 18)}</span>
           <div class="col" style="gap:3px">
             <div class="small bold">Sincronizar com o Google Drive</div>
-            <div class="tiny muted">Seus dados ficam salvos na sua conta Google e aparecem em todos os seus aparelhos. Ficam numa pasta privada do app: o HollowOS não vê nenhum outro arquivo seu.</div>
+            <div class="tiny muted">Os mesmos dados em todos os seus aparelhos, numa pasta privada. O app não vê seus outros arquivos.</div>
           </div>
         </div>
         <button type="button" class="btn btn-google" data-action="drive-connect" ${ready ? '' : 'disabled'}>
@@ -751,7 +702,7 @@ function renderSettingsSyncTab() {
       <div class="card col" style="gap:10px">
         <div class="col" style="gap:2px">
           <div class="small bold">Backup em arquivo</div>
-          <div class="tiny muted">Um arquivo com todos os seus dados, para guardar onde quiser ou passar para outro aparelho.</div>
+          <div class="tiny muted">Tudo num arquivo, para guardar ou levar para outro aparelho.</div>
         </div>
         <div class="row-wrap" style="gap:6px">
           <button type="button" class="btn btn-xs btn-primary" data-action="drive-export">Salvar backup</button>
@@ -763,23 +714,16 @@ function renderSettingsSyncTab() {
       <div class="card col">
         <div>
           <div class="small bold">Cópias automáticas deste aparelho</div>
-          <div class="tiny muted">O app guarda uma cópia antes de baixar da nuvem, restaurar ou resetar. Ficam só aqui (as 10 mais recentes).</div>
+          <div class="tiny muted">Feitas antes de cada troca grande. Ficam as 10 mais recentes.</div>
         </div>
         <div class="col" id="local-snapshots-list" style="gap:6px"><div class="tiny muted">Carregando…</div></div>
       </div>
 
-      <div class="card between">
-        <div class="tiny muted flex-1">Copia um resumo dos seus dados em texto.</div>
-        <button type="button" class="btn btn-xs btn-ghost" data-action="drive-md">Copiar resumo</button>
-      </div>
-
-      <div class="card late-card between">
-        <div class="col" style="gap:2px">
-          <div class="small bold rose">Restaurar dados iniciais</div>
-          <div class="tiny muted">Uma cópia dos dados atuais fica guardada acima.</div>
-        </div>
-        <button type="button" class="btn btn-xs btn-rose" data-action="drive-reset">Resetar</button>
-      </div>
+      <details class="card vida-details" data-cfg-open="mais" ${cfgOpen.has('mais') ? 'open' : ''}>
+        <summary><span class="small bold">Mais</span></summary>
+        <div class="between"><span class="small">Resumo do dia em texto</span><button type="button" class="btn btn-xs btn-ghost" data-action="drive-md">Copiar</button></div>
+        <div class="between mt-2"><span class="small">Apagar tudo e recomeçar</span><button type="button" class="btn btn-xs btn-rose" data-action="drive-reset">Apagar tudo</button></div>
+      </details>
     </div>
   `;
 }
@@ -822,8 +766,9 @@ export function openSettingsModal(render = lastRenderFn, { resetScroll = false }
   if (tab === 'som') hydrateOfflineMusicStatus();
   const remDetails = document.querySelector('[data-rem-routines]');
   if (remDetails) remDetails.ontoggle = () => { remRoutinesOpen = remDetails.open; };
-  const sfxDetails = document.querySelector('[data-sfx-events]');
-  if (sfxDetails) sfxDetails.ontoggle = () => { sfxEventsOpen = sfxDetails.open; };
+  document.querySelectorAll('[data-cfg-open]').forEach((d) => {
+    d.ontoggle = () => { cfgOpen[d.open ? 'add' : 'delete'](d.dataset.cfgOpen); };
+  });
 }
 
 /* -------------------- MÚSICAS OFFLINE (PWA) --------------------
@@ -1060,6 +1005,13 @@ const CLICK_ACTIONS = {
     if (next) audioManager.playSfx('toggle_on', { ignoreCooldown: true });
     openSettingsModal(render);
   },
+  'cfg-haptics': (_, render) => {
+    state.ui.permissions = { ...state.ui.permissions, haptics: state.ui.permissions?.haptics === false };
+    haptic('success'); // ligou: já dá para sentir
+    playSfx(state.ui.permissions.haptics ? 'toggle_on' : 'toggle_off');
+    saveState();
+    openSettingsModal(render);
+  },
   'sfx-test': () => audioManager.playSfx('task_complete', { ignoreCooldown: true }),
   'music-cfg-toggle': (_, render) => {
     const next = !audioManager.isMusicEnabled();
@@ -1134,16 +1086,6 @@ const CLICK_ACTIONS = {
     state.ui.sessionBg.mode = el.dataset.mode || 'aurora';
     saveState();
     openSettingsModal(render);
-  },
-  'cfg-save-profile': (_, render) => {
-    state.profile = Object.assign(state.profile || {}, {
-      name: document.getElementById('cfg-prof-name')?.value.trim() || '',
-      focus: document.getElementById('cfg-prof-focus')?.value.trim() || ''
-    });
-    state.userCity = document.getElementById('cfg-city')?.value.trim() || '';
-    saveState();
-    render();
-    toast('Perfil salvo!', 'emerald');
   },
   'ui-tones': (el, render) => {
     state.ui.tones = el.dataset.id;
@@ -1410,15 +1352,14 @@ const CLICK_ACTIONS = {
     });
   },
   'drive-reset': (_, render) => {
-    confirmModal('Resetar HollowOS', 'Restaurar todos os dados iniciais? Uma cópia dos dados atuais fica guardada em Backup › Cópias automáticas.', async () => {
-      const saved = await trySaveSnapshot('before-reset', serializeState());
-      if (!saved && !window.confirm('Não foi possível guardar uma cópia antes de resetar. Resetar mesmo assim?')) return;
+    confirmModal('Apagar tudo e recomeçar', 'O app volta limpo, como recém-instalado. Uma cópia do que existe agora fica em Backup › Cópias automáticas.', async () => {
+      const raw = serializeState();
+      const saved = await trySaveSnapshot('before-reset', raw);
+      if (!saved && !window.confirm('Não foi possível guardar uma cópia antes. Apagar mesmo assim?')) return;
+      const done = () => { applyThemePreferences(); saveState({ notify: false }); render(); };
       resetState();
-      applyThemePreferences();
-      saveState({ notify: false });
-      closeModal();
-      render();
-      toast('Dados restaurados!', 'amber');
+      done();
+      toastUndo('Tudo apagado. O app está limpo.', () => { applyBackupData(JSON.parse(raw)); done(); });
     });
   }
 };
@@ -1494,6 +1435,15 @@ export function handleSettingsChange(act, el, render) {
       toast('Efeito sonoro personalizado salvo!', 'emerald');
       openSettingsModal(render);
     }).catch(() => toast('Não foi possível salvar este áudio.', 'rose'));
+    return true;
+  }
+
+  if (act === 'cfg-profile') {
+    if (el.id === 'cfg-city') state.userCity = el.value.trim();
+    else state.profile = { ...state.profile, name: el.value.trim() };
+    saveState();
+    render();
+    toast('Salvo.', 'emerald');
     return true;
   }
 

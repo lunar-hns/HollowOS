@@ -356,7 +356,7 @@ function openEventFormModal(ev, render, preset = null) {
         <div class="field"><label class="label" for="fev-hr">Hora (opcional)</label><input class="input" type="time" id="fev-hr" value="${timeValue}"></div>
         <div class="field"><label class="label" for="fev-pl">Lugar (opcional)</label><input class="input" id="fev-pl" value="${esc(cur.placeName || '')}"></div>
       </div>
-      <div class="card mb-3" id="fev-wx-preview" ${cur.date ? '' : 'hidden'}></div>
+      <div class="card mb-3" id="fev-wx-preview" hidden></div>
       <details class="vida-details" id="fev-more">
         <summary><span class="small">Mais opções</span></summary>
         <div class="mt-2">
@@ -383,8 +383,9 @@ function openEventFormModal(ev, render, preset = null) {
   bindPhotoField('fev', imageUrl, (url) => { imageUrl = url; });
   const dateInp = document.getElementById('fev-d');
   const checkFormWeather = () => {
-    document.getElementById('fev-wx-preview').hidden = !dateInp.value;
-    if (dateInp.value) populateWeatherBox('fev-wx-preview', state.userCity || document.getElementById('fev-ad')?.value.trim() || '', dateInp.value);
+    const show = !!dateInp.value && !!(state.userCity || document.getElementById('fev-ad').value.trim()); // sem cidade não há previsão
+    document.getElementById('fev-wx-preview').hidden = !show;
+    if (show) populateWeatherBox('fev-wx-preview', state.userCity || document.getElementById('fev-ad')?.value.trim() || '', dateInp.value);
   };
   const del = document.getElementById('fev-del');
   if (del) del.onclick = () => { closeModal(); removeEvent(ev, render); };

@@ -247,7 +247,7 @@ function renderStep({ keep = false } = {}) {
   const picks = s.picks ? s.picks() : [];
   const extra = s.extra ? s.extra(answer) : '';
   const chips = picks.length ? `${s.pickLabel ? `<span class="label mb-0">${s.pickLabel}</span>` : ''}<div class="fill-chips">${picks.map(([id, label, ico]) => `<button type="button" class="fill-chip ${answer.has(id) ? 'on' : ''}" data-action="fill-pick" data-id="${esc(id)}" aria-pressed="${answer.has(id)}">${icon(answer.has(id) ? 'check' : ico, 15)}<span>${esc(label)}</span></button>`).join('')}</div>` : '';
-  openModal(`${at + 1} de ${queue.length}`, `
+  openModal(queue.length > 1 ? `${at + 1} de ${queue.length}` : 'Preencher', `
     <div class="fill-step" data-tone="${s.tone}" data-step="${s.id}">
       <span class="fill-bar is-top"><i style="width:${Math.round((at / queue.length) * 100)}%"></i></span>
       <div class="fill-head"><span class="hub-tile-ico">${icon(s.ico, 24)}</span><div><h3 class="fill-q">${s.q}</h3>${s.hint ? `<p class="tiny muted">${s.hint}</p>` : ''}</div></div>
@@ -261,6 +261,11 @@ function renderStep({ keep = false } = {}) {
 }
 
 let rerender = () => {};
+if (typeof document !== 'undefined') {
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing && e.target.matches?.('.fill-step input')) document.querySelector('[data-action="fill-save"]')?.click();
+  });
+}
 function finish() {
   closeModal();
   playSfx('complete');
@@ -297,7 +302,17 @@ export const FILL_ACTIONS = {
   'fill-none': () => next((d, s) => {
     d.done.push(s.id);
     if (s.id === 'remedios' && meds().length) { keepUndo('healthGroups', 'Remédios apagados.'); state.healthGroups = []; }
-    if (s.hide && s.id !== 'contas' && !(state.ui.hiddenMods || []).includes(s.hide)) state.ui.hiddenMods = [...(state.ui.hiddenMods || []), s.hide];
+    if (s.hide && s.id !== 'contas' && !(state.ui.hiddenMods || []).includes(s.hide)) {
+      state.ui.hiddenMods = [...(state.ui.hiddenMods || []), s.hide];
+      // Um toque errado não pode sumir com uma seção.
+      toastUndo('Seção escondida.', () => {
+        const v = fillData();
+        v.done = v.done.filter((id) => id !== s.id);
+        state.ui.hiddenMods = (state.ui.hiddenMods || []).filter((id) => id !== s.hide);
+        saveState();
+        rerender();
+      });
+    }
   }),
   'fill-save': () => {
     const s = queue[at];

@@ -407,7 +407,7 @@ function renderEu() {
     ...(v.pauses.length ? [] : [{ label: 'Pausa de tela', action: 'eu-pausa' }])
   ])}
       <div class="list-stack mt-3">
-        ${link('data-action="vida-sub" data-sub="dados"', 'barChart', 'Revisão da semana', focus ? `Foco: ${esc(focus)}` : review ? 'Salva' : '3 perguntas')}
+        ${link('data-action="vida-sub" data-sub="dados"', 'barChart', 'Revisão da semana', focus ? `Foco: ${esc(focus)}` : review ? 'Salva' : '3 toques')}
       </div>
     </section>`;
 }

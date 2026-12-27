@@ -98,3 +98,31 @@ test('acessibilidade do modal: foco entra, fundo fica inerte e foco volta ao fec
   assert.deepEqual(state2, { action: 'open-drive-modal', mainInert: false });
   await ctx.close();
 });
+
+test('Configurações: nome e cidade salvam ao sair do campo; apagar tudo deixa limpo e tem desfazer', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  const get = () => page.evaluate(async () => { const S = (await import('./js/state.js')).state; return [S.profile.name, S.userCity, S.courses.length, S.subs.length]; });
+  await openSettings(page, 'perfil');
+  await page.fill('#cfg-prof-name', 'Lu'); await page.press('#cfg-prof-name', 'Tab');
+  await page.fill('#cfg-city', 'Recife, PE'); await page.press('#cfg-city', 'Tab');
+  assert.deepEqual(await get(), ['Lu', 'Recife, PE', 2, 2]);
+  await openSettings(page, 'aparencia');
+  await page.click('[data-action="ui-geometry"][data-geom="sharp"]');
+  await page.click('[data-cfg-open="fundo"] > summary');
+  await page.click('[data-action="wp-mode"][data-mode="gradient"]');
+  assert.ok(await page.locator('[data-cfg-open="fundo"]').evaluate((d) => d.open), 'o bloco continua aberto ao escolher');
+  await openSettings(page, 'sync');
+  await page.click('[data-cfg-open="mais"] > summary');
+  await page.click('[data-action="drive-reset"]');
+  await page.click('#modal-confirm-yes');
+  await page.click('.toast-undo-btn');
+  assert.deepEqual(await get(), ['Lu', 'Recife, PE', 2, 2], 'desfazer devolve tudo');
+  await openSettings(page, 'sync');
+  await page.click('[data-action="drive-reset"]');
+  await page.click('#modal-confirm-yes');
+  await page.waitForFunction(async () => (await import('./js/state.js')).state.courses.length === 0);
+  assert.deepEqual(await get(), ['', '', 0, 0]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

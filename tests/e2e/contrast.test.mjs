@@ -13,17 +13,23 @@ let browser;
 before(async () => { server = await startServer(); browser = await chromium.launch(); });
 after(async () => { await browser?.close(); await server?.close(); });
 
-const THEMES = ['dark-default', 'midnight', 'ember', 'amethyst', 'rose-dark', 'forest', 'black', 'petal', 'light-default', 'paper', 'latte'];
+const THEMES = ['dark-default', 'midnight', 'ember', 'amethyst', 'rose-dark', 'forest', 'black', 'petal', 'light-default', 'paper', 'latte', 'meu-escuro', 'meu-claro'];
+/** Temas criados pela pessoa, com bordas e textos apagados que sozinhos não dariam para ler. */
+const CUSTOM = [
+  { id: 'meu-escuro', name: 'Meu escuro', mode: 'dark', bg: '#0e0910', panel: '#18101c', card: '#221728', cardHi: '#4a3357', mutedBg: '#4a3357', border: '#4a3357', borderHi: '#4a3357', text: '#f6effa', muted: '#7c7488', dim: '#5c5468', primary: '#ff8fb8', primaryFg: '#ffffff' },
+  { id: 'meu-claro', name: 'Meu claro', mode: 'light', bg: '#f3f5ef', panel: '#fafcf8', card: '#ffffff', cardHi: '#cfd8c5', mutedBg: '#cfd8c5', border: '#cfd8c5', borderHi: '#cfd8c5', text: '#182117', muted: '#8a9184', dim: '#a5aba0', primary: '#14532d', primaryFg: '#ffffff' }
+];
 
 for (const themeId of THEMES) {
   test(`contraste AA em todas as telas: tema ${themeId}`, async () => {
     const ctx = await browser.newContext({ viewport: { width: 412, height: 900 }, reducedMotion: 'reduce' });
     const { page } = await openApp(ctx, server.url);
-    const failures = await page.evaluate(async (tid) => {
+    const failures = await page.evaluate(async ([tid, custom]) => {
     const S = await import('./js/state.js');
     const T = await import('./js/services/themes.js');
     const app = await import(document.querySelector('script[type=module]').getAttribute('src'));
     const st = document.createElement('style'); st.textContent = '*,*::before,*::after{transition:none!important;animation:none!important}'; document.head.appendChild(st);
+    S.state.ui.customThemes = custom;
     S.state.ui.themeMode = 'manual'; S.state.ui.themeId = tid; S.state.ui.surface = 'solid'; T.applyThemePreferences();
     await new Promise((r) => setTimeout(r, 400));
     const parse = (c) => {
@@ -82,7 +88,7 @@ for (const themeId of THEMES) {
       }
     }
     return [...found.values()].sort((a, b) => a.ratio - b.ratio);
-  }, themeId);
+  }, [themeId, CUSTOM]);
     await ctx.close();
     assert.deepEqual(failures.map((f) => `${f.cls} "${f.text}" ${f.ratio}:1 (mín ${f.need}) em ${f.where}`), []);
   });
