@@ -9,7 +9,7 @@ import { countdownLabel, daysBetween } from '../../services/lifeModel.js';
 import { careState, caresToday, sortCares } from '../../services/models/autocuidado.js';
 import {
   BILL_KINDS, BILL_UNITS, CASA_DEFAULTS, CHORE_MODELS, LEVELS, MAINT_IDEAS, PLACES, addToPantry, billSummary, casaAgenda,
-  cycleLevel, expiringSoon, freqLabel, maintDue, maintToday, marketIdeas, marketList, modelChores, norm, shopping, splitChores, splitNames,
+  cycleLevel, dietShopping, expiringSoon, foodName, freqLabel, fullShopping, maintDue, maintToday, marketIdeas, marketList, modelChores, norm, splitChores, splitNames,
   tenMinutes, toggleBought, toggleChore, toggleMaint
 } from '../../services/models/casa.js';
 import { addBtn, byId, field, input, num, openForm, select, val } from '../formKit.js';
@@ -34,6 +34,9 @@ const warranties = () => (state.vida.documents || []).filter(isWarranty).sort((a
 
 /** Escolha do "Só 10 minutos": vale só enquanto a tela está aberta. */
 let quick = { day: '', ids: [] };
+
+/** Compra da despensa e da Dieta juntas: a página, a tela inicial e a Vida usam esta mesma conta. */
+const allShopping = (d, today) => fullShopping(d.pantry, dietShopping(state, today), today);
 
 /* ==================== PEÇAS ==================== */
 const check = (action, id, on, label) => `
@@ -173,25 +176,33 @@ function expiryLabel(p, today) {
 }
 
 function renderMarket(d, today) {
-  const { todo, bought } = shopping(d.pantry, today);
+  const { todo, bought, dietTodo, dietBought, left } = allShopping(d, today);
   const going = d.marketDay === today;
   const old = marketList(state.vida.lists, d.keepLists);
   const soon = expiringSoon(d.pantry, today);
   const buyRow = (p, done) => row({
     edit: 'casa-item-edit', id: p.id, title: p.title, done,
     left: check('casa-buy', p.id, done, `${p.title}: comprado`),
-    right: p.level === 'acabando' ? '<span class="tiny muted">acabando</span>' : ''
+    right: amounts.get(foodName(p.title)) ? `<span class="tiny mono muted">${esc(amounts.get(foodName(p.title)))}</span>` : p.level === 'acabando' ? '<span class="tiny muted">acabando</span>' : ''
   });
   const pantryRow = (p) => row({
     edit: 'casa-item-edit', id: p.id, title: p.title, sub: expiryLabel(p, today),
     right: `<button type="button" class="btn casa-level is-${p.level}" data-action="casa-level" data-id="${esc(p.id)}" aria-label="${esc(p.title)}: ${LEVELS[p.level]}. Tocar para mudar">${LEVELS[p.level]}</button>`
   });
+  const amounts = new Map(dietShopping(state, today).map((x) => [foodName(x.name), x.label]));
+  const inPantry = new Set(d.pantry.filter((p) => p.level === 'tem').map((p) => foodName(p.title)));
+  const dietRow = (x) => `
+    <button type="button" class="card casa-row has-check casa-diet" data-action="${x.key ? 'shop-auto-toggle' : 'shop-man-toggle'}" data-name="${esc(x.key)}" data-id="${esc(x.id)}" aria-pressed="${x.done}">
+      <span class="casa-check"><span class="chk ${x.done ? 'on' : ''}" aria-hidden="true">${x.done ? '✓' : ''}</span></span>
+      <span class="casa-main"><span class="small ${x.done ? 'strike' : ''}">${esc(x.name)}</span>${inPantry.has(foodName(x.name)) && !x.done ? '<span class="tiny muted">tem na despensa</span>' : ''}</span>
+      ${x.label ? `<span class="tiny mono muted">${esc(x.label)}</span>` : ''}
+    </button>`;
   const places = PLACES.map((place) => [place, d.pantry.filter((p) => p.place === place).sort((a, b) => (a.expires || '9').localeCompare(b.expires || '9') || a.title.localeCompare(b.title))]).filter(([, l]) => l.length);
   return `
     <div class="col mb-3">
       <div class="between">
-        <strong class="small">Mercado${todo.length ? ` <span class="mono muted">${todo.length}</span>` : ''}</strong>
-        ${todo.length || going ? `<button type="button" class="btn ${going ? 'btn-cyan' : 'btn-ghost'}" data-action="casa-market-day" aria-pressed="${going}">${going ? 'Vou hoje ✓' : 'Vou ao mercado hoje'}</button>` : ''}
+        <strong class="small">Mercado${left ? ` <span class="mono muted">${left}</span>` : ''}</strong>
+        ${left || going ? `<button type="button" class="btn ${going ? 'btn-cyan' : 'btn-ghost'}" data-action="casa-market-day" aria-pressed="${going}">${going ? 'Vou hoje ✓' : 'Vou ao mercado hoje'}</button>` : ''}
       </div>
       ${old ? `
         <div class="card col">
@@ -199,8 +210,9 @@ function renderMarket(d, today) {
           ${chips([`<button type="button" class="btn" data-action="casa-list-move" data-id="${esc(old.id)}">Mover para cá</button>`, chip('casa-list-keep', 'Deixar lá', `data-id="${esc(old.id)}"`)])}
         </div>` : ''}
       ${quickAdd('casa-buy-in', 'casa-buy-add', 'O que falta comprar?')}
-      <div class="vc-strip" role="group" aria-label="Pôr na lista">${marketIdeas(d.pantry, today).map((name) => chip('casa-buy-one', `+ ${name}`, `data-name="${esc(name)}"`)).join('')}</div>
+      <div class="vc-strip" role="group" aria-label="Pôr na lista">${marketIdeas(d.pantry, today, 8, dietTodo.map((x) => x.name)).map((name) => chip('casa-buy-one', `+ ${name}`, `data-name="${esc(name)}"`)).join('')}</div>
       ${stack([...todo.map((p) => buyRow(p, false)), ...bought.map((p) => buyRow(p, true))])}
+      ${dietTodo.length + dietBought.length ? block('diet', 'Da Dieta', dietTodo.length ? `${dietBought.length ? `${dietBought.length}/${dietTodo.length + dietBought.length}` : plural(dietTodo.length, 'item', 'itens')}` : 'tudo comprado', stack([...dietTodo, ...dietBought].map(dietRow))) : ''}
       ${block('pantry', 'Despensa', soon.length ? `${plural(soon.length, 'item', 'itens')} para usar logo` : d.pantry.length ? plural(d.pantry.length, 'item', 'itens') : 'vazia', `
         ${quickAdd('casa-have-in', 'casa-have-add', 'O que já tem em casa?')}
         ${places.map(([place, l]) => `<span class="tiny muted">${place}</span>${stack(l.map(pantryRow))}`).join('')}`, soon.length > 0)}
@@ -500,10 +512,10 @@ function today(iso) {
     const n = mine.filter((r) => r.done).length;
     out.push({ id: 'limpeza', title: 'Limpeza de hoje', sub: `${n}/${mine.length}`, ico: 'sparkles', done: n === mine.length, part: n / mine.length, open: true });
   }
-  const { todo, bought } = shopping(d.pantry, iso);
-  const total = todo.length + bought.length;
+  const { left, got } = allShopping(d, iso);
+  const total = left + got;
   if (d.marketDay === iso && total) {
-    out.push({ id: 'compras', title: `Compras: ${todo.length || total}`, sub: `${bought.length}/${total}`, ico: 'bag', done: !todo.length, part: bought.length / total, open: true });
+    out.push({ id: 'compras', title: `Compras: ${left || total}`, sub: `${got}/${total}`, ico: 'bag', done: !left, part: got / total, open: true });
   }
   const maint = maintToday(d.maint, iso);
   if (maint.length === 1) out.push({ id: maint[0].id, title: maint[0].title, sub: 'Manutenção', done: maint[0].last === iso, open: false });
@@ -518,7 +530,7 @@ function status() {
   const d = view();
   const iso = todayISO();
   const { mine } = splitChores(d, iso);
-  const buy = shopping(d.pantry, iso).todo.length;
+  const buy = allShopping(d, iso).left;
   const cares = caresToday(caresOf('casa'), iso);
   const total = mine.length + cares.length;
   const done = mine.filter((r) => r.done).length + cares.filter((c) => careState(c, iso).done).length;
@@ -597,7 +609,19 @@ export const casaModule = {
       marked(true, rerender);
       toastUndo(`${name} na lista`, () => { res.undo(); saveState(); rerender(); });
     },
-    'casa-buy': (el, rerender) => { const p = find('pantry', el); if (p) marked(toggleBought(p, todayISO()), rerender); },
+    'casa-buy': (el, rerender) => {
+      const p = find('pantry', el);
+      if (!p) return;
+      const iso = todayISO();
+      const on = toggleBought(p, iso);
+      // O mesmo item na lista da Dieta acompanha a marca.
+      dietShopping(state, iso).filter((x) => foodName(x.name) === foodName(p.title)).forEach((x) => {
+        if (x.id) state.diet.shoppingManual.find((m) => m.id === x.id).done = on;
+        else if (on) state.diet.shoppingAutoDone[x.key] = iso;
+        else delete state.diet.shoppingAutoDone[x.key];
+      });
+      marked(on, rerender);
+    },
     'casa-level': (el, rerender) => { const p = find('pantry', el); if (p) { cycleLevel(p); marked(p.level === 'tem', rerender); } },
     'casa-item-edit': editor('pantry', openItemForm),
     'casa-market-day': (_, rerender) => {

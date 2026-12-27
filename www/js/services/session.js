@@ -75,6 +75,7 @@ function persistActiveSession() {
     });
     localStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, JSON.stringify({
       savedAt: Date.now(),
+      stepAt: stepShownAt,
       mode: session.mode,
       refId: session.refId,
       sid: session.sid,
@@ -255,13 +256,14 @@ export function restoreActiveSessionIfAny() {
     const snap = JSON.parse(raw);
     if (!snap || !Array.isArray(snap.steps) || !snap.steps.length) return false;
     // Ignora snapshots muito antigos (> 6h)
-    if (Date.now() - (Number(snap.savedAt) || 0) > 6 * 3600 * 1000 || leftOvernight(Number(snap.savedAt) || 0)) {
+    if (Date.now() - (Number(snap.savedAt) || 0) > 6 * 3600 * 1000 || leftOvernight(Number(snap.stepAt) || Number(snap.savedAt) || 0)) {
       clearPersistedSession();
       return false;
     }
     session.active = true;
     session.mode = snap.mode || 'routine';
     session.refId = snap.refId || null;
+    stepShownAt = Number(snap.stepAt) || Number(snap.savedAt) || 0;
     session.sid = Number(snap.sid) || Number(snap.savedAt) || Date.now();
     session.title = snap.title || 'Sessão';
     session.startedAt = Number(snap.startedAt) || Number(snap.savedAt) || Date.now();
@@ -661,7 +663,6 @@ function startSessionTimer() {
   scheduleImmersion();
 }
 
-let hiddenAt = 0;
 /** Ficou aberta de um dia para o outro: a manhã não começa na sessão de ontem. */
 const leftOvernight = (since) => since > 0 && isoOf(since) !== todayISO() && Date.now() - since > 2 * 3600 * 1000;
 
@@ -680,11 +681,10 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (!session.active || session.finished) return;
     if (document.visibilityState === 'hidden') {
-      hiddenAt = Date.now();
       persistActiveSession();
       if (session.running) syncMediaSessionAndNotification();
     } else if (document.visibilityState === 'visible') {
-      if (leftOvernight(hiddenAt)) { hideSession(); return; }
+      if (leftOvernight(stepShownAt)) { hideSession(); return; }
       applyPendingWidgetState();
       if (session.running) tickSessionNow();
     }
@@ -1084,7 +1084,7 @@ function renderFinishedScreen() {
   if (session.mode === 'task') return renderTaskFinished();
   const studyStep = session.steps.find(s => s.kind === 'study-focus' && s.courseId && s.subjectId);
   const restartBtn = session.mode === 'routine'
-    ? `<button type="button" class="btn btn-sm btn-ghost" data-action="session-unmark-restart">Refazer</button>`
+    ? `<button type="button" class="btn btn-sm btn-ghost" data-action="session-restart">Refazer</button>`
     : '';
 
   const total = stepsTotal();
@@ -1836,16 +1836,8 @@ const CLICK_ACTIONS = {
     el.textContent = `Aula registrada (${sub.completedLessons}/${sub.totalLessons})`;
     render();
   },
-  'session-unmark-restart': () => {
-    const routine = state.routines.find(item => item.id === session.refId);
-    if (routine) {
-      routine.completedDate = null;
-      routine.tasks.forEach(task => {
-        task.done = false;
-        applyTaskSync(task, false);
-      });
-    }
-    saveState();
+  /** De novo do começo, sem apagar o dia: remédio tomado e refeição feita continuam marcados. */
+  'session-restart': () => {
     session.steps.forEach(s => { delete s.result; });
     session.startedAt = Date.now();
     session.finished = false;

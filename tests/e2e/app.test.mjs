@@ -1,5 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { chromium } from 'playwright';
 import { startServer, openApp, waitForApp } from '../helpers/server.mjs';
 
@@ -357,5 +358,143 @@ test('Voltar do sistema: fecha a janela, volta à Hoje, avisa e sai no segundo t
   // No APK quem chama é a MainActivity: avisa no primeiro toque e solta no segundo.
   assert.deepEqual(await page.evaluate(() => [window.hollowBack(), window.hollowBack()]), [true, false]);
   await page.waitForFunction(() => history.state?.hollowBackGuard === true, null, { timeout: 4000 });
+  await ctx.close();
+});
+
+/** Enche a memória: o localStorage recusa o estado; `idb` também derruba o IndexedDB. */
+const breakStorage = (page, idb = false) => page.evaluate((alsoIdb) => {
+  const set = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (k, v) {
+    if (k === 'hollowos_v30_state') throw new DOMException('cheio', 'QuotaExceededError');
+    return set.call(this, k, v);
+  };
+  if (alsoIdb) IDBObjectStore.prototype.put = () => { throw new DOMException('cheio', 'QuotaExceededError'); };
+}, idb);
+
+const addInbox = (page, text) => page.evaluate(async (t) => {
+  const S = await import('./js/state.js');
+  S.state.inbox.unshift({ id: 'cheio', text: t, tag: '', done: false });
+  S.saveState({ immediate: true });
+  await new Promise((r) => setTimeout(r, 400));
+}, text);
+
+test('memória cheia: o que foi digitado vai para a reserva e volta ao reabrir', async () => {
+  const ctx = await browser.newContext();
+  const { page, errors } = await openApp(ctx, server.url);
+  await breakStorage(page);
+  await addInbox(page, 'Escrito sem espaço');
+  assert.match(await page.textContent('#toast-wrap'), /quase cheia/);
+  await page.reload();
+  await waitForApp(page);
+  const read = () => page.evaluate(async () => (await import('./js/state.js')).state.inbox.some((i) => i.text === 'Escrito sem espaço'));
+  assert.equal(await read(), true, 'a reserva é a versão mais nova');
+  // com espaço de novo, volta ao normal e a reserva some
+  const left = await page.evaluate(async () => {
+    (await import('./js/state.js')).saveState({ immediate: true });
+    await new Promise((r) => setTimeout(r, 400));
+    return (await (await import('./js/services/mediaStore.js')).listMediaKeys()).includes('estado_reserva');
+  });
+  assert.equal(left, false);
+  await page.reload();
+  await waitForApp(page);
+  assert.equal(await read(), true);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('memória cheia dos dois lados: avisa e oferece salvar o backup', async () => {
+  const ctx = await browser.newContext({ acceptDownloads: true });
+  const { page } = await openApp(ctx, server.url);
+  await breakStorage(page, true);
+  await addInbox(page, 'Sem lugar nenhum');
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('.toast-undo-btn')]);
+  assert.match(download.suggestedFilename(), /^hollowos_backup_/);
+  assert.ok(JSON.parse(fs.readFileSync(await download.path(), 'utf8')).inbox.some((i) => i.text === 'Sem lugar nenhum'));
+  await ctx.close();
+});
+
+test('Android fecha o app no meio de um formulário: o texto volta na mesma janela', async () => {
+  const ctx = await browser.newContext();
+  const { page, errors } = await openApp(ctx, server.url);
+  const open = (from = '') => page.evaluate(async (v) => {
+    const { openModal } = await import('./js/ui.js');
+    openModal('Nova coisa', `<input class="input" id="nc-title" value="${v}"><textarea class="textarea" id="nc-note"></textarea>`, '<button class="btn btn-primary">Salvar</button>');
+  }, from);
+  await open();
+  await page.fill('#nc-title', 'Ligar para o banco');
+  await page.fill('#nc-note', 'Perguntar da tarifa');
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.reload();
+  await waitForApp(page);
+  await open('Outro item');
+  assert.equal(await page.inputValue('#nc-title'), 'Outro item', 'não escreve por cima de outro item');
+  await page.evaluate(async () => (await import('./js/ui.js')).closeModal());
+  await open();
+  assert.equal(await page.inputValue('#nc-title'), 'Ligar para o banco');
+  assert.equal(await page.inputValue('#nc-note'), 'Perguntar da tarifa');
+  await page.evaluate(async () => (await import('./js/ui.js')).closeModal());
+  await open();
+  assert.equal(await page.inputValue('#nc-title'), '', 'volta uma vez só');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('backup em arquivo leva fotos dos Cadernos e restaura em outro aparelho', async () => {
+  const a = await browser.newContext({ acceptDownloads: true });
+  const from = await openApp(a, server.url);
+  await from.page.evaluate(async () => {
+    const S = await import('./js/state.js');
+    const M = await import('./js/services/diaryMedia.js');
+    await M.saveDiaryMediaBlob('foto_bk', new Blob([new Uint8Array(5000).map((_, i) => i % 251)], { type: 'image/jpeg' }), { name: 'praia.jpg' });
+    S.state.diary.unshift({ id: 'd_bk', title: 'Praia', content: 'x', date: '2026-12-25', bookId: S.state.diaryBooks[0].id, attachments: [{ id: 'foto_bk', type: 'image', name: 'praia.jpg', mime: 'image/jpeg' }] });
+    S.saveState({ immediate: true });
+  });
+  const [download] = await Promise.all([
+    from.page.waitForEvent('download'),
+    from.page.evaluate(async () => (await import('./js/services/settings.js')).exportBackupJson())
+  ]);
+  const file = await download.path();
+
+  const b = await browser.newContext();
+  const to = await openApp(b, server.url, { examples: false });
+  await to.page.evaluate(async () => {
+    const S = await import('./js/state.js');
+    S.state.ui.settingsTab = 'sync';
+    (await import('./js/services/settings.js')).openSettingsModal();
+  });
+  await to.page.setInputFiles('[data-action="drive-import"]', { name: 'b.json', mimeType: 'application/json', buffer: fs.readFileSync(file) });
+  await to.page.click('#import-confirm');
+  await to.page.waitForFunction(() => /Backup restaurado!/.test(document.getElementById('toast-wrap').textContent));
+  const got = await to.page.evaluate(async () => {
+    const S = await import('./js/state.js');
+    const rec = await (await import('./js/services/diaryMedia.js')).getDiaryMediaRecord('foto_bk');
+    return [S.state.diary.some((d) => d.id === 'd_bk'), rec?.blob.size, rec?.blob.type, '_anexos' in S.state];
+  });
+  assert.deepEqual(got, [true, 5000, 'image/jpeg', false]);
+  assert.deepEqual([...from.errors, ...to.errors], []);
+  await a.close();
+  await b.close();
+});
+
+test('no app Android, o backup passa pelo "Salvar em" do sistema, em pedaços sem corromper', async () => {
+  const ctx = await browser.newContext();
+  const { page } = await openApp(ctx, server.url);
+  const got = await page.evaluate(async () => {
+    const chunks = [];
+    window.HollowFiles = {
+      begin: () => { chunks.length = 0; return true; },
+      append: (b64) => { chunks.push(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))); return true; },
+      save: (name) => { setTimeout(() => window.dispatchEvent(new CustomEvent('hollow-file-saved', { detail: name === 'c.json' ? 'cancel' : 'ok' })), 10); return true; }
+    };
+    const { saveFile } = await import('./js/services/localBackup.js');
+    const text = 'ação é 🌊 '.repeat(200000);
+    const ok = await saveFile(new Blob([text]), 'a.json');
+    const same = await new Blob(chunks).text() === text;
+    return [ok, same, chunks.length > 2, await saveFile(new Blob(['x']), 'c.json')];
+  });
+  assert.deepEqual(got, ['ok', true, true, 'cancel']);
   await ctx.close();
 });

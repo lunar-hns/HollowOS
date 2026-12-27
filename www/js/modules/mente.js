@@ -30,6 +30,15 @@ const ORB_PALETTES = [
   { glow: '#fb7185', ring: '#f43f5e', bg: 'rgba(251, 113, 133, 0.15)' }
 ];
 
+/** Quanto tempo respirar: 0 usa os ciclos de cada prática; 5 e 10 calculam os ciclos sozinhos. */
+const BREATH_TIMES = [[0, 'Curta'], [5, '5 min'], [10, '10 min']];
+const breathMin = () => (BREATH_TIMES.some(([m]) => m === state.ui.breathMin) ? state.ui.breathMin : 0);
+const beatsOf = (pat) => [pat.inhale, pat.hold1, pat.exhale, pat.hold2].map(Number).filter((n) => n > 0);
+function breathCycles(pat) {
+  const beat = beatsOf(pat).reduce((a, b) => a + b, 0);
+  return breathMin() && beat ? Math.max(1, Math.round((breathMin() * 60) / beat)) : pat.cycles;
+}
+
 /* -------------------- SUB-TELA: CONTEÚDOS / REFERÊNCIAS -------------------- */
 function renderVideosScreen() {
   const links = state.workout?.mind?.meditationLinks || [];
@@ -79,7 +88,8 @@ export function renderMente() {
       <div class="between mb-2">
         <div class="sec-title">Mente</div>
         <div class="row" style="gap:6px">
-          ${editMode ? `<button type="button" class="btn btn-xs btn-primary" data-action="mind-breath-add">+ Respiração</button>` : ''}
+          ${editMode ? `<button type="button" class="btn btn-xs btn-primary" data-action="mind-breath-add">+ Respiração</button>`
+            : patterns.length ? `<div class="mind-times" role="group" aria-label="Tempo de respiração">${BREATH_TIMES.map(([m, label]) => `<button type="button" class="notes-tag-pill ${breathMin() === m ? 'active' : ''}" data-action="mind-time" data-min="${m}" aria-pressed="${breathMin() === m}">${label}</button>`).join('')}</div>` : ''}
           <button
             type="button"
             class="btn btn-icon edit-pencil-btn ${editMode ? 'active' : ''}"
@@ -118,8 +128,8 @@ export function renderMente() {
         ${patterns.map((pat, idx) => {
           const pal = ORB_PALETTES[(idx + 1) % ORB_PALETTES.length];
           // Pausa de zero segundo não aparece: "5·5" em vez de "5·0·5".
-          const beats = [pat.inhale, pat.hold1, pat.exhale, pat.hold2].map(Number).filter((n) => n > 0);
-          const min = Math.max(1, Math.round((beats.reduce((a, b) => a + b, 0) * pat.cycles) / 60));
+          const beats = beatsOf(pat);
+          const min = Math.max(1, Math.round((beats.reduce((a, b) => a + b, 0) * breathCycles(pat)) / 60));
           return `
             <div class="calm-slide">
               <div class="calm-orb-wrap">
@@ -243,6 +253,13 @@ const CLICK_ACTIONS = {
     haptic('light');
     render();
   },
+  'mind-time': (el, render) => {
+    state.ui.breathMin = Number(el.dataset.min) || 0;
+    haptic('light');
+    playSfx('click');
+    saveState();
+    render();
+  },
   'mind-view-videos': (_, render) => {
     state.ui.mindView = 'videos';
     playSfx('click');
@@ -287,7 +304,7 @@ const CLICK_ACTIONS = {
         badge: 'Respiração Guiada',
         title: pat.name,
         note: pat.desc,
-        pattern: pat
+        pattern: { ...pat, cycles: breathCycles(pat) }
       }]
     });
   },

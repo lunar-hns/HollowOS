@@ -5,7 +5,7 @@ import { icon } from '../icons.js';
 import { haptic } from '../services/permissions.js';
 import { renderSwipeRow } from '../services/swipe.js';
 import { PLACE_KINDS, searchPlaces } from '../services/places.js';
-import { addDays, countdownLabel, daysBetween, eventDate, nextYearly } from '../services/lifeModel.js';
+import { addDays, countdownLabel, daysBetween, eventDate, nextYearly, searchItems } from '../services/lifeModel.js';
 import { parseReminderTime } from '../services/notifications.js';
 import { renderNoticiasSection } from './noticias.js';
 import { dayItems } from '../services/dayPlan.js';
@@ -18,7 +18,7 @@ import { DADOS_ACTIONS, renderDadosSection } from './dados.js';
 import { suggest } from './formKit.js';
 import { isHidden } from '../services/registry.js';
 import { playSfx } from '../services/sound.js';
-import { renderVidaHeader, renderVidaHub, vidaSub, vidaEdit, editOnly } from './vidaShell.js';
+import { renderVidaHeader, renderVidaHub, vidaSub, vidaEdit, editOnly, VIDA_TABS, VIDA_WORDS } from './vidaShell.js';
 
 const EVENT_OCCASIONS = ['Encontro', 'Amigos', 'Família', 'Aniversário', 'Presente', 'Viagem', 'Compromisso', 'Outro'];
 /** O tipo antigo (Passeio, Viagem…) sai da ocasião: não se pergunta duas vezes. */
@@ -610,21 +610,116 @@ export function openImpulseModal(render = () => {}) {
   };
 }
 
+/* -------------------- ACHAR E ABRIR -------------------- */
+/** Vai para a seção e, com `id` (o do item ou o da linha na Agenda), já abre a página dele. */
+function openSection(sub, id, render) {
+  const hit = (list, ids) => (id ? (list || []).find((x) => ids(x).includes(id))?.id : '') || '';
+  state.activeTab = '07';
+  state.subTabs.vida = sub;
+  state.ui.openListId = hit(state.vida.lists, (l) => [l.id]);
+  state.ui.openTripId = hit(state.mods?.viagens?.trips, (t) => [t.id, `ida_${t.id}`, `volta_${t.id}`, ...(t.bookings || []).map((b) => `res_${b.id}`)]);
+  state.ui.openPersonId = hit(state.vida.people, (p) => [p.id, `presente_${p.id}`, ...(p.dates || []).map((d) => `data_${d.id}`)]);
+  playSfx('click');
+  saveState();
+  render();
+  window.scrollTo({ top: 0 });
+  if (sub === 'metas' && id) document.getElementById(`meta-${id}`)?.scrollIntoView({ block: 'center' });
+}
+
+/** Outras abas do app que a busca também conhece. */
+const OTHER_TABS = [
+  ['01', 'Hoje', 'sun', 'tarefas rotinas início'], ['04', 'Treino', 'dumbbell', 'academia exercício'], ['02', 'Dieta', 'utensils', 'comida refeição cardápio compras receita'],
+  ['08', 'Mente', 'sparkles', 'respiração meditação calma ansiedade'], ['03', 'Estudos', 'book', 'curso matéria flashcards'], ['06', 'Projetos', 'folder', 'ideias etapas'], ['05', 'Cadernos', 'notebook', 'diário notas']
+];
+
+/** Tudo o que dá para achar: seções e itens do dono. `act` abre o item depois de chegar na seção. */
+function searchIndex() {
+  const v = state.vida;
+  const mod = (id) => state.mods?.[id] || {};
+  const out = [
+    ...VIDA_TABS.map((t) => ({ title: t.label, words: VIDA_WORDS[t.id], ico: t.ico, sub: t.id, kind: 'Seção' })),
+    ...OTHER_TABS.map(([tab, title, ico, words]) => ({ title, words, ico, tab, kind: 'Seção' }))
+  ];
+  const add = (list, sub, kind, act = '', title = (x) => x.title || x.name, words = () => '') => {
+    const ico = VIDA_TABS.find((t) => t.id === sub)?.ico;
+    (Array.isArray(list) ? list : []).filter((x) => x && typeof x === 'object')
+      .forEach((x) => out.push({ title: title(x), words: `${kind} ${words(x)}`, ico, sub, kind, act, id: x.id }));
+  };
+  add(v.people, 'relacoes', 'Pessoa', '', (p) => p.name, (p) => `${p.relation || ''} ${(p.gifts || []).map((g) => g.title).join(' ')}`);
+  add(mod('viagens').trips, 'viagens', 'Viagem', '', (t) => t.title, (t) => t.place);
+  add(v.events, 'eventos', 'Evento', 'ev-open', (e) => e.title, (e) => `${e.occasion || ''} ${e.placeName || ''}`);
+  add(v.lists, 'listas', 'Lista');
+  (v.lists || []).forEach((l) => add((l.items || []).map((i) => ({ id: l.id, title: i.text })), 'listas', l.name));
+  add(v.goals, 'metas', 'Meta', '', (g) => g.title, (g) => (g.steps || []).map((s) => s.text).join(' '));
+  add(v.documents, 'documentos', 'Documento', 'vg-doc-edit', (d) => d.name, (d) => `${d.type || ''} ${d.place || ''}`);
+  add(v.mediaItems, 'biblioteca', 'Biblioteca', 'bib-open', (m) => m.title, (m) => m.type);
+  add(mod('biblioteca').loans, 'biblioteca', 'Empréstimo', 'bib-loan', (l) => l.title, (l) => l.who);
+  add(mod('biblioteca').quotes, 'biblioteca', 'Citação', 'bib-quote', (q) => q.text, (q) => q.book);
+  add(state.subs, 'dinheiro', 'Conta');
+  add(mod('dinheiro').debts, 'dinheiro', 'Dívida');
+  add(mod('dinheiro').wishes, 'dinheiro', 'Desejo');
+  add(mod('saude').consults, 'saude', 'Consulta', '', (c) => c.title || c.name || c.who || c.specialty);
+  add(mod('saude').exams, 'saude', 'Exame');
+  add(mod('casa').chores, 'casa', 'Tarefa da casa', 'casa-chore-edit');
+  add(mod('casa').maint, 'casa', 'Manutenção', 'casa-maint-edit');
+  add(mod('casa').contacts, 'casa', 'Contato', 'casa-contact-edit', (c) => c.name, (c) => c.what);
+  add(mod('casa').measures, 'casa', 'Medida', 'casa-measure-edit');
+  add(mod('pet').pets, 'pet', 'Pet', 'pet-pick');
+  add(mod('carreira').tasks, 'carreira', 'Entrega', 'carreira-entrega');
+  add(mod('carreira').jobs, 'carreira', 'Vaga', 'carreira-vaga', (j) => j.title || j.role || j.company, (j) => j.company);
+  (state.diary || []).forEach((d) => out.push({ title: d.title, ico: 'notebook', tab: '05', kind: 'Cadernos', entry: d }));
+  (state.projects || []).forEach((p) => out.push({ title: p.title || p.name, ico: 'folder', tab: '06', kind: 'Projeto', project: p.id }));
+  return out;
+}
+
+function openFound(hit, render) {
+  closeModal();
+  if (!hit.tab) {
+    openSection(hit.sub, hit.id || '', render);
+    if (hit.act) handleVidaClick(hit.act, { dataset: { id: hit.id } }, render);
+    return;
+  }
+  state.activeTab = hit.tab;
+  if (hit.entry) Object.assign(state.ui, { openDiaryBookId: hit.entry.book, openDiaryEntryId: hit.entry.id, diaryView: 'editor' });
+  if (hit.project) state.ui.activeProjectId = hit.project;
+  playSfx('click');
+  saveState();
+  render();
+  window.scrollTo({ top: 0 });
+}
+
+function openSearchModal(render) {
+  const index = searchIndex();
+  let hits = [];
+  openModal('Buscar', `
+    <input class="input" type="search" id="vs-q" placeholder="Pessoa, livro, documento, seção" aria-label="Buscar" autocomplete="off" enterkeyhint="go">
+    <div class="vs-out list-stack mt-3" id="vs-out" aria-live="polite"></div>`, '', { onClose: () => { hits = []; } });
+  const q = document.getElementById('vs-q');
+  const out = document.getElementById('vs-out');
+  q.addEventListener('input', () => {
+    hits = searchItems(index, q.value);
+    out.innerHTML = hits.map((h, i) => `
+      <button type="button" class="diet-pick-row" data-hit="${i}">
+        <span class="hub-tile-ico" aria-hidden="true">${icon(h.ico, 15)}</span>
+        <span class="flex-1" style="min-width:0"><span class="small bold trunc-1" style="display:block">${esc(h.title)}</span><span class="tiny muted trunc-1" style="display:block">${esc(h.kind)}</span></span>
+        <span class="dim">${icon('chevronRight', 14)}</span>
+      </button>`).join('') || (q.value.trim() ? '<p class="small muted">Nada com esse nome.</p>' : '');
+  });
+  q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && hits[0]) { e.preventDefault(); openFound(hits[0], render); } });
+  out.addEventListener('click', (e) => {
+    const hit = hits[Number(e.target.closest('[data-hit]')?.dataset.hit)];
+    if (hit) openFound(hit, render);
+  });
+  q.focus();
+}
+
 /* -------------------- EVENTOS -------------------- */
 const CLICK_ACTIONS = {
   ...GESTAO_ACTIONS,
   ...BEMESTAR_ACTIONS,
   ...DADOS_ACTIONS,
-  'vida-sub': (el, render) => {
-    state.subTabs.vida = el.dataset.sub;
-    state.ui.openListId = '';
-    state.ui.openTripId = '';
-    state.ui.openPersonId = '';
-    playSfx('click');
-    saveState();
-    render();
-    window.scrollTo({ top: 0 });
-  },
+  'vida-sub': (el, render) => openSection(el.dataset.sub, el.dataset.id || '', render),
+  'vida-search': (_, render) => { playSfx('click'); openSearchModal(render); },
   'vida-hide': (el, render) => {
     const list = state.ui.hiddenMods || [];
     state.ui.hiddenMods = list.includes(el.dataset.id) ? list.filter((x) => x !== el.dataset.id) : [...list, el.dataset.id];

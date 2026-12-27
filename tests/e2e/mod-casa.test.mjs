@@ -112,3 +112,22 @@ test('casa: tarefa e compra sem digitar', async () => {
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('casa: a compra da Dieta aparece no Mercado e marca nas duas telas', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  await go(page, '07', 'casa');
+  await page.fill('#casa-buy-in', 'arroz'); await page.press('#casa-buy-in', 'Enter');
+  await page.click('[data-action="casa-market-day"]');
+  const total = Number((await dayCasa(page))[0].sub.split('/')[1]);
+  assert.equal(await page.locator('.casa-diet').count() + 1, total);
+  await page.click('#casa-b-diet summary');
+  await page.locator('.casa-diet').first().click();
+  await page.click('[data-action="casa-buy"]');
+  assert.equal((await dayCasa(page))[0].sub, `2/${total}`);
+  const marks = await page.evaluate(async () => Object.keys((await import('./js/state.js')).state.diet.shoppingAutoDone));
+  assert.equal(marks.length, 2);
+  assert.ok(marks.includes('arroz'));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

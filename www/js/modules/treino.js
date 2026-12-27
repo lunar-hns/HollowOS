@@ -200,30 +200,38 @@ function findSplitAndExercise(exId) {
   return { locKey: 'academia', split: null, ex: null };
 }
 
+/** Último treino guiado: quem sai no meio e toca em Treinar volta para onde parou. */
+let lastFlow = { day: '', id: '', steps: [] };
+
 function launchDirectSplit(locKey, split) {
   if (!split || !split.exercises.length) return toast('Este treino não tem exercícios ainda.', 'amber');
-  startCustomSession({
-    mode: 'workout',
-    refId: split.id,
-    title: split.name,
-    steps: split.exercises.map(ex => {
-      const en = resolveNameEn(ex);
-      return {
-        id: ex.id,
-        kind: 'exercise',
-        badge: split.name,
-        title: ex.name,
-        rawName: ex.name,
-        subtitle: [en, `${ex.sets}× ${shortRepsLabel(ex.reps)}`, ex.restSec ? `${ex.restSec}s` : ''].filter(Boolean).join(' · '),
-        note: ex.note,
-        load: ex.load,
-        demoKey: ex.demoKey,
-        mediaUrl: ex.mediaUrl,
-        demoItem: ex,
-        durationSec: 0
-      };
-    })
+  const today = todayISO();
+  const flow = lastFlow.day === today && lastFlow.id === split.id ? lastFlow.steps : [];
+  const steps = split.exercises.map(ex => {
+    const en = resolveNameEn(ex);
+    return {
+      id: ex.id,
+      kind: 'exercise',
+      badge: split.name,
+      title: ex.name,
+      rawName: ex.name,
+      subtitle: [en, `${ex.sets}× ${shortRepsLabel(ex.reps)}`, ex.restSec ? `${ex.restSec}s` : ''].filter(Boolean).join(' · '),
+      note: ex.note,
+      load: ex.load,
+      demoKey: ex.demoKey,
+      mediaUrl: ex.mediaUrl,
+      demoItem: ex,
+      durationSec: 0
+    };
   });
+  const done = split.exercises.map(ex => isExerciseDoneToday(ex.id) || flow.some(s => s.id === ex.id && s.result === 'done'));
+  const startIdx = done.indexOf(false);
+  // Tudo feito e tocou de novo: é para refazer do começo.
+  const resume = startIdx >= 0 && done.includes(true);
+  if (resume) steps.forEach((s, i) => { if (done[i]) s.result = 'done'; });
+  lastFlow = { day: today, id: split.id, steps };
+  startCustomSession({ mode: 'workout', refId: split.id, title: split.name, steps, startIdx: resume ? startIdx : 0 });
+  if (resume) toast('Continuando de onde parou.');
 }
 
 /* -------------------- MODAL: REBUSCAR OUTRO GIF FLUIDO ONLINE -------------------- */

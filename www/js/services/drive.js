@@ -25,7 +25,7 @@ import {
   nowHHMM,
   toast
 } from '../utils.js';
-import { openModal, closeModal, confirmModal } from '../ui.js';
+import { openModal, closeModal, confirmModal, isModalOpen } from '../ui.js';
 import { applyThemePreferences } from './themes.js';
 import { signInWithGoogle, signOutOfGoogle, usesNativeGoogleLogin } from './googleAuth.js';
 
@@ -152,16 +152,17 @@ function remoteDataTs(remoteData, file) {
   return String(remoteData?.dataUpdatedAt || remoteData?.updatedAt || file?.modifiedTime || '');
 }
 
-function markSynced(modifiedTime, label) {
+/** `baseTs`: a versão que de fato foi para a nuvem. O que a pessoa mudou durante o envio continua pendente. */
+function markSynced(modifiedTime, label, baseTs = state.dataUpdatedAt) {
   state.syncMeta = {
     ...(state.syncMeta || {}),
-    baseDataTs: state.dataUpdatedAt || '',
+    baseDataTs: baseTs || '',
     remoteModifiedTime: modifiedTime || ''
   };
   state.driveLastSync = `${fmtShortDate(todayISO())} ${nowHHMM()}`;
   state.driveLastSyncAt = new Date().toISOString();
   driveSession.statusText = `${label} (${state.driveLastSync})`;
-  saveState({ notify: false, keepDataTs: true });
+  saveState({ notify: false, keepDataTs: true, immediate: true });
 }
 
 /** A nuvem mudou desde a última vez que ESTE aparelho sincronizou? */
@@ -174,9 +175,11 @@ async function uploadLocal(token, file, { backupRemote = null } = {}) {
   // Imagens ainda carregando do IndexedDB não podem ir como referência para a nuvem.
   await whenMediaReady();
   if (backupRemote) await backupRemoteToPrev(token, backupRemote);
-  const meta = await writeDriveJson(token, file?.id || null, DRIVE_FILENAME, JSON.stringify(buildSyncPayload()));
+  saveState({ notify: false, immediate: true }); // a data da última alteração precisa valer para o que vai agora
+  const payload = buildSyncPayload();
+  const meta = await writeDriveJson(token, file?.id || null, DRIVE_FILENAME, JSON.stringify(payload));
   driveSession.fileId = meta.id || file?.id || null;
-  markSynced(meta.modifiedTime, 'Sincronizado');
+  markSynced(meta.modifiedTime, 'Sincronizado', payload.dataUpdatedAt);
 }
 
 /** Depois de enviar os dados, sobe também os anexos novos dos Cadernos. */
@@ -320,11 +323,12 @@ async function pushDiaryMedia(token, { refresh = false } = {}) {
 /** Baixa os anexos referenciados que faltam neste aparelho. Retorna quantos baixaram. */
 async function pullDiaryMedia(token) {
   const ids = collectDiaryMediaIds(state);
-  if (!ids.length) return 0;
+  const missing = [];
+  for (const id of ids) if (!await getDiaryMediaRecord(id)) missing.push(id);
+  if (!missing.length) return 0;
   const remote = await listDriveMedia(token, { refresh: true });
   let downloaded = 0;
-  for (const id of ids) {
-    if (await getDiaryMediaRecord(id)) continue;
+  for (const id of missing) {
     const fileId = remote.get(DRIVE_MEDIA_PREFIX + id);
     if (!fileId) continue;
     const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`, {
@@ -353,6 +357,35 @@ async function syncDiaryMediaSafely(token, direction, { silent = false, refresh 
 }
 
 let conflictToastShown = false;
+const CONFLICT_STATUS = 'Alterações aqui e em outro aparelho: toque em Sincronizar';
+function warnConflict() {
+  driveSession.statusText = CONFLICT_STATUS;
+  if (conflictToastShown) return;
+  conflictToastShown = true;
+  toast('Mudou aqui e em outro aparelho. Escolha em Configurações › Backup › Sincronizar.', 'amber');
+}
+
+/** Grava o que está pendente e diz se há algo aqui que a nuvem ainda não tem. */
+function localChangesNow() {
+  saveState({ notify: false, immediate: true });
+  return hasLocalChangesSinceSync();
+}
+
+/** Trocar os dados agora atropelaria um formulário, uma sessão ou um texto sendo escrito. */
+function isBusy() {
+  const open = (id) => { const el = document.getElementById(id); return !!el && !el.classList.contains('hidden'); };
+  if (open('session-overlay') || open('kitchen-overlay')) return true;
+  if (isModalOpen() && !document.querySelector('#modal-box [data-action="cfg-tab"]')) return true;
+  return !!document.activeElement?.matches?.('input, textarea, [contenteditable="true"]');
+}
+
+function scheduleAutoPush(delayMs = 2500) {
+  clearTimeout(autoSyncTimer);
+  autoSyncTimer = setTimeout(() => {
+    if (driveSession.syncing) scheduleAutoPush();
+    else pushStateToDrive({ silent: true, interactive: false });
+  }, delayMs);
+}
 
 /**
  * Envia os dados deste aparelho.
@@ -370,11 +403,7 @@ export async function pushStateToDrive({ silent = false, interactive = true, for
     let backupRemote = null;
     if (remoteChangedSinceSync(file)) {
       if (!force) {
-        driveSession.statusText = 'Nuvem alterada em outro aparelho: use Sincronizar';
-        if (!conflictToastShown) {
-          conflictToastShown = true;
-          toast('O Drive tem alterações de outro aparelho. Abra Configurações › Sync › Sincronizar.', 'amber');
-        }
+        warnConflict();
         return false;
       }
       driveSession.syncing = false;
@@ -385,6 +414,7 @@ export async function pushStateToDrive({ silent = false, interactive = true, for
       updateTopSyncIndicator();
       backupRemote = await downloadDriveJson(token, file.id);
     }
+    if (!force && file && !localChangesNow()) return true; // nada novo para enviar
 
     await uploadLocalWithMedia(token, file, { backupRemote }, { silent });
     conflictToastShown = false;
@@ -413,10 +443,10 @@ export async function pullStateFromDrive(render = lastRenderFn) {
     }
     const remoteData = await downloadDriveJson(token, file.id);
 
-    if (hasLocalChangesSinceSync()) {
+    if (localChangesNow()) {
       driveSession.syncing = false;
       updateTopSyncIndicator();
-      const ok = await confirmAsync('Substituir dados deste aparelho?', 'Há alterações aqui que ainda não foram enviadas ao Drive. Baixar vai substituí-las (uma cópia local fica guardada em Sync › Cópias automáticas).');
+      const ok = await confirmAsync('Substituir dados deste aparelho?', 'Há alterações aqui que ainda não foram enviadas ao Drive. Baixar vai substituí-las (uma cópia local fica guardada em Backup › Cópias automáticas).');
       if (!ok) return false;
       driveSession.syncing = true;
       updateTopSyncIndicator();
@@ -453,9 +483,8 @@ export async function smartSyncDrive(render = lastRenderFn) {
       return true;
     }
 
-    const localChanged = hasLocalChangesSinceSync();
     if (!remoteChangedSinceSync(file)) {
-      if (!localChanged) {
+      if (!localChangesNow()) {
         driveSession.statusText = `Já sincronizado (${state.driveLastSync || 'agora'})`;
         // Os dados batem, mas anexos podem faltar de um lado (ex.: sync feito antes desta versão).
         const moved = await syncDiaryMediaSafely(token, 'push', { refresh: true }) + await syncDiaryMediaSafely(token, 'pull');
@@ -479,7 +508,8 @@ export async function smartSyncDrive(render = lastRenderFn) {
       return true;
     }
 
-    if (!localChanged) {
+    // Medido depois de baixar: o que a pessoa mudou nesse meio tempo também conta.
+    if (!localChangesNow()) {
       await applyRemoteLocally(remoteData, file, render, 'Nuvem aplicada');
       toast('Versão mais recente do Drive aplicada!', 'emerald');
       return true;
@@ -528,11 +558,10 @@ async function disconnectDrive({ quiet = false } = {}) {
 }
 
 onStateSaved(() => {
-  if (!state.driveAutoSync || !isLinked() || driveSession.syncing) return;
+  if (!state.driveAutoSync || !isLinked()) return;
   // Na web, sem token válido não dá para renovar sem um toque: espera o próximo "Sincronizar".
   if (!hasValidToken() && !usesNativeGoogleLogin()) return;
-  clearTimeout(autoSyncTimer);
-  autoSyncTimer = setTimeout(() => { pushStateToDrive({ silent: true, interactive: false }); }, 2500);
+  scheduleAutoPush();
 });
 
 
@@ -564,6 +593,7 @@ export async function connectDrive(render = lastRenderFn) {
  * se os dois lados mudaram, não decide sozinha: avisa para a pessoa escolher.
  */
 let lastQuietSync = 0;
+let quietRetryTimer = null;
 export async function quietSyncDrive(render = lastRenderFn) {
   if (!state.driveAutoSync || !isLinked() || driveSession.syncing) return false;
   if (Date.now() - lastQuietSync < 60000) return false;
@@ -574,29 +604,40 @@ export async function quietSyncDrive(render = lastRenderFn) {
     driveSession.syncing = true;
     updateTopSyncIndicator();
     const file = await findDriveFile(token);
-    const localChanged = hasLocalChangesSinceSync();
     if (!file) {
       await uploadLocalWithMedia(token, null, {}, { silent: true });
       return true;
     }
     if (!remoteChangedSinceSync(file)) {
-      if (localChanged) await uploadLocalWithMedia(token, file, {}, { silent: true });
+      if (localChangesNow()) await uploadLocalWithMedia(token, file, {}, { silent: true });
+      else {
+        // Fotos e áudios que ficaram pelo caminho quando a internet caiu.
+        await syncDiaryMediaSafely(token, 'push', { silent: true });
+        if (await syncDiaryMediaSafely(token, 'pull', { silent: true })) render();
+      }
       return true;
     }
-    if (localChanged) {
-      driveSession.statusText = 'Alterações aqui e em outro aparelho: toque em Sincronizar';
-      if (!conflictToastShown) {
-        conflictToastShown = true;
-        toast('Há alterações aqui e em outro aparelho. Abra Configurações › Sync para escolher.', 'amber');
-      }
+    if (localChangesNow()) {
+      warnConflict();
       return false;
     }
     const remoteData = await downloadDriveJson(token, file.id);
+    if (localChangesNow()) {
+      warnConflict();
+      return false;
+    }
+    if (isBusy()) {
+      lastQuietSync = 0;
+      clearTimeout(quietRetryTimer);
+      quietRetryTimer = setTimeout(() => quietSyncDrive(render), 15000);
+      return false;
+    }
     await applyRemoteLocally(remoteData, file, render, 'Atualizado');
     toast('Dados atualizados com as mudanças de outro aparelho.', 'emerald');
     return true;
   } catch (err) {
     logError('drive.js:quietSync', err);
+    lastQuietSync = 0; // tenta de novo assim que a internet ou o app voltar
     driveSession.statusText = 'Não foi possível sincronizar agora';
     return false;
   } finally {

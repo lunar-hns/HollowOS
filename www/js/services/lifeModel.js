@@ -108,3 +108,23 @@ export function buildDateReminders(src, today, daysAhead = 7, extra = []) {
     ])
     .filter((r) => r.date >= today);
 }
+
+/* ---------- busca ---------- */
+/** Texto sem acento e em minúsculas, para comparar. */
+export const plain = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+/**
+ * Procura em [{ title, words }]: todas as palavras digitadas precisam aparecer no título ou começar uma palavra de `words`.
+ * Vem antes o que começa com a busca, depois o que tem uma palavra que começa com ela, depois o resto.
+ */
+export function searchItems(items, query, max = 30) {
+  const q = plain(query);
+  if (!q) return [];
+  const parts = q.split(/\s+/);
+  const rank = (title) => (title.startsWith(q) ? 0 : ` ${title}`.includes(` ${q}`) ? 1 : title.includes(q) ? 2 : 3);
+  return items.flatMap((item, i) => {
+    const title = plain(item.title);
+    const words = ` ${plain(item.words)}`;
+    return title && parts.every((p) => title.includes(p) || words.includes(` ${p}`)) ? [{ item, i, n: rank(title) }] : [];
+  }).sort((a, b) => a.n - b.n || a.i - b.i).slice(0, max).map((x) => x.item);
+}

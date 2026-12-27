@@ -92,7 +92,7 @@ O círculo da tela inicial soma rotinas, tarefas, remédios, refeições, água,
 - **Backup & Sync opcionais:** exportação/importação `.json` com proteção contra prototype pollution, ou sincronização com um toque em "Entrar com Google" (pasta privada `appDataFolder` do seu Drive), automática ao abrir o app e a cada alteração.
 - **Higiene de URLs e Mídia:** validação estrita de links (`http/https`) e imagens (`safeImageUrl`) contra scripts embutidos e CSS injection.
 - **Segredos ficam no aparelho:** a conta Google ligada não vai para o backup do Drive nem para os arquivos exportados.
-- **Sem perda silenciosa:** antes de baixar do Drive, importar, resetar ou restaurar, uma cópia local é guardada em *Configurações › Sync › Cópias automáticas*. Em conflito de sincronização o app pergunta qual versão manter.
+- **Sem perda silenciosa:** antes de baixar do Drive, importar, resetar ou restaurar, uma cópia local é guardada em *Configurações › Backup › Cópias automáticas*. Em conflito de sincronização o app pergunta qual versão manter.
 
 ---
 
@@ -146,7 +146,7 @@ O Android só instala uma atualização por cima se ela for assinada com **a mes
    - `ANDROID_KEYSTORE_PASSWORD` — senha do keystore
    - `ANDROID_KEY_ALIAS` — `hollowos`
    - `ANDROID_KEY_PASSWORD` — senha da chave (se vazia, usa a do keystore)
-3. **Migração única:** o primeiro APK assinado não instala por cima de um APK debug. Antes de desinstalar o antigo, faça *Configurações › Sync › Exportar* (ou sincronize com o Drive) e importe depois.
+3. **Migração única:** o primeiro APK assinado não instala por cima de um APK debug. Antes de desinstalar o antigo, faça *Configurações › Backup › Exportar* (ou sincronize com o Drive) e importe depois.
 
 Local:
 ```bash

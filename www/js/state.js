@@ -1,6 +1,6 @@
 import { WEEK_DAYS, migrateWeekPlan } from './services/dietModel.js';
 import { logError } from './services/logger.js';
-import { todayISO, toast, uid } from './utils.js';
+import { todayISO, uid } from './utils.js';
 import { createDefaultState } from './defaultState.js';
 import { getDefaultPoolEntryForName } from './services/exercisePool.js';
 import { putMedia, getMedia, listMediaKeys, deleteMedia } from './services/mediaStore.js';
@@ -749,7 +749,7 @@ export async function pruneUnusedMedia(extraRaw = []) {
   const inUse = new Set();
   keys.forEach(k => {
     const ref = MEDIA_REF_PREFIX + k;
-    if (stored.includes(ref) || pendingMedia.has(k) || extraRaw.some(r => String(r).includes(ref))) inUse.add(k);
+    if (k === RESERVE_KEY || stored.includes(ref) || pendingMedia.has(k) || extraRaw.some(r => String(r).includes(ref))) inUse.add(k);
   });
   // Imagens ainda presentes no estado vivo (por conteúdo).
   collectInlineKeys(state).forEach(k => inUse.add(k));
@@ -772,6 +772,9 @@ let startupIssue = null;
 /** Enquanto true, nada é gravado no localStorage (protege dados corrompidos de serem sobrescritos). */
 let storageWriteBlocked = false;
 
+/** Data da última gravação que o localStorage aceitou (comparada com a da reserva). */
+let storedUpdatedAt = '';
+
 export let state = loadState();
 detachMediaRefs(state);
 // O resumo diário (tracker.history) é derivado: aplica antes da referência para não contar como edição.
@@ -791,6 +794,7 @@ export function loadState() {
   try {
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') throw new Error('Formato inesperado');
+    storedUpdatedAt = String(parsed.updatedAt || '');
     return normalizeState(parsed);
   } catch (err) {
     // NUNCA sobrescreve silenciosamente: bloqueia gravação até a cópia ser guardada.
@@ -861,7 +865,8 @@ export function applyBackupData(parsed) {
 }
 
 export function resetState() {
-  const keep = pickKeys(state, [...SECRET_TOP_KEYS, ...DEVICE_LINK_KEYS, 'syncMeta']);
+  // Sem a referência da última sincronização: o próximo sync pergunta, em vez de limpar a nuvem sozinho.
+  const keep = pickKeys(state, [...SECRET_TOP_KEYS, ...DEVICE_LINK_KEYS]);
   state = normalizeState(null);
   Object.assign(state, keep);
   state.dataUpdatedAt = new Date().toISOString();
@@ -905,6 +910,42 @@ export function snapshotToday() {
   if (scoreProvider) state.tracker.history[today].dayScore = scoreProvider(today);
 }
 
+/*
+ * Memória cheia: o localStorage (~5 MB) recusa a gravação, mas o IndexedDB costuma ter espaço.
+ * O estado vai inteiro para lá e a próxima abertura usa a versão mais nova das duas.
+ */
+const RESERVE_KEY = 'estado_reserva';
+let storageFailing = false;
+let reserveChain = Promise.resolve();
+let troubleListener = null;
+/** Avisa `cb({ reserved })` quando o armazenamento falha: true = guardado na reserva; false = nada está sendo salvo. */
+export function onStorageTrouble(cb) { troubleListener = cb; }
+
+function saveReserve() {
+  const json = serializeForStorage(state);
+  reserveChain = reserveChain.then(() => putMedia(RESERVE_KEY, json)).then(
+    () => troubleListener?.({ reserved: true }),
+    (err) => { logError('state.js:reserva', err); troubleListener?.({ reserved: false }); }
+  );
+}
+
+/** Na abertura: se a reserva é mais nova que o localStorage, ela vale. Retorna true se foi usada. */
+export async function restoreReserve() {
+  let raw;
+  try { raw = await getMedia(RESERVE_KEY); } catch (err) { return false; }
+  if (!raw || startupIssue) return false;
+  try {
+    const parsed = JSON.parse(raw);
+    if (String(parsed?.updatedAt || '') > storedUpdatedAt) {
+      storageFailing = true; // a próxima gravação que couber no localStorage apaga a reserva
+      replaceState(parsed);
+      return true;
+    }
+    await deleteMedia(RESERVE_KEY);
+  } catch (err) { logError('state.js:reserva', err); }
+  return false;
+}
+
 let saveTimer = null;
 let pendingNotify = false;
 let pendingKeepDataTs = false;
@@ -919,6 +960,7 @@ function flushStorageNow() {
   pendingNotify = false;
   pendingKeepDataTs = false;
   if (storageWriteBlocked) return;
+  let notifyNow = false;
   try {
     const nowIso = new Date().toISOString();
     const fingerprint = computeFingerprint(state);
@@ -927,19 +969,26 @@ function flushStorageNow() {
     // Só alterações reais de dados mudam dataUpdatedAt (trocar de aba ou a virada do dia não contam).
     if (dataChanged && !keepDataTs) state.dataUpdatedAt = nowIso;
     state.updatedAt = nowIso;
+    notifyNow = shouldNotify && dataChanged && !keepDataTs;
     localStorage.setItem(STORAGE_KEY, serializeForStorage(state));
-    if (shouldNotify && dataChanged && !keepDataTs) {
-      saveListeners.forEach(cb => {
-        try { cb(); } catch (err) { logError('state.js:881', err); }
-      });
+    if (storageFailing) {
+      storageFailing = false;
+      reserveChain = reserveChain.then(() => deleteMedia(RESERVE_KEY)).catch((err) => logError('state.js:reserva', err));
     }
   } catch (err) {
-    console.error('HollowOS storage error:', err);
-    toast('Erro ao salvar no navegador (armazenamento cheio?).', 'rose');
+    logError('state.js:gravar', err);
+    storageFailing = true;
+    saveReserve();
   }
+  // Mesmo sem espaço aqui, a sincronização e os lembretes seguem com o que mudou.
+  if (notifyNow) saveListeners.forEach(cb => {
+    try { cb(); } catch (err) { logError('state.js:881', err); }
+  });
 }
 
 function writeStorage(notify = true, immediate = false, keepDataTs = false) {
+  // Uma edição ainda na fila é gravada antes, como edição: senão a sincronização não a enviaria.
+  if (keepDataTs && saveTimer && !pendingKeepDataTs) flushStorageNow();
   if (notify) pendingNotify = true;
   if (keepDataTs) pendingKeepDataTs = true;
   if (immediate) {

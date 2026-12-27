@@ -201,6 +201,8 @@
 @media (max-width: 760px) { .life-panel + .fill-card { margin: 8px 66px 0 0; } }
 
 /* ##### polimento: HOJE ##### */
+/* O anel é posicionado: sem isto ele cobre o ✓ da área feita. */
+.area-ring svg + svg { position: relative; }
 /* No descanso da tela da sessão, "Concluir" continua à mão. */
 .session-overlay.is-immersed .zen-dock { opacity: 1; transform: none; }
 .session-overlay.is-immersed .zen-dock > :not(.zen-cta-row), .session-overlay.is-immersed .zen-cta-row > :not(.zen-done-btn) { opacity: 0; pointer-events: none; }
@@ -238,6 +240,23 @@
 .shop-progress .prog > i { transition: width 0.3s var(--ease-out); }
 .shop-progress .tiny { flex-shrink: 0; }
 .shop-add-row { background: none; border: 1px dashed var(--border-default); color: var(--muted); font: inherit; font-size: 14px; }
+.shop-rem-row .shop-name { flex: 0 1 auto; min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.mind-times { display: flex; gap: 4px; }
+.mind-times .notes-tag-pill { min-height: 40px; }
+.kitchen-overlay { padding-top: 0; }
+.kitchen-shell { max-width: 640px; gap: 16px; }
+.kt-top { position: sticky; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding: calc(12px + var(--safe-top)) 0 8px; background: var(--surface-0); }
+.kt-top .select { min-width: 0; text-overflow: ellipsis; }
+.kt-top .btn { min-height: 44px; }
+.kt-top .btn-icon { min-width: 44px; }
+.kt-ing-row { min-height: 48px; color: var(--text); font: inherit; text-align: left; }
+.kt-ing-row.done { text-decoration: none; }
+.kt-ing-row.done .small { text-decoration: line-through; }
+.kt-mark { display: grid; place-items: center; flex-shrink: 0; width: 24px; height: 24px; border: 1.5px solid var(--border-strong); border-radius: 50%; font: 600 12px var(--mono); }
+.kt-mark.on { border-color: var(--accent); color: var(--accent); }
+.kt-step { display: flex; align-items: stretch; gap: 6px; }
+.kt-step .kt-ing-row { flex: 1; min-width: 0; }
+.kt-step > .btn { flex-shrink: 0; min-width: 84px; }
 .treino-title { min-width: 0; }
 @media (max-width: 380px) { .diet-meal-list ~ .hub-grid.is-dock.cols-6 .hub-tile-title { font-size: 9.5px; white-space: nowrap; } }
 .treino-title .tiny { margin-top: 1px; }
@@ -283,6 +302,7 @@
 .vc-strip::-webkit-scrollbar { display: none; }
 .vc-strip > .btn { flex: 0 0 auto; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vc-strip > .btn.is-on { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
+.casa-diet { width: 100%; border-width: 1px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 
 /* ##### polimento: VIDA-GENTE ##### */
 .fk-sug, .fk-adds { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -314,6 +334,8 @@
 .eu-five { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .eu-five button { min-height: 48px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--surface-3); color: var(--text); font: inherit; font-family: var(--mono); font-size: 16px; cursor: pointer; }
 .eu-five button:active { border-color: var(--accent); background: var(--accent-soft); }
+.vs-out { min-height: 40dvh; align-content: start; }
+.bib-lent { min-height: 40px; padding: 0; background: none; border: 0; font: inherit; font-size: 12px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .review-delta.down { color: var(--muted); }
 .nw-card { flex-direction: row; align-items: center; gap: 4px; padding: 0 4px 0 0; }
 .nw-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding: 12px 4px 12px 14px; color: inherit; text-decoration: none; }

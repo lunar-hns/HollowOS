@@ -169,33 +169,29 @@ function autoTitleFrom(html = '') {
 
 const plainKey = (text) => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-/** Todas as palavras da busca, em qualquer ordem e sem ligar para acento. */
+/** Todas as palavras da busca, em qualquer ordem e sem ligar para acento. Vale também o que a pessoa lembra em volta: o mês, a data, o caderno, "foto". */
 function matchesSearch(entry, query) {
   const words = plainKey(query).split(/\s+/).filter(Boolean);
-  const text = plainKey(`${entry.title || ''} ${entry.contentHtml ? htmlToPlainText(entry.contentHtml) : entry.content || ''} ${(entry.tags || []).join(' ')} ${(entry.links || []).map((l) => l.label).join(' ')}`);
+  const text = plainKey(`${entry.title || ''} ${entry.contentHtml ? htmlToPlainText(entry.contentHtml) : entry.content || ''} ${(entry.tags || []).join(' ')} ${(entry.links || []).map((l) => l.label).join(' ')} ${fmtMonthYear(entry.date)} ${fmtShortDate(entry.date)} ${state.diaryBooks.find((b) => b.id === entry.book)?.name || ''} ${(entry.attachments || []).map((a) => (a.type === 'audio' ? 'áudio gravação' : 'foto imagem')).join(' ')}`);
   return words.every((w) => text.includes(w));
 }
 
 const byRecent = (a, b) => String(b.updatedAt || b.date || '').localeCompare(String(a.updatedAt || a.date || ''));
 
-function makeSnippet(entry) {
+/** Resumo da página; buscando, o trecho em volta da palavra achada. */
+function makeSnippet(entry, query = '') {
   const raw = entry.contentHtml ? htmlToPlainText(entry.contentHtml) : entry.content;
   let clean = String(raw || '').replace(/\s+/g, ' ').trim();
   // O título automático é o começo do texto: não repete no resumo.
   if (entry.title && clean.startsWith(entry.title)) clean = clean.slice(entry.title.length).trim();
-  if (!clean) {
-    const att = entry.attachments || [];
-    const links = entry.links || [];
-    if (att.length || links.length) {
-      return [
-        att.filter(a => a.type === 'image').length ? 'Foto' : '',
-        att.filter(a => a.type === 'audio').length ? 'Áudio' : '',
-        links.length ? 'Link' : ''
-      ].filter(Boolean).join(' · ');
-    }
-    return '';
-  }
-  return clean.length > 64 ? `${clean.slice(0, 64)}…` : clean;
+  if (!clean) return '';
+  const key = plainKey(clean);
+  const word = plainKey(query).split(/\s+/).find((w) => w && key.includes(w));
+  // Só dá para usar a posição quando tirar os acentos não mudou o tamanho do texto.
+  const hit = word && key.length === clean.length ? key.indexOf(word) : 0;
+  const from = hit > 40 ? clean.lastIndexOf(' ', hit - 20) + 1 : 0;
+  const part = clean.slice(from, from + 64);
+  return `${from ? '…' : ''}${part}${from + 64 < clean.length ? '…' : ''}`;
 }
 
 /* ==================== RENDER: CAPA FÍSICA DO CADERNO ==================== */
@@ -306,7 +302,7 @@ function getBookEntries(bookId) {
 }
 
 function renderBookPageRow(entry, accent, bookName = '') {
-  const snippet = makeSnippet(entry);
+  const snippet = makeSnippet(entry, bookName ? state.ui.diaryFind : state.ui.diarySearch);
   const imgCount = (entry.attachments || []).filter(a => a.type === 'image').length;
   const audCount = (entry.attachments || []).filter(a => a.type === 'audio').length;
   const lnkCount = (entry.links || []).length;
@@ -325,7 +321,7 @@ function renderBookPageRow(entry, accent, bookName = '') {
     cls: 'note-editorial-row',
     surfaceAttrs: `data-action="diary-open-page" data-id="${esc(entry.id)}" role="button" tabindex="0" style="--note-color:${esc(accent)}"`,
     leadingHtml: `<span class="note-edge-bar" style="background:${esc(accent)}" aria-hidden="true"></span>`,
-    titleHtml: esc(entry.title || 'Sem título'),
+    titleHtml: esc(entry.title || (imgCount ? 'Foto' : audCount ? 'Áudio' : 'Sem título')),
     metaHtml: metaParts,
     trailingHtml: `<span class="dim" aria-hidden="true">${icon('chevronRight', 14)}</span>`,
     leftActions: [
@@ -1149,26 +1145,36 @@ async function toggleAudioRecording(render) {
   }
 }
 
-async function handleScanPhotoFile(file, render) {
-  syncCurrentDocFromDom(true);
-  const entry = getActiveEditorEntry();
-  if (!entry || !file) return;
+/** Fotos ainda sendo guardadas: voltar nesse meio-tempo não pode descartar a página como vazia. */
+let attaching = 0;
 
-  try {
-    const dataUrl = await compressImageFileToDataUrl(file, 1440, 0.85);
-    const res = await fetch(dataUrl);
-    const blob = await res.blob();
-    const mid = uid('img');
-    await saveDiaryMediaBlob(mid, blob, { name: file.name || 'Página escaneada', mime: blob.type });
-    entry.attachments = entry.attachments || [];
-    entry.attachments.push({ id: mid, type: 'image', name: 'Escaneado', mime: blob.type });
-    saveState();
-    playSfx('task_complete');
-    render();
-    toast('Foto adicionada à página!', 'emerald');
-  } catch (err) {
-    toast('Não foi possível ler a imagem.', 'rose');
+/** Guarda as fotos na página em que foram escolhidas, mesmo que ela já tenha sido fechada. */
+async function attachPhotos(files, render, { name = '', max = 1400 } = {}) {
+  syncCurrentDocFromDom(true);
+  const entryId = getActiveEditorEntry()?.id;
+  if (!entryId) return;
+  attaching++;
+  let failed = 0;
+  for (const file of files) {
+    try {
+      const dataUrl = await compressImageFileToDataUrl(file, max, 0.84);
+      const blob = await (await fetch(dataUrl)).blob();
+      const mid = uid('img');
+      await saveDiaryMediaBlob(mid, blob, { name: name || file.name, mime: blob.type });
+      const entry = (state.diary || []).find((e) => e.id === entryId);
+      if (entry) entry.attachments = [...(entry.attachments || []), { id: mid, type: 'image', name: name || file.name, mime: blob.type }];
+    } catch (err) {
+      failed++;
+      logError('diario.js:foto', err);
+    }
   }
+  attaching--;
+  // O que foi escrito enquanto a foto carregava entra antes de redesenhar.
+  if (state.ui.openDiaryEntryId === entryId) syncCurrentDocFromDom(true);
+  saveState();
+  render();
+  if (failed) return toast(files.length === 1 ? 'Não consegui abrir essa foto.' : `${failed} de ${files.length} fotos não abriram.`, 'rose');
+  playSfx('task_complete');
 }
 
 function deleteEntryWithUndo(entryId, render, returnToBook = false) {
@@ -1367,7 +1373,7 @@ const CLICK_ACTIONS = {
     syncCurrentDocFromDom(true);
     // Se a página acabou de ser criada e ficou 100% vazia, descarta sem poluir o caderno
     const entry = getActiveEditorEntry();
-    if (entry && !recording && !(entry.title || '').replace('Sem título', '').trim() && !entry.content && !(entry.attachments || []).length && !(entry.links || []).length) {
+    if (entry && !recording && !attaching && !(entry.title || '').replace('Sem título', '').trim() && !entry.content && !(entry.attachments || []).length && !(entry.links || []).length) {
       state.diary = state.diary.filter(e => e.id !== entry.id);
       saveState({ notify: false });
     }
@@ -1513,29 +1519,14 @@ export function handleDiarioChange(act, el, render) {
   }
 
   if (act === 'doc-scan-photo' && el.files?.[0]) {
-    handleScanPhotoFile(el.files[0], render);
+    attachPhotos([el.files[0]], render, { name: 'Escaneado', max: 1440 });
     return true;
   }
 
   if (act === 'doc-add-photo' && el.files?.length) {
-    syncCurrentDocFromDom(true);
-    const entry = getActiveEditorEntry();
-    if (!entry) return true;
     const files = Array.from(el.files);
-    Promise.all(files.map(async (file) => {
-      const dataUrl = await compressImageFileToDataUrl(file, 1400, 0.84);
-      const res = await fetch(dataUrl);
-      const blob = await res.blob();
-      const mid = uid('img');
-      await saveDiaryMediaBlob(mid, blob, { name: file.name, mime: blob.type });
-      entry.attachments = entry.attachments || [];
-      entry.attachments.push({ id: mid, type: 'image', name: file.name, mime: blob.type });
-    })).then(() => {
-      saveState();
-      playSfx('task_complete');
-      render();
-      toast('Foto na página', 'emerald');
-    }).catch(() => toast('Não foi possível anexar a foto.', 'rose'));
+    el.value = '';
+    attachPhotos(files, render);
     return true;
   }
 

@@ -65,3 +65,9 @@ test('presentes por data, momentos em ordem e restrições juntas', () => {
   assert.deepEqual(M.guestFood(list), { rows: [{ food: 'Sem lactose', names: ['Ana', 'Bia'] }, { food: 'camarão', names: ['Ana'] }], none: ['Caio'] });
   assert.equal(M.nextGiftState('dado'), 'ideia');
 });
+
+test('presente lembrado já dentro da última semana fica para hoje, sem repetir o aviso', () => {
+  const p = { id: 'a', name: 'Ana', birthday: '1990-03-20', gifts: [{ status: 'ideia' }] };
+  const [i] = M.peopleAgenda([p], '2027-03-15', 30);
+  assert.deepEqual([i.date, i.remind], ['2027-03-15', false]);
+});

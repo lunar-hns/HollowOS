@@ -106,3 +106,67 @@ test('anexos dos Cadernos vão para o Drive e chegam em outro aparelho', async (
   await a.ctx.close();
   await b.ctx.close();
 });
+
+test('dois aparelhos ao mesmo tempo: editar durante o envio não se perde e nada é atropelado', async () => {
+  files.clear();
+  const a = await device();
+  const b = await device();
+  const put = (page, id, extra = '') => page.evaluate(async ([i, how]) => {
+    const S = await import('./js/state.js');
+    const D = await import('./js/services/drive.js');
+    S.state.driveClientId = 'cid';
+    S.state.driveAccount = { email: 'ana@example.com' };
+    if (how === 'durante') {
+      // a pessoa escreve enquanto a sincronização ainda está no ar
+      const going = D.smartSyncDrive(() => {});
+      const real = window.fetch;
+      window.fetch = async (...args) => {
+        const res = await real(...args);
+        if (args[1]?.method === 'PATCH' || args[1]?.method === 'POST') { S.state.inbox.unshift({ id: i, text: i, tag: '' }); S.saveState(); window.fetch = real; }
+        return res;
+      };
+      await going;
+    } else { S.state.inbox.unshift({ id: i, text: i, tag: '' }); S.saveState(); await D.smartSyncDrive(() => {}); }
+    await new Promise((r) => setTimeout(r, 350));
+    return S.hasLocalChangesSinceSync();
+  }, [id, extra]);
+  const inbox = (page) => page.evaluate(async () => (await import('./js/state.js')).state.inbox.map((i) => i.id));
+  const cloud = () => JSON.parse([...files.values()].find((f) => f.name === 'hollowos_v3_sync.json').body.toString()).inbox.map((i) => i.id);
+
+  assert.equal(await put(a.page, 'a1'), false);
+  assert.equal(await put(a.page, 'a2', 'durante'), true, 'o que foi escrito durante o envio continua pendente');
+
+  // B muda sem ter visto A: o envio automático não atropela, e a sincronização pergunta.
+  await b.page.evaluate(async () => {
+    const S = await import('./js/state.js');
+    S.state.driveClientId = 'cid';
+    S.state.driveAccount = { email: 'ana@example.com' };
+    S.state.driveAutoSync = true;
+    S.state.inbox.unshift({ id: 'b1', text: 'b1', tag: '' });
+    S.saveState();
+  });
+  const quiet = await b.page.evaluate(async () => {
+    const D = await import('./js/services/drive.js');
+    return D.pushStateToDrive({ silent: true, interactive: true });
+  });
+  assert.equal(quiet, false);
+  assert.ok(!cloud().includes('b1'));
+  await b.page.evaluate(() => { import('./js/services/drive.js').then((D) => D.smartSyncDrive(() => {})); });
+  await b.page.click('#sync-conflict-local');
+  await b.page.waitForFunction(() => /anterior do Drive foi guardada/.test(document.getElementById('toast-wrap').textContent));
+  assert.ok(cloud().includes('b1'));
+  assert.ok([...files.values()].some((f) => f.name.endsWith('_prev.json') && f.body.toString().includes('a1')));
+
+  // Apagar tudo num aparelho não limpa a nuvem sozinho.
+  await b.page.evaluate(async () => {
+    const S = await import('./js/state.js');
+    S.resetState();
+    S.saveState({ immediate: true });
+    await (await import('./js/services/drive.js')).pushStateToDrive({ silent: true });
+  });
+  assert.ok(cloud().includes('b1'));
+  assert.ok((await inbox(a.page)).includes('a2'));
+  assert.deepEqual([...a.errors, ...b.errors], []);
+  await a.ctx.close();
+  await b.ctx.close();
+});

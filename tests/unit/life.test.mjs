@@ -58,3 +58,13 @@ test('agenda: tarefa de outro dia entra; a de hoje fica só na tela inicial', ()
   const src = { standaloneTasks: [{ id: 'a', title: 'Dentista', onlyDate: '2027-01-04', time: '15:00' }, { id: 'b', title: 'Hoje', onlyDate: '2026-12-27' }, { id: 'c', title: 'Sem dia' }] };
   assert.deepEqual(L.buildAgenda(src, '2026-12-27', 30).map((i) => [i.id, i.time, i.tab]), [['a', '15:00', '01']]);
 });
+
+test('busca: sem ligar para acento, todas as palavras, começo do nome primeiro', async () => {
+  const { searchItems } = await import(appModule('js/services/lifeModel.js'));
+  const items = [{ title: 'Seguro da casa', words: 'Documento' }, { title: 'Limpar a cozinha', words: 'casa' }, { title: 'Casa' }, { title: 'Mãe', words: 'Pessoa Família' }, { title: '' }];
+  const names = (q) => searchItems(items, q).map((i) => i.title);
+  assert.deepEqual(names('MAE'), ['Mãe']);
+  assert.deepEqual(names('casa'), ['Casa', 'Seguro da casa', 'Limpar a cozinha']);
+  assert.deepEqual(names('documento seguro'), ['Seguro da casa']);
+  assert.deepEqual(names('  '), []);
+});

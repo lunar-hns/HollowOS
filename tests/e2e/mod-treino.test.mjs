@@ -162,3 +162,47 @@ test('cinco grupos cabem na tela sem buraco e apagar um grupo tem desfazer', asy
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('sair do treino guiado no meio e tocar em Treinar volta para onde parou; Evolução não fecha sozinha', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  const draw = () => page.evaluate(async () => (await import(document.querySelector('script[type=module]').getAttribute('src'))).render());
+  await page.evaluate(async () => {
+    const { state } = await import('./js/state.js');
+    state.activeTab = '04';
+    const day = (await import('./js/utils.js')).todayDayPT();
+    state.workout.weekSchedule[day] = { loc: 'academia', splitId: state.workout.locations.academia.splits[0].id };
+  });
+  await draw();
+  await page.click('#treino-evo summary');
+  await page.waitForTimeout(100);
+  await draw();
+  assert.equal(await page.evaluate(() => document.getElementById('treino-evo').open), true);
+  await page.click('[data-action="workout-start-today"]');
+  await page.click('[data-action="session-done-next"]');
+  await page.waitForTimeout(300);
+  const second = await page.textContent('.zen-title');
+  await page.click('[data-action="session-close"]');
+  await page.click('[data-action="workout-start-today"]');
+  assert.equal(await page.textContent('.zen-title'), second);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('respirar 5 minutos: um toque no tempo calcula os ciclos sem mudar a prática salva', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  await page.evaluate(async () => {
+    const { state } = await import('./js/state.js');
+    state.activeTab = '08';
+    state.workout.mind.breathingPatterns = [{ id: 'x', name: 'Calma', inhale: 4, hold1: 4, exhale: 4, hold2: 4, cycles: 6 }];
+    (await import(document.querySelector('script[type=module]').getAttribute('src'))).render();
+  });
+  await page.click('[data-action="mind-time"][data-min="5"]');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  await page.click('[data-action="mind-start-breath"]');
+  assert.match(await page.textContent('#breath-cycle-lbl'), /de 19/);
+  assert.equal(await page.evaluate(async () => (await import('./js/state.js')).state.workout.mind.breathingPatterns[0].cycles), 6);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

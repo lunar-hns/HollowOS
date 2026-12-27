@@ -17,6 +17,7 @@ import { icon } from '../icons.js';
 import { haptic } from '../services/permissions.js';
 import { playSfx } from '../services/sound.js';
 import { renderSwipeRow } from '../services/swipe.js';
+import { countdownLabel, daysBetween } from '../services/lifeModel.js';
 
 const PROJECT_STATUSES = ['Ativo', 'Planejando', 'Pausado', 'Concluído'];
 const INBOX_TAGS = ['Todos', 'Pessoal', 'Trabalho', 'Saúde', 'Casa', 'Pets', 'Geral'];
@@ -160,7 +161,18 @@ function addProjectTask(project, text, mid = '', extra = {}) {
   if (!project.milestones.length) project.milestones.push({ id: uid('ms'), title: 'Primeiros passos', tasks: [] });
   const ms = project.milestones.find((m) => m.id === mid) || currentMilestone(project);
   ms.tasks = ms.tasks || [];
-  ms.tasks.push({ id: uid('pt'), text, priority: 'Média', done: false, ...extra });
+  const task = { id: uid('pt'), text, priority: 'Média', done: false, ...extra };
+  ms.tasks.push(task);
+  return task;
+}
+
+/** Prazo em poucas palavras; perto ou vencido ganha destaque e conta os dias. */
+function dueHtml(project) {
+  if (!project.deadline) return '';
+  if (project.status === 'Concluído') return `até ${fmtShortDate(project.deadline)}`;
+  const days = daysBetween(todayISO(), project.deadline);
+  if (days > 7) return `até ${fmtShortDate(project.deadline)}`;
+  return `<span class="${days <= 2 ? 'amber' : ''}">${days < 0 ? `prazo foi ${fmtShortDate(project.deadline)}` : `prazo ${countdownLabel(days)}`}</span>`;
 }
 
 /** Contada do fim (projeto novo entra no começo): a capa automática não muda de tela para tela nem ao criar outro. */
@@ -174,14 +186,8 @@ const quickField = (id, action, placeholder, attrs = '') => `
 
 /* -------------------- RENDER SUB-NAV -------------------- */
 function renderInboxRow(item) {
-  const metaParts = [
-    `<span>${esc(item.tag || 'Geral')}</span>`,
-    item.priority === 'Alta' && !item.done ? `<span class="danger">Alta</span>` : ''
-  ].filter(Boolean).join('<span class="meta-sep">·</span>');
-
   const leftActions = [
     ...(!item.done ? [{ label: 'Focar', ico: 'play', tone: 'accent', action: 'session-start-task-focus', attrs: { id: item.id, title: item.text, min: '25' } }] : []),
-    ...(state.projects.some((p) => p.status !== 'Concluído') ? [{ label: 'Projeto', ico: 'folder', tone: 'neutral', action: 'inbox-to-prj', attrs: { id: item.id } }] : []),
     { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'inbox-edit', attrs: { id: item.id } },
     { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'inbox-del', attrs: { id: item.id } }
   ];
@@ -192,7 +198,8 @@ function renderInboxRow(item) {
     surfaceAttrs: `data-action="inbox-toggle" data-id="${esc(item.id)}" role="button" tabindex="0"`,
     leadingHtml: `<span class="chk ${item.done ? 'on' : ''}" aria-hidden="true">${item.done ? '✓' : ''}</span>`,
     titleHtml: esc(item.text),
-    metaHtml: metaParts,
+    metaHtml: item.priority === 'Alta' && !item.done ? '<span class="danger">Alta</span>' : '',
+    trailingHtml: `<button type="button" class="btn btn-xs btn-ghost foco-nowrap" data-action="inbox-sort" data-id="${esc(item.id)}" aria-label="Organizar: ${esc(item.text)}">${esc(item.tag || 'Geral')}</button>`,
     rightSwipe: {
       label: item.done ? 'Reabrir' : 'Feito',
       ico: 'check',
@@ -208,7 +215,7 @@ function renderInboxRow(item) {
 function renderNextStep(project) {
   const stats = getProjectStats(project);
   const next = stats.nextAction;
-  const due = project.deadline ? ` · até ${fmtShortDate(project.deadline)}` : '';
+  const due = dueHtml(project);
   const ids = next ? `data-pid="${esc(project.id)}" data-mid="${esc(next.milestoneId)}" data-tid="${esc(next.task.id)}"` : '';
   let step;
   if (next) {
@@ -227,7 +234,7 @@ function renderNextStep(project) {
     <article class="card foco-next" id="foco-next-${esc(project.id)}" style="--tone:${getProjectCoverPreset(project, coverIdx(project)).accent}">
       <button type="button" class="foco-next-head" data-action="prj-open" data-id="${esc(project.id)}">
         <span class="small bold trunc-1 flex-1">${esc(project.name)}</span>
-        <span class="tiny muted foco-nowrap">${stats.totalTasks ? `${stats.doneTasks} de ${stats.totalTasks}` : ''}${stats.totalTasks ? due : due.replace(' · ', '')}</span>
+        <span class="tiny muted foco-nowrap">${stats.totalTasks ? `${stats.doneTasks} de ${stats.totalTasks}` : ''}${stats.totalTasks && due ? ' · ' : ''}${due}</span>
         <span class="dim" aria-hidden="true">${icon('chevronRight', 14)}</span>
       </button>
       <div class="prog"><i style="width:${stats.pct}%"></i></div>
@@ -300,17 +307,14 @@ function renderProjectDetail(project) {
 
       <div class="macro-header mb-3">
         <div class="between">
-          <span class="tiny mono muted">${stats.doneTasks} de ${stats.totalTasks} tarefas${project.deadline ? ` · até ${fmtShortDate(project.deadline)}` : ''}${showBudget && stats.totalEstimated ? ` · ${money(stats.totalPaid)} / ${money(stats.totalEstimated)}` : ''}</span>
+          <span class="tiny mono muted">${stats.doneTasks} de ${stats.totalTasks} tarefas${project.deadline ? ` · ${dueHtml(project)}` : ''}${showBudget && stats.totalEstimated ? ` · ${money(stats.totalPaid)} / ${money(stats.totalEstimated)}` : ''}</span>
           <span class="mono bold primary">${stats.pct}%</span>
         </div>
         <div class="prog"><i style="width:${stats.pct}%"></i></div>
+        ${project.status === 'Concluído'
+    ? `<div class="between mt-2"><span class="small bold primary">Projeto concluído</span><button type="button" class="btn btn-sm btn-ghost" data-action="prj-reopen" data-id="${esc(project.id)}">Reabrir</button></div>`
+    : stats.totalTasks && !stats.nextAction ? `<button type="button" class="btn btn-primary mt-2" style="width:100%" data-action="prj-finish" data-id="${esc(project.id)}">${icon('check', 14)} Concluir projeto</button>` : ''}
       </div>
-
-      ${editMode ? `
-        <div class="row mb-3" style="justify-content:flex-end">
-          <button type="button" class="btn btn-xs btn-primary" data-action="ms-add" data-pid="${esc(project.id)}">+ Etapa</button>
-        </div>
-      ` : ''}
 
       <!-- ETAPAS MINIMIZÁVEIS & TAREFAS -->
       <div class="col mb-3" style="gap:10px">
@@ -370,13 +374,14 @@ function renderProjectDetail(project) {
                     showDesktopMore: editMode
                   })).join('') || ''}
                 </div>
-                ${ms.id === current?.id ? quickField('prj-quick-step', 'prj-step-add', 'Nova tarefa', `data-pid="${esc(project.id)}" data-mid="${esc(ms.id)}"`) : ''}
+                ${ms.id === current?.id || !total ? quickField(ms.id === current?.id ? 'prj-quick-step' : `prj-quick-${esc(ms.id)}`, 'prj-step-add', 'Nova tarefa', `data-pid="${esc(project.id)}" data-mid="${esc(ms.id)}"`) : ''}
               ` : ''}
             </div>
           `;
         }).join('') || `
           ${quickField('prj-quick-step', 'prj-step-add', 'Qual é o primeiro passo?', `data-pid="${esc(project.id)}"`)}
         `}
+        ${project.status !== 'Concluído' && (editMode || project.milestones?.length) ? `<div><button type="button" class="btn btn-sm btn-ghost" data-action="ms-add" data-pid="${esc(project.id)}">+ Etapa</button></div>` : ''}
       </div>
 
       <!-- ORÇAMENTO OPCIONAL (SÓ QUANDO ATIVADO NAS CONFIGURAÇÕES DO PROJETO) -->
@@ -656,7 +661,10 @@ function renderProjectsList() {
 /* -------------------- RENDER: INBOX (THINGS 3 STYLE) -------------------- */
 function renderInboxSubTab() {
   const filter = state.ui.inboxFilter || 'Todos';
-  const filteredInbox = state.inbox.filter(item => filter === 'Todos' || item.tag === filter);
+  const inTag = state.inbox.filter(item => filter === 'Todos' || item.tag === filter);
+  // O que já foi feito desce: o que falta fica junto, no alto.
+  const filteredInbox = [...inTag.filter((i) => !i.done), ...inTag.filter((i) => i.done)];
+  const loose = looseInbox().length;
   const doneInbox = state.inbox.filter(item => item.done).length;
 
   return `
@@ -667,7 +675,8 @@ function renderInboxSubTab() {
           <div class="sec-title">Caixa</div>
         </div>
         <div class="row" style="gap:4px">
-          ${doneInbox ? `<button type="button" class="btn btn-xs btn-ghost" data-action="tcfg-inbox-clear">Limpar (${doneInbox})</button>` : ''}
+          ${loose > 2 ? `<button type="button" class="btn btn-xs btn-cyan" data-action="inbox-sort-all">Organizar ${loose}</button>` : ''}
+          ${doneInbox ? `<button type="button" class="btn btn-xs btn-ghost" data-action="inbox-clear">Limpar (${doneInbox})</button>` : ''}
         </div>
       </div>
 
@@ -838,7 +847,7 @@ function openInboxModal(item, render) {
         <div class="field">
           <label class="label" for="fi-g">Assunto</label>
           <select class="select" id="fi-g">
-            ${INBOX_ITEM_TAGS.map(tag => `<option ${item?.tag === tag ? 'selected' : ''}>${tag}</option>`).join('')}
+            ${INBOX_ITEM_TAGS.map(tag => `<option ${(item?.tag || 'Geral') === tag ? 'selected' : ''}>${tag}</option>`).join('')}
           </select>
         </div>
         <div class="field">
@@ -871,20 +880,61 @@ function openInboxModal(item, render) {
   };
 }
 
-function openMoveInboxToProjectModal(inboxItem, render) {
+/** Ainda sem assunto: é o que o botão Organizar percorre. */
+const looseInbox = () => state.inbox.filter((i) => !i.done && (i.tag || 'Geral') === 'Geral');
+
+/** Um toque decide onde fica: assunto, ideias ou projeto. Com vários `ids`, cada escolha já traz o próximo. */
+function openInboxSort(ids, render, at = 0) {
+  const item = state.inbox.find((i) => i.id === ids[at]);
+  if (!item) return;
+  const many = ids.length > 1;
   openSelectSheet({
-    title: 'Levar para qual projeto?',
-    items: state.projects.filter((p) => p.status !== 'Concluído').map((p) => ({ value: p.id, label: p.name })),
-    onSelect: (id) => {
-      const prj = findProject(id);
-      if (!prj) return;
-      addProjectTask(prj, inboxItem.text, '', { priority: inboxItem.priority || 'Média', done: !!inboxItem.done });
-      state.inbox = state.inbox.filter((i) => i.id !== inboxItem.id);
+    title: `${many ? `${at + 1} de ${ids.length}: ` : ''}${item.text}`,
+    selected: `tag:${item.tag || 'Geral'}`,
+    items: [
+      ...INBOX_ITEM_TAGS.map((t) => ({ value: `tag:${t}`, label: t, group: 'Assunto' })),
+      { value: 'idea', label: 'Ideias', group: 'Levar para' },
+      ...state.projects.filter((p) => p.status !== 'Concluído').map((p) => ({ value: `prj:${p.id}`, label: p.name, group: 'Levar para' }))
+    ],
+    onSelect: (value) => {
+      const [kind, ref] = [value.split(':')[0], value.slice(value.indexOf(':') + 1)];
+      const where = state.inbox.indexOf(item);
+      if (kind === 'tag') item.tag = ref;
+      else if (where >= 0) {
+        const prj = kind === 'prj' ? findProject(ref) : null;
+        if (kind === 'prj' && !prj) return;
+        const undoMove = prj ? moveToProject(prj, item) : moveToIdeas(item);
+        state.inbox.splice(where, 1);
+        // Em sequência a janela do próximo já está aberta: o aviso ficaria por cima dela.
+        if (!many) toastUndo(`Agora está em "${prj ? prj.name : 'Ideias'}"`, () => {
+          undoMove();
+          state.inbox.splice(Math.min(where, state.inbox.length), 0, item);
+          saveState();
+          render();
+        });
+      }
+      playSfx('pop');
       saveState();
       render();
-      toast(`Agora está em "${prj.name}"`, 'emerald');
+      if (many && at + 1 < ids.length) openInboxSort(ids, render, at + 1);
+      else if (many) toast('Tudo organizado', 'emerald');
     }
   });
+}
+
+function moveToProject(prj, item) {
+  const before = (prj.milestones || []).length;
+  const task = addProjectTask(prj, item.text, '', { priority: item.priority || 'Média', done: !!item.done });
+  return () => {
+    prj.milestones.forEach((m) => { m.tasks = (m.tasks || []).filter((t) => t !== task); });
+    if (!before && !prj.milestones[0]?.tasks.length) prj.milestones.shift();
+  };
+}
+
+function moveToIdeas(item) {
+  const idea = { id: uid('ct'), title: item.text, stage: item.done ? 'Concluído' : 'Ideia', category: 'Geral', notes: '', url: '' };
+  state.ideaBank.unshift(idea);
+  return () => { state.ideaBank = state.ideaBank.filter((i) => i !== idea); };
 }
 
 function openIdeaModal(item, render) {
@@ -1075,7 +1125,7 @@ const CLICK_ACTIONS = {
     haptic('success');
     saveState();
     render();
-    toast('Projeto salvo', 'emerald');
+    if (d.id) toast('Projeto salvo', 'emerald');
   },
   'prj-del-current': (_, render) => {
     const d = ensureProjectDraft();
@@ -1157,6 +1207,15 @@ const CLICK_ACTIONS = {
     render();
     toastUndo(`"${p.name}" concluído`, () => { p.status = before; saveState(); render(); });
   },
+  'prj-reopen': (el, render) => {
+    const p = findProject(el.dataset.id);
+    if (!p) return;
+    p.status = 'Ativo';
+    haptic('light');
+    playSfx('uncheck');
+    saveState();
+    render();
+  },
   'ms-add': (el, render) => {
     const p = findProject(el.dataset.pid);
     if (p) openMilestoneModal(p, null, render);
@@ -1237,22 +1296,34 @@ const CLICK_ACTIONS = {
     state.inbox.unshift({
       id: uid('in'),
       text,
-      tag: INBOX_ITEM_TAGS.includes(state.ui.inboxFilter) ? state.ui.inboxFilter : 'Pessoal',
+      tag: INBOX_ITEM_TAGS.includes(state.ui.inboxFilter) ? state.ui.inboxFilter : 'Geral',
       priority: 'Média',
       done: false
     });
     inp.value = '';
     haptic('light');
+    playSfx('pop');
     saveState();
     render();
-    toast('Guardado na Caixa', 'emerald');
   },
   'inbox-add': (_, render) => openInboxModal(null, render),
   'inbox-edit': (el, render) => openInboxModal(state.inbox.find(x => x.id === el.dataset.id), render),
-  'inbox-to-prj': (el, render) => {
-    const item = state.inbox.find(x => x.id === el.dataset.id);
-    if (item) openMoveInboxToProjectModal(item, render);
+  'inbox-clear': (_, render) => {
+    const before = state.inbox;
+    const n = before.filter((i) => i.done).length;
+    if (!n) return;
+    state.inbox = before.filter((i) => !i.done);
+    haptic('warning');
+    saveState();
+    render();
+    toastUndo(n === 1 ? '1 tarefa feita apagada' : `${n} tarefas feitas apagadas`, () => {
+      state.inbox = [...state.inbox, ...before.filter((i) => i.done)];
+      saveState();
+      render();
+    });
   },
+  'inbox-sort': (el, render) => openInboxSort([el.dataset.id], render),
+  'inbox-sort-all': (_, render) => openInboxSort(looseInbox().map((i) => i.id), render),
   'inbox-del': (el, render) => {
     const idx = state.inbox.findIndex(x => x.id === el.dataset.id);
     if (idx < 0) return;

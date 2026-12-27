@@ -1,11 +1,11 @@
 import { quietSyncDrive, setDriveRenderFn } from './services/drive.js';
 import { logError, installGlobalErrorHandlers } from './services/logger.js';
-import { state, saveState, checkRollover, getStartupIssue, resolveStartupIssue, hydrateStateMedia, pruneUnusedMedia, setScoreProvider, onStateSaved } from './state.js';
-import { saveSnapshot, listSnapshots, getSnapshot } from './services/localBackup.js';
-import { getOrderedNavGroups, getGroupForTab, NAV_GROUPS, todayISO, uid, esc, plural, toast } from './utils.js';
+import { state, saveState, checkRollover, getStartupIssue, resolveStartupIssue, hydrateStateMedia, pruneUnusedMedia, setScoreProvider, onStateSaved, onStorageTrouble, restoreReserve } from './state.js';
+import { saveSnapshot, listSnapshots, getSnapshot, saveFile } from './services/localBackup.js';
+import { getOrderedNavGroups, getGroupForTab, NAV_GROUPS, todayISO, uid, esc, plural, toast, toastUndo } from './utils.js';
 import { icon } from './icons.js';
-import { openModal, closeModal, dismissModal, isModalOpen, closePickerSheet, isPickerOpen, initThemedSelects, initKeyboardFit } from './ui.js';
-import { applyThemePreferences, handleSettingsClick, handleSettingsChange, handleSettingsInput } from './services/settings.js';
+import { openModal, closeModal, dismissModal, isModalOpen, closePickerSheet, isPickerOpen, initThemedSelects, initKeyboardFit, formDraftTitle } from './ui.js';
+import { applyThemePreferences, handleSettingsClick, handleSettingsChange, handleSettingsInput, exportBackupJson } from './services/settings.js';
 import { handleSessionClick, session, restoreActiveSessionIfAny, startCustomSession, applyPendingWidgetState } from './services/session.js';
 import { buildBodyMindSteps, buildStudySteps, getWorkoutModalityLabel } from './services/sessionBuilders.js';
 import { refreshRoutineWidget } from './services/routineWidget.js';
@@ -1491,15 +1491,18 @@ if ('serviceWorker' in navigator) {
 }
 
 /* -------------------- DADOS CORROMPIDOS / ARMAZENAMENTO INDISPONÍVEL -------------------- */
-function downloadRawText(text, filename) {
-  const blob = new Blob([text], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+let spaceWarnedAt = 0;
+let reserveWarned = false;
+onStorageTrouble(({ reserved }) => {
+  if (reserved) {
+    if (!reserveWarned) toast('A memória do aparelho está quase cheia. Seus dados estão salvos, mas libere espaço.', 'amber');
+    reserveWarned = true;
+    return;
+  }
+  if (Date.now() - spaceWarnedAt < 30000) return;
+  spaceWarnedAt = Date.now();
+  toastUndo('Sem espaço: o que você muda agora não está sendo guardado.', () => exportBackupJson(), 'rose', 'Salvar backup');
+});
 
 async function handleStartupIssue() {
   const issue = getStartupIssue();
@@ -1525,7 +1528,7 @@ async function handleStartupIssue() {
         'Dados salvos estavam corrompidos',
         `<div class="col" style="gap:8px">
           <p class="small">Não foi possível ler os dados salvos neste aparelho, então o HollowOS abriu com os dados iniciais.</p>
-          <p class="small">Nada foi perdido: o conteúdo original foi guardado em <b>Configurações › Sync › Cópias automáticas</b> (pode ser baixado para recuperação manual).</p>
+          <p class="small">Nada foi perdido: o conteúdo original foi guardado em <b>Configurações › Backup › Cópias automáticas</b> (pode ser baixado para recuperação manual).</p>
           <p class="small muted">Se você usa o Google Drive, use <b>Sincronizar</b> ou <b>Baixar</b> para recuperar a última versão da nuvem.</p>
         </div>`,
         `<button type="button" class="btn btn-primary" data-action="close-modal">Entendi</button>`,
@@ -1546,7 +1549,7 @@ async function handleStartupIssue() {
       { noAutoFocus: true }
     );
     document.getElementById('corrupt-download')?.addEventListener('click', () => {
-      downloadRawText(issue.raw, `hollowos_dados_corrompidos_${todayISO()}.json`);
+      saveFile(new Blob([issue.raw], { type: 'application/json' }), `hollowos_dados_corrompidos_${todayISO()}.json`).catch((err) => logError('app.js:corrupt', err));
     });
     document.getElementById('corrupt-start-fresh')?.addEventListener('click', () => {
       resolveStartupIssue();
@@ -1564,6 +1567,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 window.addEventListener('pageshow', rolloverIfNeeded);
+window.addEventListener('online', () => quietSyncDrive(render));
 
 checkRollover();
 audioManager.init();
@@ -1602,7 +1606,15 @@ async function pruneMediaSafely() {
   }
 }
 
-hydrateStateMedia()
+restoreReserve()
+  .then((used) => {
+    if (used) {
+      checkRollover();
+      applyThemePreferences();
+      render();
+    }
+    return hydrateStateMedia();
+  })
   .then((restored) => {
     if (restored) {
       applyThemePreferences();
@@ -1611,6 +1623,9 @@ hydrateStateMedia()
   })
   .catch((err) => console.warn('HollowOS: falha ao restaurar imagens', err))
   .finally(() => setTimeout(pruneMediaSafely, 15000));
+
+const draftTitle = formDraftTitle();
+if (draftTitle) setTimeout(() => toast(`O que você escrevia em "${draftTitle}" está guardado: abra de novo para continuar.`, ''), 1200);
 
 // No Android nativo, solicita permissões essenciais (notificações, imagens e localização) na primeira abertura
 if (isNativeAndroid()) {

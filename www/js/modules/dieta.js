@@ -19,6 +19,8 @@ import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
 import { renderSwipeRow } from '../services/swipe.js';
 import { addDays } from '../services/lifeModel.js';
+import { isHidden, modView } from '../services/registry.js';
+import { CASA_DEFAULTS, shopping } from '../services/models/casa.js';
 import { renderBodyStreakWidget } from './dados.js';
 import {
   renderDietHeader, renderDietToday, renderDietWeek, renderDietCatalog,
@@ -272,16 +274,26 @@ const bought = (key) => isBought(state.diet.shoppingAutoDone[key], addDays(today
 const shopRow = (name, label, done, attrs) => `
   <button type="button" class="shop-rem-row ${done ? 'is-done' : ''}" ${attrs} aria-pressed="${done}">
     <span class="chk ${done ? 'on' : ''}" aria-hidden="true">${done ? '✓' : ''}</span>
-    <span class="list-row-title flex-1" style="text-align:left">${esc(name)}</span>
+    <span class="list-row-title shop-name">${esc(name)}</span>
     ${label ? `<span class="tiny mono primary">${esc(label)}</span>` : ''}
   </button>`;
+
+/** O que falta em Vida, Casa entra na mesma lista: no mercado é uma ida só. Os itens continuam morando na Casa. */
+function houseItems() {
+  if (isHidden('casa')) return [];
+  const { todo, bought: got } = shopping(modView('casa', CASA_DEFAULTS).pantry, todayISO());
+  return [...todo.map((p) => ({ ...p, done: false })), ...got.map((p) => ({ ...p, done: true }))];
+}
 
 function renderPrepSubTab() {
   const range = state.ui.shopRange === '3days' ? '3days' : 'week';
   const calc = calcShoppingForRange(range);
   const manual = state.diet.shoppingManual;
+  const house = houseItems();
   const groups = Object.entries(calc.byAisle).filter(([, items]) => items.length);
   const all = [...groups.flatMap(([, items]) => items.map((it) => bought(it.key))), ...manual.map((x) => !!x.done)];
+  const canReset = all.some(Boolean);
+  all.push(...house.map((x) => x.done));
   const got = all.filter(Boolean).length;
   const head = (title, done, total) => `
     <div class="notes-group-head">
@@ -297,7 +309,7 @@ function renderPrepSubTab() {
           ${[['3days', '3 dias'], ['week', 'Semana']].map(([id, label]) => `<button type="button" class="seg-option ${range === id ? 'active' : ''}" data-action="shop-range" data-range="${id}" aria-pressed="${range === id}">${label}</button>`).join('')}
         </div>
         ${all.length ? `<button type="button" class="btn btn-icon" data-action="shop-copy-whatsapp" aria-label="Copiar lista" title="Copiar lista">${icon('copy', 16)}</button>` : ''}
-        ${got ? `<button type="button" class="btn btn-icon" data-action="shop-reset-checks" aria-label="Recomeçar a lista" title="Recomeçar a lista">${icon('refresh', 16)}</button>` : ''}
+        ${canReset ? `<button type="button" class="btn btn-icon" data-action="shop-reset-checks" aria-label="Recomeçar a lista" title="Recomeçar a lista">${icon('refresh', 16)}</button>` : ''}
       </div>
       ${all.length ? `
         <div class="shop-progress mb-3">
@@ -315,6 +327,11 @@ function renderPrepSubTab() {
             <div class="empty-state-title">Nenhum prato na semana</div>
             <button type="button" class="btn btn-sm btn-primary mt-2" data-action="diet-autofill-open">Montar a semana</button>
           </div>`}
+        ${house.length ? `
+          <div>
+            ${head('Casa', house.filter((x) => x.done).length, house.length)}
+            <div class="list-stack">${house.map((x) => shopRow(x.title, '', x.done, `data-action="casa-buy" data-id="${esc(x.id)}"`)).join('')}</div>
+          </div>` : ''}
         <div>
           ${manual.length ? head('Extras', manual.filter((x) => x.done).length, manual.length) : ''}
           <div class="list-stack">
@@ -670,6 +687,7 @@ function openMealFoodBuilderModal(meal, render) {
 /* ==================== EVENTOS ==================== */
 const CLICK_ACTIONS = {
   'diet-sub': (el, render) => { state.subTabs.diet = el.dataset.sub; playSfx('click'); saveState(); render(); },
+  'diet-open-shop': (_, render) => { state.activeTab = '02'; state.subTabs.diet = 'prep'; playSfx('click'); saveState(); render(); },
   'shop-range': (el, render) => { state.ui.shopRange = el.dataset.range; playSfx('click'); saveState(); render(); },
   'shop-copy-whatsapp': () => {
     const range = state.ui.shopRange === '3days' ? '3days' : 'week';
@@ -682,6 +700,8 @@ const CLICK_ACTIONS = {
       left.forEach((it) => lines.push(`- ${it.name}${it.label ? `: ${it.label}` : ''}`));
       lines.push('');
     });
+    const house = houseItems().filter((x) => !x.done);
+    if (house.length) lines.push('*Casa*', ...house.map((x) => `- ${x.title}`), '');
     const extras = (state.diet.shoppingManual || []).filter(x => !x.done);
     if (extras.length) {
       lines.push('*Extras*');

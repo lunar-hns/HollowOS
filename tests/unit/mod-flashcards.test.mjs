@@ -87,3 +87,11 @@ test('como estudar agora: uma sugestão conforme o contexto', () => {
   assert.equal(F.suggestStudy({ subject }).kind, 'ler');
   assert.equal(F.suggestStudy({}).kind, 'foco');
 });
+
+test('prova marcada: cartão que só voltaria depois dela volta na véspera', () => {
+  const seen = { ...F.newCard(T, { front: 'a', back: 'b' }), ivl: 2, last: '2026-12-24' };
+  assert.equal(F.gradeCard(seen, 'bom', T).due, '2026-12-31');
+  assert.deepEqual([F.gradeCard(seen, 'bom', T, '2026-12-30').due, F.gradeCard(seen, 'bom', T, '2026-12-30').ivl], ['2026-12-29', 3]);
+  assert.equal(F.gradeCard(seen, 'bom', T, '2027-02-01').due, '2026-12-31', 'prova longe não muda nada');
+  assert.equal(F.gradeCard(seen, 'bom', T, '2026-12-27').due, '2026-12-31', 'na véspera não há mais o que antecipar');
+});

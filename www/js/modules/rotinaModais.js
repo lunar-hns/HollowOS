@@ -240,6 +240,7 @@ export function openStandaloneTaskModal(task = null, render = () => {}) {
       <div class="field">
         <input class="input" id="fst-title" aria-label="O que precisa fazer?" maxlength="200" autocomplete="off" enterkeyhint="done" value="${esc(task ? task.title : '')}" placeholder="${task ? 'O que precisa fazer?' : 'Ex: dentista sexta 15h'}">
       </div>
+      <p class="tiny muted mb-2" id="fst-ok" role="status" hidden></p>
       <div id="fst-when" class="task-when" data-tone="emerald">${whenHtml()}</div>
       <details class="vida-details mt-3">
         <summary><span class="small muted">Etiqueta</span><span class="tiny muted" id="fst-tag-now">${esc(task?.tag || 'Pessoal')}</span></summary>
@@ -247,12 +248,13 @@ export function openStandaloneTaskModal(task = null, render = () => {}) {
       </details>
     `,
     `
-      ${task ? '<button type="button" class="btn btn-ghost" id="fst-del">Apagar</button>' : ''}
+      ${task ? '<button type="button" class="btn btn-ghost" id="fst-del">Apagar</button>' : '<button type="button" class="btn" id="fst-more">Salvar e outra</button>'}
       <button type="button" class="btn btn-primary" id="fst-save">Salvar</button>
     `
   );
 
-  const save = () => {
+  /** `again`: guarda e já deixa o campo pronto para a próxima, com o teclado aberto. */
+  const save = (again = false) => {
     const typed = titleEl().value.trim();
     if (!typed) { toast('Escreva o que precisa fazer.', 'amber'); titleEl().focus(); return; }
     const got = manual ? null : parseTask(typed, today, nowMin());
@@ -267,9 +269,23 @@ export function openStandaloneTaskModal(task = null, render = () => {}) {
     haptic('light');
     playSfx('pop');
     saveState();
-    closeModal();
+    if (!again) closeModal();
     render();
+    if (again) {
+      titleEl().value = '';
+      when = pick({});
+      manual = false;
+      picking = false;
+      paint();
+      titleEl().focus();
+    }
     const label = taskWhen(w, today);
+    if (again) {
+      const ok = document.getElementById('fst-ok');
+      ok.hidden = false;
+      ok.textContent = `Guardada: ${payload.title}${label ? ` · ${label}` : ''}`;
+      return;
+    }
     toast(task ? 'Tarefa salva.' : `Tarefa criada${label ? `: ${label}` : ''}.`, 'emerald');
   };
 
@@ -315,7 +331,9 @@ export function openStandaloneTaskModal(task = null, render = () => {}) {
     paint();
   };
   titleEl().onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); save(); } };
-  document.getElementById('fst-save').onclick = save;
+  document.getElementById('fst-save').onclick = () => save();
+  const more = document.getElementById('fst-more');
+  if (more) more.onclick = () => save(true);
   const del = document.getElementById('fst-del');
   if (del) del.onclick = () => { closeModal(); removeWithUndo(state.standaloneTasks, task, render); };
 }

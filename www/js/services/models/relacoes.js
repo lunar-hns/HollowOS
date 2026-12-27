@@ -70,7 +70,9 @@ export function peopleAgenda(people, today, days) {
   return (people || []).flatMap((p) => {
     const out = personDates(p, today).filter((d) => d.id).map((d) => ({ id: `data_${d.id}`, date: d.date, title: `${d.label} · ${p.name}`, remind: true }));
     const gift = nextGiftDate(p, today);
-    if (gift && needsGift(p)) out.push({ id: `presente_${p.id}`, ico: 'gift', date: addDays(gift.date, -7), title: `Comprar presente para ${p.name}`, remind: true });
+    // Já dentro da última semana, fica para hoje (não "atrasado") e sem repetir o aviso todo dia.
+    const buyOn = gift && addDays(gift.date, -7);
+    if (gift && needsGift(p)) out.push({ id: `presente_${p.id}`, ico: 'gift', date: buyOn < today ? today : buyOn, title: `Comprar presente para ${p.name}`, remind: buyOn >= today });
     return out;
   }).filter((i) => i.date <= limit);
 }

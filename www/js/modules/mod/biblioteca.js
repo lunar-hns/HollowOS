@@ -21,6 +21,7 @@ import { renderVidaHeader } from '../vidaShell.js';
 
 const DEFAULTS = { quotes: [], loans: [], goals: {}, favs: [], pagesPerDay: 0, readDone: '' };
 const TYPE_ICO = { Livro: 'book', Mangá: 'book', Filme: 'play', Série: 'layers', Anime: 'star', Jogo: 'target' };
+const ONLOAN = ['Livro', 'Mangá', 'Jogo'];
 const NOW_MAX = 4;
 const PAGE = 24;
 const FAV_MAX = 4;
@@ -235,6 +236,7 @@ function openItem(item, render) {
   const href = safeHref(item.url);
   const toggle = (action, on, ico, label) => `<button type="button" class="btn btn-sm ${on ? 'btn-cyan' : 'btn-ghost'} flex-1" data-action="${action}" data-id="${esc(item.id)}" aria-pressed="${on}">${icon(ico, 13)} ${label}</button>`;
   const step = stepOf(item);
+  const lent = read().loans.find((l) => !l.returned && l.title === item.title);
   openModal(item.title, `
     <div class="col" style="gap:14px">
       <div class="row" style="gap:12px;align-items:center">
@@ -244,6 +246,7 @@ function openItem(item, render) {
           <span class="small bold">${esc(progressText(item))}</span>
           ${endText(item) ? `<span class="tiny muted">${endText(item)}</span>` : ''}
           ${item.notes && !item.notes.startsWith('Use o botão') ? `<span class="tiny muted">${esc(item.notes)}</span>` : ''}
+          ${lent ? `<button type="button" class="tiny primary bib-lent" data-action="bib-loan" data-id="${esc(lent.id)}">${lent.dir === 'in' ? 'De' : 'Com'} ${esc(lent.who)} desde ${fmtShortDate(lent.date)}</button>` : ''}
         </div>
       </div>
       <div class="bib-states" role="group" aria-label="Estado">
@@ -271,6 +274,7 @@ function openItem(item, render) {
     </div>`, `
     ${href ? `<a class="btn btn-ghost" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Link</a>` : ''}
     ${item.type === 'Livro' || item.type === 'Mangá' ? `<button type="button" class="btn btn-ghost" data-action="bib-quote" data-book="${esc(item.title)}" data-page="${item.unit === 'pág' ? Number(item.progress) || '' : ''}">Citar</button>` : ''}
+    ${ONLOAN.includes(item.type) && !lent ? `<button type="button" class="btn btn-ghost" data-action="bib-loan" data-title="${esc(item.title)}">Emprestar</button>` : ''}
     <button type="button" class="btn btn-ghost" data-action="bib-edit" data-id="${esc(item.id)}">Editar</button>`, { noAutoFocus: true });
 }
 
@@ -362,14 +366,14 @@ function openQuoteForm(item, render, start = {}) {
   });
 }
 
-function openLoanForm(item, render) {
+function openLoanForm(item, render, title = '') {
   // Quem já está em Relações ou já pegou algo não precisa ser digitado de novo.
   const friends = [...new Set([...read().loans.map((l) => l.who), ...(state.vida.people || []).map((p) => p.name)])].filter((x) => x && x !== 'alguém').slice(0, 6);
   openForm({
     title: item ? 'Editar empréstimo' : 'Novo empréstimo',
     body: `
       ${field('Empréstimo', pick('bib-ld', [['out', 'Emprestei para alguém'], ['in', 'Peguei emprestado']], item?.dir || 'out'))}
-      ${field('O quê', input('bib-lt', item?.title, 'list="bib-titles" autocomplete="off" maxlength="120"') + titles())}
+      ${field('O quê', input('bib-lt', item?.title ?? title, 'list="bib-titles" autocomplete="off" maxlength="120"') + titles())}
       ${field('Pessoa', input('bib-lw', item?.who, 'maxlength="60"') + (item || !friends.length ? '' : suggest('bib-lw', friends)))}
       <div class="bib-cols">
         ${field('Desde', input('bib-ls', item?.date || todayISO(), 'type="date"'), true)}
@@ -570,7 +574,7 @@ export const bibliotecaModule = {
     'bib-goal': (_, render) => openGoalForm(render),
     'bib-quote': (el, render) => openQuoteForm(read().quotes.find((q) => q.id === el.dataset.id), render, { book: el.dataset.book, page: el.dataset.page }),
     'bib-quote-next': (_, render) => { view.quote += 1 + Math.floor(Math.random() * Math.max(1, read().quotes.length - 1)); playSfx('click'); render(); },
-    'bib-loan': (el, render) => openLoanForm(read().loans.find((l) => l.id === el.dataset.id), render),
+    'bib-loan': (el, render) => openLoanForm(read().loans.find((l) => l.id === el.dataset.id), render, el.dataset.title),
     'bib-loan-back': (el, render) => {
       const l = edit().loans.find((x) => x.id === el.dataset.id);
       if (!l) return;

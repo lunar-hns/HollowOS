@@ -1,5 +1,6 @@
 /** Contas puras de casa (sem DOM nem state): testáveis em tests/unit. */
 import { addDays, daysBetween } from '../lifeModel.js';
+import { BOUGHT_DAYS, WEEK_DAYS, isBought, shoppingFromPlan } from '../dietModel.js';
 
 export const CASA_DEFAULTS = {
   chores: [], residents: [], pantry: [], marketDay: '', keepLists: [],
@@ -85,13 +86,13 @@ export function splitChores(data, today) {
   };
 }
 
-/** Até 3 tarefas que cabem em 10 minutos. Sem nenhuma curta para hoje, adianta a próxima. */
+/** Até 3 tarefas que cabem em 10 minutos, com 2 de folga (tirar o lixo e varrer cabem juntos). Sem nenhuma curta para hoje, adianta a próxima. */
 export function tenMinutes({ mine, next }) {
   const pick = (rows) => {
-    let left = 10;
+    let left = 12;
     return rows.filter((r) => {
       const min = Number(r.t.min) || 5;
-      if (min > left) return false;
+      if (min > Math.min(10, left)) return false;
       left -= min;
       return true;
     }).slice(0, 3);
@@ -181,10 +182,11 @@ export function addToPantry(pantry, names, level, makeId, place = '') {
 
 const STAPLES = ['Arroz', 'Feijão', 'Leite', 'Ovos', 'Pão', 'Café', 'Frutas', 'Papel higiênico', 'Detergente'];
 /** Sugestões de compra em um toque: o que já tem em casa (comprado há mais tempo antes) e depois o básico que falta. */
-export function marketIdeas(pantry, today, max = 8) {
+export function marketIdeas(pantry, today, max = 8, listed = []) {
   const have = pantry.filter((p) => p.level === 'tem' && p.bought !== today).sort((a, b) => (a.bought || '9').localeCompare(b.bought || '9'));
   const known = new Set(pantry.map((p) => norm(p.title)));
-  return [...have.map((p) => p.title), ...STAPLES.filter((s) => !known.has(norm(s)))].slice(0, max);
+  const asked = new Set(listed.map(foodName));
+  return [...have.map((p) => p.title), ...STAPLES.filter((s) => !known.has(norm(s)))].filter((s) => !asked.has(foodName(s))).slice(0, max);
 }
 
 export function shopping(pantry, today) {
@@ -192,6 +194,36 @@ export function shopping(pantry, today) {
     todo: pantry.filter((p) => p.level !== 'tem').sort((a, b) => LEVEL_ORDER.indexOf(b.level) - LEVEL_ORDER.indexOf(a.level)),
     bought: pantry.filter((p) => p.level === 'tem' && p.bought === today)
   };
+}
+
+/**
+ * O que a Dieta pede para o período escolhido lá (state.ui.shopRange), com as mesmas marcas da tela Compras:
+ * [{ key, id, name, label, done, today }]. `key` = item do cardápio; `id` = item extra. Nada é copiado para a despensa.
+ */
+export function dietShopping(state, today) {
+  const diet = state.diet || {};
+  const from = Math.max(0, WEEK_DAYS.indexOf(weekdayOf(today)));
+  const days = state.ui?.shopRange === '3days' ? [0, 1, 2].map((i) => WEEK_DAYS[(from + i) % 7]) : WEEK_DAYS;
+  const plan = shoppingFromPlan(state, days, Math.max(1, Number(diet.household) || 1)).flatMap((g) => g.items).map((it) => {
+    const key = `${it.foodId || it.name}`.toLowerCase();
+    const mark = diet.shoppingAutoDone?.[key];
+    return { key, id: '', name: it.name, label: it.label, done: isBought(mark, addDays(today, -BOUGHT_DAYS)), today: mark === today };
+  });
+  return [...plan, ...(diet.shoppingManual || []).map((x) => ({ key: '', id: x.id, name: x.text, label: '', done: !!x.done, today: !!x.done }))];
+}
+
+/** Nome curto de quem escreve à mão = nome que a Dieta usa. Só pares certos: "leite" não é "leite de coco". */
+const SAME_FOOD = { arroz: 'arroz branco', feijao: 'feijao carioca', leite: 'leite integral', ovos: 'ovo', pao: 'pao integral (fatia)', cafe: 'cafe em po' };
+export const foodName = (name) => SAME_FOOD[norm(name)] || norm(name);
+
+/** A compra inteira numa conta só: despensa e Dieta, sem contar duas vezes o que está nas duas. */
+export function fullShopping(pantry, diet, today) {
+  const { todo, bought } = shopping(pantry, today);
+  const listed = new Set([...todo, ...bought].map((p) => foodName(p.title)));
+  const rest = diet.filter((x) => !listed.has(foodName(x.name)));
+  const dietTodo = rest.filter((x) => !x.done);
+  const dietBought = rest.filter((x) => x.done && x.today);
+  return { todo, bought, dietTodo, dietBought, left: todo.length + dietTodo.length, got: bought.length + dietBought.length };
 }
 
 /** Comprado volta para "tem" e a validade antiga sai. Tocar de novo no mesmo dia desfaz. */

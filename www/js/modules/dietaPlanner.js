@@ -650,6 +650,7 @@ function refreshEditor() {
 /* ==================== PREENCHER A SEMANA ==================== */
 export const AUTOFILL_STYLES = [
   { id: '', label: 'Equilibrado' },
+  { id: 'rapido', label: 'Pouco tempo (até 20 min)' },
   { id: 'proteico', label: 'Mais proteína' },
   { id: 'leve', label: 'Mais leve' },
   { id: 'vegetariano', label: 'Vegetariano' },
@@ -659,27 +660,37 @@ export const AUTOFILL_STYLES = [
 export function autofillWeek(style = '', { onlyEmpty = true } = {}) {
   ensurePlan();
   const pools = {};
-  const pick = (slotKey, idx) => {
+  const pick = (slotKey, idx, used) => {
     const cat = SLOT_CATEGORY[slotKey] || 'lanche';
     if (!pools[cat]) {
       const all = [...userDishes(state), ...DISH_CATALOG].filter((d) => d.category === cat || (cat === 'prato' && d.category === 'fit'));
       const styled = style ? all.filter((d) => {
+        if (style === 'rapido') return d.timeMin > 0 && d.timeMin <= 20;
         const t = dishTags(d);
         return style === 'vegetariano' ? (t.includes('vegetariano') || t.includes('vegano')) : t.includes(style);
       }) : all;
       pools[cat] = (styled.length >= 3 ? styled : all).filter((d) => !dishFlags(d).alcohol);
     }
     const pool = pools[cat];
-    return pool.length ? pool[(idx * 3 + slotKey.length) % pool.length] : null;
+    // Passo que não divide o tamanho da lista: todos os pratos entram no rodízio.
+    const stride = pool.length % 3 ? 3 : pool.length % 5 ? 5 : 7;
+    const from = idx * stride + slotKey.length;
+    // Almoço e jantar do mesmo dia não repetem o prato.
+    for (let k = 0; k < pool.length; k++) {
+      const dish = pool[(from + k) % pool.length];
+      if (!used.has(dish.id)) return dish;
+    }
+    return pool[from % pool.length] || null;
   };
   let filled = 0;
   WEEK_DAYS.forEach((day, di) => {
     const d = state.diet.plan[day];
     if (d.free) return;
+    const used = new Set(onlyEmpty ? Object.values(d.slots).map((x) => x?.dishId) : []);
     state.diet.meals.forEach((m, mi) => {
       if (onlyEmpty && (d.slots[m.slotKey]?.dishId || d.slots[m.slotKey]?.free)) return;
-      const dish = pick(m.slotKey, di + mi * 2);
-      if (dish) { d.slots[m.slotKey] = { dishId: dish.id, portion: 1 }; filled++; }
+      const dish = pick(m.slotKey, di + mi * 2, used);
+      if (dish) { used.add(dish.id); d.slots[m.slotKey] = { dishId: dish.id, portion: 1 }; filled++; }
     });
   });
   return filled;

@@ -806,8 +806,7 @@ function openCourseModal(course, render) {
         <label class="label" for="fcrs-n">Nome</label>
         <input class="input" id="fcrs-n" maxlength="90" value="${esc(course ? course.name : '')}" placeholder="Ex: Japonês, Preparatório">
       </div>
-      <details class="vida-details foco-details"><summary><span class="label mb-0">Capa</span><span class="tiny muted">formato, cor ou foto</span></summary>
-        <div class="mt-2 mb-3">${coverPicker(course, course ? state.courses.indexOf(course) : state.courses.length)}</div></details>
+      ${coverPicker(course, course ? state.courses.indexOf(course) : state.courses.length)}
       <details class="vida-details foco-details" ${course?.platformUrl || course?.driveUrl || course?.notes ? 'open' : ''}><summary><span class="label mb-0">Links e anotações</span></summary><div class="mt-2">
       <div class="field">
         <label class="label" for="fcrs-p">Link das aulas (opcional)</label>

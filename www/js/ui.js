@@ -1,5 +1,5 @@
 import { logError } from './services/logger.js';
-import { esc, toastUndo } from './utils.js';
+import { esc, toast, toastUndo } from './utils.js';
 import { icon } from './icons.js';
 import { haptic } from './services/permissions.js';
 import { playSfx } from './services/sound.js';
@@ -128,6 +128,59 @@ export function dismissModal() {
     typedFields = new Set(box.querySelectorAll(TYPED));
   }, '', 'Voltar a escrever');
 }
+
+/* -------------------- O ANDROID FECHOU O APP NO MEIO DE UM FORMULÁRIO --------------------
+ * Ao sair do app com algo escrito e não salvo, o texto fica guardado; voltar ou fechar a janela o descarta.
+ * Se o app foi encerrado, a mesma janela (mesmo título e mesmos valores de origem) abre com o texto de volta.
+ */
+const DRAFT_KEY = 'hollowos_form_draft_v1';
+const DRAFT_MAX_MS = 12 * 3600 * 1000;
+let draft = readDraft();
+
+function readDraft() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+    return d?.title && Array.isArray(d.fields) && Date.now() - d.at < DRAFT_MAX_MS ? d : null;
+  } catch (err) { return null; }
+}
+
+function dropDraft() {
+  draft = null;
+  try { localStorage.removeItem(DRAFT_KEY); } catch (err) { logError('ui.js:draft', err); }
+}
+
+/** Título da janela que ficou pela metade, ou ''. */
+export const formDraftTitle = () => draft?.title || '';
+
+const typedInputs = (box) => [...box.querySelectorAll(TYPED)].filter((el) => el.id);
+
+function keepDraft() {
+  const box = document.getElementById('modal-box');
+  if (!box || !isModalOpen() || !box.querySelector('.modal-foot .btn-primary')) return;
+  const fields = typedInputs(box).map((el) => ({ id: el.id, from: el.defaultValue, value: el.value }));
+  if (!fields.some((f) => f.value !== f.from && f.value.trim())) return;
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ title: currentModalTitle, at: Date.now(), fields })); } catch (err) { logError('ui.js:draft', err); }
+}
+
+function bringDraftBack(box, title) {
+  if (draft?.title !== title) return;
+  const els = typedInputs(box);
+  const same = els.length === draft.fields.length && draft.fields.every((f, i) => els[i].id === f.id && els[i].defaultValue === f.from);
+  if (!same) return;
+  draft.fields.forEach((f, i) => {
+    if (els[i].value === f.value) return;
+    els[i].value = f.value;
+    els[i].dispatchEvent(new Event('input', { bubbles: true }));
+    typedFields.add(els[i]);
+  });
+  dropDraft();
+  toast('Aqui está o que você estava escrevendo.', '');
+}
+
+if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') keepDraft();
+  else if (isModalOpen()) dropDraft();
+});
 
 /* -------------------- MODAL & BOTTOM SHEET REUTILIZÁVEL (PRESERVA SCROLL EM ATUALIZAÇÕES) -------------------- */
 /* -------------------- ACESSIBILIDADE DO MODAL --------------------
@@ -265,6 +318,8 @@ export function openModal(title, bodyHtml, footHtml = '', options = {}) {
   `;
 
   showModal(backdrop, box, title, alreadyOpen);
+
+  bringDraftBack(box, title);
 
   // Com noAutoFocus o foco vai para o título (não abre o teclado no celular, mas sai do fundo).
   focusIntoModal(box, !options.noAutoFocus);

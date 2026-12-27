@@ -56,10 +56,11 @@ function medRow(group, item, today) {
     surfaceAttrs: `data-action="med-edit" ${data} role="button" tabindex="0"`,
     titleHtml: esc(item.name),
     metaHtml: [
+      stock?.low ? `<span class="amber">${left}</span>` : '', // antes de tudo: linha curta não corta o aviso
       item.timeHint ? esc(item.timeHint) : '',
       item.dose ? esc(item.dose) : '',
       item.takenAt ? `<span class="primary">✓ ${esc(item.takenAt)}</span>` : '',
-      stock ? `<span class="${stock.low ? 'amber' : ''}">${left}</span>` : ''
+      stock && !stock.low ? `<span>${left}</span>` : ''
     ].filter(Boolean).join('<span class="meta-sep">·</span>'),
     trailingHtml: checkBtn(`data-action="med-toggle" ${data}`, !!item.taken, `Tomei ${item.name}`),
     rightSwipe: { label: item.taken ? 'Desfazer' : 'Feito', ico: 'check', tone: 'accent', action: 'med-toggle', attrs }
@@ -188,6 +189,7 @@ function openHealthItemForm(group, item, render) {
         ${field('Tenho em casa', input('fm-st', stock ? stock.left : '', 'type="number" min="0" step="any" inputmode="decimal" placeholder="Opcional"'))}
         ${field('Baixa por vez', input('fm-pr', item?.stock?.per ?? '', 'type="number" min="0" step="any" inputmode="decimal" placeholder="1"'))}
       </div>
+      ${stock ? fillChips([...new Set([Number(item.stock.box) || 0, 10, 28, 30, 60])].filter(Boolean).map((n) => [`Comprei ${dec(n)}`, { 'fm-st': Math.round((stock.left + n) * 100) / 100 }])) : ''}
       ${routineField('fm-rt')}`,
     list: item ? group.items : [], item, render, // item novo entra pelo read(), no grupo escolhido
     read: () => {
@@ -199,6 +201,9 @@ function openHealthItemForm(group, item, render) {
         groups.push(target);
       }
       const data = { name, dose: val('fm-ds'), timeHint: val('fm-hr'), stock: val('fm-st') === '' ? null : newStock(num('fm-st'), num('fm-pr'), !!item?.taken, today) };
+      // Lembra o tamanho da caixa: na próxima compra ela é a primeira sugestão.
+      const grew = stock && data.stock ? Math.round((data.stock.qty - (item.taken ? data.stock.per : 0) - stock.left) * 100) / 100 : 0;
+      if (data.stock && (grew >= 7 || item?.stock?.box)) data.stock.box = grew >= 7 ? grew : item.stock.box; // menos que isso é acerto de contagem
       linkItemToRoutine(val('fm-rt'), { syncType: 'health', syncTargetId: id, title: `Tomar ${name}`, durationSec: 60, essential: true });
       if (!item) target.items.push({ id, ...data, taken: false, takenAt: null });
       else if (target !== group) {

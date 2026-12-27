@@ -108,7 +108,7 @@ export function renderWeeklyReviewCard() {
         </dl>
       `}
 
-      <details class="vida-details">
+      <details class="vida-details" ${!current.savedAt && new Date().getDay() === 0 ? 'open' : ''}>
         <summary><span class="small">${current.savedAt ? 'Sua revisão desta semana' : 'Fechar a semana'}</span><span class="tiny muted">3 toques</span></summary>
       <div class="col mt-2" style="gap:16px">
         ${PROMPTS.map((p) => `

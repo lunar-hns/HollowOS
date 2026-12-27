@@ -6,7 +6,7 @@ import { haptic } from '../../services/permissions.js';
 import { playSfx } from '../../services/sound.js';
 import { contactOverdue, countdownLabel, daysBetween } from '../../services/lifeModel.js';
 import {
-  GIFT_STATES, allMoments, guestFood, markTalk, nextGiftState, openGifts, peopleAgenda, peopleToday, personDates,
+  GIFT_STATES, allMoments, guestFood, markTalk, nextGiftDate, nextGiftState, openGifts, peopleAgenda, peopleToday, personDates,
   splitPeople, turningAge, unmarkTalk
 } from '../../services/models/relacoes.js';
 import { addBtn, adds, byId, empty, field, input, num, openForm, select, suggest, val } from '../formKit.js';
@@ -34,7 +34,10 @@ function contactLabel(p, today) {
 
 const talkBtn = (p, today) => {
   const on = p.lastContact === today;
-  return `<button type="button" class="btn btn-sm rel-talk ${on ? 'btn-cyan' : 'btn-ghost'}" data-action="relacoes-talk" data-pid="${esc(p.id)}" aria-pressed="${on}" aria-label="Falei hoje com ${esc(p.name)}">${on ? 'Falei ✓' : 'Falei hoje'}</button>`;
+  // No dia do aniversário, a conversa é o parabéns.
+  const bday = personDates(p, today).some((d) => !d.id && !d.days);
+  const label = bday ? (on ? 'Parabéns ✓' : 'Dei parabéns') : on ? 'Falei ✓' : 'Falei hoje';
+  return `<button type="button" class="btn btn-sm rel-talk ${on ? 'btn-cyan' : 'btn-ghost'}" data-action="relacoes-talk" data-pid="${esc(p.id)}" aria-pressed="${on}" aria-label="${bday ? 'Dei parabéns para' : 'Falei hoje com'} ${esc(p.name)}">${label}</button>`;
 };
 
 function dateLabel(p, d, today) {
@@ -131,6 +134,8 @@ function renderPerson(p) {
   const left = pending.filter((i) => !i.done).length;
   const gifts = [...(p.gifts || [])].sort((a, b) => GIFT_STATES.indexOf(a.status) - GIFT_STATES.indexOf(b.status));
   const ideas = gifts.filter((g) => g.status !== 'dado').length;
+  // Data de presente chegando: o campo de ideia já vem aberto.
+  const giftSoon = (nextGiftDate(p, today)?.days ?? 99) <= 14;
   const moments = allMoments([p]);
   const tastes = [['Gosta', p.likes], ['Não gosta', p.dislikes], ['Restrição alimentar', p.food]].filter(([, v]) => v);
   return `
@@ -159,7 +164,7 @@ function renderPerson(p) {
         ${quickAdd('relacoes-quick', 'pending', 'Ex: devolver o livro')}`, left > 0, !pending.length)}
       ${block(`rel-gift-${id}`, 'Presentes', ideas ? plural(ideas, 'guardado', 'guardados') : '', `
         ${gifts.length ? `<div>${gifts.map((g) => giftRow(g, p, g.status === 'dado' && g.givenOn ? `em ${fmtFullDateBR(g.givenOn)}` : '')).join('')}</div>` : ''}
-        ${quickAdd('relacoes-quick', 'gifts', 'Algo que comentou querer')}`, ideas > 0, !gifts.length)}
+        ${quickAdd('relacoes-quick', 'gifts', 'Algo que comentou querer')}`, ideas > 0 || giftSoon, !gifts.length && !giftSoon)}
       ${block(`rel-date-${id}`, 'Datas', dates.length ? `${esc(dates[0].label)} ${countdownLabel(dates[0].days)}` : '', `
         ${dates.length ? `<div>${dates.map((d) => `
           <button type="button" class="vj-cost" data-action="${d.id ? 'relacoes-date' : 'relacoes-edit'}" data-id="${esc(d.id)}">
@@ -172,7 +177,7 @@ function renderPerson(p) {
         <button type="button" class="btn btn-sm" data-action="relacoes-moment">+ Momento</button>`, false, !moments.length)}
       ${adds([
     ...(pending.length ? [] : [{ label: 'Combinado', open: `rel-pend-${p.id}` }]),
-    ...(gifts.length ? [] : [{ label: 'Ideia de presente', open: `rel-gift-${p.id}` }]),
+    ...(gifts.length || giftSoon ? [] : [{ label: 'Ideia de presente', open: `rel-gift-${p.id}` }]),
     ...(moments.length ? [] : [{ label: 'Momento', action: 'relacoes-moment' }]),
     ...(dates.length ? [] : [{ label: 'Data', action: 'relacoes-date' }]),
     ...(tastes.length ? [] : [{ label: 'Gostos', action: 'relacoes-tastes' }])

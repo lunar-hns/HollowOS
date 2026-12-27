@@ -189,6 +189,7 @@ function openConsultForm(item, render) {
         ${field('Perguntas para levar (opcional)', area('sd-q', item?.questions, 'placeholder="Uma por linha"'))}
         ${field('O que foi dito (opcional)', area('sd-said', item?.said))}
         ${field('Retorno (opcional)', date('sd-back', item?.back), true)}
+        <div class="mt-2">${fillChips([['15 dias', 15], ['1 mês', 30], ['3 meses', 90], ['6 meses', 180]].map(([label, n]) => [label, { 'sd-back': addDays(item?.date || todayISO(), n) }]))}</div>
       </details>`,
     list: data().consults, item, make: { done: false }, render,
     read: () => {
@@ -196,6 +197,8 @@ function openConsultForm(item, render) {
       const out = { name: val('sd-name'), date: val('sd-date'), time: val('sd-time'), place: val('sd-place'), questions: val('sd-q'), said: val('sd-said'), back: val('sd-back') };
       // Remarcou: a marcação de feito era da data antiga.
       if (item && item.date !== out.date) out.done = false;
+      // Anotar o que foi dito já diz que a consulta aconteceu.
+      if (out.said && out.said !== (item?.said || '') && out.date && out.date <= todayISO()) out.done = true;
       if (item && item.back !== out.back) out.backDone = false;
       return out;
     }

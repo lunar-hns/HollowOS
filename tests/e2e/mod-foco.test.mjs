@@ -153,3 +153,70 @@ test('cadernos: escrever sem perder texto, achar em todos e só ler não muda a 
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('caixa: organizar em sequência leva cada ideia para um lugar, sem perder nenhuma', async () => {
+  const { ctx, page, errors, go, st, undo } = await open();
+  await go('06', (s) => {
+    s.subTabs.projects = 'inbox'; s.inbox = []; s.ideaBank = [];
+    s.projects = [{ id: 'p', name: 'Reforma', status: 'Ativo', budget: [], milestones: [] }];
+  });
+  await page.click('#inbox-quick-txt');
+  for (const t of ['Um', 'Dois', 'Três <b>x</b>']) { await page.keyboard.type(t); await page.keyboard.press('Enter'); await page.waitForTimeout(60); }
+  assert.equal(await st((s) => s.inbox.length), 3, 'o campo continua pronto para a próxima');
+  await page.click('[data-action="inbox-sort-all"]');
+  for (const v of ['prj:p', 'idea', 'tag:Casa']) await page.click(`[data-picker-val="${v}"]`);
+  assert.deepEqual(await st((s) => [s.inbox.map((i) => [i.text, i.tag]), s.ideaBank.map((i) => i.title), s.projects[0].milestones[0].tasks.map((t) => t.text)]), [[['Um', 'Casa']], ['Dois'], ['Três <b>x</b>']]);
+  await page.click('[data-action="inbox-sort"]'); await page.click('[data-picker-val="prj:p"]');
+  assert.equal(await st((s) => s.inbox.length), 0);
+  await undo();
+  assert.deepEqual(await st((s) => [s.inbox.length, s.projects[0].milestones[0].tasks.length]), [1, 1]);
+  await page.click('[data-action="inbox-toggle"].swipe-surface'); await page.click('[data-action="inbox-clear"]');
+  assert.equal(await st((s) => s.inbox.length), 0);
+  await undo();
+  assert.equal(await st((s) => s.inbox.length), 1, 'limpar tem desfazer');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('projeto: concluir e reabrir de dentro dele; etapa vazia recebe tarefa direto', async () => {
+  const { ctx, page, errors, go, st } = await open();
+  await go('06', (s) => {
+    s.subTabs.projects = 'ativos'; s.ui.activeProjectId = 'p';
+    s.projects = [{ id: 'p', name: 'CNH', status: 'Ativo', deadline: '2020-01-01', budget: [], milestones: [{ id: 'm1', title: 'A', tasks: [{ id: 'a', text: 'Ligar', done: false }] }, { id: 'm2', title: 'B', tasks: [] }] }];
+  });
+  assert.match(await page.textContent('.macro-header'), /prazo foi 01\/01/);
+  await page.fill('#prj-quick-m2', 'Exame'); await page.press('#prj-quick-m2', 'Enter');
+  assert.equal(await st((s) => s.projects[0].milestones[1].tasks[0].text), 'Exame');
+  await page.evaluate(async () => { (await import('./js/state.js')).state.projects[0].milestones[1].tasks[0].done = true; });
+  await page.click('[data-action="ptask-toggle"].swipe-surface');
+  await page.click('[data-action="prj-finish"]');
+  assert.match(await page.textContent('.macro-header'), /Projeto concluído/);
+  await page.click('[data-action="prj-reopen"]');
+  assert.equal(await st((s) => s.projects[0].status), 'Ativo');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('caderno: voltar antes de a foto terminar não perde a página; a busca acha pelo mês e mostra o trecho', async () => {
+  const { ctx, page, errors, go, st } = await open();
+  await go('05', (s) => { s.diary = []; s.ui.diaryView = 'shelf'; });
+  await page.click('[data-action="diary-new-page"]');
+  await page.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = async (...a) => { if (String(a[0]).startsWith('data:')) await new Promise((r) => { setTimeout(r, 400); }); return real(...a); };
+  });
+  await page.setInputFiles('[data-action="doc-add-photo"]', { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
+  await page.click('[data-action="doc-back"]');
+  await page.waitForFunction(async () => (await import('./js/state.js')).state.diary[0]?.attachments.length === 1);
+  await go('05', (s) => {
+    s.diary[0].date = '2026-03-05';
+    s.diary.push({ id: 'r', book: s.diaryBooks[0].id, title: 'Domingo', content: `${'palavra '.repeat(30)}receita do pão da avó`, tags: [], attachments: [], links: [], date: '2026-04-02' });
+  });
+  await page.fill('#diary-find', 'foto março');
+  assert.equal(await page.locator('#diary-shelf-out [data-action="diary-open-page"]').count(), 1);
+  await page.fill('#diary-find', 'pao');
+  assert.match(await page.textContent('#diary-shelf-out'), /…[^…]*receita do pão/);
+  assert.equal(await st((s) => s.diary.length), 2);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

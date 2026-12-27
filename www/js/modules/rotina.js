@@ -234,10 +234,9 @@ function metric({ ico, label, val, pct, color, attrs }) {
 const deferrable = (today) => (state.standaloneTasks || []).filter((t) => !['daily', 'weekdays'].includes(t.recurrence)
   && isStandaloneTaskActiveToday(t, todayDayPT(), today) && !isStandaloneTaskDoneToday(t, today));
 
-const LATE = 'Atrasados';
+const LATE = 'Passou da hora';
 /** Tudo que falta para os 100%, com um toque para resolver ou abrir. */
 function openDayLeftModal() {
-  dayLeftOpen = true;
   const today = todayISO();
   const items = dayItems(today);
   const left = byUrgency(items.filter((i) => !i.done));
@@ -263,7 +262,8 @@ function openDayLeftModal() {
           <span class="dim">${icon(i.nav ? 'chevronRight' : 'check', 15)}</span>
         </button>`).join('')}
       </div>`).join('')}`,
-  `${nLater ? `<button type="button" class="btn btn-primary" data-action="tasks-later-all">${nLater === 1 ? 'Tarefa' : `${nLater} tarefas`} para amanhã</button>` : ''}<button type="button" class="btn ${nLater ? '' : 'w-full'} day-left-nav" data-nav="1" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="dados">Ver histórico</button>`, { noAutoFocus: true, preserveScroll: true, onClose: () => { dayLeftOpen = false; } });
+  `${nLater ? `<button type="button" class="btn" data-action="tasks-later-all">${nLater === 1 ? 'Tarefa' : `${nLater} tarefas`} para amanhã</button>` : ''}<button type="button" class="btn ${nLater ? '' : 'w-full'} day-left-nav" data-nav="1" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="dados">Ver histórico</button>`, { noAutoFocus: true, preserveScroll: true, onClose: () => { dayLeftOpen = false; } });
+  dayLeftOpen = true; // depois de abrir: redesenhar a lista também chama o onClose anterior
 }
 
 /** Itens que abrem outra tela fecham a lista antes; os que marcam na hora a atualizam. */
@@ -683,7 +683,7 @@ function renderDayPanel(today, items) {
     body = list.length ? `<div class="habit-chips is-grid" id="hoje-habits-card">${list.map((h) => `
       <button type="button" class="habit-chip ${h.done ? 'on' : ''}" data-action="habit-toggle" data-id="${esc(h.id)}" aria-pressed="${h.done}">
         <span class="habit-chip-ico">${icon(h.done ? 'check' : h.ico, 18)}</span><span>${esc(h.label)}</span>
-      </button>`).join('')}</div>` : '';
+      </button>`).join('')}</div>${state.ui.lowBattery ? '<p class="tiny muted">Hoje hábito é extra: só conta o que você marcar.</p>' : ''}` : '';
   } else {
     const pending = [...byUrgency(mine.filter((i) => !i.done)).map(rowOf), ...areaInvites(area)];
     const fold = pending.length > ROWS_SHOWN + 1;

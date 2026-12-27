@@ -5,7 +5,7 @@ import { closeModal } from '../ui.js';
 import { DISH_CATALOG } from './dishCatalog.js';
 import { userDishes, dishAsRecipe } from './dietModel.js';
 import { playSfx } from './sound.js';
-import { fireSystemNotification } from './notifications.js';
+import { cancelTimerNotification, fireSystemNotification, scheduleTimerNotification } from './notifications.js';
 import { acquireWakeLock, releaseWakeLock, haptic } from './permissions.js';
 
 /* ==================== MODO COZINHA SIMPLES & LIMPO ==================== */
@@ -21,6 +21,29 @@ export const kitchen = {
 function getAllRecipes() {
   // Pratos do usuário primeiro, depois o catálogo; tudo no formato de receita do modo cozinha.
   return [...userDishes(state), ...DISH_CATALOG].map((d) => ({ ...dishAsRecipe(d), source: d.source }));
+}
+
+/** Alarme do sistema: com a tela apagada ou em outro app, o relógio daqui congela e a comida passaria do ponto. */
+const NOTIF_BASE = 9100;
+let notifSeq = 0;
+function armTimer(t) {
+  t.notifId = t.notifId || NOTIF_BASE + (notifSeq++ % 100);
+  cancelTimerNotification(t.notifId);
+  if (t.running) scheduleTimerNotification(t.notifId, 'HollowOS Cozinha', `Pronto: ${t.label}`, t.secLeft * 1000);
+}
+
+/** Tempo escrito no passo ("asse por 30 min", "gele por 1 h") em minutos; 0 se não houver. */
+export function stepMinutes(text) {
+  const m = String(text || '').match(/(\d+)(?:\s*[–-]\s*\d+)?\s*(min|h)(?:\b|$)/i) || String(text || '').match(/(\d+)\s*(minuto|hora)/i);
+  return m ? Number(m[1]) * (/^h/i.test(m[2]) ? 60 : 1) : 0;
+}
+const minutesLabel = (n) => (n >= 60 && n % 60 === 0 ? `${n / 60} h` : `${n} min`);
+/** Nome do timer: o que se faz no tempo ("Cozinhe na pressão"), não o começo da frase. */
+export function timerName(text) {
+  const before = String(text).split(/\d+(?:\s*[–-]\s*\d+)?\s*(?:min|h)/i)[0];
+  const part = before.split(/[,;.:]\s|\se\s/).map((x) => x.trim().replace(/(^|\s)(por|mais|até|por mais)$/i, '').replace(/[,;.]$/, '')).filter(Boolean).at(-1) || 'Timer';
+  const name = part.length > 34 ? `${part.slice(0, 33).trimEnd()}…` : part;
+  return name[0].toUpperCase() + name.slice(1);
 }
 
 function syncKitchenTimersNow() {
@@ -40,6 +63,7 @@ function syncKitchenTimersNow() {
       t.endTime = 0;
       t.secLeft = 0;
       t.ringing = true;
+      cancelTimerNotification(t.notifId);
       rang = true;
       toast(`Pronto: ${t.label}!`, 'emerald');
       fireSystemNotification('HollowOS Cozinha', `Timer finalizado: ${t.label}`);
@@ -71,7 +95,7 @@ if (typeof document !== 'undefined') {
 
 export function addKitchenTimer(label, minutes) {
   const sec = Math.max(10, Math.round((Number(minutes) || 10) * 60));
-  kitchen.timers.push({
+  const timer = {
     id: uid('kt'),
     label: String(label || 'Timer').trim(),
     totalSec: sec,
@@ -79,7 +103,9 @@ export function addKitchenTimer(label, minutes) {
     endTime: Date.now() + sec * 1000,
     running: true,
     ringing: false
-  });
+  };
+  kitchen.timers.push(timer);
+  armTimer(timer);
   ensureKitchenTicker();
   haptic('light');
   playSfx('pop');
@@ -129,121 +155,79 @@ export function renderKitchenOverlay() {
   el.classList.remove('hidden');
   const all = getAllRecipes();
   const recipe = all.find(r => r.id === kitchen.activeRecipeId) || all[0] || null;
-  const runningCount = kitchen.timers.filter(t => t.running).length;
+  // Marcar um ingrediente redesenha a tela: o timer meio escrito continua lá.
+  const typed = ['kt-new-lbl', 'kt-new-min'].map((id) => document.getElementById(id)?.value);
+  const options = (source, label) => {
+    const list = all.filter(r => r.source === source);
+    return list.length ? `<optgroup label="${label}">${list.map(r => `<option value="${esc(r.id)}" ${recipe?.id === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</optgroup>` : '';
+  };
+  const row = (act, key, done, mark, text, extra = '') => `
+    <button type="button" class="kt-ing-row ${done ? 'done' : ''}" data-action="${act}" data-key="${esc(key)}" aria-pressed="${done}">
+      <span class="kt-mark ${done ? 'on' : ''}" aria-hidden="true">${done ? '✓' : mark}</span>
+      <span class="small flex-1">${esc(text)}</span>
+      ${extra}
+    </button>`;
 
   el.innerHTML = `
-    <div class="kitchen-shell" style="max-width:860px">
-      <!-- TOPO LIMPO -->
-      <div class="between" style="border-bottom:1px solid var(--border);padding-bottom:10px;gap:8px;flex-wrap:wrap">
-        <div class="row" style="gap:8px">
-          <span class="badge badge-cyan">${icon('flame', 12)} Modo Cozinha</span>
-          <select class="select tiny" id="kt-recipe-sel" style="max-width:260px;padding:5px 8px" data-action="kitchen-pick-recipe" aria-label="Escolher receita">
-            <optgroup label="Meu Cardápio">
-              ${all.filter(r => r.source === 'mine').map(r => `<option value="${esc(r.id)}" ${recipe?.id === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
-            </optgroup>
-            <optgroup label="Catálogo">
-              ${all.filter(r => r.source === 'catalog').map(r => `<option value="${esc(r.id)}" ${recipe?.id === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
-            </optgroup>
-          </select>
-        </div>
+    <div class="kitchen-shell">
+      <div class="kt-top">
         <div class="row" style="gap:6px">
-          <button type="button" class="btn btn-xs btn-ghost" data-action="open-music-modal">${icon('music', 13)}</button>
-          <button type="button" class="btn btn-xs btn-rose" data-action="kitchen-close">Sair ✕</button>
+          <select class="select flex-1" id="kt-recipe-sel" data-action="kitchen-pick-recipe" aria-label="Escolher receita">
+            ${options('mine', 'Meus pratos')}${options('catalog', 'Catálogo')}
+          </select>
+          <button type="button" class="btn btn-icon" data-action="open-music-modal" aria-label="Música">${icon('music', 16)}</button>
+          <button type="button" class="btn btn-icon" data-action="kitchen-close" aria-label="Sair do Modo Cozinha">${icon('x', 16)}</button>
         </div>
-      </div>
-
-      <!-- 2 BLOCOS CALMOS: RECEITA À ESQUERDA, TIMERS À DIREITA -->
-      <div class="kitchen-grid">
-        <div class="card col" style="gap:12px">
-          ${recipe ? `
-            <div>
-              <div class="small bold primary" style="font-size:15px">${esc(recipe.name)}</div>
-              ${recipe.prepNote ? `<div class="tiny muted mt-1">${esc(recipe.prepNote)}</div>` : ''}
-            </div>
-
-            ${(recipe.timers || []).length ? `
-              <div class="row-wrap" style="gap:5px">
-                ${recipe.timers.map(tm => `
-                  <button type="button" class="btn btn-xs btn-cyan" data-action="kitchen-spawn-timer" data-lbl="${esc(tm.label)}" data-min="${tm.minutes}">
-                    ▶ ${esc(tm.label)} (${tm.minutes}m)
-                  </button>
-                `).join('')}
-              </div>
-            ` : ''}
-
-            <div>
-              <div class="tiny mono muted mb-1">INGREDIENTES</div>
-              <div class="col" style="gap:4px">
-                ${(recipe.ingredients || []).map((ing, idx) => {
-                  const key = `${recipe.id}__i${idx}`;
-                  const done = !!kitchen.checkedIngredients[key];
-                  return `
-                    <button type="button" class="kt-ing-row ${done ? 'done' : ''}" data-action="kitchen-toggle-ing" data-key="${esc(key)}" style="text-align:left">
-                      <span class="chk ${done ? 'on' : ''}" style="width:15px;height:15px;font-size:10px" aria-hidden="true">${done ? '✓' : ''}</span>
-                      <span class="small flex-1">${esc(ing.name)}</span>
-                      <span class="tiny mono primary">${esc(String(ing.qty))} ${esc(ing.unit || 'g')}</span>
-                    </button>
-                  `;
-                }).join('') || `<p class="tiny dim">Sem ingredientes listados.</p>`}
-              </div>
-            </div>
-
-            <div>
-              <div class="tiny mono muted mb-1">PASSO A PASSO</div>
-              <div class="col" style="gap:4px">
-                ${(recipe.steps || []).map((st, idx) => {
-                  const key = `${recipe.id}__s${idx}`;
-                  const done = !!kitchen.checkedSteps[key];
-                  return `
-                    <button type="button" class="kt-ing-row ${done ? 'done' : ''}" data-action="kitchen-toggle-step" data-key="${esc(key)}" style="text-align:left">
-                      <span class="chk ${done ? 'on' : ''}" style="width:15px;height:15px;font-size:10px" aria-hidden="true">${done ? '✓' : idx + 1}</span>
-                      <span class="small flex-1">${esc(st)}</span>
-                    </button>
-                  `;
-                }).join('')}
-              </div>
-            </div>
-          ` : `<p class="small muted">Selecione uma receita acima.</p>`}
-        </div>
-
-        <div class="col" style="gap:10px">
-          <div class="card col" style="gap:8px">
-            <div class="between">
-              <div class="small bold">${icon('clock', 14)} Timers (${kitchen.timers.length})</div>
-              ${runningCount ? `<span class="badge badge-cyan">${runningCount} ativo${runningCount > 1 ? 's' : ''}</span>` : ''}
+        ${kitchen.timers.map(t => `
+          <div class="kt-timer-card ${t.ringing ? 'ringing' : (t.running ? 'running' : '')}" id="kt-card-${esc(t.id)}">
+            <div class="between" style="gap:8px">
+              <span class="small bold trunc-1">${esc(t.label)}</span>
+              <span class="kt-clock ${t.ringing ? 'rose' : (t.running ? 'primary' : '')}" id="kt-clk-${esc(t.id)}">${fmtTimer(t.secLeft)}</span>
             </div>
             <div class="row" style="gap:6px">
-              <input class="input flex-1" id="kt-new-lbl" placeholder="Ex: Arroz, Airfryer, Ovo">
-              <input class="input" id="kt-new-min" type="number" min="1" max="180" value="15" style="width:68px" aria-label="Minutos">
-              <button type="button" class="btn btn-sm btn-primary" data-action="kitchen-add-custom-timer">▶</button>
+              ${t.ringing
+                ? `<button type="button" class="btn btn-sm btn-primary flex-1" data-action="kitchen-del-timer" data-id="${esc(t.id)}">Pronto</button>`
+                : `<button type="button" class="btn btn-sm btn-ghost flex-1" data-action="kitchen-toggle-timer" data-id="${esc(t.id)}">${t.running ? 'Pausar' : 'Continuar'}</button>`}
+              <button type="button" class="btn btn-sm btn-ghost" data-action="kitchen-plus-timer" data-id="${esc(t.id)}">+1 min</button>
+              ${t.ringing ? '' : `<button type="button" class="btn btn-icon" data-action="kitchen-del-timer" data-id="${esc(t.id)}" aria-label="Tirar timer ${esc(t.label)}">${icon('x', 14)}</button>`}
             </div>
-          </div>
+          </div>`).join('')}
+      </div>
 
-          ${kitchen.timers.length ? kitchen.timers.map(t => `
-            <div class="kt-timer-card ${t.ringing ? 'ringing' : (t.running ? 'running' : '')}" id="kt-card-${esc(t.id)}">
-              <div class="between">
-                <span class="small bold ${t.ringing ? 'rose' : (t.running ? 'primary' : '')}">${esc(t.label)}</span>
-                <button type="button" class="btn btn-icon danger" data-action="kitchen-del-timer" data-id="${esc(t.id)}" aria-label="Remover">✕</button>
-              </div>
-              <div class="between">
-                <div class="kt-clock ${t.ringing ? 'rose' : (t.running ? 'primary' : '')}" id="kt-clk-${esc(t.id)}">${fmtTimer(t.secLeft)}</div>
-                <div class="row" style="gap:4px">
-                  ${t.ringing
-                    ? `<button type="button" class="btn btn-xs btn-rose" data-action="kitchen-ack-timer" data-id="${esc(t.id)}">✓ OK</button>`
-                    : `<button type="button" class="btn btn-xs ${t.running ? 'btn-amber' : 'btn-primary'}" data-action="kitchen-toggle-timer" data-id="${esc(t.id)}">${t.running ? 'Pausar' : 'Iniciar'}</button>`
-                  }
-                  <button type="button" class="btn btn-xs btn-ghost" data-action="kitchen-plus-timer" data-id="${esc(t.id)}">+1m</button>
-                  <button type="button" class="btn btn-xs btn-ghost" data-action="kitchen-reset-timer" data-id="${esc(t.id)}">↺</button>
-                </div>
-              </div>
-            </div>
-          `).join('') : `
-            <div class="card"><p class="tiny muted">Sem timers ativos.</p></div>
-          `}
+      ${recipe ? `
+        <div>
+          <div class="label">Ingredientes${recipe.servings > 1 ? ` · rende ${recipe.servings} porções` : ''}</div>
+          <div class="col" style="gap:4px">
+            ${(recipe.ingredients || []).map((ing, idx) => {
+              const key = `${recipe.id}__i${idx}`;
+              const qty = `${String(ing.qty).replace('.', ',')} ${ing.unit || ''}`.trim();
+              return row('kitchen-toggle-ing', key, !!kitchen.checkedIngredients[key], '', ing.name, `<span class="tiny mono primary">${esc(qty)}</span>`);
+            }).join('') || '<p class="tiny muted">Sem ingredientes listados.</p>'}
+          </div>
+        </div>
+        <div>
+          <div class="label">Passo a passo</div>
+          <div class="col" style="gap:4px">
+            ${(recipe.steps || []).map((st, idx) => {
+              const key = `${recipe.id}__s${idx}`;
+              const min = stepMinutes(st);
+              return `<div class="kt-step">${row('kitchen-toggle-step', key, !!kitchen.checkedSteps[key], idx + 1, st)}${min
+                ? `<button type="button" class="btn btn-sm btn-cyan" data-action="kitchen-spawn-timer" data-lbl="${esc(timerName(st))}" data-min="${min}" aria-label="Contar ${minutesLabel(min)}">${icon('clock', 13)} ${minutesLabel(min)}</button>` : ''}</div>`;
+            }).join('')}
+          </div>
+        </div>` : ''}
+
+      <div>
+        <div class="label">Outro timer</div>
+        <div class="row" style="gap:6px">
+          <input class="input flex-1" id="kt-new-lbl" placeholder="Ex.: arroz" aria-label="Nome do timer" maxlength="40">
+          <input class="input" id="kt-new-min" type="number" inputmode="numeric" min="1" max="600" value="15" style="width:72px" aria-label="Minutos">
+          <button type="button" class="btn btn-primary" data-action="kitchen-add-custom-timer" aria-label="Começar timer">${icon('play', 14)}</button>
         </div>
       </div>
     </div>
   `;
+  ['kt-new-lbl', 'kt-new-min'].forEach((id, i) => { if (typed[i] != null) document.getElementById(id).value = typed[i]; });
 }
 
 const CLICK_ACTIONS = {
@@ -265,6 +249,7 @@ const CLICK_ACTIONS = {
   'kitchen-add-custom-timer': () => {
     const lbl = document.getElementById('kt-new-lbl')?.value.trim() || 'Timer';
     const min = Number(document.getElementById('kt-new-min')?.value) || 10;
+    document.getElementById('kt-new-lbl').value = '';
     addKitchenTimer(lbl, min);
   },
   'kitchen-toggle-timer': (el) => {
@@ -274,19 +259,10 @@ const CLICK_ACTIONS = {
     t.running = !t.running;
     t.endTime = t.running ? Date.now() + t.secLeft * 1000 : 0;
     t.ringing = false;
+    armTimer(t);
     ensureKitchenTicker();
     haptic('light');
     playSfx(t.running ? 'timer_start' : 'toggle_off');
-    renderKitchenOverlay();
-  },
-  'kitchen-ack-timer': (el) => {
-    const t = kitchen.timers.find(x => x.id === el.dataset.id);
-    if (!t) return;
-    t.ringing = false;
-    t.running = false;
-    t.endTime = 0;
-    haptic('light');
-    playSfx('check');
     renderKitchenOverlay();
   },
   'kitchen-plus-timer': (el) => {
@@ -294,22 +270,18 @@ const CLICK_ACTIONS = {
     if (!t) return;
     t.secLeft += 60;
     t.totalSec = Math.max(t.totalSec, t.secLeft);
+    if (t.ringing) t.running = true; // tocou e ainda não está no ponto: mais um minuto, já contando
     if (t.running) t.endTime = Date.now() + t.secLeft * 1000;
     t.ringing = false;
+    armTimer(t);
+    ensureKitchenTicker();
     haptic('light');
     playSfx('click');
     renderKitchenOverlay();
   },
-  'kitchen-reset-timer': (el) => {
-    const t = kitchen.timers.find(x => x.id === el.dataset.id);
-    if (!t) return;
-    t.secLeft = t.totalSec;
-    t.running = false;
-    t.endTime = 0;
-    t.ringing = false;
-    renderKitchenOverlay();
-  },
   'kitchen-del-timer': (el) => {
+    const gone = kitchen.timers.find(x => x.id === el.dataset.id);
+    if (gone) cancelTimerNotification(gone.notifId);
     kitchen.timers = kitchen.timers.filter(x => x.id !== el.dataset.id);
     renderKitchenOverlay();
   }

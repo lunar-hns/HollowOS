@@ -234,12 +234,23 @@ function toggleStep(goal, stepId, render) {
   if (!step) return;
   const today = todayISO();
   step.done = !step.done;
+  const p = goalProgress(goal);
+  // O último passo conclui a meta; com um alvo em número, só quando ele também chegou.
+  const finished = !goal.done && p.doneSteps === p.steps && (!p.byTarget || Number(goal.current) >= Number(goal.target));
+  if (finished) goal.done = true;
+  else if (!step.done && goal.done) goal.done = false;
   const task = (state.standaloneTasks || []).find((t) => t.id === step.taskId);
   if (task?.onlyDate === today) Object.assign(task, { done: step.done, completedDate: step.done ? today : '' });
   haptic(step.done ? 'success' : 'light');
-  playSfx(step.done ? 'check' : 'uncheck');
+  playSfx(finished ? 'complete' : step.done ? 'check' : 'uncheck');
   saveState();
   render();
+  if (finished) goalDoneToast(goal, () => toggleStep(goal, stepId, render), render);
+}
+
+/** Meta concluída vai para o fim da página: o aviso conta para onde foi e deixa voltar. */
+function goalDoneToast(goal, undo, render) {
+  toastUndo(`Meta concluída: ${goal.title}`, () => { undo(); saveState(); render(); }, 'emerald');
 }
 
 /* ==================== LISTAS ==================== */
@@ -404,20 +415,24 @@ export const GESTAO_ACTIONS = {
   'vg-goal-step': (el, render) => {
     const g = find('goals', el);
     if (!g) return;
+    const before = g.current;
     g.current = Math.round(((Number(g.current) || 0) + (Number(g.step) || 1)) * 100) / 100;
-    if (g.current >= Number(g.target)) { g.done = true; toast(`Meta concluída: ${g.title}`, 'emerald'); }
+    if (g.current >= Number(g.target)) g.done = true;
     haptic('light');
     playSfx(g.done ? 'complete' : 'pop');
     saveState();
     render();
+    if (g.done) goalDoneToast(g, () => Object.assign(g, { done: false, current: before }), render);
   },
   'vg-goal-done': (el, render) => {
     const g = find('goals', el);
     if (!g) return;
     g.done = !g.done;
-    playSfx(g.done ? 'check' : 'uncheck');
+    haptic(g.done ? 'success' : 'light');
+    playSfx(g.done ? 'complete' : 'uncheck');
     saveState();
     render();
+    if (g.done) goalDoneToast(g, () => { g.done = false; }, render);
   },
 
   'vg-list-open': (el, render) => { state.ui.openListId = el.dataset.id || ''; render(); },

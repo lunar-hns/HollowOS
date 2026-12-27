@@ -160,3 +160,21 @@ test('medidas, exame com foto, vacina, ciclo e emergência', async () => {
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('remédio acabando: "Comprei 30" soma ao que resta e lembra a caixa', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  await page.evaluate(async () => {
+    const { state } = await import('./js/state.js');
+    state.healthGroups = [{ id: 'g', name: 'Manhã', items: [{ id: 'm', name: 'Losartana', taken: false, takenAt: null, stock: { qty: 3, per: 1, log: [] } }] }];
+    state.activeTab = '07'; state.subTabs.vida = 'saude';
+    (await import(document.querySelector('script[type=module]').getAttribute('src'))).render();
+  });
+  await page.click('#sd-meds [data-action="med-edit"]');
+  await page.click('#modal-body .btn:has-text("Comprei 30")');
+  await page.click('#vg-save');
+  const stock = await page.evaluate(async () => (await import('./js/state.js')).state.healthGroups[0].items[0].stock);
+  assert.deepEqual([stock.qty, stock.box], [33, 30]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

@@ -8,6 +8,8 @@
  * com os dados principais pelo limite de ~5 MB.
  */
 
+import { collectDiaryMediaIds, getDiaryMediaRecord, saveDiaryMediaBlob } from './diaryMedia.js';
+
 const DB_NAME = 'hollowos_snapshots_v1';
 const STORE = 'snapshots';
 const MAX_SNAPSHOTS = 10;
@@ -115,3 +117,96 @@ export const SNAPSHOT_REASON_LABELS = {
   'before-restore': 'Antes de restaurar cópia',
   manual: 'Cópia manual'
 };
+
+/* -------------------- ARQUIVO DE BACKUP -------------------- */
+/** Fotos e áudios dos Cadernos vivem no IndexedDB: vão no arquivo numa chave à parte, que nunca entra no estado. */
+const ATTACH_KEY = '_anexos';
+
+const readAsDataUrl = (blob) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result));
+  reader.onerror = () => reject(reader.error);
+  reader.readAsDataURL(blob);
+});
+
+/** Arquivo de backup completo: os dados e os anexos dos Cadernos. Devolve { blob, attached, missing }. */
+export async function buildBackupFile(payload) {
+  const parts = [JSON.stringify(payload).slice(0, -1), `,"${ATTACH_KEY}":{`];
+  let attached = 0;
+  let missing = 0;
+  for (const id of collectDiaryMediaIds(payload)) {
+    const rec = await getDiaryMediaRecord(id);
+    if (!rec?.blob) { missing++; continue; }
+    const item = { name: rec.name || '', mime: rec.mime || rec.blob.type || '', data: await readAsDataUrl(rec.blob) };
+    parts.push(`${attached ? ',' : ''}${JSON.stringify(id)}:${JSON.stringify(item)}`);
+    attached++;
+  }
+  parts.push('}}');
+  return { blob: new Blob(parts, { type: 'application/json' }), attached, missing };
+}
+
+/** Separa os anexos dos dados lidos de um arquivo (altera `data`). */
+export function takeAttachments(data) {
+  const found = data?.[ATTACH_KEY];
+  if (data && typeof data === 'object') delete data[ATTACH_KEY];
+  return found && typeof found === 'object' && !Array.isArray(found) ? found : {};
+}
+
+function dataUrlToBlob(url) {
+  const m = /^data:([^,]*?);base64,(.*)$/s.exec(String(url || ''));
+  if (!m) return null;
+  const bytes = Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0));
+  return new Blob([bytes], { type: m[1] });
+}
+
+/** Devolve ao aparelho os anexos que faltam nele. Retorna quantos não couberam ou vieram estragados. */
+export async function restoreAttachments(attachments) {
+  let failed = 0;
+  for (const [id, item] of Object.entries(attachments || {})) {
+    try {
+      if (await getDiaryMediaRecord(id)) continue;
+      const blob = dataUrlToBlob(item?.data);
+      if (!blob) throw new Error('Anexo ilegível');
+      await saveDiaryMediaBlob(id, blob, { name: item.name, mime: item.mime });
+    } catch (err) {
+      console.warn('HollowOS: anexo do backup não restaurado', id, err);
+      failed++;
+    }
+  }
+  return failed;
+}
+
+let endNativeSave = null;
+
+/** No app Android o WebView ignora <a download>: a MainActivity abre o "Salvar em..." do sistema e grava. */
+async function saveFileNative(bridge, blob, filename) {
+  endNativeSave?.('cancel');
+  const CHUNK = 768 * 1024;
+  if (!bridge.begin()) return 'error';
+  for (let i = 0; i < blob.size; i += CHUNK) {
+    const url = await readAsDataUrl(blob.slice(i, i + CHUNK));
+    if (!bridge.append(url.slice(url.indexOf(',') + 1))) return 'error';
+  }
+  return new Promise((resolve) => {
+    const done = (ev) => endNativeSave?.(String(ev?.detail || 'error'));
+    endNativeSave = (result) => {
+      window.removeEventListener('hollow-file-saved', done);
+      endNativeSave = null;
+      resolve(result);
+    };
+    window.addEventListener('hollow-file-saved', done);
+    if (!bridge.save(filename)) endNativeSave('error');
+  });
+}
+
+/** Salva um arquivo no aparelho. Devolve 'ok', 'cancel' ou 'error' (no navegador, 'ok' = download iniciado). */
+export async function saveFile(blob, filename) {
+  if (window.HollowFiles) return saveFileNative(window.HollowFiles, blob, filename);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  return 'ok';
+}

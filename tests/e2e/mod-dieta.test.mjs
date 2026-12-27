@@ -144,3 +144,52 @@ test('compras: riscar, vários extras de uma vez, recomeçar com desfazer; extra
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('cozinha: o tempo do passo vira timer em um toque, e o que estava escrito não some', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  await page.evaluate(async () => (await import('./js/services/kitchen.js')).openKitchenMode('p_carne_panela'));
+  await page.fill('#kt-new-lbl', 'arroz');
+  await page.locator('[data-action="kitchen-spawn-timer"]').first().click();
+  assert.match(await page.textContent('.kt-timer-card'), /Cozinhe na pressão[\s\S]*30:00|Cozinhe na pressão[\s\S]*29:5/);
+  assert.equal(await page.inputValue('#kt-new-lbl'), 'arroz');
+  await page.evaluate(async () => { (await import('./js/services/kitchen.js')).kitchen.timers[0].endTime = Date.now(); });
+  await page.waitForSelector('.kt-timer-card.ringing');
+  await page.click('[data-action="kitchen-plus-timer"]');
+  assert.equal(await page.locator('.kt-timer-card.running').count(), 1);
+  assert.equal(await page.evaluate(() => { const o = document.getElementById('kitchen-overlay'); return o.scrollWidth > o.clientWidth; }), false);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('compras: o que falta em Casa aparece na mesma lista e é marcado lá', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  await page.evaluate(async () => { (await import('./js/state.js')).state.mods.casa = { pantry: [{ id: 'p1', title: 'Papel higiênico', place: 'Banheiro', level: 'acabou' }] }; });
+  await openDiet(page, 'prep');
+  await page.click('[data-action="casa-buy"]');
+  assert.equal(await st(page, (s) => s.mods.casa.pantry[0].level), 'tem');
+  assert.equal(await page.getAttribute('[data-action="casa-buy"]', 'aria-pressed'), 'true');
+  await page.click('[data-action="casa-buy"]');
+  assert.equal(await st(page, (s) => s.mods.casa.pantry[0].level), 'acabou');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('montar com pouco tempo: só pratos rápidos, sem repetir no mesmo dia', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
+  const { page } = await openApp(ctx, server.url);
+  const res = await page.evaluate(async () => {
+    const { state } = await import('./js/state.js');
+    const { autofillWeek, AUTOFILL_STYLES } = await import('./js/modules/dietaPlanner.js');
+    const { findDish } = await import('./js/services/dietModel.js');
+    return AUTOFILL_STYLES.map(({ id }) => {
+      autofillWeek(id, { onlyEmpty: false });
+      const days = Object.values(state.diet.plan).filter((d) => !d.free).map((d) => Object.values(d.slots).map((x) => x.dishId));
+      return { id, repeat: days.some((d) => new Set(d).size < d.length), max: Math.max(...days.flat().map((x) => findDish(state, x).timeMin)), variety: new Set(days.flat()).size };
+    });
+  });
+  res.forEach((r) => { assert.equal(r.repeat, false, r.id); assert.ok(r.variety >= 10, `${r.id}: ${r.variety}`); });
+  assert.ok(res.find((r) => r.id === 'rapido').max <= 20);
+  await ctx.close();
+});

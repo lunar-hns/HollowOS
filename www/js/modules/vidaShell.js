@@ -49,6 +49,15 @@ export const VIDA_ALIASES = {
   financas: 'dinheiro', gastos: 'dinheiro', cuidados: 'saude', tracker: 'saude',
   pessoas: 'relacoes', estantes: 'biblioteca', autoconhecimento: 'eu'
 };
+/** Outras palavras que a pessoa pode digitar na busca para chegar na seção. */
+export const VIDA_WORDS = {
+  agenda: 'calendário datas semana', eventos: 'plano encontro passeio compromisso', listas: 'afazeres checklist', metas: 'objetivo passos',
+  saude: 'remédio consulta médico exame vacina água sono peso', bemestar: 'humor hábitos energia movimento', autocuidado: 'pele cabelo unhas beleza',
+  dinheiro: 'conta gasto fatura dívida salário orçamento finanças', casa: 'limpeza compras mercado manutenção', pet: 'cachorro gato ração veterinário',
+  documentos: 'garantia seguro contrato validade', relacoes: 'pessoas amigos família aniversário presente', viagens: 'mala passagem hotel roteiro',
+  biblioteca: 'livro filme série jogo leitura emprestado', noticias: 'jornal manchetes clima', eu: 'frase carta reflexão fotos', carreira: 'trabalho vaga emprego entrega',
+  conquistas: 'medalha', dados: 'gráfico revisão da semana histórico'
+};
 export const vidaSub = () => VIDA_ALIASES[state.subTabs.vida] || state.subTabs.vida || 'hoje';
 
 export const vidaEdit = () => !!state.ui.vidaEditMode;
@@ -143,7 +152,7 @@ export function renderVidaHub(status = {}, items = [], fillCard = '') {
   };
   return `
     <section class="panel panel-hero life-panel">
-      ${renderVidaHeader('hoje')}
+      ${renderVidaHeader('hoje', { actions: editing ? '' : `<button type="button" class="btn btn-icon" data-action="vida-search" aria-label="Buscar" title="Buscar">${icon('search', 16)}</button>` })}
       ${editing
         ? '<p class="small muted mb-2">Toque para esconder o que não usa. Nada é apagado.</p>'
         : renderLifeWidget(status, items) + (mantra?.content ? `<p class="life-mantra">“${esc(mantra.content)}”</p>` : '')}

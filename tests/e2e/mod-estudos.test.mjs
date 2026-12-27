@@ -182,3 +182,25 @@ test('semana: escolher curso, folga e automático muda os estudos de hoje na tel
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('sem curso, Semana não promete dias de estudo; cartão novo já vem com a matéria da prova', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url, { examples: false });
+  await page.evaluate(async () => {
+    const { state } = await import('./js/state.js');
+    const d = new Date(Date.now() + 6 * 864e5);
+    state.ui.onboardingSeen = true; state.activeTab = '03'; state.courses = [];
+    state.mods = { ...state.mods, estudos: { subjects: [{ id: 'bio', name: 'Biologia' }], exams: [{ id: 'e', type: 'Prova', sid: 'bio', done: '', date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }] } };
+    (await import(document.querySelector('script[type=module]').getAttribute('src'))).render();
+  });
+  const week = page.locator('.est-block', { has: page.locator('summary:has-text("Semana")') });
+  assert.match(await week.locator('summary').textContent(), /sem curso/);
+  await page.locator('summary:has-text("Cartões")').click(); await page.click('.est-blocks [data-action="estudos-card-add"]');
+  assert.equal(await page.inputValue('#fc-s'), 'bio');
+  await page.keyboard.press('Escape');
+  await week.locator('summary').click(); await page.click('.est-block [data-action="course-add"]');
+  await page.fill('#fcrs-n', 'Japonês'); await page.click('#fcrs-save');
+  assert.equal(await page.locator('[data-action="subject-add"]').isVisible(), true, 'curso novo abre pronto para a primeira matéria');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

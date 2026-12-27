@@ -2,7 +2,7 @@
  * Tela de Configurações (Perfil, Aparência, Som, Alertas, Sync, Sobre) e suas ações.
  * A lógica de sincronização com o Google Drive fica em drive.js.
  */
-import { getErrorLog, clearErrorLog, formatErrorLog } from './logger.js';
+import { getErrorLog, clearErrorLog, formatErrorLog, logError } from './logger.js';
 import {
   state,
   saveState,
@@ -21,6 +21,10 @@ import {
   listSnapshots,
   getSnapshot,
   deleteSnapshot,
+  buildBackupFile,
+  takeAttachments,
+  restoreAttachments,
+  saveFile,
   SNAPSHOT_REASON_LABELS
 } from './localBackup.js';
 import {
@@ -707,7 +711,7 @@ function renderSettingsSyncTab() {
         <div class="row-wrap" style="gap:6px">
           <button type="button" class="btn btn-xs btn-primary" data-action="drive-export">Salvar backup</button>
           <label class="btn btn-xs btn-ghost" style="cursor:pointer">Restaurar backup<input type="file" accept=".json,application/json" class="hidden" data-action="drive-import"></label>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="drive-share-backup">Compartilhar</button>
+          ${typeof navigator.canShare === 'function' ? '<button type="button" class="btn btn-xs btn-ghost" data-action="drive-share-backup">Compartilhar</button>' : ''}
         </div>
       </div>
 
@@ -828,6 +832,7 @@ async function downloadAllMusicOffline() {
 
 /* -------------------- PRÉVIA ANTES DE IMPORTAR -------------------- */
 function openImportPreview(parsed, fileName, render) {
+  const attachments = takeAttachments(parsed);
   const { rows, losing } = compareWithCurrent(parsed, state);
   const date = backupDate(parsed);
   const newerHere = date && state.dataUpdatedAt && Date.parse(state.dataUpdatedAt) > Date.parse(date);
@@ -869,7 +874,10 @@ function openImportPreview(parsed, fileName, render) {
     saveState({ immediate: true });
     closeModal();
     render();
-    toast('Backup importado!', 'emerald');
+    const failed = await restoreAttachments(attachments);
+    render();
+    if (failed) toast(`Backup restaurado, mas ${failed} foto(s) ou áudio(s) dos Cadernos não couberam no aparelho.`, 'amber');
+    else toast('Backup restaurado!', 'emerald');
   }, { once: true });
 }
 
@@ -907,16 +915,6 @@ async function hydrateSnapshotsList() {
   }
 }
 
-function downloadTextFile(text, filename) {
-  const blob = new Blob([text], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 export function buildMarkdownSummary() {
   const today = todayISO();
   const completedRoutines = state.routines
@@ -938,19 +936,21 @@ export function buildMarkdownSummary() {
   ].join('\n');
 }
 
-async function exportBackupJson() {
+const makeBackup = async () => {
+  await whenMediaReady();
+  return { ...await buildBackupFile(buildExportPayload()), name: `hollowos_backup_${todayISO()}.json` };
+};
+
+export async function exportBackupJson() {
   try {
-    await whenMediaReady();
-    const blob = new Blob([JSON.stringify(buildExportPayload(), null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `hollowos_backup_${todayISO()}.json`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast('Backup .json gerado!', 'emerald');
+    const { blob, name, missing } = await makeBackup();
+    const result = await saveFile(blob, name);
+    if (result === 'cancel') toast('Backup não salvo.', '');
+    else if (result !== 'ok') toast('Não foi possível salvar o backup.', 'rose');
+    else toast(missing ? `Backup salvo. ${missing} anexo(s) dos Cadernos não estão neste aparelho.` : 'Backup salvo, com fotos e áudios.', missing ? 'amber' : 'emerald');
   } catch (err) {
-    toast('Falha ao exportar.', 'rose');
+    logError('settings.js:export', err);
+    toast('Não foi possível gerar o backup.', 'rose');
   }
 }
 
@@ -1044,9 +1044,8 @@ const CLICK_ACTIONS = {
   },
   'drive-share-backup': async () => {
     try {
-      await whenMediaReady();
-      const jsonStr = JSON.stringify(buildExportPayload(), null, 2);
-      const file = new File([jsonStr], `hollowos_backup_${todayISO()}.json`, { type: 'application/json' });
+      const { blob, name } = await makeBackup();
+      const file = new File([blob], name, { type: 'application/json' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ title: 'Backup HollowOS', files: [file] });
         toast('Backup compartilhado!', 'emerald');
@@ -1305,7 +1304,7 @@ const CLICK_ACTIONS = {
     await pending;
     openSettingsModal(render);
   },
-  'drive-push': async (_, render) => { await pushStateToDrive({ silent: false, interactive: true }); openSettingsModal(render); },
+  'drive-push': async (_, render) => { await pushStateToDrive({ silent: false, interactive: true, force: true }); openSettingsModal(render); },
   'drive-pull': async (_, render) => { await pullStateFromDrive(render); openSettingsModal(render); },
   'drive-toggle-autosync': (_, render) => {
     state.driveAutoSync = !state.driveAutoSync;
@@ -1316,7 +1315,8 @@ const CLICK_ACTIONS = {
     try {
       const snap = await getSnapshot(el.dataset.id);
       if (!snap) return toast('Cópia não encontrada.', 'rose');
-      downloadTextFile(snap.raw, `hollowos_copia_${String(snap.createdAt).slice(0, 10)}_${snap.id}.json`);
+      const result = await saveFile(new Blob([snap.raw], { type: 'application/json' }), `hollowos_copia_${String(snap.createdAt).slice(0, 10)}_${snap.id}.json`);
+      if (result === 'error') throw new Error('Arquivo não gravado.');
     } catch (err) {
       toast('Falha ao baixar a cópia.', 'rose');
     }
@@ -1352,7 +1352,7 @@ const CLICK_ACTIONS = {
     });
   },
   'drive-reset': (_, render) => {
-    confirmModal('Apagar tudo e recomeçar', 'O app volta limpo, como recém-instalado. Uma cópia do que existe agora fica em Backup › Cópias automáticas.', async () => {
+    confirmModal('Apagar tudo e recomeçar', 'O app volta limpo, como recém-instalado. Uma cópia do que existe agora fica em Backup › Cópias automáticas.' + (isDriveConnected() ? ' O Drive não muda: na próxima sincronização você escolhe qual versão fica.' : ''), async () => {
       const raw = serializeState();
       const saved = await trySaveSnapshot('before-reset', raw);
       if (!saved && !window.confirm('Não foi possível guardar uma cópia antes. Apagar mesmo assim?')) return;

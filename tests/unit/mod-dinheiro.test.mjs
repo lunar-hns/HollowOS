@@ -128,3 +128,19 @@ test('de sempre: agrupa por descrição e categoria, com o valor mais recente e 
   assert.deepEqual(D.usualEntries(undefined, 'saida', '2026-05-15'), []);
   assert.equal(D.lastPay([e('a', '2026-05-10', 1, ''), e('b', '2026-05-10', 1, '', { pay: 'Pix' })]), 'Pix');
 });
+
+test('pode gastar hoje: o gasto de hoje sai da parte de hoje, e dívida do mês fica separada', () => {
+  const src = { budget: 310, entries: [], debts: [] };
+  const day = '2026-12-01';
+  assert.equal(D.freeToday(src, day).perDay, 1000);
+  src.entries.push({ id: '1', type: 'saida', amount: 4, date: day });
+  assert.equal(D.freeToday(src, day).perDay, 600);
+  src.entries.push({ id: '2', type: 'saida', amount: 6, date: day });
+  assert.deepEqual([D.freeToday(src, day).perDay, D.freeToday(src, day).next], [0, 1000]);
+  assert.equal(D.freeToday(src, '2026-12-02').perDay, 1000);
+  src.debts.push({ id: 'd', dir: 'devo', name: 'Ana', total: 150, date: '2026-12-28', payments: [] }, { id: 'r', dir: 'receber', name: 'Bia', total: 99, date: '2026-12-28' }, { id: 'j', dir: 'devo', name: 'Caio', total: 99, date: '2027-01-02' });
+  const before = D.freeToday(src, '2026-12-02');
+  assert.deepEqual([before.debts, before.perDay], [15000, 500]);
+  src.debts[0].payments.push({ id: 'p', amount: 150, date: '2026-12-02' });
+  assert.equal(D.freeToday(src, '2026-12-02').perDay, 500);
+});

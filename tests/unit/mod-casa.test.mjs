@@ -108,6 +108,7 @@ test('manutenção, consumo e agenda', () => {
 
 test('hoje: vazio sem cadastro, no máximo 3 itens, compras só no dia do mercado, tarefa dos outros não conta', () => {
   S.state.mods = {};
+  S.state.diet.plan = {};
   assert.deepEqual(casaModule.today(HOJE), []);
   S.state.mods.casa = {
     residents: [{ id: 'r', name: 'Ana' }],
@@ -121,4 +122,16 @@ test('hoje: vazio sem cadastro, no máximo 3 itens, compras só no dia do mercad
   S.state.mods.casa.maint.pop();
   casaModule.toggle('m1', HOJE);
   assert.deepEqual(casaModule.today(HOJE).map((i) => i.done), [false, false, true]);
+});
+
+test('mercado: despensa e Dieta numa conta só, sem contar o mesmo item duas vezes', async () => {
+  const { dietShopping, fullShopping, marketIdeas, tenMinutes } = await import('../../www/js/services/models/casa.js');
+  const today = '2026-12-16';
+  const diet = { meals: [], shoppingAutoDone: {}, shoppingManual: [{ id: 'a', text: 'Arroz branco', done: false }, { id: 'b', text: 'Leite de coco', done: false }, { id: 'c', text: 'Azeite', done: true }] };
+  const pantry = [{ id: 'p', title: 'arroz', level: 'acabou' }, { id: 'q', title: 'Leite', level: 'acabando' }];
+  const s = fullShopping(pantry, dietShopping({ diet, ui: {} }, today), today);
+  assert.deepEqual([s.dietTodo.map((x) => x.name), s.left, s.got], [['Leite de coco'], 3, 1]);
+  assert.ok(!marketIdeas([], today, 8, ['Feijão carioca']).includes('Feijão'));
+  const r = (min) => ({ t: { min }, done: false, owner: null });
+  assert.deepEqual(tenMinutes({ mine: [r(10), r(2), r(20)], next: [] }).map((x) => x.t.min), [2, 10]);
 });
