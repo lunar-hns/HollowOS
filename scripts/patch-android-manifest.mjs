@@ -94,6 +94,7 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
@@ -122,6 +123,21 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
                 RoutineTimerWidget.attachWebView(webView);
             }
         } catch (Exception ignored) {}
+
+        // Voltar: o app fecha janelas e volta telas (window.hollowBack). Só sai quando ele responde false.
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                WebView webView = getBridge() == null ? null : getBridge().getWebView();
+                if (webView == null) {
+                    moveTaskToBack(true);
+                    return;
+                }
+                webView.evaluateJavascript("window.hollowBack ? window.hollowBack() : false", handled -> {
+                    if (!"true".equals(handled)) moveTaskToBack(true);
+                });
+            }
+        });
 
         // Sem pedidos na abertura: cada permissão é pedida pelo app na hora em que é usada.
     }

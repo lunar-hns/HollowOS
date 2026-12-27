@@ -1227,8 +1227,6 @@ function handleHardwareBack() {
   return false;
 }
 
-let lastBackExitAskAt = 0;
-
 function initHardwareBackNavigation() {
   // 1. Navegador e PWA: uma entrada a mais no histórico segura o Voltar dentro do app.
   // No aviso de saída ela não é reposta na hora: o segundo toque já sai.
@@ -1245,22 +1243,15 @@ function initHardwareBackNavigation() {
     } catch (err) { logError('app.js:1319', err); }
   }
 
-  // 2. Listener nativo Capacitor Android (@capacitor/app)
-  try {
-    const capApp = window.Capacitor?.Plugins?.App;
-    if (capApp?.addListener) {
-      capApp.addListener('backButton', () => {
-        if (handleHardwareBack()) return;
-        const now = Date.now();
-        if (now - lastBackExitAskAt <= 2200) {
-          capApp.exitApp?.();
-        } else {
-          lastBackExitAskAt = now;
-          toast('Toque em Voltar de novo para sair.', '');
-        }
-      });
-    }
-  } catch (err) { logError('app.js:1337', err); }
+  // 2. App Android: a MainActivity chama isto no Voltar; `false` = pode ir para segundo plano.
+  let askedAt = 0;
+  window.hollowBack = () => {
+    if (handleHardwareBack()) return true;
+    if (Date.now() - askedAt < 2200) return false;
+    askedAt = Date.now();
+    toast('Toque em Voltar de novo para sair.', '');
+    return true;
+  };
 }
 
 /* -------------------- DELEGAÇÃO GLOBAL DE EVENTOS -------------------- */

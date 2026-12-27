@@ -698,7 +698,8 @@ export function openCustomThemeCreatorModal(editingTheme = null, onDone = () => 
     applyThemePreferences();
     saveState();
     closeModal();
-    toast(`Tema "${draft.name}" salvo!`, 'emerald');
+    const later = state.ui.themeMode === 'auto' && (draft.mode === 'light') === isDeviceDarkMode();
+    toast(later ? `Salvo. Aparece quando o aparelho estiver no modo ${draft.mode === 'light' ? 'claro' : 'escuro'}.` : `Tema "${draft.name}" salvo!`, 'emerald');
     onDone();
   };
 }

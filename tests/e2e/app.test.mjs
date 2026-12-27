@@ -347,6 +347,8 @@ test('Voltar do sistema: fecha a janela, volta à Hoje, avisa e sai no segundo t
   await page.evaluate(() => history.back());
   await page.waitForSelector('.toast:has-text("Voltar de novo")');
   assert.equal(await page.evaluate(() => history.state?.hollowBackGuard || false), false, 'o próximo Voltar sai');
+  // No APK quem chama é a MainActivity: avisa no primeiro toque e solta no segundo.
+  assert.deepEqual(await page.evaluate(() => [window.hollowBack(), window.hollowBack()]), [true, false]);
   await page.waitForFunction(() => history.state?.hollowBackGuard === true, null, { timeout: 4000 });
   await ctx.close();
 });

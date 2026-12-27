@@ -972,13 +972,13 @@ const CLICK_ACTIONS = {
   },
   'cfg-toggle-autotimer': (_, render) => {
     state.ui.autoTimer = !state.ui.autoTimer;
-    playSfx('click');
+    playSfx(state.ui.autoTimer ? 'toggle_on' : 'toggle_off');
     saveState();
     openSettingsModal(render);
   },
   'widget-toggle': (_, render) => {
     state.ui.routineWidget = !widgetEnabled();
-    playSfx('click');
+    playSfx(state.ui.routineWidget ? 'toggle_on' : 'toggle_off');
     saveState();
     refreshRoutineWidget();
     openSettingsModal(render);
