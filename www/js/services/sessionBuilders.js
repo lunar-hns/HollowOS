@@ -80,10 +80,10 @@ export const BLOCK_TYPE_LABELS = {
 };
 
 export const STUDY_MODES = {
-  sprint: { label: 'Sprint TDAH (15m + 3m)', focusMin: 15, breakMin: 3, cycles: 2 },
+  sprint: { label: 'Curto (15 + 3 min)', focusMin: 15, breakMin: 3, cycles: 2 },
   pomodoro: { label: 'Pomodoro (25m + 5m)', focusMin: 25, breakMin: 5, cycles: 2 },
-  deep: { label: 'Deep Work (50m + 10m)', focusMin: 50, breakMin: 10, cycles: 1 },
-  free: { label: 'Cronômetro Livre', focusMin: 0, breakMin: 0, cycles: 1 }
+  deep: { label: 'Longo (50 + 10 min)', focusMin: 50, breakMin: 10, cycles: 1 },
+  free: { label: 'Sem relógio', focusMin: 0, breakMin: 0, cycles: 1 }
 };
 
 /* ==================== RESOLUÇÃO AUTOMÁTICA DA AGENDA DO DIA ==================== */
@@ -260,7 +260,7 @@ export function buildStudySteps({ courseId = '', subjectId = '', mode = 'pomodor
   const course = courseId ? courses.find(c => c.id === courseId) : null;
   const subject = course && subjectId ? (course.subjects || []).find(s => s.id === subjectId) : null;
   const cfg = STUDY_MODES[mode] || STUDY_MODES.pomodoro;
-  const titleBase = customTitle || (subject ? `${course.name} — ${subject.name}` : (course ? course.name : 'Foco Profundo'));
+  const titleBase = customTitle || (subject ? `${course.name}: ${subject.name}` : (course ? course.name : 'Foco'));
   const driveUrl = subject?.driveUrl || course?.driveUrl || '';
   const platformUrl = course?.platformUrl || '';
 

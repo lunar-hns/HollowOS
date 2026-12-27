@@ -67,6 +67,9 @@ export function buildAgenda(src, today, days = 30, extra = []) {
   (v.documents || []).forEach((d) => push(isIso(d.expires) ? d.expires : '', { kind: 'documento', id: d.id, sub: 'documentos', title: `${d.name} vence` }));
   (v.goals || []).forEach((g) => { if (!g.done && isIso(g.deadline)) push(g.deadline, { kind: 'meta', id: g.id, sub: 'metas', title: `Prazo: ${g.title}` }); });
   (src.subs || []).filter((s) => s.using).forEach((s) => push(nextBill(s, today), { kind: 'conta', id: s.id, sub: 'dinheiro', title: s.name, amount: Number(s.price) || 0 }));
+  // Tarefa marcada para outro dia; a de hoje já está na tela inicial.
+  (src.standaloneTasks || []).filter((t) => isIso(t.onlyDate) && t.onlyDate > today)
+    .forEach((t) => push(t.onlyDate, { time: t.time || '', kind: 'tarefa', id: t.id, tab: '01', sub: '', title: t.title }));
 
   extra.forEach((i) => push(i.date, i));
   return out.sort((a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99')));

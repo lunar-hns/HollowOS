@@ -337,6 +337,13 @@ test('Voltar do sistema: fecha a janela, volta à Hoje, avisa e sai no segundo t
   const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
   const { page } = await openApp(ctx, server.url);
   const tab = () => page.evaluate(async () => (await import('./js/state.js')).state.activeTab);
+  // Botão +: um redesenho em segundo plano não fecha o menu; o Voltar fecha.
+  const menuOpen = () => page.locator('#fab-menu').evaluate((el) => !el.classList.contains('hidden'));
+  await page.click('#app-fab');
+  await page.evaluate(async () => (await import(document.querySelector('script[type=module]').getAttribute('src'))).render());
+  assert.equal(await menuOpen(), true);
+  await page.evaluate(() => history.back());
+  await page.waitForFunction(() => document.getElementById('fab-menu').classList.contains('hidden'));
   await page.click('.mob-tab[data-group="vida"]');
   await page.click('#top-actions-bar [data-action="open-drive-modal"]');
   await page.evaluate(() => history.back());

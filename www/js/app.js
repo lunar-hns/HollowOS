@@ -502,8 +502,9 @@ function toggleFabMenu() {
 function renderFab() {
   const fab = document.getElementById('app-fab');
   if (!fab) return;
-  closeFabMenu();
   const actions = getFabActions();
+  if (fabMenuOpen && actions.length) return; // redesenho em segundo plano (notícias, sincronização) não fecha o menu na cara
+  closeFabMenu();
   if (!actions.length) {
     fab.classList.add('hidden');
     return;

@@ -106,7 +106,7 @@ function renderLifeWidget(status, items) {
   const pct = all.length ? Math.round((done / all.length) * 100) : 0;
   const next = status.agenda || {};
   const info = (sub, ico, tone, title, text) => (isHidden(sub) ? '' : `
-    <button type="button" class="life-info" data-tone="${tone}" data-action="vida-sub" data-sub="${sub}"><span class="hub-tile-ico">${icon(ico, 14)}</span><span><span class="tiny muted">${title}</span><strong class="trunc-1">${esc(text)}</strong></span></button>`);
+    <button type="button" class="life-info" data-tone="${tone}" data-action="vida-sub" data-sub="${sub}"><span class="hub-tile-ico">${icon(ico, 14)}</span><span><span class="tiny muted trunc-1">${title}</span><strong class="trunc-1">${esc(text)}</strong></span></button>`);
   return `
     <div class="life-hero">
       <div class="life-top">
@@ -121,7 +121,7 @@ function renderLifeWidget(status, items) {
         </div>
       </div>
       <div class="life-infos">
-        ${info('agenda', 'clock', 'emerald', next.when ? `${next.late ? 'Atrasado' : 'Próximo'} · ${next.when}` : 'Agenda', next.title || 'Semana livre')}
+        ${info('agenda', 'clock', 'emerald', next.when ? next.late ? `Atrasado · ${next.when}` : next.when.charAt(0).toUpperCase() + next.when.slice(1) : 'Agenda', next.title || 'Semana livre')}
         ${info('dinheiro', 'wallet', 'violet', 'Dinheiro', String(status.dinheiro?.text || 'Definir limite').replace(' para hoje', ' hoje'))}
       </div>
     </div>`;

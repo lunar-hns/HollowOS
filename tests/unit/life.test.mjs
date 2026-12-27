@@ -53,3 +53,8 @@ test('notícias: datas em UTC, idade máxima e link real do Bing', () => {
   assert.deepEqual(N.feedsForCategory('Sua Cidade', ''), []);
   assert.ok(N.feedsForCategory('TI & IA')[0].includes('g1.globo.com'));
 });
+
+test('agenda: tarefa de outro dia entra; a de hoje fica só na tela inicial', () => {
+  const src = { standaloneTasks: [{ id: 'a', title: 'Dentista', onlyDate: '2027-01-04', time: '15:00' }, { id: 'b', title: 'Hoje', onlyDate: '2026-12-27' }, { id: 'c', title: 'Sem dia' }] };
+  assert.deepEqual(L.buildAgenda(src, '2026-12-27', 30).map((i) => [i.id, i.time, i.tab]), [['a', '15:00', '01']]);
+});

@@ -27,7 +27,8 @@ const AGENDA_META = {
   aniversario: { ico: 'heart', label: 'Aniversário' },
   documento: { ico: 'shield', label: 'Documento' },
   meta: { ico: 'target', label: 'Meta' },
-  conta: { ico: 'clock', label: 'Conta' }
+  conta: { ico: 'clock', label: 'Conta' },
+  tarefa: { ico: 'check', label: 'Tarefa' }
 };
 
 /** Coleções de state.vida, criadas na primeira vez que são usadas. */
