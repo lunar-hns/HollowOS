@@ -92,7 +92,7 @@ export function renderMente() {
       </div>
 
       <!-- Todas as práticas à vista (1ª = Meditação Livre) -->
-      <div class="calm-grid ${patterns.length + 1 > 6 ? 'cols-3' : ''}" role="region" aria-label="Práticas de respiração e meditação">
+      <div class="calm-grid ${patterns.length + 1 > 6 ? `cols-3 rest-${(patterns.length + 1) % 3}` : ''}" role="region" aria-label="Práticas de respiração e meditação">
         <!-- Esfera 1: Meditação Livre -->
         <div class="calm-slide">
           <button
@@ -106,7 +106,7 @@ export function renderMente() {
               <span class="calm-orb-ring inner"></span>
               <span class="calm-orb-core">
                 <span class="mono bold" style="font-size:13px">LIVRE</span>
-                <span class="tiny dim mono">∞ min</span>
+                <span class="tiny dim mono">sem hora</span>
               </span>
             </div>
             <div class="calm-orb-name">Meditação Livre</div>
@@ -117,7 +117,9 @@ export function renderMente() {
         <!-- Demais Esferas: Respirações -->
         ${patterns.map((pat, idx) => {
           const pal = ORB_PALETTES[(idx + 1) % ORB_PALETTES.length];
-          const rhythm = `${pat.inhale}·${pat.hold1}·${pat.exhale}${pat.hold2 ? `·${pat.hold2}` : ''}`;
+          // Pausa de zero segundo não aparece: "5·5" em vez de "5·0·5".
+          const beats = [pat.inhale, pat.hold1, pat.exhale, pat.hold2].map(Number).filter((n) => n > 0);
+          const min = Math.max(1, Math.round((beats.reduce((a, b) => a + b, 0) * pat.cycles) / 60));
           return `
             <div class="calm-slide">
               <div class="calm-orb-wrap">
@@ -132,8 +134,8 @@ export function renderMente() {
                     <span class="calm-orb-ring outer"></span>
                     <span class="calm-orb-ring inner"></span>
                     <span class="calm-orb-core">
-                      <span class="mono bold" style="font-size:16px;font-variant-numeric:tabular-nums">${rhythm}</span>
-                      <span class="tiny dim mono">${pat.cycles} ciclos</span>
+                      <span class="mono bold" style="font-size:16px;font-variant-numeric:tabular-nums">${beats.join('·')}</span>
+                      <span class="tiny dim mono">${min} min</span>
                     </span>
                   </div>
                   <div class="calm-orb-name">${esc(pat.name)}</div>
@@ -180,7 +182,7 @@ function openMindBreathingModal(pat, render) {
       </div>
       <div class="grid-2">
         <div class="field"><label class="label">Ciclos</label><input class="input" type="number" min="1" id="fb-cy" value="${esc(pat?.cycles ?? 6)}"></div>
-        <div class="field"><label class="label">Descrição</label><input class="input" id="fb-ds" value="${esc(pat?.desc || '')}" placeholder="Ex: Acalma mente acelerada"></div>
+        <div class="field"><label class="label">Descrição (opcional)</label><input class="input" id="fb-ds" value="${esc(pat?.desc || '')}" placeholder="Ex: Acalma mente acelerada"></div>
       </div>
     `,
     `<button type="button" class="btn btn-primary" id="fb-save">Salvar</button>`
@@ -188,7 +190,7 @@ function openMindBreathingModal(pat, render) {
 
   document.getElementById('fb-save').onclick = () => {
     const name = document.getElementById('fb-n').value.trim();
-    if (!name) return;
+    if (!name) return toast('Dê um nome à respiração.', 'amber');
     const data = {
       name,
       inhale: Math.max(1, Number(document.getElementById('fb-in').value) || 4),
@@ -222,7 +224,7 @@ function openMindVideoModal(item, render) {
   document.getElementById('mv-save').onclick = () => {
     const title = document.getElementById('mv-t').value.trim();
     const url = document.getElementById('mv-u').value.trim();
-    if (!title) return;
+    if (!title) return toast('Informe o título.', 'amber');
     const data = { title, url, durationMin: Math.max(0, Number(document.getElementById('mv-d').value) || 0) };
     state.workout.mind.meditationLinks = state.workout.mind.meditationLinks || [];
     if (item) Object.assign(item, data);

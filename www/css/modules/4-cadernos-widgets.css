@@ -1,164 +1,6 @@
 /* Parte de css/modules/ — os arquivos são carregados em ordem numérica (index.html) e a ordem importa: seções posteriores sobrescrevem anteriores. */
 /* ==================== V6.6: HOJE COMPACTO (ROTINA + HÁBITOS), TREINO CALM, DIETA LUMINOSA & GIFS FLUIDOS ==================== */
 
-/* 1. Cards compactos e minimizáveis na página Hoje */
-.compact-module-card {
-  padding: 11px 12px;
-}
-
-.compact-mod-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.compact-mod-toggle {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-  background: none;
-  border: none;
-  padding: 2px 0;
-  text-align: left;
-  cursor: pointer;
-  color: var(--text);
-}
-
-.compact-mod-ico {
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-sm);
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-line);
-  color: var(--accent);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.compact-mod-info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.compact-mod-chev {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-}
-
-.compact-play-ico {
-  width: 32px !important;
-  height: 32px !important;
-  min-width: 32px !important;
-  min-height: 32px !important;
-  border-radius: 50% !important;
-  background: var(--accent-soft) !important;
-  border: 1px solid var(--accent-line) !important;
-  color: var(--accent) !important;
-}
-
-.compact-next-pill {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 8px 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-2);
-  color: var(--text);
-  cursor: pointer;
-  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
-}
-
-.compact-next-pill:hover {
-  border-color: var(--accent-line);
-}
-
-.routine-compact-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 9px 11px;
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-  border: 1px solid var(--border-subtle);
-  border-left: 3px solid var(--accent);
-}
-
-/* Strip compacta de hábitos de hoje */
-.habit-quick-strip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-bottom: 2px;
-}
-
-.habit-quick-strip::-webkit-scrollbar {
-  display: none;
-}
-
-.habit-quick-pill {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 9px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-2);
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 10.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
-}
-
-.habit-quick-pill:active {
-  transform: scale(0.95);
-}
-
-.habit-quick-pill.on {
-  background: var(--accent-soft-hi);
-  border-color: var(--accent-line);
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.habit-quick-pill.part {
-  border-color: var(--accent-line);
-  color: var(--text);
-}
-
-.habit-quick-dot {
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  border: 1px solid var(--border-strong);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 9.5px;
-  font-weight: 700;
-}
-
-.habit-quick-pill.on .habit-quick-dot {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-fg);
-}
-
 /* 2. Treino com estética Calm (igual à aba Mente) + Grupos -> Treinos */
 .workout-calm-today {
   display: flex;
@@ -488,29 +330,6 @@
   flex-shrink: 0;
 }
 
-.diet-meal-orb {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--meal-color, var(--accent)) 18%, var(--surface-1));
-  border: 1.5px solid color-mix(in srgb, var(--meal-color, var(--accent)) 55%, transparent);
-  color: var(--meal-color, var(--accent));
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: background-color 0.18s ease, color 0.18s ease, transform 0.14s ease;
-}
-
-.diet-meal-card.is-done .diet-meal-orb {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-fg);
-}
-
-.diet-meal-check-wrap:active .diet-meal-orb {
-  transform: scale(0.9);
-}
-
 .diet-meal-main {
   flex: 1;
   min-width: 0;
@@ -525,24 +344,10 @@
   color: var(--text);
 }
 
-.diet-meal-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
 .diet-meal-title {
   font-size: 13.5px;
   font-weight: 600;
   color: var(--text);
-}
-
-.diet-meal-time {
-  font-family: var(--mono);
-  font-size: 10px;
-  color: var(--dim);
-  flex-shrink: 0;
 }
 
 .diet-meal-summary {
@@ -675,33 +480,6 @@
   color: var(--muted);
 }
 
-/* Mini dots de hábitos (visual limpo e silencioso) */
-.habit-mini-dots {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-  margin-right: 4px;
-}
-
-.habit-mini-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--surface-3);
-  border: 1px solid var(--border-default);
-}
-
-.habit-mini-dot.on {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.habit-mini-dot.part {
-  background: var(--accent-soft-hi);
-  border-color: var(--accent-line);
-}
-
 /* 5. Proporções equilibradas do carrossel Calm (Mente) no mobile */
 @media (max-width: 720px) {
   .calm-slide {
@@ -733,11 +511,6 @@
     font-size: 15px;
   }
 
-  .calm-orb-desc {
-    font-size: 11.5px;
-    min-height: 28px;
-  }
-
   .diet-kcal-ring-wrap,
   .diet-kcal-svg {
     width: 92px;
@@ -748,7 +521,6 @@
     font-size: 16px;
   }
 }
-
 
 /* ==================== CADERNOS FÍSICOS (ESTANTE 2x2 + PERSONALIZAÇÃO + EDITOR DOCS) ==================== */
 .nb-shelf-grid {
@@ -1496,123 +1268,6 @@
   gap: 14px;
 }
 
-.prj-radar-top {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.prj-radar-ring-wrap {
-  position: relative;
-  width: 88px;
-  height: 88px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.prj-radar-svg {
-  width: 100%;
-  height: 100%;
-  transform: rotate(-90deg);
-}
-
-.prj-radar-track {
-  fill: none;
-  stroke: var(--surface-3);
-  stroke-width: 7;
-}
-
-.prj-radar-fill {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 7;
-  stroke-linecap: round;
-  transition: stroke-dashoffset 0.35s ease;
-}
-
-.prj-radar-pct {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--mono);
-  font-size: 17px;
-  font-weight: 600;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
-}
-
-.prj-radar-kpis {
-  flex: 1;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.prj-kpi-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 10px 6px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-2);
-  color: var(--text);
-  cursor: pointer;
-  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
-}
-
-.prj-kpi-tile:hover {
-  border-color: var(--accent-line);
-  background: var(--surface-3);
-}
-
-.prj-kpi-num {
-  font-family: var(--mono);
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-
-.prj-kpi-lbl {
-  font-size: 10.5px;
-  color: var(--muted);
-}
-
-.prj-bars-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.prj-bar-item {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  width: 100%;
-  padding: 9px 11px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-2);
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
-}
-
-.prj-bar-item:hover {
-  border-color: var(--accent-line);
-  background: var(--surface-3);
-}
-
 /* ==================== MENU DE SOM TEMÁTICO ==================== */
 .sound-modal-player {
   display: flex;
@@ -1707,4 +1362,3 @@
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
-

@@ -163,8 +163,8 @@ function addProjectTask(project, text, mid = '', extra = {}) {
   ms.tasks.push({ id: uid('pt'), text, priority: 'Média', done: false, ...extra });
 }
 
-/** Posição do projeto na lista toda: a capa automática é a mesma em qualquer tela ou filtro. */
-const coverIdx = (project) => Math.max(0, state.projects.findIndex((p) => p.id === project?.id));
+/** Contada do fim (projeto novo entra no começo): a capa automática não muda de tela para tela nem ao criar outro. */
+const coverIdx = (project) => state.projects.length - 1 - Math.max(0, state.projects.findIndex((p) => p.id === project?.id));
 
 const quickField = (id, action, placeholder, attrs = '') => `
   <div class="row foco-quick">

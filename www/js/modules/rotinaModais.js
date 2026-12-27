@@ -7,8 +7,6 @@ import {
   uid,
   esc,
   todayISO,
-  todayDayPT,
-  fmtShortDate,
   toast
 } from '../utils.js';
 import { openModal, closeModal } from '../ui.js';
@@ -16,6 +14,9 @@ import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
 import { icon } from '../icons.js';
 import { wellnessDay } from '../services/wellness.js';
+import { addDays } from '../services/lifeModel.js';
+import { parseTask, taskWhen } from '../services/standaloneTasks.js';
+import { removeWithUndo } from './formKit.js';
 
 /* -------------------- ATALHOS DO BOTÃO + NA TELA INICIAL -------------------- */
 const QUICK_ACTIONS = [
@@ -237,106 +238,135 @@ export function openHojeMealsModal(render) {
     };
   });
 }
-/* -------------------- MODAL: ENCAIXAR ITEM EM ROTINA (SEMPRE / DIAS / SÓ HOJE) -------------------- */
-/* -------------------- MODAL: TAREFA FORA DA ROTINA (COM RECORRÊNCIA) -------------------- */
+/* -------------------- MODAL: TAREFA EM UM CAMPO SÓ -------------------- */
+const TASK_TAGS = ['Pessoal', 'Trabalho', 'Casa', 'Saúde', 'Pets', 'Geral'];
+
+/** Um campo basta: "dentista sexta 15h" já escolhe dia e hora. Os botões servem para conferir ou corrigir no toque. */
 export function openStandaloneTaskModal(task = null, render = () => {}) {
-  const rec = task?.recurrence || 'once';
-  const curDays = Array.isArray(task?.days) ? task.days : [];
-  const todayDay = todayDayPT();
-  const tags = ['Pessoal', 'Trabalho', 'Casa', 'Saúde', 'Pets', 'Geral'];
+  const today = todayISO();
+  const tomorrow = addDays(today, 1);
+  const body = () => document.getElementById('modal-body');
+  const titleEl = () => document.getElementById('fst-title');
+  const pick = (t) => ({ recurrence: t.recurrence || 'once', days: [...(t.days || [])], onlyDate: t.onlyDate || '', time: t.time || '' });
+  let when = pick(task || {});
+  let manual = !!task; // depois de um toque nos botões, o texto não muda mais a escolha
+  let picking = false;
+
+  const mode = () => {
+    if (when.recurrence === 'daily' || when.recurrence === 'weekdays') return 'repete';
+    if (when.recurrence !== 'today') return picking ? 'dia' : 'livre';
+    if (picking) return 'dia';
+    return when.onlyDate === today ? 'hoje' : when.onlyDate === tomorrow ? 'amanha' : 'dia';
+  };
+
+  const whenHtml = () => {
+    const m = mode();
+    const chip = (id, label) => `<button type="button" class="fill-chip ${m === id ? 'on' : ''}" data-when="${id}" aria-pressed="${m === id}">${label}</button>`;
+    return `
+      <div class="fill-chips">${chip('livre', 'Sem dia')}${chip('hoje', 'Hoje')}${chip('amanha', 'Amanhã')}${chip('dia', m === 'dia' && when.onlyDate ? taskWhen({ ...when, time: '' }, today) : 'Outro dia')}${chip('repete', 'Repetir')}</div>
+      ${m === 'dia' ? `<input class="input" type="date" id="fst-date" value="${esc(when.onlyDate)}" aria-label="Dia">` : ''}
+      ${m === 'repete' ? `<div class="task-days">${DAYS_PT.map((d) => { const on = when.recurrence === 'daily' || when.days.includes(d); return `<button type="button" class="task-day ${on ? 'on' : ''}" data-day="${d}" aria-pressed="${on}">${d}</button>`; }).join('')}</div>` : ''}
+      ${m === 'livre' && !when.time ? '' : `<label class="task-time"><span class="small muted">Hora (opcional)</span><input class="input" type="time" id="fst-time" value="${esc(when.time)}"></label>`}`;
+  };
+
+  const paint = () => {
+    const box = document.getElementById('fst-when');
+    if (box) box.innerHTML = whenHtml();
+  };
+
+  /** Antes da primeira correção no toque, o que já foi entendido sai do texto. */
+  const settle = () => {
+    if (manual) return;
+    manual = true;
+    const got = parseTask(titleEl().value, today, nowMin());
+    if (got.found) titleEl().value = got.title;
+  };
+  const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 
   openModal(
-    task ? 'Editar Tarefa' : 'Nova Tarefa',
+    task ? 'Editar tarefa' : 'Nova tarefa',
     `
       <div class="field">
-        <label class="label">O que precisa fazer?</label>
-        <input class="input" id="fst-title" value="${esc(task ? task.title : '')}" placeholder="Ex: Pagar boleto, Regar plantas, Ligar para clínica">
+        <input class="input" id="fst-title" aria-label="O que precisa fazer?" maxlength="200" autocomplete="off" enterkeyhint="done" value="${esc(task ? task.title : '')}" placeholder="${task ? 'O que precisa fazer?' : 'Ex: dentista sexta 15h'}">
       </div>
-      <div class="grid-2">
-        <div class="field mb-0">
-          <label class="label">Recorrência</label>
-          <select class="select" id="fst-rec">
-            <option value="once" ${rec === 'once' ? 'selected' : ''}>Até concluir (avulsa)</option>
-            <option value="today" ${rec === 'today' ? 'selected' : ''}>Só hoje (${fmtShortDate(todayISO())})</option>
-            <option value="daily" ${rec === 'daily' ? 'selected' : ''}>Todos os dias</option>
-            <option value="weekdays" ${rec === 'weekdays' ? 'selected' : ''}>Dias da semana</option>
-          </select>
-        </div>
-        <div class="field mb-0">
-          <label class="label">Tag</label>
-          <select class="select" id="fst-tag">
-            ${tags.map(tg => `<option value="${tg}" ${(task?.tag || 'Pessoal') === tg ? 'selected' : ''}>${tg}</option>`).join('')}
-          </select>
-        </div>
-      </div>
-      <div id="fst-days-box" class="col mt-3 ${rec === 'weekdays' ? '' : 'hidden'}" style="gap:6px">
-        <label class="label mb-0">Repetir nestes dias</label>
-        <div class="row-wrap">
-          ${DAYS_PT.map(d => `
-            <label class="btn btn-xs btn-ghost" style="cursor:pointer;gap:5px">
-              <input type="checkbox" class="fst-day-chk" value="${d}" ${(curDays.length ? curDays.includes(d) : d === todayDay) ? 'checked' : ''}>
-              ${d}
-            </label>
-          `).join('')}
-        </div>
-      </div>
+      <div id="fst-when" class="task-when" data-tone="emerald">${whenHtml()}</div>
+      <details class="vida-details mt-3">
+        <summary><span class="small muted">Etiqueta</span><span class="tiny muted" id="fst-tag-now">${esc(task?.tag || 'Pessoal')}</span></summary>
+        <div class="fill-chips" data-tone="emerald">${TASK_TAGS.map((t) => `<button type="button" class="fill-chip ${(task?.tag || 'Pessoal') === t ? 'on' : ''}" data-tag="${t}" aria-pressed="${(task?.tag || 'Pessoal') === t}">${t}</button>`).join('')}</div>
+      </details>
     `,
     `
-      <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
+      ${task ? '<button type="button" class="btn btn-ghost" id="fst-del">Apagar</button>' : ''}
       <button type="button" class="btn btn-primary" id="fst-save">Salvar</button>
     `
   );
 
-  const recSel = document.getElementById('fst-rec');
-  const daysBox = document.getElementById('fst-days-box');
-  if (recSel && daysBox) {
-    recSel.onchange = () => daysBox.classList.toggle('hidden', recSel.value !== 'weekdays');
-  }
-
   const save = () => {
-    const title = document.getElementById('fst-title').value.trim();
-    if (!title) return toast('Informe o título da tarefa.', 'amber');
-    const recurrence = document.getElementById('fst-rec').value;
-    const tag = document.getElementById('fst-tag').value;
-    const days = recurrence === 'weekdays'
-      ? Array.from(document.querySelectorAll('.fst-day-chk:checked')).map(c => c.value)
-      : [];
-    if (recurrence === 'weekdays' && !days.length) {
-      return toast('Escolha pelo menos um dia da semana.', 'amber');
-    }
-
-    const payload = {
-      title,
-      tag,
-      recurrence,
-      days,
-      onlyDate: recurrence === 'today' ? todayISO() : ''
-    };
-
+    const typed = titleEl().value.trim();
+    if (!typed) { toast('Escreva o que precisa fazer.', 'amber'); titleEl().focus(); return; }
+    const got = manual ? null : parseTask(typed, today, nowMin());
+    const w = got?.found ? pick(got) : when;
+    if (w.recurrence === 'today' && !w.onlyDate) { toast('Escolha o dia.', 'amber'); return; }
+    if (w.recurrence === 'weekdays' && !w.days.length) { toast('Escolha pelo menos um dia da semana.', 'amber'); return; }
+    const payload = { title: got?.found ? got.title : typed, tag: document.querySelector('#modal-body [data-tag].on')?.dataset.tag || 'Pessoal', ...w };
     state.standaloneTasks = state.standaloneTasks || [];
-    if (task) {
-      Object.assign(task, payload);
-    } else {
-      state.standaloneTasks.unshift({
-        id: uid('st'),
-        done: false,
-        completedDate: '',
-        ...payload
-      });
-    }
+    if (task) Object.assign(task, payload);
+    else state.standaloneTasks.unshift({ id: uid('st'), done: false, completedDate: '', ...payload });
 
     haptic('light');
     playSfx('pop');
     saveState();
     closeModal();
     render();
-    toast(task ? 'Tarefa atualizada!' : 'Tarefa adicionada!', 'emerald');
+    const label = taskWhen(w, today);
+    toast(task ? 'Tarefa salva.' : `Tarefa criada${label ? `: ${label}` : ''}.`, 'emerald');
   };
 
+  body().onclick = (e) => {
+    const el = e.target.closest('[data-when], [data-day], [data-tag]');
+    if (!el) return;
+    haptic('light');
+    playSfx('click');
+    if (el.dataset.tag) {
+      document.querySelectorAll('#modal-body [data-tag]').forEach((b) => { b.classList.toggle('on', b === el); b.setAttribute('aria-pressed', String(b === el)); });
+      document.getElementById('fst-tag-now').textContent = el.dataset.tag;
+      return;
+    }
+    if (el.dataset.day) {
+      settle();
+      const cur = when.recurrence === 'daily' ? DAYS_PT : when.days;
+      const days = DAYS_PT.filter((d) => (d === el.dataset.day ? !cur.includes(d) : cur.includes(d)));
+      Object.assign(when, days.length === 7 ? { recurrence: 'daily', days: [] } : { recurrence: 'weekdays', days });
+      paint();
+      return;
+    }
+    const to = el.dataset.when;
+    // "Sem dia" desfaz a leitura: o texto fica como foi escrito.
+    if (to === 'livre') manual = true; else settle();
+    picking = to === 'dia';
+    if (to === 'livre') when = pick({});
+    else if (to === 'repete') { if (mode() !== 'repete') Object.assign(when, { recurrence: 'daily', days: [], onlyDate: '' }); }
+    else Object.assign(when, { recurrence: 'today', days: [], onlyDate: to === 'hoje' ? today : to === 'amanha' ? tomorrow : when.onlyDate });
+    paint();
+    if (to === 'dia' && !when.onlyDate) document.getElementById('fst-date')?.focus();
+  };
+  body().onchange = (e) => {
+    if (e.target.id !== 'fst-date' && e.target.id !== 'fst-time') return;
+    settle();
+    if (e.target.id === 'fst-time') when.time = e.target.value;
+    else { Object.assign(when, { recurrence: 'today', days: [], onlyDate: e.target.value }); paint(); }
+  };
+  titleEl().oninput = () => {
+    if (manual) return;
+    const next = pick(parseTask(titleEl().value, today, nowMin()));
+    if (JSON.stringify(next) === JSON.stringify(when)) return;
+    when = next;
+    paint();
+  };
+  titleEl().onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); save(); } };
   document.getElementById('fst-save').onclick = save;
-  document.getElementById('fst-title').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') save();
-  });
+  const del = document.getElementById('fst-del');
+  if (del) del.onclick = () => { closeModal(); removeWithUndo(state.standaloneTasks, task, render); };
 }
 /* -------------------- MODAIS DE TAREFA & ROTINA -------------------- */
 

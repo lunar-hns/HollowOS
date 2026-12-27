@@ -16,7 +16,7 @@ const go = (page, tab, sub) => page.evaluate(async ([t, s]) => {
 const st = (page, fn) => page.evaluate(async (src) => { const S = await import('./js/state.js'); return new Function('state', `return (${src})(state)`)(S.state); }, fn.toString());
 const plus = (page, n) => page.evaluate(async (d) => { const { todayISO } = await import('./js/utils.js'); return (await import('./js/services/lifeModel.js')).addDays(todayISO(), d); }, n);
 const fits = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
-const open = async (page, title) => { const d = page.locator('.vj-block', { has: page.locator(`summary:has-text("${title}")`) }); if (!(await d.evaluate((el) => el.open))) await d.locator('summary').click(); };
+const open = async (page, title) => { const add = page.locator('.fk-adds [data-reveal]', { hasText: { Orçamento: 'Gastos' }[title] || title }); if (await add.count()) return add.click(); const d = page.locator('.vj-block', { has: page.locator(`summary:has-text("${title}")`) }); if (!(await d.evaluate((el) => el.open))) await d.locator('summary').click(); };
 
 test('viagem: criar, mala, reserva, gasto sem duplicar, roteiro de hoje e apagar com desfazer', async () => {
   const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
@@ -32,6 +32,11 @@ test('viagem: criar, mala, reserva, gasto sem duplicar, roteiro de hoje e apagar
   await page.waitForFunction(() => document.activeElement?.id === 'qa-todo');
   assert.equal(await st(page, (s) => s.mods.viagens.trips[0].todo.length), 1);
 
+  await page.click('[data-action="viagens-idea"] >> nth=1');
+  assert.equal(await st(page, (s) => s.mods.viagens.trips[0].todo.length), 2, 'sugestão entra num toque');
+  await page.locator('.toast-undo-btn').last().click();
+  assert.equal(await st(page, (s) => s.mods.viagens.trips[0].todo.length), 1);
+
   await open(page, 'Mala');
   await page.click('[data-action="viagens-pack-model"][data-id="praia"]');
   const n = await st(page, (s) => s.mods.viagens.trips[0].pack.length);
@@ -39,8 +44,7 @@ test('viagem: criar, mala, reserva, gasto sem duplicar, roteiro de hoje e apagar
   assert.equal(await st(page, (s) => s.mods.viagens.trips[0].pack.length), n);
   await page.locator('.vj-pack-item').first().click();
 
-  await open(page, 'Reservas');
-  await page.click('#app-main [data-action="viagens-book"]:has-text("+ Reserva")');
+  await page.click('.fk-chip[data-action="viagens-book"]');
   await page.fill('#vj-t', 'Hotel'); await page.fill('#vj-c', 'ABC123XYZ'); await page.fill('#vj-w', 'javascript:alert(1)'); await page.click('#vg-save');
   assert.ok((await page.locator('.vj-row a').first().getAttribute('href')).startsWith('https://www.google.com/maps/'));
 

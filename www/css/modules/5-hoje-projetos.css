@@ -191,13 +191,6 @@
 .now-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
 .now-actions { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
 
-.gh-timer-cta {
-  width: 100%;
-  justify-content: center;
-  min-height: 44px;
-  font-weight: 600;
-}
-
 @media (max-width: 440px) {
   .gh-body { gap: 12px; }
   .gh-rings-wrap { width: 112px; height: 112px; }
@@ -205,118 +198,6 @@
 }
 
 /* ==================== ROTINAS EM ÍCONES GRANDES (DESLIZÁVEIS) ==================== */
-.routine-icons-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.routine-icon-strip {
-  display: flex;
-  gap: 10px;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  -webkit-overflow-scrolling: touch;
-  padding-bottom: 2px;
-  scrollbar-width: none;
-}
-
-.routine-icon-strip::-webkit-scrollbar {
-  display: none;
-}
-
-.routine-icon-tile {
-  flex: 0 0 calc((100% - 20px) / 3);
-  min-width: 96px;
-  scroll-snap-align: start;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 14px 8px 12px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-2);
-  color: var(--text);
-  cursor: pointer;
-  position: relative;
-  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform 0.14s ease;
-}
-
-.routine-icon-tile:hover {
-  border-color: var(--border-strong);
-  background: var(--surface-3);
-}
-
-.routine-icon-tile:active {
-  transform: scale(0.97);
-}
-
-.routine-icon-tile.active {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface-2));
-}
-
-.routine-icon-tile.is-done {
-  border-color: var(--accent-line);
-}
-
-.routine-icon-orb {
-  width: 52px;
-  height: 52px;
-  border-radius: 16px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--surface-1);
-  border: 1px solid var(--border-subtle);
-  color: var(--text);
-  transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
-}
-
-.routine-icon-tile.active .routine-icon-orb,
-.routine-icon-tile.is-done .routine-icon-orb {
-  background: var(--accent-soft);
-  border-color: var(--accent-line);
-  color: var(--accent);
-}
-
-.routine-icon-name {
-  font-size: 12px;
-  font-weight: 600;
-  max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.routine-icon-meta {
-  font-family: var(--mono);
-  font-size: 10px;
-  color: var(--muted);
-}
-
-.routine-icon-tile.is-add {
-  border-style: dashed;
-  background: transparent;
-  color: var(--muted);
-}
-
-.routine-icon-tile.is-add .routine-icon-orb {
-  border-style: dashed;
-  background: transparent;
-  color: var(--muted);
-}
-
-.routine-open-drawer {
-  padding-top: 12px;
-  border-top: 1px solid var(--border-subtle);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  animation: hollowFadeIn 0.18s ease both;
-}
 
 /* ==================== SELETOR DE ÍCONES E CONFIG DE ROTINA ==================== */
 .icon-picker-grid {
@@ -392,12 +273,6 @@
 
 .body-streak-dot.today {
   box-shadow: 0 0 0 1.5px var(--accent);
-}
-
-.body-streak-lbl {
-  font-family: var(--mono);
-  font-size: 9px;
-  color: var(--dim);
 }
 
 /* ==================== BOTÃO LÁPIS MODO EDIÇÃO (PROJETOS & MENTE) ==================== */
@@ -714,151 +589,11 @@
 }
 
 /* ==================== CARDS DE ROTINA REFINADOS (3 VISÍVEIS, DESLIZÁVEIS) ==================== */
-.rt-pill-card {
-  flex: 0 0 calc((100% - 16px) / 3);
-  min-width: 102px;
-  scroll-snap-align: start;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 11px 11px 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-2);
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform 0.12s ease;
-}
-
-.rt-pill-card:hover {
-  border-color: var(--border-strong);
-  background: var(--surface-3);
-}
-
-.rt-pill-card:active {
-  transform: scale(0.975);
-}
-
-.rt-pill-card.active {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent-soft) 65%, var(--surface-2));
-}
-
-.rt-pill-card.is-done {
-  border-color: var(--accent-line);
-}
-
-.rt-pill-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.rt-pill-ico {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: var(--surface-1);
-  color: var(--muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.rt-pill-card.active .rt-pill-ico,
-.rt-pill-card.is-done .rt-pill-ico {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.rt-pill-cnt {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.rt-pill-card.is-done .rt-pill-cnt {
-  color: var(--accent);
-  font-weight: 700;
-}
-
-.rt-pill-name {
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.rt-pill-bar {
-  height: 3px;
-  border-radius: 999px;
-  background: var(--surface-3);
-  overflow: hidden;
-}
-
-.rt-pill-bar > i {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-  border-radius: 999px;
-  transition: width 0.25s ease;
-}
 
 /* ==================== BOLHAS DE CUIDADO ESTILO DIGIMON (TAREFAS) ==================== */
 @keyframes careFloat {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-2px); }
-}
-
-.care-alerts-strip {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.care-bubble {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 9px 5px 7px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-2);
-  color: var(--text);
-  cursor: pointer;
-  animation: careFloat 2.6s ease-in-out infinite;
-  transition: transform 0.14s ease, border-color 0.15s ease;
-}
-
-.care-bubble:active {
-  transform: scale(0.94);
-}
-
-.care-bubble.tone-rose { border-color: rgba(251, 113, 133, 0.45); background: rgba(251, 113, 133, 0.12); color: #fb7185; }
-.care-bubble.tone-amber { border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.12); color: #fbbf24; }
-.care-bubble.tone-cyan { border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.12); color: #38bdf8; }
-.care-bubble.tone-violet { border-color: rgba(192, 132, 252, 0.45); background: rgba(192, 132, 252, 0.12); color: #c084fc; }
-.care-bubble.tone-accent { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); }
-
-.care-bubble-ico {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.care-bubble-cnt {
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 
 /* ==================== DRAG & DROP DE EXERCÍCIOS (MODO EDIÇÃO TREINO) ==================== */

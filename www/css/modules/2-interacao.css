@@ -8,14 +8,6 @@
   gap: 6px;
 }
 
-.list-stack-flat {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
 /* Swipe-to-Reveal (Things 3 / Apple Mail style) */
 .swipe-row {
   position: relative;
@@ -400,12 +392,6 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
   gap: 12px;
 }
 
-.notes-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .notes-search-wrap {
   position: relative;
   flex: 1;
@@ -424,22 +410,6 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
 
 .notes-search-inp {
   padding-left: 34px;
-}
-
-.notes-tool-btn {
-  width: 40px;
-  height: 40px;
-  min-width: 40px;
-  min-height: 40px;
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-2);
-  color: var(--muted);
-}
-
-.notes-tool-btn.active-amber {
-  border-color: var(--warn-line);
-  background: var(--warn-soft);
-  color: var(--warn);
 }
 
 .notes-tags-strip {
@@ -478,17 +448,6 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
   font-weight: 600;
 }
 
-.notes-quick-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.notes-quick-inp {
-  flex: 1;
-  min-width: 0;
-}
-
 .notes-group {
   margin-top: 12px;
 }
@@ -518,42 +477,10 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
   flex-shrink: 0;
 }
 
-.note-book-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--muted);
-  flex-shrink: 0;
-}
-
-.note-fav-dot {
-  color: var(--warn);
-}
-
 .note-snippet {
   color: var(--dim);
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.notes-editor-title {
-  font-size: 16px;
-  font-weight: 600;
-  background: transparent;
-  border-color: transparent;
-  border-bottom-color: var(--border-subtle);
-  border-radius: 0;
-  padding: 8px 2px;
-}
-
-.notes-editor-title:focus {
-  border-color: transparent;
-  border-bottom-color: var(--accent);
-}
-
-.notes-editor-body {
-  min-height: 200px;
-  line-height: 1.6;
 }
 
 /* ==================== TREINO (HEVY/STRONG) & DIETA (YAZIO/REMINDERS) ==================== */
@@ -576,23 +503,6 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
 
 :root[data-surface="glass"] .macro-header {
   background: var(--glass-surface-2);
-}
-
-.macro-cols {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 2px;
-}
-
-.macro-col {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.macro-micros summary {
-  padding-top: 4px;
 }
 
 .shop-rem-row {
@@ -633,41 +543,6 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
 }
 
 /* ==================== ESTANTES (LETTERBOXD / SOFA) ==================== */
-.shelf-grid-clean {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.shelf-poster-btn {
-  display: flex;
-  flex-direction: column;
-  padding: 0;
-  border: 1px solid transparent;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-  color: inherit;
-  transition: transform var(--dur-fast) ease, opacity var(--dur-fast) ease;
-}
-
-.shelf-poster-btn:active {
-  transform: scale(0.97);
-}
-
-.shelf-poster-btn .shelf-poster {
-  width: 100%;
-  border-radius: var(--radius-md);
-  overflow: hidden;
-  border: 1px solid var(--border-subtle);
-}
-
-.shelf-caption {
-  padding: 6px 2px 2px;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
 
 .ct-preview-box {
   padding: 12px;
@@ -706,229 +581,7 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
 
 /* ==================== PERSONALIDADE POR PÁGINA ==================== */
 
-/* 1. HOJE & ROTINAS — SELETOR EM DESTAQUE + TIMELINE (STRUCTURED / THINGS 3) */
-.routine-card-strip {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-  padding: 2px 1px 4px;
-}
-
-.routine-card-strip::-webkit-scrollbar {
-  display: none;
-}
-
-.routine-card-tab {
-  flex: 1 0 108px;
-  min-width: 108px;
-  scroll-snap-align: start;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 10px 11px 8px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-2);
-  color: var(--muted);
-  text-align: left;
-  cursor: pointer;
-  position: relative;
-  transition: transform var(--dur-fast) ease, border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, color var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
-}
-
-:root[data-surface="glass"] .routine-card-tab {
-  background: var(--glass-surface-2);
-}
-
-.routine-card-tab:hover {
-  border-color: var(--border-default);
-  color: var(--text);
-}
-
-.routine-card-tab.active {
-  background: color-mix(in srgb, var(--accent) 16%, var(--surface-2));
-  border-color: var(--accent);
-  color: var(--text);
-}
-
-.routine-card-tab.active .routine-card-ico,
-.routine-card-tab.active .routine-card-count {
-  color: var(--accent);
-}
-
-.routine-card-tab.completed:not(.active) {
-  border-color: color-mix(in srgb, var(--accent) 35%, var(--border-subtle));
-}
-
-.routine-card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.routine-card-ico {
-  display: inline-flex;
-  color: var(--dim);
-}
-
-.routine-card-count {
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--dim);
-}
-
-.routine-card-name {
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.routine-card-bar {
-  height: 3px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-0);
-  overflow: hidden;
-}
-
-.routine-card-bar > i {
-  display: block;
-  height: 100%;
-  border-radius: var(--radius-pill);
-  background: var(--accent);
-  transition: width 0.25s var(--ease-out);
-}
-
-.routine-active-banner {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  background: var(--surface-0);
-  border: 1px solid var(--border-subtle);
-  border-left: 3px solid var(--accent);
-}
-
-.routine-banner-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-.routine-banner-title {
-  font-size: 14.5px;
-  font-weight: 600;
-  color: var(--text);
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.routine-banner-status {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  color: var(--muted);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.routine-banner-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.routine-banner-actions .btn-primary,
-.routine-banner-actions .btn-cyan {
-  flex: 1;
-}
-
-:root[data-surface="glass"] .routine-active-banner {
-  background: var(--glass-surface-2);
-}
-
-.routine-timeline {
-  position: relative;
-  padding-left: 12px;
-}
-
-.routine-timeline::before {
-  content: "";
-  position: absolute;
-  left: 3px;
-  top: 12px;
-  bottom: 12px;
-  width: 2px;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(180deg, var(--accent-line), var(--border-subtle));
-  pointer-events: none;
-}
-
-/* 2. DIETA — SELETOR DE DIA + IDENTIDADE CULINÁRIA */
-.day-pill-strip {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 5px;
-}
-
-.day-pill-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  min-height: 48px;
-  padding: 6px 2px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-2);
-  color: var(--muted);
-  font-family: var(--mono);
-  cursor: pointer;
-  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, color var(--dur-fast) ease;
-}
-
-:root[data-surface="glass"] .day-pill-btn {
-  background: var(--glass-surface-2);
-}
-
-.day-pill-btn.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.day-pill-name {
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.day-pill-count {
-  font-size: 9.5px;
-}
-
 /* 3. TREINO — IDENTIDADE ATLÉTICA (BARRA UNIFICADA DE DESCANSO + MODALIDADES NO TOPO) */
-.workout-meta-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-  border: 1px solid var(--border-subtle);
-}
 
 .workout-rest-unified {
   display: flex;
@@ -955,105 +608,8 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
   line-height: 1;
 }
 
-.modality-pill-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  margin-bottom: 10px;
-  padding-bottom: 2px;
-}
-
-.modality-pill-bar::-webkit-scrollbar {
-  display: none;
-}
-
-.workout-stat-strip {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.workout-stat-box {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 8px 10px;
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-  border: 1px solid var(--border-subtle);
-}
-
-:root[data-surface="glass"] .workout-stat-box,
 :root[data-surface="glass"] .workout-rest-unified {
   background: var(--glass-surface-2);
-}
-
-.workout-stat-box strong {
-  font-size: 14px;
-  line-height: 1.1;
-}
-
-.week-day-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-  border: 1px solid transparent;
-}
-
-:root[data-surface="glass"] .week-day-row {
-  background: var(--glass-surface-2);
-}
-
-.week-day-row.is-today {
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
-}
-
-.week-day-badge {
-  width: 48px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  font-family: var(--mono);
-  font-size: 12px;
-  line-height: 1.2;
-}
-
-/* 4. PROJETOS — INDICADOR DE STATUS ESTILO LINEAR */
-.linear-status-pip {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  display: inline-block;
-  flex-shrink: 0;
-  border: 2px solid var(--dim);
-}
-
-.linear-status-pip.pip-active {
-  border-color: var(--accent);
-  background: var(--accent);
-}
-
-.linear-status-pip.pip-plan {
-  border-color: var(--warn);
-  background: transparent;
-}
-
-.linear-status-pip.pip-done {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.linear-status-pip.pip-paused {
-  border-color: var(--dim);
-  background: var(--surface-3);
 }
 
 /* 5. CADERNOS — IDENTIDADE EDITORIAL (BEAR / iA WRITER) */
@@ -1090,79 +646,6 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
 .news-card-lead .news-title {
   font-size: 16px;
   line-height: 1.35;
-}
-
-/* 7. VIDA — ESTANTES "EM ANDAMENTO" + FINANÇAS BOBBY */
-.shelf-now-strip {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-  scrollbar-width: none;
-  padding-bottom: 2px;
-}
-
-.shelf-now-strip::-webkit-scrollbar {
-  display: none;
-}
-
-.shelf-now-card {
-  flex: 0 0 210px;
-  scroll-snap-align: start;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-2);
-  color: inherit;
-  cursor: pointer;
-}
-
-:root[data-surface="glass"] .shelf-now-card {
-  background: var(--glass-surface-2);
-}
-
-.shelf-now-thumb {
-  width: 38px;
-  height: 54px;
-  border-radius: var(--radius-xs);
-  object-fit: cover;
-  flex-shrink: 0;
-}
-
-.shelf-now-ph {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--surface-3);
-  font-family: var(--mono);
-  font-size: 10px;
-  color: var(--accent);
-  text-transform: uppercase;
-}
-
-.bobby-hero {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 14px;
-  border-radius: var(--radius-md);
-  background: var(--surface-2);
-  border-left: 3px solid var(--accent);
-}
-
-:root[data-surface="glass"] .bobby-hero {
-  background: var(--glass-surface-2);
-}
-
-.bobby-total {
-  font-size: 26px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.15;
 }
 
 /* ==================== SELETOR INTERNO TEMÁTICO (PICKER SHEET) ==================== */
@@ -1301,18 +784,6 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
 }
 
 /* ==================== MENTE (ESTILO CALM — ESFERAS TRANSLÚCIDAS) & HUBS ==================== */
-.calm-carousel {
-  display: flex;
-  gap: 14px;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-  padding: 6px 4px 12px;
-}
-
-.calm-carousel::-webkit-scrollbar {
-  display: none;
-}
 
 .calm-slide {
   flex: 0 0 82%;
@@ -1391,13 +862,6 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
   font-size: 16px;
   font-weight: 600;
   letter-spacing: -0.01em;
-}
-
-.calm-orb-desc {
-  font-size: 12px;
-  color: var(--muted);
-  line-height: 1.35;
-  min-height: 32px;
 }
 
 .calm-orb-cta {
@@ -1501,82 +965,3 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
   justify-content: center;
   flex-shrink: 0;
 }
-
-/* Banner compacto de Mantra (Vida) */
-.mantra-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 9px 12px;
-  margin-bottom: 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-1);
-}
-
-.mantra-text {
-  font-size: 12.5px;
-  font-weight: 500;
-  line-height: 1.35;
-  min-width: 0;
-  flex: 1;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.hub-card-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.modality-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 11px 12px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-2);
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  position: relative;
-  transition: border-color var(--dur-fast) ease;
-}
-
-:root[data-surface="glass"] .modality-card {
-  background: var(--glass-surface-2);
-}
-
-.modality-card:hover {
-  border-color: var(--accent-line);
-}
-
-.modality-card:active {
-  background: var(--accent-soft);
-}
-
-@media (max-width: 960px) {
-  .shelf-grid-clean {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 720px) {
-  .shelf-grid-clean {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-  }
-}
-
-@media (max-width: 420px) {
-  .shelf-grid-clean {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-

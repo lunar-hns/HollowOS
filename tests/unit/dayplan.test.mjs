@@ -65,3 +65,41 @@ test('Saúde escondida tira remédios e cuidados do dia; sem curso não há estu
   state.tracker.history = {};
   assert.ok(!kinds().has('Estudos'));
 });
+
+const { parseTask, taskWhen, isStandaloneTaskActiveToday: active } = await import(appModule('js/services/standaloneTasks.js'));
+const SUN = '2026-12-27';
+const read = (text) => { const r = parseTask(text, SUN, 14 * 60); return [r.title, taskWhen(r, SUN)]; };
+
+test('tarefa em um campo: entende dia, repetição e hora', () => {
+  const cases = {
+    'dentista sexta 15h': ['Dentista', 'Sexta 15:00'],
+    'Pagar boleto amanhã às 9': ['Pagar boleto', 'Amanhã 09:00'],
+    'ligar para a Ana na terça às 3': ['Ligar para a Ana', 'Terça 15:00'],
+    'domingo mercado': ['Mercado', '03/01'],
+    'aniversário 15/01': ['Aniversário', '15/01'],
+    'reunião dia 5 às 14:30': ['Reunião', '05/01 14:30'],
+    'almoço meio-dia': ['Almoço', 'Amanhã 12:00'],
+    'jantar 8 da noite': ['Jantar', 'Hoje 20:00'],
+    'toda segunda e quarta academia 7h30': ['Academia', 'Seg/Qua 07:30'],
+    'academia seg, qua e sex': ['Academia', 'Seg/Qua/Sex'],
+    'levar o lixo às segundas': ['Levar o lixo', 'Seg'],
+    'todo dia tomar água 8h': ['Tomar água', 'Todo dia 08:00']
+  };
+  for (const [text, want] of Object.entries(cases)) assert.deepEqual(read(text), want, text);
+});
+
+test('tarefa em um campo: o que não é data fica no título, igual', () => {
+  for (const text of ['Pagar segunda via do boleto', 'ver quinta temporada', 'ter paciência', 'estudar 2h', 'remédio de 8 em 8h', 'comprar 1/2 kg de carne', 'reunião dia 31/02', 'aluguel todo dia 10', 'trabalho da sexta', 'amanhã', 'Lavar roupa']) {
+    assert.deepEqual(read(text), [text, ''], text);
+  }
+});
+
+test('passagem de dia: tarefa com dia que passou continua à vista por uma semana, até ser feita', () => {
+  const t = { recurrence: 'today', onlyDate: '2026-12-26', done: false };
+  assert.equal(active(t, 'Dom', SUN), true);
+  assert.equal(taskWhen(t, SUN), 'Era ontem');
+  assert.equal(active({ ...t, onlyDate: '2026-12-28' }, 'Dom', SUN), false, 'amanhã ainda não');
+  assert.equal(active({ ...t, onlyDate: '2026-12-01' }, 'Dom', SUN), false, 'antiga não vira pilha');
+  assert.equal(active({ ...t, done: true, completedDate: SUN }, 'Dom', SUN), true, 'feita hoje aparece no olhinho');
+  assert.equal(active({ ...t, done: true, completedDate: '2026-12-26' }, 'Dom', SUN), false);
+});

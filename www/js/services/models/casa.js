@@ -179,6 +179,14 @@ export function addToPantry(pantry, names, level, makeId, place = '') {
   };
 }
 
+const STAPLES = ['Arroz', 'Feijão', 'Leite', 'Ovos', 'Pão', 'Café', 'Frutas', 'Papel higiênico', 'Detergente'];
+/** Sugestões de compra em um toque: o que já tem em casa (comprado há mais tempo antes) e depois o básico que falta. */
+export function marketIdeas(pantry, today, max = 8) {
+  const have = pantry.filter((p) => p.level === 'tem' && p.bought !== today).sort((a, b) => (a.bought || '9').localeCompare(b.bought || '9'));
+  const known = new Set(pantry.map((p) => norm(p.title)));
+  return [...have.map((p) => p.title), ...STAPLES.filter((s) => !known.has(norm(s)))].slice(0, max);
+}
+
 export function shopping(pantry, today) {
   return {
     todo: pantry.filter((p) => p.level !== 'tem').sort((a, b) => LEVEL_ORDER.indexOf(b.level) - LEVEL_ORDER.indexOf(a.level)),

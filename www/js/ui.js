@@ -1,83 +1,70 @@
 import { logError } from './services/logger.js';
-import { esc } from './utils.js';
+import { esc, toastUndo } from './utils.js';
 import { haptic } from './services/permissions.js';
 import { playSfx } from './services/sound.js';
 
 let activeCleanup = null;
-let dragCleanup = null;
 let currentModalTitle = '';
 
-function detachSheetDrag() {
-  if (typeof dragCleanup === 'function') {
-    dragCleanup();
-    dragCleanup = null;
-  }
-}
-
-function attachSheetDrag(backdrop, box) {
-  detachSheetDrag();
-  if (!backdrop || !box) return;
-
+/**
+ * Arrastar para baixo fecha a folha (celular). `bodySel` é a parte que rola: só vale quando ela está no topo.
+ * `onClose` esconde a folha; o CSS termina a descida a partir de onde o dedo soltou (--sheet-from).
+ * Devolve a função que desliga tudo.
+ */
+function attachSheetDrag(backdrop, box, bodySel, onClose) {
   let startY = 0;
   let startTime = 0;
   let currentDy = 0;
   let dragging = false;
 
-  const isMobileViewport = () => window.innerWidth <= 720;
+  const reset = () => {
+    box.style.transform = '';
+    box.style.transition = '';
+    box.style.animation = '';
+    backdrop.style.backgroundColor = '';
+  };
 
   const onStart = (e) => {
-    if (!isMobileViewport() || e.touches.length !== 1) return;
+    if (window.innerWidth > 720 || e.touches.length !== 1) return;
     const target = e.target;
-    const onHandleOrHead = !!target.closest('.sheet-handle-wrap, .modal-head');
-    const bodyEl = box.querySelector('#modal-body');
-    const atTopOfBody = !bodyEl || bodyEl.scrollTop <= 0;
-
-    if (!onHandleOrHead && !atTopOfBody) return;
-    if (target.closest('input, textarea, select, button')) {
-      if (!target.closest('.sheet-handle-wrap')) return;
-    }
+    const onHandleOrHead = !!target.closest('.sheet-handle-wrap, .modal-head, .picker-head');
+    const bodyEl = box.querySelector(bodySel);
+    if (!onHandleOrHead && bodyEl && bodyEl.scrollTop > 0) return;
+    if (target.closest('input, textarea, select, button')) return;
 
     startY = e.touches[0].clientY;
     startTime = Date.now();
     currentDy = 0;
     dragging = true;
     box.style.transition = 'none';
+    box.style.animation = 'none'; // a animação de entrada seguraria o transform
   };
 
   const onMove = (e) => {
     if (!dragging || e.touches.length !== 1) return;
     const dy = e.touches[0].clientY - startY;
     if (dy <= 0) {
-      // Usuário rolando para baixo no conteúdo: libera scroll normal
-      if (currentDy === 0) {
-        dragging = false;
-        box.style.transition = '';
-      }
+      // Rolando o conteúdo para baixo: libera a rolagem normal
+      if (currentDy === 0) dragging = false;
+      currentDy = 0;
+      box.style.transform = '';
       return;
     }
-
     currentDy = dy;
     box.style.transform = `translate3d(0, ${dy}px, 0)`;
-    const progress = Math.min(1, dy / 280);
-    backdrop.style.backgroundColor = `rgba(5, 5, 8, ${(0.82 * (1 - progress * 0.7)).toFixed(3)})`;
+    backdrop.style.backgroundColor = `rgba(5, 5, 8, ${(0.82 * (1 - Math.min(1, dy / 280) * 0.7)).toFixed(3)})`;
   };
 
   const onEnd = () => {
     if (!dragging) return;
     dragging = false;
-    const elapsed = Math.max(1, Date.now() - startTime);
-    const velocity = currentDy / elapsed; // px/ms
-
+    const velocity = currentDy / Math.max(1, Date.now() - startTime); // px/ms
     if (currentDy >= 88 || (currentDy >= 36 && velocity > 0.52)) {
-      box.style.transition = 'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease';
-      box.style.transform = 'translate3d(0, 100%, 0)';
+      const from = currentDy;
+      reset();
+      box.style.setProperty('--sheet-from', `${from}px`);
       haptic('light');
-      setTimeout(() => {
-        box.style.transform = '';
-        box.style.transition = '';
-        backdrop.style.backgroundColor = '';
-        closeModal();
-      }, 160);
+      onClose();
     } else {
       box.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
       box.style.transform = '';
@@ -86,20 +73,59 @@ function attachSheetDrag(backdrop, box) {
     currentDy = 0;
   };
 
+  box.style.removeProperty('--sheet-from');
   box.addEventListener('touchstart', onStart, { passive: true });
   box.addEventListener('touchmove', onMove, { passive: true });
   box.addEventListener('touchend', onEnd, { passive: true });
   box.addEventListener('touchcancel', onEnd, { passive: true });
 
-  dragCleanup = () => {
+  return () => {
     box.removeEventListener('touchstart', onStart);
     box.removeEventListener('touchmove', onMove);
     box.removeEventListener('touchend', onEnd);
     box.removeEventListener('touchcancel', onEnd);
-    box.style.transform = '';
-    box.style.transition = '';
-    backdrop.style.backgroundColor = '';
+    reset();
   };
+}
+
+let modalDragOff = null;
+let pickerDragOff = null;
+function dragModal(backdrop, box) {
+  modalDragOff?.();
+  modalDragOff = attachSheetDrag(backdrop, box, '#modal-body', dismissModal);
+}
+function dragPicker(backdrop, sheet) {
+  pickerDragOff?.();
+  pickerDragOff = attachSheetDrag(backdrop, sheet, '.picker-list', closePickerSheet);
+}
+
+/* -------------------- FECHOU SEM QUERER -------------------- */
+const TYPED = 'textarea, input:not([type]), input[type="text"], input[type="number"], input[type="url"], input[type="tel"], input[type="email"]';
+let typedFields = new Set();
+if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('input', (e) => {
+  if (e.isTrusted && e.target?.matches?.(TYPED) && e.target.closest('#modal-box')) typedFields.add(e.target);
+}, true);
+
+/**
+ * Fechar tocando fora, arrastando ou com Voltar. Se havia algo escrito num formulário, oferece trazer de volta
+ * a mesma janela, com tudo como estava. O X, "Cancelar" e salvar usam closeModal() e não perguntam nada.
+ */
+export function dismissModal() {
+  const backdrop = document.getElementById('modal-backdrop');
+  const box = document.getElementById('modal-box');
+  if (!backdrop || !box || backdrop.classList.contains('hidden')) return;
+  const typed = [...typedFields].some((el) => box.contains(el) && el.value.trim());
+  const keep = typed && !activeCleanup && box.querySelector('.modal-foot .btn-primary');
+  const nodes = [...box.childNodes];
+  const title = currentModalTitle;
+  closeModal();
+  if (!keep) return;
+  toastUndo('Fechou sem salvar.', () => {
+    if (isModalOpen()) closeModal();
+    box.replaceChildren(...nodes);
+    showModal(backdrop, box, title);
+    typedFields = new Set(box.querySelectorAll(TYPED));
+  }, '', 'Voltar a escrever');
 }
 
 /* -------------------- MODAL & BOTTOM SHEET REUTILIZÁVEL (PRESERVA SCROLL EM ATUALIZAÇÕES) -------------------- */
@@ -152,6 +178,17 @@ function trapTabKey(ev) {
   }
 }
 if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('keydown', trapTabKey);
+
+function showModal(backdrop, box, title, alreadyOpen = false) {
+  currentModalTitle = title;
+  backdrop.removeAttribute('aria-label');
+  backdrop.setAttribute('aria-labelledby', 'modal-title');
+  backdrop.classList.remove('hidden');
+  document.body.classList.add('modal-open');
+  setBackgroundInert(true);
+  if (!alreadyOpen) playSfx('panel_open');
+  dragModal(backdrop, box);
+}
 
 export function openModal(title, bodyHtml, footHtml = '', options = {}) {
   const backdrop = document.getElementById('modal-backdrop');
@@ -209,9 +246,7 @@ export function openModal(title, bodyHtml, footHtml = '', options = {}) {
     return;
   }
 
-  box.style.transform = '';
-  box.style.transition = '';
-  backdrop.style.backgroundColor = '';
+  typedFields = new Set();
 
   if (!alreadyOpen) {
     const active = document.activeElement;
@@ -228,14 +263,7 @@ export function openModal(title, bodyHtml, footHtml = '', options = {}) {
     ${footHtml ? `<div class="modal-foot">${footHtml}</div>` : ''}
   `;
 
-  backdrop.removeAttribute('aria-label');
-  backdrop.setAttribute('aria-labelledby', 'modal-title');
-  backdrop.classList.remove('hidden');
-  document.body.classList.add('modal-open');
-  setBackgroundInert(true);
-  if (!alreadyOpen) playSfx('panel_open');
-
-  attachSheetDrag(backdrop, box);
+  showModal(backdrop, box, title, alreadyOpen);
 
   // Com noAutoFocus o foco vai para o título (não abre o teclado no celular, mas sai do fundo).
   focusIntoModal(box, !options.noAutoFocus);
@@ -246,7 +274,8 @@ export function openSheet(title, bodyHtml, footHtml = '', options = {}) {
 }
 
 export function closeModal() {
-  detachSheetDrag();
+  modalDragOff?.();
+  modalDragOff = null;
   currentModalTitle = '';
   if (typeof activeCleanup === 'function') {
     activeCleanup();
@@ -294,8 +323,9 @@ export function confirmModal(title, message, onConfirm) {
 let pickerBound = false;
 
 export function closePickerSheet() {
-  const backdrop = document.getElementById('picker-backdrop');
-  if (backdrop) backdrop.classList.add('hidden');
+  pickerDragOff?.();
+  pickerDragOff = null;
+  document.getElementById('picker-backdrop')?.classList.add('hidden');
 }
 
 export function isPickerOpen() {
@@ -353,6 +383,7 @@ export function openSelectSheet({ title = 'Escolher', items = [], selected = '',
   `;
 
   backdrop.classList.remove('hidden');
+  dragPicker(backdrop, sheet);
 
   const closeBtn = document.getElementById('picker-close-btn');
   if (closeBtn) closeBtn.onclick = () => closePickerSheet();
@@ -417,6 +448,7 @@ export function openActionSheet({ title = 'Ações', actions = [] } = {}) {
   `;
 
   backdrop.classList.remove('hidden');
+  dragPicker(backdrop, sheet);
 
   const closeBtn = document.getElementById('picker-close-btn');
   if (closeBtn) closeBtn.onclick = () => closePickerSheet();
@@ -514,4 +546,28 @@ export function initThemedSelects() {
       closePickerSheet();
     }
   }, true);
+}
+
+/* -------------------- TECLADO DO CELULAR --------------------
+ * No navegador o teclado cobre a página sem mudar o tamanho dela: --kb guarda a altura coberta e a folha sobe.
+ * No Android o app encolhe sozinho. Nos dois, `kb-open` tira a barra de baixo do caminho e o campo fica à vista.
+ */
+export function initKeyboardFit() {
+  const vv = window.visualViewport;
+  const root = document.documentElement;
+  if (!vv) return;
+  let tallest = vv.height;
+  let width = vv.width;
+  const update = () => {
+    if (vv.scale > 1.05) return; // zoom com os dedos não é teclado
+    if (Math.abs(vv.width - width) > 1) { width = vv.width; tallest = 0; }
+    tallest = Math.max(tallest, vv.height);
+    const field = document.activeElement?.matches?.('input, textarea, [contenteditable="true"]') ? document.activeElement : null;
+    const open = !!field && tallest - vv.height > 140;
+    root.style.setProperty('--kb', `${open ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0}px`);
+    if (open !== root.classList.contains('kb-open')) root.classList.toggle('kb-open', open);
+    if (open && field.closest('#modal-box')) requestAnimationFrame(() => field.scrollIntoView({ block: 'nearest' }));
+  };
+  vv.addEventListener('resize', update);
+  document.addEventListener('focusout', () => setTimeout(update, 120));
 }

@@ -9,7 +9,7 @@ import {
   GIFT_STATES, allMoments, guestFood, markTalk, nextGiftState, openGifts, peopleAgenda, peopleToday, personDates,
   splitPeople, turningAge, unmarkTalk
 } from '../../services/models/relacoes.js';
-import { addBtn, byId, empty, field, input, num, openForm, select, val } from '../formKit.js';
+import { addBtn, adds, byId, empty, field, input, num, openForm, select, suggest, val } from '../formKit.js';
 import { renderVidaHeader } from '../vidaShell.js';
 import { block, checkRow, goTo, quickAdd, takeQuick } from './viagens.js';
 
@@ -24,10 +24,12 @@ const listOf = (p, key) => (Array.isArray(p[key]) ? p[key] : (p[key] = []));
 
 /* ---------- peças ---------- */
 function contactLabel(p, today) {
+  // Sem conversa e sem lembrete não há o que dizer: linha a menos.
+  if (!p.lastContact && !Number(p.everyDays)) return '';
   const late = contactOverdue(p, today);
   const last = p.lastContact ? daysBetween(p.lastContact, today) : null;
   const text = last == null ? 'Sem conversa registrada' : last <= 0 ? 'Falou hoje' : `Última conversa há ${plural(last, 'dia', 'dias')}`;
-  return `<span class="tiny ${late ? 'amber' : 'muted'}">${text}${late ? ' · hora de falar' : ''}</span>`;
+  return `<span class="tiny ${late ? 'amber' : 'muted'}">${late ? `Hora de falar${last == null ? '' : ` · ${plural(last, 'dia', 'dias')}`}` : text}</span>`;
 }
 
 const talkBtn = (p, today) => {
@@ -116,7 +118,7 @@ function renderList() {
         ${moments.length ? block('rel-moments', 'Momentos', String(moments.length), `
           ${moments.slice(0, MOMENTS_SHOWN).map((x) => momentRow(x, true)).join('')}
           ${moments.length > MOMENTS_SHOWN ? '<p class="tiny muted">Os mais antigos ficam na página de cada pessoa.</p>' : ''}`) : ''}
-        ${guestsBlock(list)}` : empty('Ninguém por aqui ainda', 'Comece por quem você não quer esquecer do aniversário.')}
+        ${list.some((p) => p.food) ? guestsBlock(list) : ''}` : empty('Ninguém por aqui ainda', 'Comece por quem você não quer esquecer do aniversário.')}
     </section>`;
 }
 
@@ -149,25 +151,32 @@ function renderPerson(p) {
         </div>
         ${p.notes ? `<p class="small muted rel-notes">${esc(p.notes)}</p>` : ''}
       </div>
-      <button type="button" class="card rel-tastes mb-3" data-action="relacoes-tastes">
-        ${tastes.map(([k, v]) => `<span><span class="tiny muted">${k}</span><span class="small rel-line">${esc(v)}</span></span>`).join('') || '<span class="small muted">Anotar do que gosta e o que não come</span>'}
-      </button>
+      ${tastes.length ? `<button type="button" class="card rel-tastes mb-3" data-action="relacoes-tastes">
+        ${tastes.map(([k, v]) => `<span><span class="tiny muted">${k}</span><span class="small rel-line">${esc(v)}</span></span>`).join('')}
+      </button>` : ''}
       ${block(`rel-pend-${id}`, 'Combinados', left ? plural(left, 'pendente', 'pendentes') : pending.length ? 'Tudo certo' : '', `
         ${pending.length ? `<div>${pending.map((i) => checkRow({ item: i, attrs: `data-id="${esc(i.id)}"`, toggle: 'relacoes-pend-check', edit: 'relacoes-pend' })).join('')}</div>` : ''}
-        ${quickAdd('relacoes-quick', 'pending', 'Ex: devolver o livro')}`, left > 0)}
+        ${quickAdd('relacoes-quick', 'pending', 'Ex: devolver o livro')}`, left > 0, !pending.length)}
       ${block(`rel-gift-${id}`, 'Presentes', ideas ? plural(ideas, 'guardado', 'guardados') : '', `
         ${gifts.length ? `<div>${gifts.map((g) => giftRow(g, p, g.status === 'dado' && g.givenOn ? `em ${fmtFullDateBR(g.givenOn)}` : '')).join('')}</div>` : ''}
-        ${quickAdd('relacoes-quick', 'gifts', 'Algo que comentou querer')}`, ideas > 0)}
+        ${quickAdd('relacoes-quick', 'gifts', 'Algo que comentou querer')}`, ideas > 0, !gifts.length)}
       ${block(`rel-date-${id}`, 'Datas', dates.length ? `${esc(dates[0].label)} ${countdownLabel(dates[0].days)}` : '', `
         ${dates.length ? `<div>${dates.map((d) => `
           <button type="button" class="vj-cost" data-action="${d.id ? 'relacoes-date' : 'relacoes-edit'}" data-id="${esc(d.id)}">
             <span class="flex-1 small">${esc(d.label)}</span>
             <span class="tiny mono muted">${fmtShortDate(d.date)} · ${countdownLabel(d.days)}</span>
           </button>`).join('')}</div>` : ''}
-        <button type="button" class="btn btn-sm" data-action="relacoes-date">+ Data</button>`, dates.length > 0)}
+        <button type="button" class="btn btn-sm" data-action="relacoes-date">+ Data</button>`, dates.length > 0, !dates.length)}
       ${block(`rel-mom-${id}`, 'Momentos', moments.length ? String(moments.length) : '', `
         ${moments.map((x) => momentRow(x, false)).join('')}
-        <button type="button" class="btn btn-sm" data-action="relacoes-moment">+ Momento</button>`, moments.length > 0)}
+        <button type="button" class="btn btn-sm" data-action="relacoes-moment">+ Momento</button>`, moments.length > 0, !moments.length)}
+      ${adds([
+    ...(pending.length ? [] : [{ label: 'Combinado', open: `rel-pend-${p.id}` }]),
+    ...(gifts.length ? [] : [{ label: 'Ideia de presente', open: `rel-gift-${p.id}` }]),
+    ...(moments.length ? [] : [{ label: 'Momento', action: 'relacoes-moment' }]),
+    ...(dates.length ? [] : [{ label: 'Data', action: 'relacoes-date' }]),
+    ...(tastes.length ? [] : [{ label: 'Gostos', action: 'relacoes-tastes' }])
+  ])}
     </section>`;
 }
 
@@ -178,11 +187,9 @@ function openPersonForm(item, render) {
     title: item ? 'Editar pessoa' : 'Nova pessoa',
     body: `
       ${field('Nome', input('rel-n', item?.name))}
-      ${field('Relação (opcional)', input('rel-r', item?.relation, 'placeholder="Mãe, amigo, colega"'))}
-      <div class="vj-two">
-        ${field('Aniversário (opcional)', input('rel-b', item?.birthday, 'type="date"'))}
-        ${field('Falar a cada (dias)', input('rel-e', item?.everyDays || '', 'type="number" min="0" inputmode="numeric" placeholder="Sem lembrete"'))}
-      </div>
+      ${field('Relação (opcional)', input('rel-r', item?.relation, 'placeholder="Escolha ou escreva"') + suggest('rel-r', ['Família', 'Amizade', 'Amor', 'Trabalho']))}
+      ${field('Aniversário (opcional)', input('rel-b', item?.birthday, 'type="date"'))}
+      ${field('Lembrar de falar a cada quantos dias (opcional)', input('rel-e', item?.everyDays || '', 'type="number" min="0" inputmode="numeric" placeholder="Sem lembrete"') + suggest('rel-e', [['7', '1 semana'], ['15', '15 dias'], ['30', '1 mês'], ['90', '3 meses']]))}
       ${field('Notas (opcional)', `<textarea class="textarea" id="rel-o">${esc(item?.notes || '')}</textarea>`, true)}`,
     list, item, make: { lastContact: '' }, render,
     read: () => (val('rel-n') ? { name: val('rel-n'), relation: val('rel-r'), birthday: val('rel-b'), everyDays: num('rel-e'), notes: val('rel-o') } : 'Informe o nome.')
@@ -199,7 +206,7 @@ function openTastesForm(p, render) {
     body: `
       ${field('Gosta (opcional)', input('rel-l', p.likes))}
       ${field('Não gosta (opcional)', input('rel-d', p.dislikes))}
-      ${field('Restrição alimentar (opcional)', input('rel-f', p.food, 'placeholder="Ex: sem lactose, vegetariana"'), true)}`,
+      ${field('Restrição alimentar (opcional)', input('rel-f', p.food, 'placeholder="Ex: sem lactose, vegetariana"') + suggest('rel-f', ['Sem lactose', 'Sem glúten', 'Vegetariana', 'Vegana', 'Sem frutos do mar']), true)}`,
     list: { unshift: ({ likes, dislikes, food }) => Object.assign(p, { likes, dislikes, food }) }, item: null, make: {}, render,
     read: () => ({ likes: val('rel-l'), dislikes: val('rel-d'), food: val('rel-f') })
   });

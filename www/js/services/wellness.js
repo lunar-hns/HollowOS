@@ -48,12 +48,14 @@ export function suggestNow(src, nowMin, { routine = null, tasks = [] } = {}) {
     const at = minutes(i.timeHint);
     if (!i.taken && at != null && at <= nowMin) out.push({ kind: 'med', key: `med_${i.id}`, title: i.name, sub: `Era para ${i.timeHint}`, id: i.id, gid: g.id });
   }));
+  const task = (t) => ({ kind: 'task', key: `task_${t.id}`, title: t.title, sub: t.time ? `Marcado para ${t.time}` : 'Só começar já conta', time: t.time || '', id: t.id });
+  out.push(...tasks.filter((t) => t.time).map(task));
   if (routine?.next) out.push({ kind: 'routine', key: `rt_${routine.id}`, title: routine.next, sub: `${routine.name} · ${routine.left === 1 ? 'falta 1 passo' : `faltam ${routine.left} passos`}`, id: routine.id });
   (src.diet?.meals || []).forEach((m) => {
     const at = minutes(m.time);
     if (!m.done && at != null && nowMin >= at - 20 && nowMin <= at + 120) out.push({ kind: 'meal', key: `meal_${m.id}`, title: m.name, sub: 'Está na hora de comer', id: m.id });
   });
-  tasks.forEach((t) => out.push({ kind: 'task', key: `task_${t.id}`, title: t.title, sub: 'Só começar já conta', id: t.id }));
+  out.push(...tasks.filter((t) => !t.time).map(task));
   // Água no ritmo do dia: 6 copos de 500 ml entre 8h e 22h.
   const water = Number(src.tracker?.waterBlocks) || 0;
   if (water < 6 && nowMin >= 480 && water < Math.floor(((Math.min(nowMin, 1320) - 480) / 840) * 6)) out.push({ kind: 'water', key: 'water', title: 'Beber água', sub: `${(water * 0.5).toFixed(1).replace('.', ',')} de 3 L hoje` });

@@ -15,7 +15,7 @@ import {
   toastUndo,
   dispatchAction
 } from '../utils.js';
-import { openModal, closeModal, confirmModal, openActionSheet } from '../ui.js';
+import { openModal, closeModal, openActionSheet } from '../ui.js';
 import { icon } from '../icons.js';
 import { restTimer, startRest, adjustRest, stopRest } from '../services/timer.js';
 import { startCustomSession } from '../services/session.js';
@@ -29,6 +29,7 @@ import {
 } from '../services/exerciseDemos.js';
 import { EXERCISE_POOL, getDefaultPoolEntryForName, searchExerciseMediaOnline } from '../services/exercisePool.js';
 import { playSfx } from '../services/sound.js';
+import { plain } from '../services/dietModel.js';
 import { getTodayScheduledWorkout } from '../services/sessionBuilders.js';
 import { haptic } from '../services/permissions.js';
 import { renderBodyStreakWidget } from './dados.js';
@@ -627,7 +628,7 @@ function renderWorkoutHub() {
       ` : ''}
 
       <!-- Grade 2×2 estilo Calm: Todos os Grupos de Treinos (incluindo Alongamento) -->
-      <div class="workout-group-grid ${groups.length > 4 ? 'cols-3' : ''}" role="region" aria-label="Grupos de treinos">
+      <div class="workout-group-grid ${groups.length > 4 ? `cols-3 rest-${groups.length % 3}` : ''}" role="region" aria-label="Grupos de treinos">
         ${groups.map(grp => {
           const isTodayGroup = !sched.isOff && sched.loc === grp.id;
           const countLbl = plural(grp.splitsCount, 'treino', 'treinos');
@@ -773,6 +774,7 @@ function renderGroupDetailView(locKey) {
         }).join('') || `
           <div class="empty-state-box">
             <div class="empty-state-title">Nenhum treino neste grupo</div>
+            <button type="button" class="btn btn-sm btn-primary mt-2" data-action="split-add" data-loc="${esc(locKey)}">+ Treino</button>
           </div>
         `}
       </div>
@@ -790,6 +792,7 @@ function renderSplitDetailView(locKey, split) {
   const pal = getSplitPalette(split, 0);
   const editMode = !!state.ui.workoutEditMode;
   const rest = commonRest(exercises);
+  const [title, focus] = String(split.name || '').split(/\s*(?:—|·)\s*/);
   const quickRests = [60, 90, 120].includes(rest) || !rest ? [60, 90, 120] : [rest, ...[60, 90, 120].filter((s) => s !== rest).slice(0, 2)].sort((a, b) => a - b);
 
   return `
@@ -797,7 +800,10 @@ function renderSplitDetailView(locKey, split) {
       <div class="between mb-3" style="gap:8px">
         <div class="row flex-1" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="workout-close-card" aria-label="Voltar para o grupo">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title trunc-1">${esc(split.name)}</div>
+          <div class="treino-title">
+            <div class="sec-title trunc-1">${esc(title)}</div>
+            ${focus ? `<div class="tiny muted trunc-1">${esc(focus)}</div>` : ''}
+          </div>
           <span class="${exercises.length > 0 && exDoneCount >= exercises.length ? 'done-pill' : 'badge'}" id="workout-done-count">${exercises.length > 0 && exDoneCount >= exercises.length ? 'Concluído ✓' : `${exDoneCount}/${exercises.length}`}</span>
         </div>
         <div class="row" style="gap:5px;flex-shrink:0">
@@ -841,7 +847,7 @@ function renderSplitDetailView(locKey, split) {
         ${exercises.map((ex, idx) => renderVisualExerciseCard(ex, idx, exercises.length, editMode)).join('') || `
           <div class="empty-state-box">
             <div class="empty-state-title">Treino vazio</div>
-            ${editMode ? `<button type="button" class="btn btn-sm btn-primary mt-2" data-action="open-ex-library">+ Exercício</button>` : ''}
+            <button type="button" class="btn btn-sm btn-primary mt-2" data-action="open-ex-library">+ Exercício</button>
           </div>
         `}
       </div>
@@ -851,12 +857,12 @@ function renderSplitDetailView(locKey, split) {
 
 /* ==================== TELA UNIFICADA: EXERCÍCIOS (VISUALIZAÇÃO & EDIÇÃO — TUDO FUNDIDO) ==================== */
 function renderUnifiedExercisesItemsHtml() {
-  const q = String(state.ui.exBrowseSearch || '').trim().toLowerCase();
+  const q = plain(state.ui.exBrowseSearch).trim();
   const grp = state.ui.exBrowseGroup || 'Todos';
   const items = EXERCISE_POOL.map(resolvePoolItem).filter(item => {
     if (grp !== 'Todos' && item.group !== grp) return false;
     if (!q) return true;
-    const hay = `${item.name} ${item.nameEn || ''} ${(item.aliases || []).join(' ')} ${item.group}`.toLowerCase();
+    const hay = plain(`${item.name} ${item.nameEn || ''} ${(item.aliases || []).join(' ')} ${item.group}`);
     return hay.includes(q);
   });
 
@@ -1284,12 +1290,12 @@ function openGroupModal(locKey, render) {
 /* -------------------- BIBLIOTECA DE EXERCÍCIOS (COM GIFS FLUIDOS + PT/EN) -------------------- */
 function renderInlineCatalogItemsHtml() {
   const groupFilter = state.ui.poolGroupFilter || 'Todos';
-  const query = (state.ui.poolSearch || '').trim().toLowerCase();
+  const query = plain(state.ui.poolSearch).trim();
 
   const list = EXERCISE_POOL.filter(item =>
     item.env !== 'alongamento' &&
     (groupFilter === 'Todos' || item.group === groupFilter) &&
-    (!query || `${item.name} ${item.nameEn} ${(item.aliases || []).join(' ')} ${item.group} ${item.enQuery}`.toLowerCase().includes(query))
+    (!query || plain(`${item.name} ${item.nameEn} ${(item.aliases || []).join(' ')} ${item.group} ${item.enQuery}`).includes(query))
   );
 
   const autoCreateBtn = query
@@ -1305,7 +1311,7 @@ function renderInlineCatalogItemsHtml() {
     : '';
 
   if (!list.length) {
-    return autoCreateBtn + `<p class="tiny muted">Nenhum exercício com esse filtro — crie acima ou no botão Manual.</p>`;
+    return autoCreateBtn + `<p class="tiny muted">Nada encontrado. Crie acima ou em Manual.</p>`;
   }
 
   return (
@@ -1652,17 +1658,18 @@ const CLICK_ACTIONS = {
   'workout-group-del': (el, render) => {
     const grp = el.dataset.group;
     if (!grp || ['academia', 'casa', 'praca', 'alongamento'].includes(grp)) return;
-    confirmModal('Excluir Grupo', 'Remover este grupo e todos os seus treinos?', () => {
-      delete state.workout.locations[grp];
-      if (state.ui.openWorkoutGroupId === grp) state.ui.openWorkoutGroupId = '';
-      if (state.ui.openWorkoutLoc === grp) {
-        state.ui.openWorkoutLoc = '';
-        state.ui.openWorkoutSplitId = '';
-      }
-      saveState();
-      render();
-      toast('Grupo removido.', '');
-    });
+    const removed = state.workout.locations[grp];
+    if (!removed) return;
+    delete state.workout.locations[grp];
+    if (state.ui.openWorkoutGroupId === grp) state.ui.openWorkoutGroupId = '';
+    if (state.ui.openWorkoutLoc === grp) {
+      state.ui.openWorkoutLoc = '';
+      state.ui.openWorkoutSplitId = '';
+    }
+    haptic('warning');
+    saveState();
+    render();
+    toastUndo(`"${removed.label || 'Grupo'}" removido`, () => { state.workout.locations[grp] = removed; saveState(); render(); });
   },
   'workout-goal': (_, render) => openGoalModal(render),
   'workout-plans': () => openPlansModal(),
@@ -1785,14 +1792,16 @@ const CLICK_ACTIONS = {
           iconHtml: icon('trash', 15),
           tone: 'danger',
           onClick: () => {
-            confirmModal('Excluir Treino', 'Remover este treino e seus exercícios?', () => {
-              const loc = state.workout.locations[locKey];
-              if (loc) loc.splits = loc.splits.filter(s => s.id !== split.id);
-              state.ui.openWorkoutLoc = '';
-              state.ui.openWorkoutSplitId = '';
-              saveState();
-              render();
-            });
+            const list = state.workout.locations[locKey]?.splits || [];
+            const idx = list.findIndex(s => s.id === split.id);
+            if (idx < 0) return;
+            list.splice(idx, 1);
+            state.ui.openWorkoutLoc = '';
+            state.ui.openWorkoutSplitId = '';
+            haptic('warning');
+            saveState();
+            render();
+            toastUndo(`"${split.name}" removido`, () => { list.splice(Math.min(idx, list.length), 0, split); saveState(); render(); });
           }
         }
       ]
@@ -1875,7 +1884,9 @@ const CLICK_ACTIONS = {
     playSfx(next ? 'check' : 'uncheck');
     saveState();
 
-    if (next && Number(ex.restSec) > 0) {
+    const allDone = split?.exercises.every(x => isExerciseDoneToday(x.id));
+    if (allDone) stopRest();
+    if (next && !allDone && Number(ex.restSec) > 0) {
       startRest(Number(ex.restSec));
       render();
       return;
@@ -2025,7 +2036,13 @@ const CLICK_ACTIONS = {
   },
   'str-routine-add': (_, render) => openStretchRoutineModal(null, render),
   'str-routine-edit': (el, render) => openStretchRoutineModal(state.workout.stretching.routines.find(r => r.id === el.dataset.id), render),
-  'str-routine-del': (el, render) => confirmModal('Excluir Rotina', 'Remover esta rotina?', () => { state.workout.stretching.routines = state.workout.stretching.routines.filter(r => r.id !== el.dataset.id); saveState(); render(); }),
+  'str-routine-del': (el, render) => {
+    const before = state.workout.stretching.routines;
+    state.workout.stretching.routines = before.filter(r => r.id !== el.dataset.id);
+    saveState();
+    render();
+    toastUndo('Rotina removida', () => { state.workout.stretching.routines = before; saveState(); render(); });
+  },
   'str-routine-run': (el) => {
     const rt = state.workout.stretching.routines.find(r => r.id === el.dataset.id);
     if (!rt?.items.length) return toast('Adicione movimentos primeiro.', 'amber');
@@ -2039,7 +2056,7 @@ const CLICK_ACTIONS = {
   },
   'str-item-add': (el, render) => { const rt = state.workout.stretching.routines.find(r => r.id === el.dataset.rid); if (rt) openStretchItemModal(rt, null, render); },
   'str-item-edit': (el, render) => { const rt = state.workout.stretching.routines.find(r => r.id === el.dataset.rid); if (rt) openStretchItemModal(rt, rt.items.find(i => i.id === el.dataset.id), render); },
-  'str-item-del': (el, render) => { const rt = state.workout.stretching.routines.find(r => r.id === el.dataset.rid); if (!rt) return; rt.items = rt.items.filter(i => i.id !== el.dataset.id); saveState(); render(); },
+  'str-item-del': (el, render) => { const rt = state.workout.stretching.routines.find(r => r.id === el.dataset.rid); if (!rt) return; const before = rt.items; rt.items = before.filter(i => i.id !== el.dataset.id); saveState(); render(); toastUndo('Movimento removido', () => { rt.items = before; saveState(); render(); }); },
   'str-item-demo': (el, render) => {
     const rt = state.workout.stretching.routines.find(r => r.id === el.dataset.rid);
     const item = rt?.items.find(i => i.id === el.dataset.id);

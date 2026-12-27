@@ -5,7 +5,7 @@
 import { state } from '../state.js';
 import { esc, todayDayPT, todayISO } from '../utils.js';
 import { getTodayDynamicItems, isTaskActiveToday } from './sessionBuilders.js';
-import { isStandaloneTaskActiveToday, isStandaloneTaskDoneToday } from './standaloneTasks.js';
+import { isStandaloneTaskActiveToday, isStandaloneTaskDoneToday, taskWhen } from './standaloneTasks.js';
 import { habitsOn } from './habits.js';
 import { getModule, isHidden, modulesToday } from './registry.js';
 
@@ -82,7 +82,7 @@ export function dayItems(today = todayISO()) {
     out.push({ key: `rt_${rt.id}`, ico: 'play', group: 'Rotinas', title: rt.name, sub: `${n}/${tasks.length}`, done: rt.completedDate === today || n === tasks.length, part: n / tasks.length, nav: true, attrs: act('session-start-routine', { id: rt.id }) });
   });
   (state.standaloneTasks || []).filter((t) => isStandaloneTaskActiveToday(t, dayKey, today)).forEach((t) => {
-    out.push({ key: `task_${t.id}`, ico: 'target', group: 'Tarefas', title: t.title, done: isStandaloneTaskDoneToday(t, today), attrs: act('standalone-task-toggle', { id: t.id }) });
+    out.push({ key: `task_${t.id}`, ico: 'target', group: 'Tarefas', title: t.title, sub: t.onlyDate && t.onlyDate < today ? taskWhen(t, today) : t.time, time: t.onlyDate && t.onlyDate < today ? '' : t.time, done: isStandaloneTaskDoneToday(t, today), attrs: act('standalone-task-toggle', { id: t.id }) });
   });
   getTodayDynamicItems(dayKey, today).forEach((i) => {
     if (i.kind === 'news' && isHidden('noticias')) return;

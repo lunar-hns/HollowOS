@@ -9,11 +9,11 @@ import { countdownLabel, daysBetween } from '../../services/lifeModel.js';
 import { careState, caresToday, sortCares } from '../../services/models/autocuidado.js';
 import {
   BILL_KINDS, BILL_UNITS, CASA_DEFAULTS, CHORE_MODELS, LEVELS, MAINT_IDEAS, PLACES, addToPantry, billSummary, casaAgenda,
-  cycleLevel, expiringSoon, freqLabel, maintDue, maintToday, marketList, modelChores, norm, shopping, splitChores, splitNames,
+  cycleLevel, expiringSoon, freqLabel, maintDue, maintToday, marketIdeas, marketList, modelChores, norm, shopping, splitChores, splitNames,
   tenMinutes, toggleBought, toggleChore, toggleMaint
 } from '../../services/models/casa.js';
 import { addBtn, byId, field, input, num, openForm, select, val } from '../formKit.js';
-import { openRadarForm } from '../saude.js';
+import { fillChips, moreAdd, openRadarForm } from '../saude.js';
 import { caresOf, lateCares, renderVidaHeader } from '../vidaShell.js';
 import { toggleRadar } from './autocuidado.js';
 
@@ -119,6 +119,13 @@ function renderChores(d, today) {
     </div>`;
 }
 
+/** Tarefas prontas que ainda não estão na lista, para escolher em vez de escrever. */
+function choreIdeas(d) {
+  const used = new Set([...d.chores.map((t) => t.title), ...(state.radar || []).map((r) => r.name)].map(norm));
+  const all = CHORE_MODELS.flatMap((m) => m.items).filter(([title]) => !used.has(norm(title)) && used.add(norm(title)));
+  return all.slice(0, 10).map(([title, room, freq, every, min]) => [title, { 'cs-t': title, 'cs-f': FREQS[freq], 'cs-n': every || 7, 'cs-m': `${min} min`, 'cs-r': room }]);
+}
+
 function openChoreForm(item, render) {
   const d = data();
   const names = d.residents.map((r) => r.name);
@@ -128,6 +135,7 @@ function openChoreForm(item, render) {
     title: item ? 'Editar tarefa' : 'Nova tarefa',
     body: `
       ${field('Tarefa', input('cs-t', item?.title, 'maxlength="60" placeholder="Ex: Varrer a sala"'))}
+      ${item ? '' : fillChips(choreIdeas(d))}
       <div class="grid-2">
         ${field('Repete', select('cs-f', Object.values(FREQS), FREQS[item?.freq] || FREQS.cada))}
         ${field('Leva', select('cs-m', minutes, `${Number(item?.min) || 5} min`))}
@@ -191,6 +199,7 @@ function renderMarket(d, today) {
           ${chips([`<button type="button" class="btn" data-action="casa-list-move" data-id="${esc(old.id)}">Mover para cá</button>`, chip('casa-list-keep', 'Deixar lá', `data-id="${esc(old.id)}"`)])}
         </div>` : ''}
       ${quickAdd('casa-buy-in', 'casa-buy-add', 'O que falta comprar?')}
+      <div class="vc-strip" role="group" aria-label="Pôr na lista">${marketIdeas(d.pantry, today).map((name) => chip('casa-buy-one', `+ ${name}`, `data-name="${esc(name)}"`)).join('')}</div>
       ${stack([...todo.map((p) => buyRow(p, false)), ...bought.map((p) => buyRow(p, true))])}
       ${block('pantry', 'Despensa', soon.length ? `${plural(soon.length, 'item', 'itens')} para usar logo` : d.pantry.length ? plural(d.pantry.length, 'item', 'itens') : 'vazia', `
         ${quickAdd('casa-have-in', 'casa-have-add', 'O que já tem em casa?')}
@@ -233,10 +242,10 @@ function addNames(inputId, level, render) {
 
 /* ==================== BLOCOS ==================== */
 function renderMaint(d, today) {
+  if (!d.maint.length) return '';
   const list = d.maint.map((m) => ({ m, due: maintDue(m, today) })).sort((a, b) => a.due.localeCompare(b.due));
   const late = list.filter((x) => x.due <= today).length;
-  const ideas = MAINT_IDEAS.map(([title, months], i) => [title, months, i]).filter(([title]) => !d.maint.some((m) => norm(m.title) === norm(title)));
-  const summary = late ? `${late} para fazer` : list.length ? `${esc(list[0].m.title)} ${fmtShortDate(list[0].due)}` : 'filtro, extintor';
+  const summary = late ? `${late} para fazer` : `${esc(list[0].m.title)} ${fmtShortDate(list[0].due)}`;
   return block('maint', 'Manutenção', summary, `
     ${stack(list.map(({ m, due }) => {
       const left = daysBetween(today, due);
@@ -244,17 +253,18 @@ function renderMaint(d, today) {
       const when = left <= 0 ? `<span class="amber">${left ? `venceu ${countdownLabel(left)}` : 'hoje'}</span>` : `próxima ${left < 60 ? countdownLabel(left) : `em ${fmtShortDate(due)}/${due.slice(2, 4)}`}`;
       return row({ edit: 'casa-maint-edit', id: m.id, title: m.title, sub: dots(when, m.last ? `última ${fmtShortDate(m.last)}/${m.last.slice(2, 4)}` : ''), left: check('casa-maint-toggle', m.id, done, `${m.title}: feito hoje`) });
     }))}
-    ${list.length ? '' : chips(ideas.map(([title, , i]) => chip('casa-maint-add', title, `data-idx="${i}"`)))}
     <div>${chip('casa-maint-add', '+ Manutenção')}</div>`, late > 0);
 }
 
-function openMaintForm(item, render, idea = []) {
+function openMaintForm(item, render) {
+  const ideas = MAINT_IDEAS.filter(([title]) => !data().maint.some((m) => norm(m.title) === norm(title)));
   openForm({
     title: item ? 'Editar manutenção' : 'Nova manutenção',
     body: `
-      ${field('O que', input('cs-t', item?.title || idea[0], 'maxlength="60" placeholder="Ex: Trocar filtro de água"'))}
+      ${field('O que', input('cs-t', item?.title, 'maxlength="60" placeholder="Ex: Trocar filtro de água"'))}
+      ${item ? '' : fillChips(ideas.map(([title, months]) => [title, { 'cs-t': title, 'cs-n': months, 'cs-u': 'meses' }]))}
       <div class="grid-2">
-        ${field('A cada', input('cs-n', item?.every || idea[1] || 6, 'type="number" min="1" max="999" inputmode="numeric"'))}
+        ${field('A cada', input('cs-n', item?.every || 6, 'type="number" min="1" max="999" inputmode="numeric"'))}
         ${field('Período', select('cs-u', ['meses', 'dias'], item?.unit))}
       </div>
       ${field('Última vez (opcional)', input('cs-d', item?.last, `type="date" max="${todayISO()}"`), true)}`,
@@ -265,8 +275,9 @@ function openMaintForm(item, render, idea = []) {
 
 function renderWarranties(today) {
   const list = warranties();
+  if (!list.length) return '';
   const soon = list.filter((w) => w.expires && w.expires >= today && daysBetween(today, w.expires) <= 30).length;
-  return block('warranty', 'Garantias e manuais', soon ? `${soon} ${soon === 1 ? 'vence' : 'vencem'} em 30 dias` : list.length ? plural(list.length, 'item', 'itens') : 'nenhuma', `
+  return block('warranty', 'Garantias e manuais', soon ? `${soon} ${soon === 1 ? 'vence' : 'vencem'} em 30 dias` : plural(list.length, 'item', 'itens'), `
     ${stack(list.map((w) => {
       const left = w.expires ? daysBetween(today, w.expires) : null;
       const when = left == null ? 'sem validade' : left < 0 ? 'garantia encerrada' : left <= 30 ? `<span class="amber">vence ${countdownLabel(left)}</span>` : `até ${fmtShortDate(w.expires)}/${w.expires.slice(0, 4)}`;
@@ -318,9 +329,10 @@ const monthName = (month, today) => `${MONTHS[Number(month.slice(5, 7)) - 1]}${m
 
 function renderBills(d, today) {
   const list = billSummary(d.bills);
+  if (!list.length) return '';
   const month = list.map((k) => k.last.month).sort().pop();
   const total = list.reduce((n, k) => n + (k.last.month === month ? k.last.value : 0), 0);
-  return block('bills', 'Consumo', month ? `${monthName(month, today)} ${money(total)}` : 'luz, água, gás', `
+  return block('bills', 'Consumo', `${monthName(month, today)} ${money(total)}`, `
     ${list.map((k) => `
       <div class="card col">
         <div class="between"><span class="small">${k.kind}</span><strong class="small mono">${money(k.last.value)}</strong></div>
@@ -362,7 +374,8 @@ function openBillForm(item, render) {
 const dial = (phone) => String(phone || '').replace(/[^\d+*#]/g, '').replace(/#/g, '%23');
 
 function renderContacts(d) {
-  return block('contacts', 'Contatos úteis', d.contacts.length ? String(d.contacts.length) : 'encanador, chaveiro', `
+  if (!d.contacts.length) return '';
+  return block('contacts', 'Contatos úteis', String(d.contacts.length), `
     ${stack(d.contacts.map((c) => row({
       edit: 'casa-contact-edit', id: c.id, title: c.name, sub: dots(esc(c.what || ''), esc(c.phone)),
       right: `<a class="btn btn-ghost casa-call" href="tel:${dial(c.phone)}" aria-label="Ligar para ${esc(c.name)}">Ligar</a>`
@@ -385,7 +398,8 @@ function openContactForm(item, render) {
 const cm = (n) => String(n).replace('.', ',');
 
 function renderMeasures(d) {
-  return block('measures', 'Medidas', d.measures.length ? String(d.measures.length) : 'parede, janela, móvel', `
+  if (!d.measures.length) return '';
+  return block('measures', 'Medidas', String(d.measures.length), `
     ${stack(d.measures.map((m) => row({ edit: 'casa-measure-edit', id: m.id, title: m.title, sub: dots([['L', m.w], ['A', m.h], ['P', m.d]].filter(([, n]) => n).map(([l, n]) => `${l} ${cm(n)}`).join(' × ') + ' cm', esc(m.room || '')) })))}
     <div>${chip('casa-measure-add', '+ Medida')}</div>`);
 }
@@ -412,9 +426,10 @@ function openMeasureForm(item, render) {
 }
 
 function renderLetgo(d) {
+  if (!d.letgo.length) return '';
   const list = [...d.letgo].sort((a, b) => !!a.done - !!b.done);
   const open = list.filter((x) => !x.done).length;
-  return block('letgo', 'Desapego', open ? `${open} para sair` : list.length ? 'tudo saiu' : 'vender, doar', `
+  return block('letgo', 'Desapego', open ? `${open} para sair` : 'tudo saiu', `
     ${stack(list.map((x) => row({
       edit: 'casa-letgo-edit', id: x.id, title: x.title, done: x.done, left: check('casa-letgo-toggle', x.id, x.done, `${x.title}: já saiu de casa`),
       sub: dots(x.dest, x.dest === 'Vender' && x.price ? money(x.price) : '', x.done ? 'já saiu' : '')
@@ -437,22 +452,23 @@ function openLetgoForm(item, render) {
 }
 
 function renderResidents(d) {
-  return block('people', 'Moradores', d.residents.length ? `você e mais ${d.residents.length}` : 'só você', `
+  if (!d.residents.length) return '';
+  return block('people', 'Moradores', `você e mais ${d.residents.length}`, `
     ${quickAdd('casa-person-in', 'casa-person-add', 'Quem mais mora aqui?')}
     ${stack(d.residents.map((r) => {
       const n = d.chores.filter((t) => t.who === r.id).length;
       return row({ edit: 'casa-person-edit', id: r.id, title: r.name, sub: n ? plural(n, 'tarefa', 'tarefas') : '' });
     }))}
-    ${d.residents.length ? '<span class="tiny muted">Em cada tarefa, escolha quem faz ou "Revezar".</span>' : ''}`);
+    <span class="tiny muted">Em cada tarefa, escolha quem faz ou "Revezar".</span>`);
 }
 
 const nameTaken = (name, item) => ['eu', 'revezar'].includes(norm(name)) || data().residents.some((r) => r !== item && norm(r.name) === norm(name));
 
 function openPersonForm(item, render) {
   openForm({
-    title: 'Editar morador',
-    body: field('Nome', input('cs-t', item.name, 'maxlength="30"'), true),
-    list: data().residents, item, render,
+    title: item ? 'Editar morador' : 'Quem mais mora aqui?',
+    body: field('Nome', input('cs-t', item?.name, 'maxlength="30"'), true),
+    list: data().residents, item, make: {}, render,
     read: () => (!val('cs-t') ? 'Informe o nome.' : nameTaken(val('cs-t'), item) ? 'Esse nome já está em uso.' : { name: val('cs-t') })
   });
 }
@@ -461,18 +477,18 @@ function openPersonForm(item, render) {
 function render() {
   const d = view();
   const today = todayISO();
+  const extra = [
+    ['casa-maint-add', 'Manutenção', renderMaint(d, today)], ['casa-warranty-add', 'Garantia', renderWarranties(today)],
+    ['casa-bill-add', 'Conta de consumo', renderBills(d, today)], ['casa-contact-add', 'Contato', renderContacts(d)],
+    ['casa-measure-add', 'Medida', renderMeasures(d)], ['casa-letgo-add', 'Desapego', renderLetgo(d)], ['casa-person-new', 'Morador', renderResidents(d)]
+  ];
   return `
     <section class="panel casa">
       ${renderVidaHeader('casa', { pencil: false })}
       ${renderChores(d, today)}
       ${renderMarket(d, today)}
-      ${renderMaint(d, today)}
-      ${renderWarranties(today)}
-      ${renderBills(d, today)}
-      ${renderContacts(d)}
-      ${renderMeasures(d)}
-      ${renderLetgo(d)}
-      ${renderResidents(d)}
+      ${extra.map(([, , html]) => html).join('')}
+      ${moreAdd('casa-mais', extra.filter(([, , html]) => !html).map(([action, name]) => [action, name]))}
     </section>`;
 }
 
@@ -575,6 +591,12 @@ export const casaModule = {
 
     'casa-buy-add': (_, rerender) => addNames('casa-buy-in', 'acabou', rerender),
     'casa-have-add': (_, rerender) => addNames('casa-have-in', 'tem', rerender),
+    'casa-buy-one': (el, rerender) => {
+      const { name } = el.dataset;
+      const res = addToPantry(data().pantry, [name], 'acabou', () => uid('ps'));
+      marked(true, rerender);
+      toastUndo(`${name} na lista`, () => { res.undo(); saveState(); rerender(); });
+    },
     'casa-buy': (el, rerender) => { const p = find('pantry', el); if (p) marked(toggleBought(p, todayISO()), rerender); },
     'casa-level': (el, rerender) => { const p = find('pantry', el); if (p) { cycleLevel(p); marked(p.level === 'tem', rerender); } },
     'casa-item-edit': editor('pantry', openItemForm),
@@ -602,7 +624,7 @@ export const casaModule = {
     },
     'casa-list-keep': (el, rerender) => { data().keepLists.push(el.dataset.id); saveState(); rerender(); },
 
-    'casa-maint-add': (el, rerender) => openMaintForm(null, rerender, MAINT_IDEAS[el.dataset.idx]),
+    'casa-maint-add': (_, rerender) => openMaintForm(null, rerender),
     'casa-maint-edit': editor('maint', openMaintForm),
     'casa-maint-toggle': (el, rerender) => { const m = find('maint', el); if (m) marked(toggleMaint(m, todayISO()), rerender); },
 
@@ -622,6 +644,7 @@ export const casaModule = {
     'casa-letgo-edit': editor('letgo', openLetgoForm),
     'casa-letgo-toggle': (el, rerender) => { const x = find('letgo', el); if (x) { x.done = !x.done; marked(x.done, rerender); } },
 
+    'casa-person-new': (_, rerender) => openPersonForm(null, rerender),
     'casa-person-add': (_, rerender) => {
       const name = val('casa-person-in');
       if (!name) return byId('casa-person-in')?.focus();

@@ -26,8 +26,11 @@ test('eu: semana vira tarefa, quadro com desfazer, mural, carta de hoje e pausa'
 
   for (const [i, id] of ['saude', 'mente', 'trabalho', 'dinheiro', 'casa', 'relacoes', 'lazer', 'aprender'].entries()) await page.click(`[data-action="eu-nota"][data-id="${id}"][data-v="${(i % 5) + 1}"]`);
   await page.click('[data-action="eu-area"][data-id="casa"]');
+  await page.click('.fk-chip[data-fill="eu-step"] >> nth=0');
+  assert.equal(await page.inputValue('#eu-step'), 'Arrumar uma gaveta', 'a sugestão preenche o campo');
   await page.fill('#eu-step', 'Arrumar a gaveta'); await page.click('#eu-step-task');
   assert.equal((await dayItem(page, 'Arrumar a gaveta')).done, false);
+  await openAll(page);
   await page.click('[data-action="eu-area"][data-id="lazer"]');
   await page.fill('#eu-step', 'Tocar violão'); await page.click('#eu-step-goal');
   assert.deepEqual(await st(page, (s) => [s.vida.goals[0].title, s.vida.goals[0].horizon]), ['Tocar violão', 'mes']);
@@ -55,6 +58,7 @@ test('eu: semana vira tarefa, quadro com desfazer, mural, carta de hoje e pausa'
   await page.click('[data-action="eu-carta"]');
   await page.fill('#eu-lt', 'Segredo daqui a meses'); await page.click('#vg-save');
   assert.ok(!(await page.textContent('#app-main')).includes('Segredo'));
+  await openAll(page);
   await page.click('[data-action="eu-carta-abrir"]');
   assert.ok(!(await page.textContent('#modal-box')).includes('Segredo'));
   await page.click('.modal-foot [data-action="close-modal"]');
@@ -71,6 +75,7 @@ test('eu: semana vira tarefa, quadro com desfazer, mural, carta de hoje e pausa'
   await page.fill('#eu-pl', 'comer doce'); await page.click('#vg-save');
   assert.equal(await st(page, (s) => s.mods.eu.pauses.length), 0);
   await page.fill('#eu-pl', 'Instagram'); await page.click('#vg-save');
+  await openAll(page);
   await page.evaluate(async () => { (await import('./js/state.js')).state.mods.eu.pauses[0].startedAt = new Date(Date.now() - 2 * 86400000).toISOString(); });
   await page.click('[data-action="eu-pausa-recomecar"]');
   assert.ok((await page.textContent('#eu-d-pausas')).includes('Maior pausa: 2 dias'));

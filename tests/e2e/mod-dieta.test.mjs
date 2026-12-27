@@ -84,3 +84,63 @@ test('receita própria com ingrediente escrito à mão vai para a semana e para 
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('trocar um prato em dois toques, com desfazer', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  const slot = () => page.evaluate(async () => { const S = await import('./js/state.js'); const U = await import('./js/utils.js'); return S.state.diet.plan[U.todayDayPT()].slots.almoco?.dishId; });
+  await page.evaluate(async () => { const S = await import('./js/state.js'); const U = await import('./js/utils.js'); S.state.diet.plan[U.todayDayPT()] = { free: false, slots: { almoco: { dishId: 'p_moqueca', portion: 1.5 } } }; });
+  await openDiet(page, 'today', { dietEditMode: false });
+  await page.click('.diet-meal-main[data-slot="almoco"]');
+  const to = await page.locator('.diet-swap').first().getAttribute('data-id');
+  await page.locator('.diet-swap').first().click();
+  assert.equal(await slot(), to);
+  await fits(page);
+  await page.click('.toast-undo-btn');
+  assert.equal(await slot(), 'p_moqueca');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('refeição livre: escolher um prato muda o plano de hoje', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  await page.evaluate(async () => { const S = await import('./js/state.js'); const U = await import('./js/utils.js'); S.state.diet.plan[U.todayDayPT()] = { free: false, slots: { lanche: { free: true } } }; });
+  await openDiet(page, 'today', { dietEditMode: false });
+  await page.click('.diet-meal-main[data-slot="lanche"]');
+  await page.click('#mb-pick-dish');
+  await page.click('[data-action="diet-pick"][data-id="l_pipoca"]');
+  assert.match(await page.textContent('.diet-meal-list'), /Pipoca/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('compras: riscar, vários extras de uma vez, recomeçar com desfazer; extras novas não dividem prato', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  await page.evaluate(async () => { (await import('./js/state.js')).state.diet.shoppingManual = []; });
+  await openDiet(page, 'prep', { shopRange: 'week' });
+  await page.locator('[data-action="shop-auto-toggle"]').first().click();
+  await page.click('.shop-add-row');
+  await page.fill('#fs-txt', 'Sabão, Suco 1,5 L');
+  await page.press('#fs-txt', 'Enter');
+  assert.deepEqual(await st(page, (s) => s.diet.shoppingManual.map((x) => x.text)), ['Sabão', 'Suco 1,5 L']);
+  await page.click('[data-action="shop-man-toggle"]');
+  assert.match(await page.textContent('.shop-progress'), /^\s*2\//);
+  await fits(page);
+  await page.click('[data-action="shop-reset-checks"]');
+  assert.deepEqual(await st(page, (s) => [Object.keys(s.diet.shoppingAutoDone).length, s.diet.shoppingManual.length]), [0, 1]);
+  await page.click('.toast-undo-btn');
+  assert.deepEqual(await st(page, (s) => [Object.keys(s.diet.shoppingAutoDone).length, s.diet.shoppingManual.length]), [1, 2]);
+
+  await openDiet(page, 'today', { dietEditMode: true });
+  for (const name of ['Ceia', 'Pré-treino']) {
+    await page.click('.page-diet-panel [data-action="meal-add"]');
+    await page.fill('#fml-n', name); await page.fill('#fml-h', '10:00'); await page.click('#fml-save');
+  }
+  const keys = await st(page, (s) => s.diet.meals.map((m) => m.slotKey));
+  assert.equal(new Set(keys).size, 6);
+  assert.ok(!keys.includes(''));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

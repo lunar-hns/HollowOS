@@ -247,7 +247,7 @@ export function toast(message, tone = '') {
 }
 
 /** Toast interativo com botão "Desfazer" (5s) para exclusões rápidas sem modal de confirmação. */
-export function toastUndo(message, onUndo, tone = '') {
+export function toastUndo(message, onUndo, tone = '', label = 'Desfazer') {
   try {
     const wrap = document.getElementById('toast-wrap');
     if (!wrap) return;
@@ -259,7 +259,7 @@ export function toastUndo(message, onUndo, tone = '') {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'toast-undo-btn';
-    btn.textContent = 'Desfazer';
+    btn.textContent = label;
 
     let undone = false;
     const dismiss = () => {

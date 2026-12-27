@@ -24,7 +24,7 @@ test('pessoa: criar, falar hoje pela tela inicial, presente, momento com foto e 
   await go(page, '07', 'pessoas');
   await page.click('[data-action="relacoes-add"]');
   await page.fill('#rel-n', 'Bia'); await page.fill('#rel-e', '7'); await page.click('#vg-save');
-  assert.ok((await page.textContent('#app-main')).includes('hora de falar'));
+  assert.ok((await page.textContent('#app-main')).includes('Hora de falar'));
 
   await go(page, '01', 'hoje');
   await page.click('[data-action="day-left-open"]');
@@ -43,20 +43,21 @@ test('pessoa: criar, falar hoje pela tela inicial, presente, momento com foto e 
 
   await page.click('[data-action="relacoes-open"]');
   const summary = (t) => page.locator('.vj-block > summary', { hasText: t });
-  await summary('Presentes').click();
+  const add = (t) => page.locator('.fk-adds .fk-chip', { hasText: t }).click();
+  assert.equal(await page.locator('.vj-block:visible').count(), 0, 'nada vazio ocupa a página');
+  await add('presente');
   await page.fill('#qa-gifts', 'Vaso <i>azul</i>'); await page.press('#qa-gifts', 'Enter');
   await page.click('[data-action="relacoes-gift-step"]');
   assert.deepEqual(await st(page, (s) => s.vida.people[0].gifts.map((g) => [g.title, g.status])), [['Vaso <i>azul</i>', 'comprado']]);
-  await summary('Combinados').click();
+  await add('Combinado');
   await page.fill('#qa-pending', 'Devolver o livro'); await page.click('.vj-add[data-kind="pending"]');
   await page.click('.vj-check');
   assert.equal(await st(page, (s) => s.vida.people[0].pending[0].done), true);
-  await page.click('[data-action="relacoes-tastes"]');
+  await add('Gostos');
   await page.fill('#rel-f', 'sem lactose'); await page.click('#vg-save');
   assert.equal(await st(page, (s) => s.vida.people.length), 1);
 
-  await summary('Momentos').click();
-  await page.click('[data-action="relacoes-moment"]');
+  await add('Momento');
   await page.fill('#rel-t', 'Café na padaria');
   await page.setInputFiles('#rel-file', { name: 'a.png', mimeType: 'image/png', buffer: PNG });
   await page.waitForFunction(() => document.getElementById('rel-img').src.startsWith('data:image/'));

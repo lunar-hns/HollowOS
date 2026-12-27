@@ -14,7 +14,7 @@ import {
   toastUndo,
   dispatchAction
 } from '../utils.js';
-import { openModal, closeModal, confirmModal } from '../ui.js';
+import { openModal, closeModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { bindCoverPicker, coverPicker, renderProjectVisualCover } from './projetos.js';
 import { safeBeep } from '../services/timer.js';
@@ -106,9 +106,9 @@ function renderHobbyRow(hb) {
   const goal = Math.max(1, Number(hb.weeklyGoal) || 3);
   // Microcopy curta e escaneável (detalhes/foco atual aparecem ao abrir ou editar)
   const metaParts = [
-    `<span>${st.weekCount}/${goal}× sem</span>`,
+    `<span>${st.weekCount} de ${goal} na semana</span>`,
     `<span class="primary">${fmtMinutesHours(hb.totalMinutes)}</span>`,
-    st.streak > 0 ? `<span>🔥 ${st.streak}d</span>` : ''
+    st.streak > 1 ? `<span>${st.streak} dias seguidos</span>` : ''
   ].filter(Boolean).join('<span class="meta-sep">·</span>');
 
   return renderSwipeRow({
@@ -159,10 +159,10 @@ function renderExtraRow(ex) {
 /* -------------------- POMODORO DE ESTUDOS -------------------- */
 const POMO_DEFAULT_PHASES = [
   { id: 'focus', label: 'Foco', minutes: 25, tone: 'var(--accent)', isBreak: false },
-  { id: 'deep',  label: 'Deep', minutes: 50, tone: '#c084fc', isBreak: false },
-  { id: 'sprint',label: 'Sprint', minutes: 15, tone: '#fbbf24', isBreak: false },
-  { id: 'short', label: 'Pausa Curta', minutes: 5, tone: '#38bdf8', isBreak: true },
-  { id: 'long',  label: 'Pausa Longa', minutes: 15, tone: '#4ade80', isBreak: true }
+  { id: 'deep',  label: 'Foco longo', minutes: 50, tone: '#c084fc', isBreak: false },
+  { id: 'sprint',label: 'Foco curto', minutes: 15, tone: '#fbbf24', isBreak: false },
+  { id: 'short', label: 'Pausa', minutes: 5, tone: '#38bdf8', isBreak: true },
+  { id: 'long',  label: 'Pausa longa', minutes: 15, tone: '#4ade80', isBreak: true }
 ];
 const POMO_RING_CIRC = 2 * Math.PI * 68;
 
@@ -183,6 +183,33 @@ function getAllPomoPhases() {
 
 function getPomoPhaseMeta(id = pomo.phase) {
   return getAllPomoPhases().find(p => p.id === id) || POMO_DEFAULT_PHASES[0];
+}
+
+/** Guarda o relógio em andamento e o último tempo de foco: fechar o app não zera a contagem. */
+function savePomo() {
+  state.studyPlan = state.studyPlan || {};
+  if (!getPomoPhaseMeta().isBreak) state.studyPlan.pomoFocus = pomo.phase;
+  const idle = !pomo.running && pomo.remainingSec >= pomo.totalSec;
+  state.studyPlan.pomoRun = idle ? null : { phase: pomo.phase, running: pomo.running, remainingSec: Math.round(pomo.remainingSec), endAt: pomo.endAt };
+  saveState({ notify: false });
+}
+
+const lastFocusPhase = () => {
+  const meta = getPomoPhaseMeta(state.studyPlan?.pomoFocus || 'focus');
+  return meta.isBreak ? 'focus' : meta.id;
+};
+
+let pomoRestored = false;
+function restorePomo() {
+  if (pomoRestored) return;
+  pomoRestored = true;
+  if (pomo.running) return;
+  const run = state.studyPlan?.pomoRun;
+  setPomoPhase(run?.phase || lastFocusPhase(), false);
+  if (!run) return;
+  pomo.remainingSec = Math.max(0, Math.min(pomo.totalSec, Number(run.remainingSec) || 0)) || pomo.totalSec;
+  pomo.running = !!run.running && Number(run.endAt) > 0;
+  pomo.endAt = pomo.running ? Number(run.endAt) : 0;
 }
 
 function getTodayPomoCount() {
@@ -236,14 +263,14 @@ function finishPomoPhase(render) {
   if (wasFocus) {
     const count = incTodayPomoCount();
     markStudyToday();
-    saveState();
     const nextPhase = count % 4 === 0 ? 'long' : 'short';
     setPomoPhase(nextPhase, false);
     toast(nextPhase === 'long' ? '4 ciclos concluídos! Pausa longa ✓' : 'Pomodoro concluído! Hora da pausa ✓', 'emerald');
   } else {
-    setPomoPhase('focus', false);
+    setPomoPhase(lastFocusPhase(), false);
     toast('Pausa concluída! Pronto para focar.', 'emerald');
   }
+  savePomo();
 
   const cb = render || pomo.renderCb;
   if (typeof cb === 'function' && state.activeTab === '03') cb();
@@ -274,11 +301,23 @@ function setPomoPhase(phaseId, withSfx = true) {
   if (withSfx) playSfx('tap_soft');
 }
 
+const isoOfMs = (ms) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 export function hydrateStudyPomodoro(render) {
   if (render) pomo.renderCb = render;
   if (pomo.running) {
     const rem = getPomoRemainingSec();
     if (rem <= 0) {
+      // Terminou com o app fechado, em outro dia: recomeça sem contar para hoje.
+      if (isoOfMs(pomo.endAt) !== todayISO()) {
+        setPomoPhase(lastFocusPhase(), false);
+        savePomo();
+        render?.();
+        return;
+      }
       finishPomoPhase(render);
       return;
     }
@@ -292,11 +331,10 @@ function openPomoConfigModal(render) {
   const custom = Array.isArray(state.studyPlan?.customPomoPresets) ? state.studyPlan.customPomoPresets : [];
 
   openModal(
-    'Configurar Pomodoro',
+    'Tempo do Pomodoro',
     `
       <div class="col" style="gap:14px">
         <div class="col" style="gap:6px">
-          <div class="label mb-0">Tempos padrão</div>
           <div class="grid-2" style="gap:7px">
             ${all.map(p => `
               <div class="row" style="gap:4px">
@@ -316,12 +354,12 @@ function openPomoConfigModal(render) {
         </div>
 
         <div class="card col" style="gap:8px">
-          <div class="label mb-0">Adicionar tempo</div>
+          <div class="label mb-0">Outro tempo</div>
           <div class="grid-2" style="gap:8px">
-            <input class="input" id="pomo-add-lbl" placeholder="Nome (ex: Revisão)">
-            <input class="input" type="number" min="1" max="180" id="pomo-add-min" placeholder="Minutos" value="30">
+            <input class="input" id="pomo-add-lbl" placeholder="Nome (opcional)" aria-label="Nome do tempo" maxlength="24">
+            <input class="input" type="number" min="1" max="180" id="pomo-add-min" inputmode="numeric" placeholder="Minutos" aria-label="Minutos" value="30">
           </div>
-          <button type="button" class="btn btn-sm btn-cyan" id="pomo-add-go">+ Adicionar e usar</button>
+          <button type="button" class="btn btn-sm btn-cyan" id="pomo-add-go">Usar este tempo</button>
         </div>
       </div>
     `,
@@ -332,6 +370,7 @@ function openPomoConfigModal(render) {
   document.querySelectorAll('[data-pomo-pick]').forEach(btn => {
     btn.onclick = () => {
       setPomoPhase(btn.dataset.pomoPick, true);
+      savePomo();
       haptic('light');
       closeModal();
       render();
@@ -342,30 +381,41 @@ function openPomoConfigModal(render) {
     btn.onclick = () => {
       const id = btn.dataset.pomoDel;
       state.studyPlan = state.studyPlan || {};
-      state.studyPlan.customPomoPresets = (state.studyPlan.customPomoPresets || []).filter(c => c.id !== id);
+      const list = state.studyPlan.customPomoPresets || [];
+      const idx = list.findIndex((c) => c.id === id);
+      if (idx < 0) return;
+      const [removed] = list.splice(idx, 1);
+      if (state.studyPlan.pomoFocus === id) state.studyPlan.pomoFocus = 'focus';
       if (pomo.phase === id) setPomoPhase('focus', false);
-      saveState();
+      savePomo();
       openPomoConfigModal(render);
       render();
+      toastUndo(`"${removed.label}" apagado`, () => {
+        state.studyPlan.customPomoPresets = state.studyPlan.customPomoPresets || [];
+        state.studyPlan.customPomoPresets.splice(idx, 0, removed);
+        saveState();
+        render();
+      });
     };
   });
 
   document.getElementById('pomo-add-go')?.addEventListener('click', () => {
     const mins = Math.max(1, Math.min(180, Number(document.getElementById('pomo-add-min')?.value) || 0));
-    const lbl = (document.getElementById('pomo-add-lbl')?.value || '').trim() || `Foco ${mins}m`;
+    const lbl = (document.getElementById('pomo-add-lbl')?.value || '').trim() || `Foco ${mins} min`;
     const id = uid('pm');
     state.studyPlan = state.studyPlan || {};
     state.studyPlan.customPomoPresets = state.studyPlan.customPomoPresets || [];
     state.studyPlan.customPomoPresets.push({ id, label: lbl, minutes: mins, tone: 'var(--accent)', isBreak: false });
     setPomoPhase(id, true);
-    saveState();
+    savePomo();
     closeModal();
     render();
-    toast(`Tempo "${lbl}" (${mins}m) adicionado!`, 'emerald');
+    
   });
 }
 
 function renderStudyTodaySection() {
+  restorePomo();
   const phase = getPomoPhaseMeta();
   const rem = getPomoRemainingSec();
   const progress = pomo.totalSec > 0 ? Math.max(0, Math.min(1, (pomo.totalSec - rem) / pomo.totalSec)) : 0;
@@ -418,7 +468,7 @@ function renderStudyTodaySection() {
           <button type="button" class="btn btn-primary pomo-main-btn" data-action="pomo-toggle">
             ${icon(pomo.running ? 'pause' : 'play', 14)} ${pomo.running ? 'Pausar' : 'Iniciar'}
           </button>
-          <button type="button" class="btn btn-icon" data-action="pomo-skip" aria-label="Pular fase" title="Próxima fase">${icon('chevronRight', 16)}</button>
+          <button type="button" class="btn btn-icon" data-action="pomo-skip" aria-label="${phase.isBreak ? 'Ir para o foco' : 'Ir para a pausa'}" title="${phase.isBreak ? 'Ir para o foco' : 'Ir para a pausa'}">${icon('chevronRight', 16)}</button>
         </div>
       </div>
     </section>
@@ -467,29 +517,29 @@ export function openStudySessionModal(preselectCourseId = '') {
     body.innerHTML = `
       <div class="col">
         <div class="field mb-0">
-          <label class="label">O que você vai estudar / focar?</label>
+          <label class="label">O que você vai estudar?</label>
           <select class="select" id="st-ses-crs">
-            <option value="">— Foco Livre / Tarefa avulsa —</option>
+            <option value="">Foco livre</option>
             ${courses.map(c => `<option value="${esc(c.id)}" ${chosenCourseId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
           </select>
         </div>
 
         ${crs && subjects.length ? `
           <div class="field mb-0">
-            <label class="label">Matéria / Módulo</label>
+            <label class="label">Matéria</label>
             <select class="select" id="st-ses-sub">
               ${subjects.map(s => `<option value="${esc(s.id)}" ${chosenSubjectId === s.id ? 'selected' : ''}>${esc(s.name)} (${s.completedLessons || 0}/${s.totalLessons || 0})</option>`).join('')}
             </select>
           </div>
         ` : `
           <div class="field mb-0">
-            <label class="label">Título do foco (opcional)</label>
-            <input class="input" id="st-ses-title" placeholder="Ex: Leitura, Revisão, Projeto, Trabalho profundo">
+            <label class="label">No que focar (opcional)</label>
+            <input class="input" id="st-ses-title" placeholder="Ex: Leitura, revisão">
           </div>
         `}
 
         <div class="col" style="gap:6px">
-          <label class="label mb-0">Ritmo de Foco</label>
+          <label class="label mb-0">Ritmo</label>
           <div class="grid-2">
             ${Object.entries(STUDY_MODES).map(([k, m]) => `
               <button type="button" class="card ${chosenMode === k ? 'done-card' : ''}" style="text-align:left;cursor:pointer;padding:9px 10px" data-st-mode="${k}">
@@ -511,11 +561,11 @@ export function openStudySessionModal(preselectCourseId = '') {
   };
 
   openModal(
-    'Sessão de Foco & Estudos',
+    'Sessão de estudo',
     `<div id="st-ses-ph"></div>`,
     `
       <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
-      <button type="button" class="btn btn-primary" id="st-ses-go">${icon('play', 12)} Iniciar Foco</button>
+      <button type="button" class="btn btn-primary" id="st-ses-go">${icon('play', 12)} Começar</button>
     `
   );
   renderBody();
@@ -532,84 +582,91 @@ export function openStudySessionModal(preselectCourseId = '') {
     startCustomSession({
       mode: 'study',
       refId: chosenCourseId || 'free',
-      title: 'Foco & Estudos',
+      title: 'Estudo',
       steps
     });
   };
 }
 
 /* -------------------- RENDER: CURSOS & MATÉRIAS (NOTION LEVE + SWIPE) -------------------- */
+/** Primeira matéria com aula por fazer. */
+const nextSubject = (course) => (course.subjects || []).find((s) => (Number(s.completedLessons) || 0) < (Number(s.totalLessons) || 1)) || null;
+
 function renderCourseDetail(course) {
   const stats = getCourseStats(course);
   const driveHref = safeHref(course.driveUrl);
   const platHref = safeHref(course.platformUrl);
 
+  const next = nextSubject(course);
+  const lesson = next ? (Number(next.completedLessons) || 0) + 1 : 0;
+
   return `
     <section class="panel">
       <div class="between mb-3" style="gap:8px">
-        <div class="row" style="gap:8px;min-width:0">
+        <div class="row" style="gap:8px;min-width:0;flex:1 1 0">
           <button type="button" class="btn btn-icon" data-action="course-back" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(course.name)}</div>
-          ${stats.completed ? `<span class="done-pill">Concluído ✓</span>` : ''}
+          <div class="sec-title trunc-1 flex-1" style="min-width:0">${esc(course.name)}</div>
         </div>
-        <div class="row" style="gap:4px;flex-shrink:0">
-          ${driveHref ? `<a class="btn btn-xs btn-ghost" href="${esc(driveHref)}" target="_blank" rel="noopener noreferrer">Drive ↗</a>` : ''}
-          ${platHref ? `<a class="btn btn-xs btn-ghost" href="${esc(platHref)}" target="_blank" rel="noopener noreferrer">Curso ↗</a>` : ''}
-          <button type="button" class="btn btn-icon" data-action="course-edit" data-id="${esc(course.id)}" aria-label="Editar">${icon('edit', 14)}</button>
-          <button type="button" class="btn btn-xs btn-primary" data-action="subject-add" data-cid="${esc(course.id)}">+ Matéria</button>
+        <button type="button" class="btn btn-icon" data-action="course-edit" data-id="${esc(course.id)}" aria-label="Editar curso">${icon('edit', 15)}</button>
+      </div>
+
+      <div class="foco-course mb-3">
+        <div class="foco-course-cover">${renderProjectVisualCover(course, stats, state.courses.indexOf(course))}</div>
+        <div class="col flex-1" style="gap:8px;min-width:0">
+          <div>
+            <div class="small bold">${stats.totalLessons ? `${stats.completedLessons} de ${stats.totalLessons} aulas` : 'Sem aulas ainda'}</div>
+            <div class="tiny muted foco-clamp">${stats.completed ? 'Curso concluído' : next ? `Agora: ${esc(next.name)}, aula ${lesson}` : 'Coloque a primeira matéria'}</div>
+          </div>
+          ${next
+    ? `<button type="button" class="btn btn-primary" data-action="course-study" data-id="${esc(course.id)}">${icon('play', 13)} Estudar 25 min</button>`
+    : stats.completed ? '' : `<button type="button" class="btn btn-primary" data-action="subject-add" data-cid="${esc(course.id)}">+ Matéria</button>`}
+          ${driveHref || platHref ? `<div class="row foco-links">
+            ${platHref ? `<a class="btn btn-sm btn-ghost" href="${esc(platHref)}" target="_blank" rel="noopener noreferrer">Aulas ↗</a>` : ''}
+            ${driveHref ? `<a class="btn btn-sm btn-ghost" href="${esc(driveHref)}" target="_blank" rel="noopener noreferrer">Materiais ↗</a>` : ''}
+          </div>` : ''}
         </div>
       </div>
 
-      ${course.notes ? `<p class="small muted mb-3">${esc(course.notes)}</p>` : ''}
-
-      <div class="macro-header mb-4">
-        <div class="between">
-          <span class="tiny mono muted">${stats.completedLessons}/${stats.totalLessons} aulas · ${stats.masteredSubjects}/${stats.totalSubjects} matérias</span>
-          <span class="mono bold primary">${stats.pct}%</span>
-        </div>
-        <div class="prog"><i style="width:${stats.pct}%"></i></div>
-      </div>
+      ${course.notes ? `<p class="small muted mb-3" style="white-space:pre-line">${esc(course.notes)}</p>` : ''}
 
       <div class="list-stack">
         ${(course.subjects || []).map(sub => {
           const tot = Math.max(1, Number(sub.totalLessons) || 1);
           const done = Math.max(0, Math.min(tot, Number(sub.completedLessons) || 0));
-          const subPct = Math.round((done / tot) * 100);
+          const subHref = safeHref(sub.driveUrl);
           const mastered = done >= tot;
 
           return renderSwipeRow({
             id: sub.id,
             cls: mastered ? 'is-done' : '',
             surfaceAttrs: `data-action="subject-step" data-cid="${esc(course.id)}" data-sid="${esc(sub.id)}" data-delta="1" role="button" tabindex="0"`,
-            titleHtml: `${esc(sub.name)}${mastered ? ' <span class="primary">★</span>' : ''}`,
-            metaHtml: `<span class="primary">${done}/${tot} aulas (${subPct}%)</span>${sub.notes ? `<span class="dim">· ${esc(sub.notes)}</span>` : ''}`,
+            titleHtml: esc(sub.name),
+            metaHtml: `<span class="primary">${done} de ${tot} aulas</span>${sub.notes ? `<span class="meta-sep">·</span><span class="dim">${esc(sub.notes)}</span>` : ''}`,
             trailingHtml: `
               <div class="row" style="gap:4px">
+                ${subHref ? `<a class="btn btn-xs btn-ghost" href="${esc(subHref)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir material de ${esc(sub.name)}">↗</a>` : ''}
                 <button type="button" class="btn btn-xs btn-ghost" data-action="subject-step" data-cid="${esc(course.id)}" data-sid="${esc(sub.id)}" data-delta="-1" ${done <= 0 ? 'disabled' : ''} aria-label="Reduzir 1 aula">−1</button>
                 ${!mastered
                   ? `<button type="button" class="btn btn-xs btn-cyan" data-action="subject-step" data-cid="${esc(course.id)}" data-sid="${esc(sub.id)}" data-delta="1">+1</button>`
-                  : `<span class="tiny mono primary" style="padding:0 4px">100%</span>`}
+                  : `<span class="done-pill">✓</span>`}
               </div>
             `,
             rightSwipe: {
-              label: '+1 Aula',
+              label: '+1 aula',
               ico: 'plus',
               tone: 'accent',
               action: 'subject-step',
               attrs: { cid: course.id, sid: sub.id, delta: '1' }
             },
             leftActions: [
-              ...(!mastered ? [{ label: 'Dominar', ico: 'check', tone: 'accent', action: 'subject-master', attrs: { cid: course.id, sid: sub.id } }] : []),
+              ...(!mastered ? [{ label: 'Concluir', ico: 'check', tone: 'accent', action: 'subject-master', attrs: { cid: course.id, sid: sub.id } }] : []),
               { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'subject-edit', attrs: { cid: course.id, sid: sub.id } },
               { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'subject-del', attrs: { cid: course.id, sid: sub.id } }
             ]
           });
-        }).join('') || `
-          <div class="empty-state-box">
-            <div class="empty-state-title">Sem matérias</div>
-          </div>
-        `}
+        }).join('')}
       </div>
+      ${stats.totalSubjects ? `<button type="button" class="btn btn-sm btn-ghost mt-2" data-action="subject-add" data-cid="${esc(course.id)}">+ Matéria</button>` : ''}
       ${renderCourseTopics(course)}
     </section>
   `;
@@ -657,7 +714,7 @@ function renderHobbiesSection() {
       <div class="list-stack">
         ${state.hobbies.map(renderHobbyRow).join('') || `
           <div class="empty-state-box">
-            <div class="empty-state-title">Sem hobbies</div>
+            <div class="empty-state-title">Nenhum hobby ainda</div>
           </div>
         `}
       </div>
@@ -675,9 +732,9 @@ function renderExtrasSection() {
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="studies-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title">Revisões & Extras</div>
+          <div class="sec-title">Revisões</div>
         </div>
-        <button type="button" class="btn btn-xs btn-primary" data-action="extra-add">+ Extra</button>
+        <button type="button" class="btn btn-xs btn-primary" data-action="extra-add">+ Revisão</button>
       </div>
 
       ${dated.length ? `
@@ -695,7 +752,7 @@ function renderExtrasSection() {
         </div>
         <div class="label">Outras</div>` : ''}
       <div class="list-stack">
-        ${state.extraStudies.map(renderExtraRow).join('') || `<p class="tiny muted">Nenhum estudo extra pendente.</p>`}
+        ${state.extraStudies.map(renderExtraRow).join('') || `<p class="tiny muted">Nada para revisar.</p>`}
       </div>
     </section>
   `;
@@ -719,53 +776,64 @@ export function renderEstudos() {
 }
 
 /* -------------------- MODAIS -------------------- */
+function removeCourse(course, render) {
+  const idx = state.courses.indexOf(course);
+  if (idx < 0) return;
+  const subs = course.subjects || [];
+  const undoKeep = keepSubjects(subs);
+  const d = estData();
+  const gone = d.topics.filter((t) => subs.some((s) => s.id === t.sid));
+  d.topics = d.topics.filter((t) => !gone.includes(t));
+  state.courses.splice(idx, 1);
+  state.ui.activeCourseId = '';
+  haptic('warning');
+  saveState();
+  render();
+  toastUndo(`"${course.name}" apagado`, () => {
+    state.courses.splice(Math.min(idx, state.courses.length), 0, course);
+    undoKeep();
+    estData().topics.push(...gone);
+    saveState();
+    render();
+  });
+}
+
 function openCourseModal(course, render) {
   openModal(
-    course ? 'Editar Curso / Trilha' : 'Novo Curso / Trilha',
+    course ? 'Editar curso' : 'Novo curso',
     `
       <div class="field">
-        <label class="label">Nome do Curso ou Trilha</label>
-        <input class="input" id="fcrs-n" value="${esc(course ? course.name : '')}" placeholder="Ex: Curso Preparatório, Desenvolvimento Web, Japonês">
+        <label class="label" for="fcrs-n">Nome</label>
+        <input class="input" id="fcrs-n" maxlength="90" value="${esc(course ? course.name : '')}" placeholder="Ex: Japonês, Preparatório">
       </div>
-      ${coverPicker(course, state.courses.length)}
-      <div class="grid-2">
-        <div class="field">
-          <label class="label">Categoria</label>
-          <input class="input" id="fcrs-c" value="${esc(course ? course.category : 'Carreira / Concurso')}">
-        </div>
-        <div class="field">
-          <label class="label">Ritmo / Frequência</label>
-          <input class="input" id="fcrs-s" value="${esc(course ? course.schedule : 'Diário')}">
-        </div>
+      ${coverPicker(course, course ? state.courses.indexOf(course) : state.courses.length)}
+      <div class="field">
+        <label class="label" for="fcrs-p">Link das aulas (opcional)</label>
+        <input class="input" id="fcrs-p" inputmode="url" value="${esc(course ? course.platformUrl : '')}" placeholder="https://...">
       </div>
       <div class="field">
-        <label class="label">Link da pasta de materiais no Google Drive</label>
-        <input class="input" id="fcrs-d" value="${esc(course ? course.driveUrl : '')}" placeholder="https://drive.google.com/drive/folders/...">
-      </div>
-      <div class="field">
-        <label class="label">Link da plataforma / aulas (opcional)</label>
-        <input class="input" id="fcrs-p" value="${esc(course ? course.platformUrl : '')}" placeholder="https://...">
+        <label class="label" for="fcrs-d">Link dos materiais (opcional)</label>
+        <input class="input" id="fcrs-d" inputmode="url" value="${esc(course ? course.driveUrl : '')}" placeholder="https://...">
       </div>
       <div class="field mb-0">
-        <label class="label">Notas da trilha</label>
-        <textarea class="textarea" id="fcrs-no">${esc(course ? course.notes : '')}</textarea>
+        <label class="label" for="fcrs-no">Anotações (opcional)</label>
+        <textarea class="textarea" id="fcrs-no" rows="2">${esc(course ? course.notes : '')}</textarea>
       </div>
     `,
     `
-      <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
+      ${course ? '<button type="button" class="btn btn-ghost" id="fcrs-del">Apagar</button>' : ''}
       <button type="button" class="btn btn-primary" id="fcrs-save">Salvar</button>
     `
   );
 
+  if (course) document.getElementById('fcrs-del').onclick = () => { closeModal(); removeCourse(course, render); };
   const look = bindCoverPicker();
   document.getElementById('fcrs-save').onclick = () => {
     const name = document.getElementById('fcrs-n').value.trim();
-    if (!name) return toast('Informe o nome do curso.', 'amber');
+    if (!name) return toast('Dê um nome ao curso.', 'amber');
 
     const payload = {
       name,
-      category: document.getElementById('fcrs-c').value.trim() || 'Curso',
-      schedule: document.getElementById('fcrs-s').value.trim(),
       driveUrl: document.getElementById('fcrs-d').value.trim(),
       platformUrl: document.getElementById('fcrs-p').value.trim(),
       notes: document.getElementById('fcrs-no').value.trim(),
@@ -776,28 +844,28 @@ function openCourseModal(course, render) {
       Object.assign(course, payload);
     } else {
       const id = uid('crs');
-      state.courses.push({ id, ...payload, subjects: [] });
+      state.courses.push({ id, category: 'Curso', schedule: '', ...payload, subjects: [] });
       state.ui.activeCourseId = id;
     }
 
     saveState();
     closeModal();
     render();
-    toast('Curso salvo!', 'emerald');
+    toast('Curso salvo', 'emerald');
   };
 }
 
 function openSubjectModal(course, subject, render) {
   openModal(
-    subject ? 'Editar Matéria' : 'Nova Matéria / Módulo',
+    subject ? 'Editar matéria' : 'Nova matéria',
     `
       <div class="field">
-        <label class="label">Nome da Matéria</label>
-        <input class="input" id="fsub-n" value="${esc(subject ? subject.name : '')}" placeholder="Ex: Direito Constitucional, Módulo 1...">
+        <label class="label">Nome</label>
+        <input class="input" id="fsub-n" value="${esc(subject ? subject.name : '')}" placeholder="Ex: Gramática, Módulo 1">
       </div>
       <div class="grid-2">
         <div class="field">
-          <label class="label">Aulas concluídas</label>
+          <label class="label">Aulas feitas</label>
           <input class="input" type="number" min="0" id="fsub-c" value="${esc(subject ? subject.completedLessons : 0)}">
         </div>
         <div class="field">
@@ -806,12 +874,12 @@ function openSubjectModal(course, subject, render) {
         </div>
       </div>
       <div class="field">
-        <label class="label">Link Drive / PDF desta matéria (opcional)</label>
-        <input class="input" id="fsub-d" value="${esc(subject ? subject.driveUrl : '')}" placeholder="https://drive.google.com/...">
+        <label class="label">Link do material (opcional)</label>
+        <input class="input" id="fsub-d" value="${esc(subject ? subject.driveUrl : '')}" placeholder="https://...">
       </div>
       <div class="field mb-0">
-        <label class="label">Anotação / Foco</label>
-        <input class="input" id="fsub-no" value="${esc(subject ? subject.notes : '')}" placeholder="Ex: Priorizar questões da banca">
+        <label class="label">Anotação (opcional)</label>
+        <input class="input" id="fsub-no" value="${esc(subject ? subject.notes : '')}" placeholder="Ex: começar pelos exercícios">
       </div>
     `,
     `
@@ -822,7 +890,7 @@ function openSubjectModal(course, subject, render) {
 
   document.getElementById('fsub-save').onclick = () => {
     const name = document.getElementById('fsub-n').value.trim();
-    if (!name) return toast('Informe o nome da matéria.', 'amber');
+    if (!name) return toast('Dê um nome à matéria.', 'amber');
 
     const totalLessons = Math.max(1, Number(document.getElementById('fsub-t').value) || 1);
     const completedLessons = Math.max(0, Math.min(totalLessons, Number(document.getElementById('fsub-c').value) || 0));
@@ -845,15 +913,15 @@ function openSubjectModal(course, subject, render) {
 
 function openHobbyModal(hobby, render) {
   openModal(
-    hobby ? 'Editar Habilidade / Hobby' : 'Nova Habilidade / Hobby',
+    hobby ? 'Editar hobby' : 'Novo hobby',
     `
       <div class="grid-2">
         <div class="field">
           <label class="label">Nome</label>
-          <input class="input" id="fhb-n" value="${esc(hobby ? hobby.name : '')}" placeholder="Ex: Violão, Desenho, Inglês Falado">
+          <input class="input" id="fhb-n" value="${esc(hobby ? hobby.name : '')}" placeholder="Ex: Violão, desenho">
         </div>
         <div class="field">
-          <label class="label">Status</label>
+          <label class="label">Situação</label>
           <select class="select" id="fhb-s">
             ${['Ativo', 'Leve', 'Em espera'].map(val => `<option ${hobby?.status === val ? 'selected' : ''}>${val}</option>`).join('')}
           </select>
@@ -861,7 +929,7 @@ function openHobbyModal(hobby, render) {
       </div>
       <div class="grid-2">
         <div class="field">
-          <label class="label">Meta semanal (dias/sem)</label>
+          <label class="label">Dias por semana</label>
           <input class="input" type="number" min="1" max="7" id="fhb-g" value="${esc(hobby ? hobby.weeklyGoal : 3)}">
         </div>
         <div class="field">
@@ -870,16 +938,16 @@ function openHobbyModal(hobby, render) {
         </div>
       </div>
       <div class="field">
-        <label class="label">Foco atual de prática (o que treinar agora)</label>
-        <input class="input" id="fhb-f" value="${esc(hobby ? hobby.currentFocus : '')}" placeholder="Ex: Troca de acordes, anatomia, improvisação">
+        <label class="label">O que praticar agora (opcional)</label>
+        <input class="input" id="fhb-f" value="${esc(hobby ? hobby.currentFocus : '')}" placeholder="Ex: Troca de acordes">
       </div>
       <div class="grid-2">
         <div class="field mb-0">
-          <label class="label">Pasta no Drive (opcional)</label>
-          <input class="input" id="fhb-d" value="${esc(hobby ? hobby.driveUrl : '')}" placeholder="https://drive.google.com/...">
+          <label class="label">Materiais (opcional)</label>
+          <input class="input" id="fhb-d" value="${esc(hobby ? hobby.driveUrl : '')}" placeholder="https://...">
         </div>
         <div class="field mb-0">
-          <label class="label">Link de aulas / referências</label>
+          <label class="label">Aulas (opcional)</label>
           <input class="input" id="fhb-r" value="${esc(hobby ? hobby.resourcesUrl : '')}" placeholder="https://...">
         </div>
       </div>
@@ -919,20 +987,20 @@ function openHobbyTimerModal(hobby, render) {
   let timerId = null;
 
   openModal(
-    `Prática — ${hobby.name}`,
+    hobby.name,
     `
       <div style="text-align:center;padding:10px 0">
-        ${hobby.currentFocus ? `<div class="tiny muted mb-2">Foco: ${esc(hobby.currentFocus)}</div>` : ''}
+        ${hobby.currentFocus ? `<div class="tiny muted mb-2">${esc(hobby.currentFocus)}</div>` : ''}
         <div class="session-timer" id="hb-timer-val" style="margin:8px 0">00:00</div>
         <div class="row" style="justify-content:center">
-          <button type="button" class="btn btn-sm btn-cyan" id="hb-timer-toggle">⏸ Pausar</button>
+          <button type="button" class="btn btn-sm btn-cyan" id="hb-timer-toggle">Pausar</button>
           <button type="button" class="btn btn-sm btn-ghost" id="hb-timer-add">+5 min</button>
         </div>
       </div>
     `,
     `
       <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
-      <button type="button" class="btn btn-primary" id="hb-timer-finish">Concluir e registrar</button>
+      <button type="button" class="btn btn-primary" id="hb-timer-finish">Concluir</button>
     `,
     {
       onClose: () => {
@@ -980,12 +1048,12 @@ function openHobbyTimerModal(hobby, render) {
 
 function openExtraModal(extra, render) {
   openModal(
-    extra ? 'Editar Estudo Extra' : 'Novo Estudo Extra',
+    extra ? 'Editar revisão' : 'Nova revisão',
     `
-      <div class="field"><label class="label">Título</label><input class="input" id="fx-t" value="${esc(extra ? extra.title : '')}"></div>
+      <div class="field"><label class="label" for="fx-t">O que revisar</label><input class="input" id="fx-t" value="${esc(extra ? extra.title : '')}"></div>
       <div class="grid-2">
-        <div class="field"><label class="label">Tag</label><input class="input" id="fx-g" value="${esc(extra ? extra.tag : 'Revisão')}"></div>
-        <div class="field"><label class="label">Link opcional (Drive / Vídeo)</label><input class="input" id="fx-u" value="${esc(extra ? extra.url : '')}" placeholder="https://..."></div>
+        <div class="field"><label class="label" for="fx-g">Tipo</label><input class="input" id="fx-g" value="${esc(extra ? extra.tag : 'Revisão')}"></div>
+        <div class="field"><label class="label">Link (opcional)</label><input class="input" id="fx-u" value="${esc(extra ? extra.url : '')}" placeholder="https://..."></div>
       </div>
     `,
     `<button type="button" class="btn btn-primary" id="fx-save">Salvar</button>`
@@ -1191,10 +1259,11 @@ const nCards = (n) => plural(n, 'cartão', 'cartões');
 
 function openQuickCard(sid, render) {
   let made = 0;
-  const save = () => {
+  const save = (closing = false) => {
     const front = val('fc-f');
     const back = val('fc-b');
-    if (!front || !back) return false;
+    // Fechou só com a frente: guarda assim mesmo, a resposta é escrita na revisão.
+    if (!front || (!back && !closing)) return false;
     estData().cards.push({ id: uid('fc'), ...newCard(todayISO(), { front, back, sid: readSubject('fc-s') }) });
     made++;
     saveState();
@@ -1207,7 +1276,7 @@ function openQuickCard(sid, render) {
     <div class="tiny muted mt-2" id="fc-n" role="status"></div>`, `
     <button type="button" class="btn btn-ghost" id="fc-many">Colar vários</button>
     <button type="button" class="btn btn-primary" id="fc-save">Salvar e abrir outro</button>`,
-  { noAutoFocus: true, onClose: () => { save(); render(); } });
+  { noAutoFocus: true, onClose: () => { save(true); render(); } });
   bindSubjectField('fc-s');
   const next = () => {
     if (!save()) {
@@ -1751,16 +1820,19 @@ const CLICK_ACTIONS = {
       haptic('medium');
       ensurePomoTicker(render);
     }
+    savePomo();
     render();
   },
   'pomo-reset': (_, render) => {
     setPomoPhase(pomo.phase, true);
+    savePomo();
     haptic('light');
     render();
   },
   'pomo-skip': (_, render) => {
     const meta = getPomoPhaseMeta();
-    setPomoPhase(!meta.isBreak ? 'short' : 'focus', true);
+    setPomoPhase(!meta.isBreak ? 'short' : lastFocusPhase(), true);
+    savePomo();
     haptic('light');
     render();
   },
@@ -1781,16 +1853,13 @@ const CLICK_ACTIONS = {
   },
   'course-add': (_, render) => openCourseModal(null, render),
   'course-edit': (el, render) => openCourseModal(findCourse(el.dataset.id), render),
-  'course-del': (el, render) => {
-    confirmModal('Excluir Curso', 'Remover este curso e todas as suas matérias?', () => {
-      const subs = findCourse(el.dataset.id)?.subjects || [];
-      keepSubjects(subs);
-      estData().topics = estData().topics.filter(t => !subs.some(s => s.id === t.sid));
-      state.courses = state.courses.filter(c => c.id !== el.dataset.id);
-      if (state.ui.activeCourseId === el.dataset.id) state.ui.activeCourseId = '';
-      saveState();
-      render();
-    });
+  'course-study': (el) => {
+    const course = findCourse(el.dataset.id);
+    const subject = course && nextSubject(course);
+    if (!subject) return;
+    const [step] = buildStudySteps({ courseId: course.id, subjectId: subject.id, mode: 'pomodoro' });
+    haptic('medium');
+    startCustomSession({ mode: 'study', refId: course.id, title: subject.name, steps: [{ ...step, badge: 'Foco, 25 min' }] });
   },
   'subject-add': (el, render) => {
     const course = findCourse(el.dataset.cid);
@@ -1833,8 +1902,8 @@ const CLICK_ACTIONS = {
         const courseStats = getCourseStats(course);
         toast(
           courseStats.completed
-            ? `★ Trilha "${course.name}" concluída!`
-            : `★ Matéria "${subject.name}" dominada!`,
+            ? `Curso "${course.name}" concluído!`
+            : `"${subject.name}" concluída!`,
           'emerald'
         );
       }
@@ -1853,7 +1922,7 @@ const CLICK_ACTIONS = {
     render();
     const courseStats = getCourseStats(course);
     toast(
-      courseStats.completed ? `★ Trilha "${course.name}" concluída!` : `★ "${subject.name}" dominada!`,
+      courseStats.completed ? `Curso "${course.name}" concluído!` : `"${subject.name}" concluída!`,
       'emerald'
     );
   },

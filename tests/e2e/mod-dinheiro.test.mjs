@@ -89,25 +89,26 @@ test('conta que vence hoje: aparece na tela inicial, marca lá e apaga com desfa
 test('blocos: dívida com pagamento parcial, reserva, desejo, investimento e largura', async () => {
   const { ctx, page, errors } = await start();
   const open = (id) => page.click(`#din-${id} > summary`);
-  await open('dividas'); await page.click('#din-dividas [data-action="dinheiro-divida"]');
+  const add = (action) => page.click(`#din-mais [data-action="dinheiro-${action}"]`);
+  await open('mais'); await add('divida');
   await page.fill('#din-n', 'Um nome bem comprido para testar a largura da linha'); await page.fill('#din-v', '100'); await page.click('#vg-save');
-  await page.click('[data-action="dinheiro-abater"]'); await page.fill('#din-v', '33,33'); await page.click('#vg-save');
+  await open('dividas'); await page.click('[data-action="dinheiro-abater"]'); await page.fill('#din-v', '33,33'); await page.click('#vg-save');
   assert.ok((await page.textContent('#din-dividas > summary')).includes('R$ 66,67'));
   await page.click('#din-dividas .din-main'); await page.click('#modal-body [data-action="dinheiro-parcial"]');
   await page.click('#vg-del');
   assert.ok((await page.textContent('#din-dividas > summary')).includes('R$ 100,00'));
   await undo(page);
 
-  await open('reserva'); await page.click('#din-reserva [data-action="dinheiro-reserva"]');
+  await add('reserva');
   await page.fill('#din-v', '1000'); await page.fill('#din-u', '12'); await page.click('#vg-save');
   assert.ok((await page.textContent('#din-reserva')).includes('Guardar R$ 500,00 por mês'));
 
-  await open('desejos'); await page.click('#din-desejos [data-action="dinheiro-desejo"]');
+  await add('desejo');
   await page.fill('#din-n', 'Fone'); await page.fill('#din-v', '300'); await page.click('#vg-save');
   assert.equal(await page.locator('[data-action="dinheiro-comprei"]').count(), 0, 'só decide depois da espera');
   await page.evaluate(async () => { (await import('./js/state.js')).state.mods.dinheiro.wishes[0].added = '2020-01-01'; });
   await go(page, '07', 'dinheiro');
-  await page.click('[data-action="dinheiro-desisti"]');
+  await open('desejos'); await page.click('[data-action="dinheiro-desisti"]');
   assert.deepEqual(await get(page, (s) => [s.mods.dinheiro.wishes.length, s.impulseHistory[0].amount]), [0, 300]);
   await undo(page);
   await page.click('[data-action="dinheiro-comprei"]'); await page.click('#vg-save');
@@ -115,14 +116,38 @@ test('blocos: dívida com pagamento parcial, reserva, desejo, investimento e lar
   await page.click('[data-action="open-impulse-modal"]'); await page.fill('#imp-val', '20'); await page.click('#imp-save');
   assert.ok((await page.textContent('#din-desejos > summary')).includes('R$ 20,00'));
 
-  await open('invest'); await page.click('#din-invest [data-action="dinheiro-invest"]');
+  await add('invest');
   await page.fill('#din-n', 'CDB'); await page.fill('#din-v', '1000'); await page.click('#vg-save');
-  await open('simulador');
+  await open('invest'); await open('simulador');
   for (const [k, v] of [['monthly', '0'], ['rate', '10'], ['years', '2']]) { await page.fill(`#din-sim-${k}`, v); await page.press(`#din-sim-${k}`, 'Tab'); }
   assert.equal(await page.textContent('#din-sim-total'), 'R$ 1.210,00');
   await open('ano');
   assert.ok((await page.textContent('#din-ano')).includes('Total'));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('gasto em três toques: o de sempre volta com valor, categoria e pagamento; exemplos ficam fora da conta', async () => {
+  const { ctx, page, errors } = await start();
+  await page.click('.din-big[data-type="saida"]');
+  await page.fill('#vg-a', '32,50'); await page.press('#vg-a', 'Enter');
+  assert.equal(await get(page, (s) => s.vida.money?.entries?.length || 0), 0, 'Enter sem categoria não salva');
+  await page.click('.din-chip:has-text("Comida fora")'); await page.click('#modal-body summary');
+  await page.fill('#vg-l', 'Almoço "da" <Bia>'); await page.click('.din-chip:has-text("Pix")'); await page.click('#vg-save');
+
+  await page.click('.din-big[data-type="saida"]');
+  await page.click('.vc-strip .btn');
+  await page.click('#vg-save');
+  assert.deepEqual(await get(page, (s) => s.vida.money.entries.map((e) => [e.amount, e.category, e.label, e.pay])), [0, 1].map(() => [32.5, 'Comida fora', 'Almoço "da" <Bia>', 'Pix']));
+
+  await page.evaluate(async () => { (await import('./js/state.js')).state.subs = [{ id: 'sb1', name: 'Plataforma de Cursos', price: 99.9, day: 10, using: true }]; });
+  await go(page, '07', 'dinheiro');
+  assert.ok((await text(page)).includes('Nenhuma conta fixa'));
+  await page.click('#din-exemplos > summary'); await page.click('[data-action="dinheiro-exemplos"]');
+  assert.equal(await get(page, (s) => s.subs.length), 0);
+  await undo(page);
+  assert.equal(await get(page, (s) => s.subs.length), 1);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

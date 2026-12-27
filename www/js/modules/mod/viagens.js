@@ -12,7 +12,7 @@ import {
   packCatOf, packGroups, packMissing, planDays, planShift, progress, tripBudget, tripCountdown, tripEnd,
   tripStage, tripsAgenda, tripsToday, wishPlaces
 } from '../../services/models/viagens.js';
-import { addBtn, byId, empty, field, input, num, openForm, select, val } from '../formKit.js';
+import { addBtn, adds, byId, empty, field, input, num, openForm, select, suggest, val } from '../formKit.js';
 import { renderVidaHeader } from '../vidaShell.js';
 
 const DEFAULTS = { trips: [], toMoney: true };
@@ -25,9 +25,9 @@ const listOf = (t, key) => (Array.isArray(t[key]) ? t[key] : (t[key] = []));
 
 /* ---------- peças de página usadas também por Relações ---------- */
 
-/** Bloco que abre e fecha; `open` é só o estado inicial. */
-export const block = (id, title, summary, body, open = false) => `
-  <details class="vida-details vj-block" id="${esc(id)}" ${open ? 'open' : ''}>
+/** Bloco que abre e fecha; `open` é só o estado inicial. `off`: ainda vazio, só aparece pelo botão de `adds`. */
+export const block = (id, title, summary, body, open = false, off = false) => `
+  <details class="vida-details vj-block ${off ? 'fk-off' : ''}" id="${esc(id)}" ${open ? 'open' : ''}>
     <summary><span class="small bold">${title}</span><span class="tiny muted vj-sum">${summary}</span></summary>
     <div class="col vj-body">${body}</div>
   </details>`;
@@ -157,15 +157,20 @@ function renderList() {
 }
 
 /* ---------- página da viagem ---------- */
+const TODO_IDEAS = ['Comprar passagem', 'Reservar hospedagem', 'Avisar no trabalho', 'Ver seguro', 'Conferir documentos'];
+
 function todoBlock(t, today) {
   const list = t.todo || [];
   const docs = expiringDocs(t, state.vida.documents, today);
   const left = list.filter((i) => !i.done).length;
+  const stage = tripStage(t, today);
+  const ideas = TODO_IDEAS.filter((x) => !list.some((i) => i.title === x));
   return block(`vj-todo-${t.id}`, 'Falta resolver', left ? plural(left, 'item', 'itens') : list.length ? 'Tudo certo' : '', `
     ${docs.map((d) => `<button type="button" class="vj-note" data-action="vida-sub" data-sub="documentos">${esc(d.name)} vence em ${fmtShortDate(d.expires)}, antes da volta</button>`).join('')}
     ${list.length ? `<div>${[...list].sort((a, b) => !!a.done - !!b.done).map((i) => checkRow({ item: i, attrs: `data-kind="todo" data-id="${esc(i.id)}"`, toggle: 'viagens-check', edit: 'viagens-todo' })).join('')}</div>` : ''}
-    ${quickAdd('viagens-quick', 'todo', 'Ex: comprar passagem')}`,
-  tripStage(t, today) !== 'fui' && (left > 0 || !list.length || docs.length > 0));
+    ${quickAdd('viagens-quick', 'todo', 'Ex: comprar passagem')}
+    ${stage !== 'fui' && list.length < 4 && ideas.length ? `<div class="fk-sug" role="group" aria-label="Sugestões">${ideas.map((x) => `<button type="button" class="fk-chip" data-action="viagens-idea" data-title="${esc(x)}">+ ${x}</button>`).join('')}</div>` : ''}`,
+  stage !== 'fui' && (left > 0 || !list.length || docs.length > 0));
 }
 
 function planBlock(t, today, open) {
@@ -203,7 +208,7 @@ function packBlock(t, open) {
     <div class="row-wrap">
       ${PACK_MODELS.map((m) => `<button type="button" class="btn btn-sm btn-ghost" data-action="viagens-pack-model" data-id="${m.id}">+ ${m.label}</button>`).join('')}
       ${p.total ? '<button type="button" class="btn btn-sm btn-ghost" data-action="viagens-pack-edit">Editar lista</button>' : ''}
-    </div>`, open);
+    </div>`, open, !p.total);
 }
 
 function bookBlock(t) {
@@ -219,7 +224,7 @@ function bookBlock(t) {
         ${b.code ? `<button type="button" class="btn btn-sm btn-ghost vj-code" data-action="viagens-copy" data-code="${esc(b.code)}" aria-label="Copiar o código ${esc(b.code)}">${icon('copy', 13)}<span class="trunc-1">${esc(b.code)}</span></button>` : ''}
         ${placeLink(b.where, b.title)}
       </div>`).join('')}
-    <button type="button" class="btn btn-sm" data-action="viagens-book">+ Reserva</button>`);
+    <button type="button" class="btn btn-sm" data-action="viagens-book">+ Reserva</button>`, false, !list.length);
 }
 
 function moneyBlock(t) {
@@ -239,14 +244,14 @@ function moneyBlock(t) {
       <button type="button" class="vj-cost" data-action="viagens-cost" data-id="${esc(c.id)}">
         <span class="flex-1"><span class="small">${esc(c.label || c.tripCat)}</span><span class="tiny muted">${fmtShortDate(c.date)}${c.tripId ? ' · em Dinheiro' : ''}</span></span>
         <span class="small mono">${money(c.amount)}</span>
-      </button>`).join('')}</div>` : ''}`);
+      </button>`).join('')}</div>` : ''}`, false, !b.planned && !b.spent);
 }
 
 function wishBlock(t) {
   const list = wishPlaces(t);
   return block(`vj-wish-${t.id}`, 'Lugares que quero ver', list.length ? ratio(list) : '', `
     ${list.length ? `<div>${list.map((i) => planRow(i)).join('')}</div>` : ''}
-    ${quickAdd('viagens-quick', 'wish', 'Ex: museu, praia, café')}`);
+    ${quickAdd('viagens-quick', 'wish', 'Ex: museu, praia, café')}`, false, !list.length);
 }
 
 function renderTrip(t) {
@@ -256,6 +261,8 @@ function renderTrip(t) {
   const active = c && ['planejando', 'marcada'].includes(stage) && tripEnd(t) >= today;
   const travelling = !!(active && c.day);
   const near = active && !c.day;
+  const budget = tripBudget(t, entries());
+  const packNow = !!near && c.days <= 3;
   const plan = planBlock(t, today, travelling || (near && c.days <= 7));
   const todo = todoBlock(t, today);
   return `
@@ -279,10 +286,16 @@ function renderTrip(t) {
         ${t.notes ? `<p class="small muted vj-notes">${esc(t.notes)}</p>` : ''}
       </div>
       ${travelling ? plan + todo : todo + plan}
-      ${packBlock(t, !!near && c.days <= 3)}
+      ${packBlock(t, packNow)}
       ${bookBlock(t)}
       ${moneyBlock(t)}
       ${wishBlock(t)}
+      ${adds([
+    ...(t.pack?.length || packNow ? [] : [{ label: 'Mala', open: `vj-pack-${t.id}` }]),
+    ...(t.bookings?.length ? [] : [{ label: 'Reserva', action: 'viagens-book' }]),
+    ...(budget.planned || budget.spent ? [] : [{ label: 'Gastos', open: `vj-money-${t.id}` }]),
+    ...(wishPlaces(t).length ? [] : [{ label: 'Lugares para ver', open: `vj-wish-${t.id}` }])
+  ])}
     </section>`;
 }
 
@@ -345,7 +358,7 @@ function openBookForm(t, item, render) {
   openForm({
     title: item ? 'Editar reserva' : 'Nova reserva',
     body: `
-      ${field('O quê', input('vj-t', item?.title, 'placeholder="Ex: voo de ida, hotel, carro"'))}
+      ${field('O quê', input('vj-t', item?.title, 'placeholder="Escolha ou escreva"') + (item ? '' : suggest('vj-t', ['Voo de ida', 'Voo de volta', 'Hospedagem', 'Ônibus', 'Carro', 'Passeio'])))}
       <div class="vj-two">
         ${field('Dia (opcional)', input('vj-d', item ? item.date : t.start, 'type="date"'))}
         ${field('Hora (opcional)', input('vj-h', item?.time, 'type="time"'))}
@@ -468,6 +481,15 @@ export const viagensModule = {
       saveState();
       render();
       byId(`qa-${kind}`)?.focus({ preventScroll: true });
+    }),
+    'viagens-idea': withTrip((t, el, render) => {
+      const item = { id: uid('vj'), title: el.dataset.title, done: false };
+      listOf(t, 'todo').push(item);
+      haptic('light');
+      playSfx('pop');
+      saveState();
+      render();
+      toastUndo(`"${item.title}" na lista`, () => { t.todo = t.todo.filter((i) => i.id !== item.id); saveState(); render(); });
     }),
     // Também usado no destaque da lista, onde a viagem vem em data-trip.
     'viagens-check': (el, render) => {

@@ -4,7 +4,7 @@ import { state, saveState, checkRollover, getStartupIssue, resolveStartupIssue, 
 import { saveSnapshot, listSnapshots, getSnapshot } from './services/localBackup.js';
 import { getOrderedNavGroups, getGroupForTab, NAV_GROUPS, DAYS_PT, todayISO, todayDayPT, fmtShortDate, uid, esc, plural, toast } from './utils.js';
 import { icon } from './icons.js';
-import { openModal, closeModal, isModalOpen, initThemedSelects } from './ui.js';
+import { openModal, closeModal, dismissModal, isModalOpen, closePickerSheet, isPickerOpen, initThemedSelects, initKeyboardFit } from './ui.js';
 import { applyThemePreferences, handleSettingsClick, handleSettingsChange, handleSettingsInput } from './services/settings.js';
 import { handleSessionClick, session, restoreActiveSessionIfAny, startCustomSession, applyPendingWidgetState } from './services/session.js';
 import { buildBodyMindSteps, buildStudySteps, getWorkoutModalityLabel } from './services/sessionBuilders.js';
@@ -86,7 +86,7 @@ function rolloverIfNeeded() {
   if (checkRollover()) {
     scheduleNativeRemindersSoon(500, true);
     render();
-    toast('Novo dia! Checks diários foram zerados.', '');
+    toast('Novo dia! As marcações recomeçam.', '');
   }
 }
 
@@ -206,7 +206,7 @@ function setupNavDragAndDrop() {
         dragId = startId;
         btn.classList.add('dragging');
         playSfx('click');
-        if (navigator.vibrate) navigator.vibrate(20);
+        haptic('medium');
       }, 480);
     }, { passive: true });
 
@@ -410,7 +410,7 @@ function getFabActions() {
   if (tab === '06') {
     if (state.ui.projectConfigOpen) return [];
     const items = [
-      { action: 'inbox-add', label: 'Tarefa no Inbox', ico: 'check', tone: 'accent' },
+      { action: 'inbox-add', label: 'Tarefa para depois', ico: 'check', tone: 'accent' },
       { action: 'prj-config-new', label: 'Novo projeto', ico: 'folder', tone: 'cyan' },
       { action: 'idea-add', label: 'Nova ideia', ico: 'sparkles', tone: 'amber' }
     ];
@@ -490,7 +490,6 @@ function openFabMenu() {
 }
 
 function toggleFabMenu() {
-  haptic('medium');
   if (fabMenuOpen) {
     playSfx('panel_close');
     closeFabMenu();
@@ -515,7 +514,7 @@ function renderFab() {
   fab.setAttribute('aria-label', 'Menu de ações rápidas');
   fab.setAttribute('title', 'Ações rápidas');
   fab.setAttribute('aria-expanded', 'false');
-  fab.innerHTML = `<span class="fab-plus-ico" aria-hidden="true">${icon('plus', 23)}</span>`;
+  if (!fab.firstElementChild) fab.innerHTML = `<span class="fab-plus-ico" aria-hidden="true">${icon('plus', 23)}</span>`;
   fab.classList.remove('hidden');
 }
 
@@ -1006,130 +1005,6 @@ function openSessionPickerModal(step = 'root', ctx = {}) {
   renderModalContent();
 }
 
-function openQuickDumpModal() {
-  const todayDay = todayDayPT();
-  openModal(
-    'Nova Tarefa / Captura',
-    `
-      <div class="field">
-        <label class="label">O que precisa fazer ou anotar?</label>
-        <input class="input" id="qd-txt" placeholder="Tarefa, lembrete, compra ou ideia...">
-      </div>
-      <div class="grid-2">
-        <div class="field">
-          <label class="label">Destino</label>
-          <select class="select" id="qd-dest">
-            <option value="tasks">Tarefas (Hoje)</option>
-            <option value="inbox">Inbox (Projetos)</option>
-          </select>
-        </div>
-        <div class="field">
-          <label class="label">Tag</label>
-          <select class="select" id="qd-tag">
-            <option>Pessoal</option>
-            <option>Trabalho</option>
-            <option>Saúde</option>
-            <option>Casa</option>
-            <option>Pets</option>
-            <option>Geral</option>
-          </select>
-        </div>
-      </div>
-      <div id="qd-rec-wrap" class="col" style="gap:8px">
-        <div class="field mb-0">
-          <label class="label">Recorrência</label>
-          <select class="select" id="qd-rec">
-            <option value="once">Até concluir (avulsa)</option>
-            <option value="today">Só hoje (${fmtShortDate(todayISO())})</option>
-            <option value="daily">Todos os dias</option>
-            <option value="weekdays">Dias da semana</option>
-          </select>
-        </div>
-        <div id="qd-days-box" class="col hidden" style="gap:6px">
-          <label class="label mb-0">Repetir nestes dias</label>
-          <div class="row-wrap">
-            ${DAYS_PT.map(d => `
-              <label class="btn btn-xs btn-ghost" style="cursor:pointer;gap:5px">
-                <input type="checkbox" class="qd-day-chk" value="${d}" ${d === todayDay ? 'checked' : ''}>
-                ${d}
-              </label>
-            `).join('')}
-          </div>
-        </div>
-      </div>
-    `,
-    `
-      <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
-      <button type="button" class="btn btn-primary" id="qd-save">Salvar</button>
-    `
-  );
-
-  const destSel = document.getElementById('qd-dest');
-  const recWrap = document.getElementById('qd-rec-wrap');
-  const recSel = document.getElementById('qd-rec');
-  const daysBox = document.getElementById('qd-days-box');
-  if (destSel && recWrap) {
-    destSel.onchange = () => recWrap.classList.toggle('hidden', destSel.value !== 'tasks');
-  }
-  if (recSel && daysBox) {
-    recSel.onchange = () => daysBox.classList.toggle('hidden', recSel.value !== 'weekdays');
-  }
-
-  const save = () => {
-    const text = document.getElementById('qd-txt').value.trim();
-    if (!text) return;
-    const dest = document.getElementById('qd-dest').value;
-    const tag = document.getElementById('qd-tag').value;
-
-    if (dest === 'tasks') {
-      const recurrence = document.getElementById('qd-rec').value;
-      const days = recurrence === 'weekdays'
-        ? Array.from(document.querySelectorAll('.qd-day-chk:checked')).map(c => c.value)
-        : [];
-      if (recurrence === 'weekdays' && !days.length) {
-        return toast('Selecione pelo menos um dia da semana.', 'amber');
-      }
-      state.standaloneTasks = state.standaloneTasks || [];
-      state.standaloneTasks.unshift({
-        id: uid('st'),
-        title: text,
-        tag,
-        recurrence,
-        days,
-        onlyDate: recurrence === 'today' ? todayISO() : '',
-        done: false,
-        completedDate: ''
-      });
-      haptic('light');
-      saveState();
-      playSfx('pop');
-      closeModal();
-      render();
-      toast('Adicionada em Hoje → Tarefas!', 'emerald');
-      return;
-    }
-
-    state.inbox.unshift({
-      id: uid('in'),
-      text,
-      tag,
-      priority: 'Média',
-      done: false
-    });
-    haptic('light');
-    saveState();
-    playSfx('pop');
-    closeModal();
-    render();
-    toast('Capturado no Inbox!', 'emerald');
-  };
-
-  document.getElementById('qd-save').onclick = save;
-  document.getElementById('qd-txt').addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') save();
-  });
-}
-
 /* -------------------- NAVEGAÇÃO: RESET DE SUB-PÁGINAS & BOTÃO VOLTAR MOBILE -------------------- */
 function resetAllSubViews() {
   state.subTabs.routine = 'hoje';
@@ -1168,13 +1043,12 @@ function handleHardwareBack() {
     closeFabMenu();
     return true;
   }
-  const picker = document.getElementById('picker-backdrop');
-  if (picker && !picker.classList.contains('hidden')) {
-    picker.classList.add('hidden');
+  if (isPickerOpen()) {
+    closePickerSheet();
     return true;
   }
   if (isModalOpen()) {
-    closeModal();
+    dismissModal();
     return true;
   }
   if (kitchen.active) {
@@ -1356,25 +1230,18 @@ function handleHardwareBack() {
 let lastBackExitAskAt = 0;
 
 function initHardwareBackNavigation() {
-  // 1. Guarda de histórico para browser mobile / PWA (impede sair direto ao apertar Voltar)
+  // 1. Navegador e PWA: uma entrada a mais no histórico segura o Voltar dentro do app.
+  // No aviso de saída ela não é reposta na hora: o segundo toque já sai.
   if (typeof window !== 'undefined' && window.history?.pushState) {
+    const guard = () => { if (!window.history.state?.hollowBackGuard) window.history.pushState({ hollowBackGuard: true }, ''); };
     try {
-      if (!window.history.state?.hollowBackGuard) {
-        window.history.pushState({ hollowBackGuard: true }, '');
-      }
+      guard();
       window.addEventListener('popstate', () => {
-        const handled = handleHardwareBack();
-        if (handled) {
-          window.history.pushState({ hollowBackGuard: true }, '');
-          return;
-        }
-        const now = Date.now();
-        if (now - lastBackExitAskAt > 2200) {
-          lastBackExitAskAt = now;
-          toast('Toque em Voltar novamente para sair.', '');
-          window.history.pushState({ hollowBackGuard: true }, '');
-        }
+        if (handleHardwareBack()) { guard(); return; }
+        toast('Toque em Voltar de novo para sair.', '');
+        setTimeout(guard, 2200);
       });
+      window.addEventListener('pointerdown', guard, { passive: true });
     } catch (err) { logError('app.js:1319', err); }
   }
 
@@ -1389,7 +1256,7 @@ function initHardwareBackNavigation() {
           capApp.exitApp?.();
         } else {
           lastBackExitAskAt = now;
-          toast('Toque em Voltar novamente para sair.', '');
+          toast('Toque em Voltar de novo para sair.', '');
         }
       });
     }
@@ -1460,10 +1327,9 @@ const GLOBAL_CLICK_ACTIONS = {
     playSfx(reachedFull ? 'task_complete' : 'water_drop');
     saveState();
     render();
-    toast(reachedFull ? 'Água do dia completa: 3 L' : `Água: ${(next * 0.5).toFixed(1)}L`, reachedFull ? 'emerald' : '');
+    toast(reachedFull ? 'Água do dia completa: 3 L' : `Água: ${String(next * 0.5).replace('.', ',')} L`, reachedFull ? 'emerald' : '');
   },
   'open-session-picker': () => openSessionPickerModal(),
-  'open-quick-dump': () => openQuickDumpModal(),
   'fab-toggle': () => toggleFabMenu()
 };
 
@@ -1515,7 +1381,7 @@ document.addEventListener('click', (event) => {
     return;
   }
   if (event.target?.id === 'modal-backdrop') {
-    closeModal();
+    dismissModal();
     return;
   }
 
@@ -1605,7 +1471,7 @@ document.addEventListener('keydown', (event) => {
   if (fabMenuOpen) {
     closeFabMenu();
   } else if (isModalOpen()) {
-    closeModal();
+    dismissModal();
   } else if (kitchen.active) {
     closeKitchenMode();
   } else if (session.active) {
@@ -1712,6 +1578,7 @@ audioManager.init();
 applyThemePreferences();
 initSwipeEngine();
 initThemedSelects();
+initKeyboardFit();
 initHardwareBackNavigation();
 renderTopActions();
 renderMusicMiniBar();

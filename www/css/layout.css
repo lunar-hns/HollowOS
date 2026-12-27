@@ -373,15 +373,6 @@
   background: var(--danger-soft);
 }
 
-.sec-kicker {
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--dim);
-  margin-bottom: 2px;
-}
-
 .sec-title {
   font-family: var(--display);
   font-size: 16px;
@@ -392,12 +383,6 @@
   align-items: center;
   gap: 7px;
   line-height: 1.2;
-}
-
-.sec-sub {
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 2px;
 }
 
 /* ==================== BOTÕES (1 CTA SÓLIDO POR DOBRA) ==================== */
@@ -468,24 +453,15 @@
   color: var(--danger);
 }
 
-.btn-lg {
-  padding: 10px 16px;
-  min-height: var(--touch-min);
-  font-size: 12px;
-  font-weight: 600;
-}
-
 /* CTA Primário Sólido — exclusivo para a ação principal da dobra */
-.btn-primary,
-.btn-emerald-solid {
+.btn-primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-fg);
   font-weight: 600;
 }
 
-.btn-primary:hover,
-.btn-emerald-solid:hover {
+.btn-primary:hover {
   filter: brightness(0.93);
   background: var(--accent);
   border-color: var(--accent);
@@ -493,24 +469,16 @@
 }
 
 /* Destaque translúcido (12%–18%) para seletores ativos e ações secundárias */
-.btn-cyan,
-.btn-emerald {
+.btn-cyan {
   background: var(--accent-soft);
   border-color: var(--accent-line);
   color: var(--accent);
 }
 
-.btn-cyan:hover,
-.btn-emerald:hover {
+.btn-cyan:hover {
   border-color: var(--accent);
   background: var(--accent-soft-hi);
   color: var(--accent);
-}
-
-.btn-purple {
-  background: var(--surface-2);
-  border-color: var(--border-default);
-  color: var(--text);
 }
 
 .btn-amber {
@@ -609,12 +577,6 @@
   background: var(--accent-soft);
 }
 
-.badge-purple {
-  color: var(--text);
-  border-color: var(--border-default);
-  background: var(--surface-3);
-}
-
 .badge-amber {
   color: var(--warn);
   border-color: var(--warn-line);
@@ -625,38 +587,6 @@
   color: var(--danger);
   border-color: var(--danger-line);
   background: var(--danger-soft);
-}
-
-.tab-subbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.tab-subbar .sub-tabs {
-  margin-bottom: 0;
-  flex: 1;
-  min-width: 0;
-}
-
-.tab-gear-btn {
-  width: 38px;
-  height: 38px;
-  min-width: 38px;
-  min-height: 38px;
-  flex-shrink: 0;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--surface-1);
-  color: var(--muted);
-}
-
-.tab-gear-btn:hover {
-  color: var(--accent);
-  border-color: var(--accent-line);
-  background: var(--accent-soft);
 }
 
 .sub-tabs {

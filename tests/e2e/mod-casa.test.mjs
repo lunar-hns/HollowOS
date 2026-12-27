@@ -40,11 +40,12 @@ test('casa: tarefa, mercado, manutenção na tela inicial, garantia e desfazer',
   assert.equal((await dayCasa(page)).find((i) => i.key === 'casa_compras').sub, '1/2');
 
   // Garantia fica em Documentos (um dado só).
-  await page.click('#casa-b-warranty > summary');
+  await page.click('#casa-mais > summary');
   await page.click('[data-action="casa-warranty-add"]');
   await page.fill('#cs-t', 'Garantia do fogão'); await page.click('#vg-save');
   assert.equal(await page.evaluate(async () => (await import('./js/state.js')).state.vida.documents.filter((d) => d.type === 'Garantia').length), 1);
-  assert.equal(await page.locator('#casa-b-warranty').evaluate((el) => el.open), true);
+  assert.equal(await page.locator('#casa-b-warranty').count(), 1);
+  assert.equal(await page.locator('#casa-mais [data-action="casa-warranty-add"]').count(), 0, 'sai do + Adicionar');
 
   // Apagar com desfazer.
   await page.click('.casa-main[data-action="casa-chore-edit"]');
@@ -89,6 +90,25 @@ test('casa: modelo em um toque, 10 minutos e lista Mercado trazida sem duplicar'
   assert.deepEqual([await lists(), (await casa(page)).pantry.map((p) => p.level)], [0, ['acabou', 'tem']]);
   await page.locator('.toast-undo-btn').last().click();
   assert.deepEqual([await lists(), (await casa(page)).pantry.length], [1, 0]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('casa: tarefa e compra sem digitar', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  await go(page, '07', 'casa');
+  await page.click('[data-action="casa-chore-add"]');
+  await page.click('.vc-strip .btn:has-text("Limpar a geladeira")');
+  assert.equal(await page.locator('#cs-every').isVisible(), false, 'o campo de dias acompanha a escolha');
+  await page.click('#vg-save');
+  const [t] = (await casa(page)).chores;
+  assert.deepEqual([t.title, t.freq, t.min, t.room], ['Limpar a geladeira', 'mes', 20, 'Cozinha']);
+  await page.click('[data-action="casa-buy-one"][data-name="Leite"]');
+  assert.deepEqual((await casa(page)).pantry.map((p) => [p.title, p.level, p.place]), [['Leite', 'acabou', 'Geladeira']]);
+  assert.equal(await page.locator('[data-action="casa-buy-one"][data-name="Leite"]').count(), 0);
+  await page.locator('.toast-undo-btn').last().click();
+  assert.equal((await casa(page)).pantry.length, 0);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

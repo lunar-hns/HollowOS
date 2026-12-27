@@ -335,6 +335,7 @@ function render() {
 }
 
 /* ==================== FORMULÁRIOS ==================== */
+const shorten = (s) => (s.length > 16 ? `${s.slice(0, 15).trim()}…` : s);
 const money = (v) => (Number(v) ? Number(v).toFixed(2).replace('.', ',') : '');
 const moneyInput = (id, value, attrs = '') => input(id, money(value), `inputmode="decimal" autocomplete="off" placeholder="0,00" ${attrs}`);
 const amountOf = (id) => parseMoney(val(id));
@@ -405,7 +406,7 @@ function openEntryForm({ type = 'saida', item = null, rule = null, month = '', p
   openModal(isNew ? (out ? 'Gastei' : 'Recebi') : 'Editar lançamento', `
     <div class="field din-amount"><label class="label" for="vg-a">Valor (R$)</label>${moneyInput('vg-a', cur.amount, 'enterkeyhint="done"')}
       ${item?.parc ? `<span class="tiny muted">Parcela ${Number(item.parc.n)} de ${Number(item.parc.of)}, compra de ${fmtCents(total)}</span>` : ''}</div>
-    ${fillChips(usual.map((e) => [`${e.label || e.category} ${fmtCents(cents(e.amount), true).slice(3)}`, { 'vg-a': money(e.amount), 'vg-l': e.label || '', 'din-cat': e.category, ...(out && e.pay ? { 'din-pay': e.pay } : {}) }]))}
+    ${fillChips(usual.map((e) => [`${shorten(e.label || e.category)} ${fmtCents(cents(e.amount), true).slice(3)}`, { 'vg-a': money(e.amount), 'vg-l': e.label || '', 'din-cat': e.category, ...(out && e.pay ? { 'din-pay': e.pay } : {}) }]))}
     ${field('Categoria', chips('din-cat', withCurrent(out ? SPEND_CATS : INCOME_CATS, cur.category), cur.category))}
     ${out || !canRepeat ? '' : check('din-rep', 'Repetir todo mês', !!rule && rule.until !== month)}
     <details class="vida-details" ${isNew ? '' : 'open'}>

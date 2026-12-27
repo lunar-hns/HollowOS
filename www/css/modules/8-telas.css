@@ -201,8 +201,33 @@
 @media (max-width: 760px) { .life-panel + .fill-card { margin: 8px 66px 0 0; } }
 
 /* ##### polimento: HOJE ##### */
+.task-when { display: flex; flex-direction: column; gap: 12px; }
+.task-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.task-day { min-height: 44px; padding: 0; border-radius: 12px; border: 1.5px solid var(--border-default); background: var(--surface-2); color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.task-day.on { color: var(--text); border-color: var(--tone); background: color-mix(in srgb, var(--tone) 18%, var(--surface-2)); }
+.task-time { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.task-time .input { width: 130px; flex-shrink: 0; }
 
 /* ##### polimento: CORPO ##### */
+.diet-swaps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.diet-swap { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; padding: 8px 4px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; transition: border-color 0.16s ease, transform 0.16s ease; }
+.diet-swap:active { transform: scale(0.96); border-color: var(--accent-line); }
+.diet-swap-name { font-size: 11px; line-height: 1.25; text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.shop-bar { display: flex; align-items: center; gap: 6px; }
+.shop-progress { display: flex; align-items: center; gap: 10px; }
+.shop-progress .prog { flex: 1; }
+.shop-progress .prog > i { transition: width 0.3s var(--ease-out); }
+.shop-progress .tiny { flex-shrink: 0; }
+.shop-add-row { background: none; border: 1px dashed var(--border-default); color: var(--muted); font: inherit; font-size: 14px; }
+.treino-title { min-width: 0; }
+.treino-title .tiny { margin-top: 1px; }
+/* Grade de 3 com sobra: a última linha ocupa a largura toda, sem buraco. */
+.workout-group-grid.rest-2, .workout-group-grid.rest-1, .calm-grid.rest-2, .calm-grid.rest-1 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.rest-2 > *, .rest-1 > * { grid-column: span 2; }
+.rest-2 > :nth-last-child(-n + 2) { grid-column: span 3; }
+.rest-1 > :last-child { grid-column: 1 / -1; }
+:root[data-animations="off"] .diet-swap, :root[data-animations="off"] .shop-progress .prog > i { transition: none; }
+@media (prefers-reduced-motion: reduce) { .diet-swap, .shop-progress .prog > i { transition: none; } }
 
 /* ##### polimento: FOCO ##### */
 .foco-quick { gap: 6px; }
@@ -211,12 +236,17 @@
 .prj-radar-widget { gap: 10px; }
 .foco-next .prog > i { background: var(--tone, var(--accent)); transition: width 0.3s ease; }
 .foco-next-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.foco-next:hover { border-left-color: var(--tone, var(--accent)); }
 .foco-nowrap { white-space: nowrap; }
 .foco-step { gap: 4px; min-height: 44px; }
 .foco-step > .btn { min-height: 40px; flex-shrink: 0; }
 .foco-chk { width: 40px; height: 44px; margin-left: -8px; display: grid; place-items: center; flex-shrink: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 .foco-clamp { min-width: 0; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .foco-details > summary { min-height: 44px; }
+.foco-course { display: flex; gap: 14px; align-items: center; }
+.foco-course-cover { width: 118px; flex-shrink: 0; }
+.foco-links { gap: 6px; flex-wrap: wrap; }
+#diary-shelf-out .label { margin: 14px 0 6px; }
 
 /* ##### polimento: VIDA-CASA ##### */
 .vc-more > summary { min-height: 48px; }
@@ -245,3 +275,15 @@
 .eu-five button:active { border-color: var(--accent); background: var(--accent-soft); }
 
 /* ##### polimento: PLATAFORMA ##### */
+/* Janelas e botão +: saem com a mesma calma com que entram. */
+@keyframes hollowSheetDown { from { transform: translate3d(0, var(--sheet-from, 0), 0); } to { transform: translate3d(0, 100%, 0); } }
+:root[data-animations="on"] :is(.modal-backdrop, .picker-backdrop, .fab-backdrop, .fab-menu) { transition: opacity 0.16s ease-in, display 0.16s allow-discrete; }
+:is(.modal-backdrop, .picker-backdrop, .fab-backdrop, .fab-menu).hidden { opacity: 0; pointer-events: none; }
+@starting-style { :root[data-animations="on"] :is(.modal-backdrop, .picker-backdrop) { opacity: 0; } }
+@media (max-width: 720px) {
+  :root[data-animations="on"] :is(.modal-backdrop.hidden > .modal-box, .picker-backdrop.hidden > .picker-sheet) { animation: hollowSheetDown 0.18s ease-in both; }
+  /* Teclado aberto: a folha sobe e o que é fixo embaixo sai do caminho. */
+  .modal-backdrop { padding-bottom: var(--kb, 0px); }
+  .modal-box { max-height: calc(90dvh - var(--kb, 0px)); }
+  .kb-open :is(#mobile-nav, #app-fab, #music-mini-bar) { display: none; }
+}

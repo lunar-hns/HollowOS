@@ -146,3 +146,20 @@ test('cargas e meta continuam depois de reabrir o app', async () => {
   assert.equal(await st(page, (s) => s.workout.weekGoal), 5);
   await ctx.close();
 });
+
+test('cinco grupos cabem na tela sem buraco e apagar um grupo tem desfazer', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  await page.evaluate(async () => { (await import('./js/state.js')).state.workout.locations.g5 = { label: 'Corrida no parque', splits: [] }; });
+  await goTab(page, '04');
+  const [grid, last] = await page.evaluate(() => ['.workout-group-grid', '.workout-group-grid > :last-child'].map((q) => document.querySelector(q).getBoundingClientRect().right));
+  assert.ok(Math.abs(grid - last) < 2, 'a última linha vai até a borda');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1), true, 'cabe sem rolar');
+  await page.click('[data-action="workout-toggle-edit"]');
+  await page.click('[data-action="workout-group-del"][data-group="g5"]');
+  assert.equal(await st(page, (s) => !!s.workout.locations.g5), false);
+  await page.click('.toast-undo-btn');
+  assert.equal(await st(page, (s) => s.workout.locations.g5.label), 'Corrida no parque');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

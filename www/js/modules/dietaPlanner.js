@@ -433,8 +433,9 @@ function openDishSheet(id, ctx = {}) {
         </div>
       </div>
       <div class="dish-stats" aria-label="Nutrição ${portion !== 1 ? `para ${fmtPortion(portion)} porção` : 'por porção'}">
-        ${stat(n.kcal, '', 'kcal')}${stat(n.proteinG, 'g', 'proteína')}${stat(n.carbsG, 'g', 'carbo')}${stat(n.fatG, 'g', 'gordura')}${stat(n.fiberG, 'g', 'fibras')}
+        ${stat(n.kcal, '', 'kcal')}${stat(n.proteinG, 'g', 'proteína')}${stat(n.carbsG, 'g', 'carbo')}${stat(n.fatG, 'g', 'gordura')}${stat(String(n.fiberG).replace('.', ','), 'g', 'fibras')}
       </div>
+      <div class="tiny muted" style="margin-top:-4px">${portion !== 1 ? `Para ${fmtPortion(portion)} porção` : 'Por porção'}</div>
       ${ideas.length ? `
         <div>
           <div class="label">Trocar por</div>
@@ -445,7 +446,6 @@ function openDishSheet(id, ctx = {}) {
               </button>`).join('')}
           </div>
         </div>` : ''}
-      <div class="tiny muted" style="margin-top:-4px">${portion !== 1 ? `Para ${fmtPortion(portion)} porção` : 'Por porção'}</div>
       ${tags.length ? `<div class="dish-tags">${tags.map((t) => `<span class="dish-tag ${t === 'alcool' ? 'warn' : ''}">${esc(TAG_LABEL[t])}</span>`).join('')}</div>` : ''}
       ${benefits.length ? `
         <div>

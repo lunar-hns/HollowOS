@@ -35,3 +35,59 @@ test('hábitos na tela inicial, lista do que falta e hábito novo', async () => 
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+/** Abre o app em uma quarta-feira às 10h, para os textos com dia darem sempre o mesmo resultado. */
+async function openWed(width = 393) {
+  const ctx = await browser.newContext({ viewport: { width, height: 800 } });
+  await ctx.clock.install({ time: new Date('2026-06-10T10:00:00') });
+  const { page, errors } = await openApp(ctx, server.url);
+  const get = (fn) => page.evaluate(async (code) => new Function('s', `return (${code})(s)`)((await import('./js/state.js')).state), fn.toString());
+  const draw = (fn) => page.evaluate(async (code) => {
+    new Function('s', `(${code})(s)`)((await import('./js/state.js')).state);
+    (await import(document.querySelector('script[type=module]').getAttribute('src'))).render();
+  }, fn.toString());
+  return { ctx, page, errors, get, draw };
+}
+
+test('tarefa em um campo: o texto escolhe dia e hora, o toque corrige, e dá para deixar para amanhã', async () => {
+  const { ctx, page, errors, get, draw } = await openWed();
+  await draw((s) => { s.standaloneTasks = []; });
+  const first = () => get((s) => { const { title, recurrence, days, onlyDate, time } = s.standaloneTasks[0]; return [title, recurrence, days.join('/'), onlyDate, time]; });
+  const add = async (text) => { await page.click('.area-body [data-action="standalone-task-add"]'); await page.fill('#fst-title', text); };
+  await page.click('[data-action="home-area"][data-id="tarefas"]');
+
+  await add('dentista sexta 15h');
+  assert.equal(await page.textContent('[data-when].on'), 'Sexta');
+  assert.equal(await page.inputValue('#fst-time'), '15:00');
+  await page.press('#fst-title', 'Enter');
+  assert.deepEqual(await first(), ['Dentista', 'today', '', '2026-06-12', '15:00']);
+  await page.click('#hoje-other-tasks summary');
+  assert.match(await page.textContent('#hoje-other-tasks'), /Dentista\s*Sexta 15:00/);
+
+  await add('ligar amanhã');
+  await page.click('[data-when="hoje"]');
+  assert.equal(await page.inputValue('#fst-title'), 'Ligar');
+  await page.click('#fst-save');
+  assert.deepEqual(await first(), ['Ligar', 'today', '', '2026-06-10', '']);
+
+  await add('lavar roupa segunda');
+  await page.click('[data-when="livre"]');
+  await page.click('#fst-save');
+  assert.deepEqual(await first(), ['lavar roupa segunda', 'once', '', '', ''], '"Sem dia" deixa o texto como foi escrito');
+
+  await add('Regar plantas');
+  await page.click('[data-when="repete"]');
+  for (const d of ['Seg', 'Ter', 'Qui', 'Sáb', 'Dom']) await page.click(`[data-day="${d}"]`);
+  await page.click('#fst-save');
+  assert.deepEqual(await first(), ['Regar plantas', 'weekdays', 'Qua/Sex', '', '']);
+
+  const id = await get((s) => s.standaloneTasks.find((t) => t.title === 'Ligar').id);
+  await page.locator(`[data-action="standalone-task-later"][data-id="${id}"]`).evaluate((el) => el.click());
+  assert.equal(await get((s) => s.standaloneTasks.find((t) => t.title === 'Ligar').onlyDate), '2026-06-11');
+  await page.locator('.toast-undo-btn').last().click();
+  assert.equal(await get((s) => s.standaloneTasks.find((t) => t.title === 'Ligar').onlyDate), '2026-06-10');
+
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

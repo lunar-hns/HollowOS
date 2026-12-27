@@ -13,7 +13,7 @@ import {
   compressImageFileToDataUrl
 } from '../utils.js';
 import { icon } from '../icons.js';
-import { openModal, closeModal, confirmModal } from '../ui.js';
+import { openModal, closeModal } from '../ui.js';
 import { haptic } from '../services/permissions.js';
 import { renderSwipeRow } from '../services/swipe.js';
 import { playSfx } from '../services/sound.js';
@@ -24,7 +24,7 @@ const NOTEBOOK_STYLES = [
   { id: 'classic', label: 'Capa Dura' },
   { id: 'spiral', label: 'Espiral' },
   { id: 'leather', label: 'Couro' },
-  { id: 'minimal', label: 'Minimal' }
+  { id: 'minimal', label: 'Simples' }
 ];
 
 const NOTEBOOK_PATTERNS = [
@@ -155,13 +155,34 @@ function plainTextToHtml(text = '') {
 function htmlToPlainText(html = '') {
   if (!html) return '';
   if (typeof DOMParser === 'undefined') return String(html).replace(/<[^>]+>/g, ' ').trim();
-  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
+  // Cada bloco vira uma linha: sem isso o fim de um parágrafo gruda no começo do outro.
+  const doc = new DOMParser().parseFromString(`<div>${html.replace(/<br[^>]*>|<\/(p|div|li|h[1-3]|blockquote)>/gi, ' $&')}</div>`, 'text/html');
   return (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
 }
 
+/** Título automático: a primeira linha do texto, cortada numa palavra inteira. */
+function autoTitleFrom(html = '') {
+  const doc = new DOMParser().parseFromString(`<div>${html.replace(/<br[^>]*>|<\/?(p|div|li|h[1-3]|blockquote)[^>]*>/gi, '\n')}</div>`, 'text/html');
+  const line = (doc.body.textContent || '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).find(Boolean) || '';
+  return line.length > 46 ? line.slice(0, 47).replace(/\s+\S*$/, '').slice(0, 46) : line;
+}
+
+const plainKey = (text) => String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Todas as palavras da busca, em qualquer ordem e sem ligar para acento. */
+function matchesSearch(entry, query) {
+  const words = plainKey(query).split(/\s+/).filter(Boolean);
+  const text = plainKey(`${entry.title || ''} ${entry.contentHtml ? htmlToPlainText(entry.contentHtml) : entry.content || ''} ${(entry.tags || []).join(' ')} ${(entry.links || []).map((l) => l.label).join(' ')}`);
+  return words.every((w) => text.includes(w));
+}
+
+const byRecent = (a, b) => String(b.updatedAt || b.date || '').localeCompare(String(a.updatedAt || a.date || ''));
+
 function makeSnippet(entry) {
-  const raw = entry.content || htmlToPlainText(entry.contentHtml || '');
-  const clean = String(raw || '').replace(/\s+/g, ' ').trim();
+  const raw = entry.contentHtml ? htmlToPlainText(entry.contentHtml) : entry.content;
+  let clean = String(raw || '').replace(/\s+/g, ' ').trim();
+  // O título automático é o começo do texto: não repete no resumo.
+  if (entry.title && clean.startsWith(entry.title)) clean = clean.slice(entry.title.length).trim();
   if (!clean) {
     const att = entry.attachments || [];
     const links = entry.links || [];
@@ -212,15 +233,34 @@ function renderNotebookCoverHtml(book, idx = 0, { preview = false } = {}) {
   `;
 }
 
+/** Embaixo da estante: as últimas páginas ou, buscando, o que foi achado em todos os cadernos. */
+function renderShelfPages() {
+  const query = (state.ui.diaryFind || '').trim();
+  const all = (state.diary || []).filter((e) => state.diaryBooks.some((b) => b.id === e.book));
+  const list = (query ? all.filter((e) => matchesSearch(e, query)) : [...all]).sort(byRecent);
+  if (query && !list.length) return '<p class="small muted mt-3" role="status">Nada encontrado.</p>';
+  if (!list.length) return '';
+  const rows = list.slice(0, query ? 30 : 3).map((e) => {
+    const idx = state.diaryBooks.findIndex((b) => b.id === e.book);
+    return renderBookPageRow(e, getBookCoverPreset(state.diaryBooks[idx], idx).accent, state.diaryBooks[idx].name);
+  }).join('');
+  return `<div class="label" role="status">${query ? `${list.length} ${list.length === 1 ? 'página' : 'páginas'}` : 'Últimas páginas'}</div><div class="list-stack">${rows}</div>`;
+}
+
 /* ==================== VIEW 1: ESTANTE DE CADERNOS (2 EM 2 + ARRASTAR + CADERNO TRACEJADO +) ==================== */
 function renderBooksShelfView() {
   return `
     <section class="panel page-notes-editorial">
-      <div class="between mb-3">
+      <div class="between">
         <div class="sec-title">Cadernos</div>
+        <button type="button" class="btn btn-sm btn-primary" data-action="diary-new-page">${icon('edit', 14)} Escrever</button>
+      </div>
+      <div class="notes-search-wrap mb-3">
+        <span class="notes-search-ico" aria-hidden="true">${icon('search', 14)}</span>
+        <input class="input notes-search-inp" id="diary-find" type="search" autocomplete="off" enterkeyhint="search" placeholder="Achar uma página" aria-label="Achar uma página" value="${esc(state.ui.diaryFind || '')}" data-action="diary-find">
       </div>
 
-      <div class="nb-shelf-grid" id="nb-shelf-grid">
+      <div class="nb-shelf-grid ${(state.ui.diaryFind || '').trim() ? 'hidden' : ''}" id="nb-shelf-grid">
         ${state.diaryBooks.map((book, idx) => `
           <div
             class="nb-card-wrap"
@@ -249,32 +289,34 @@ function renderBooksShelfView() {
           <span class="nb-add-plus" aria-hidden="true">${icon('plus', 22)}</span>
         </button>
       </div>
+      <div id="diary-shelf-out">${renderShelfPages()}</div>
     </section>
   `;
 }
 
 /* ==================== VIEW 2: PÁGINA DO CADERNO ABERTO ==================== */
 function getBookEntries(bookId) {
-  const query = (state.ui.diarySearch || '').trim().toLowerCase();
+  const query = (state.ui.diarySearch || '').trim();
   return (state.diary || [])
     .filter(e =>
       e.book === bookId &&
-      (!query || `${e.title || ''} ${e.content || ''} ${(e.tags || []).join(' ')}`.toLowerCase().includes(query))
+      (!query || matchesSearch(e, query))
     )
-    .sort((a, b) => String(b.updatedAt || b.date || '').localeCompare(String(a.updatedAt || a.date || '')));
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || byRecent(a, b));
 }
 
-function renderBookPageRow(entry, accent) {
+function renderBookPageRow(entry, accent, bookName = '') {
   const snippet = makeSnippet(entry);
   const imgCount = (entry.attachments || []).filter(a => a.type === 'image').length;
   const audCount = (entry.attachments || []).filter(a => a.type === 'audio').length;
   const lnkCount = (entry.links || []).length;
 
   const metaParts = [
+    bookName ? `<span>${esc(bookName)}</span>` : '',
     `<span class="mono">${fmtShortDate(entry.date)}</span>`,
-    imgCount ? `<span class="primary">${imgCount} img</span>` : '',
-    audCount ? `<span class="primary">${audCount} áudio</span>` : '',
-    lnkCount ? `<span class="primary">${lnkCount} link</span>` : '',
+    imgCount ? `<span class="primary">${imgCount} ${imgCount === 1 ? 'foto' : 'fotos'}</span>` : '',
+    audCount ? `<span class="primary">${audCount} ${audCount === 1 ? 'áudio' : 'áudios'}</span>` : '',
+    lnkCount ? `<span class="primary">${lnkCount} ${lnkCount === 1 ? 'link' : 'links'}</span>` : '',
     snippet ? `<span class="note-snippet">${esc(snippet)}</span>` : ''
   ].filter(Boolean).join('<span class="meta-sep">·</span>');
 
@@ -411,7 +453,6 @@ function stopRecorderCleanup() {
     clearInterval(recordingTimerId);
     recordingTimerId = null;
   }
-  recordingSec = 0;
   if (activeRecorder && activeRecorder.state !== 'inactive') {
     try { activeRecorder.stop(); } catch (err) { logError('diario.js:417', err); }
   }
@@ -500,23 +541,23 @@ function renderDocumentEditorView() {
 
       <!-- Barra de formatação estilo Google Docs -->
       <div class="doc-toolbar" role="toolbar" aria-label="Formatação de texto">
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="formatBlock" data-val="H1" title="Título 1">H1</button>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="formatBlock" data-val="H2" title="Título 2">H2</button>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="formatBlock" data-val="P" title="Texto normal">T</button>
+        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="formatBlock" data-val="H1" title="Título 1" aria-label="Título 1">H1</button>
+        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="formatBlock" data-val="H2" title="Título 2" aria-label="Título 2">H2</button>
+        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="formatBlock" data-val="P" title="Texto normal" aria-label="Texto normal">T</button>
         <span class="doc-tool-sep" aria-hidden="true"></span>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="bold" title="Negrito"><strong>B</strong></button>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="italic" title="Itálico"><em>I</em></button>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="underline" title="Sublinhado"><u>U</u></button>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="strikeThrough" title="Tachado"><s>S</s></button>
+        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="bold" title="Negrito" aria-label="Negrito"><strong>B</strong></button>
+        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="italic" title="Itálico" aria-label="Itálico"><em>I</em></button>
+        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="underline" title="Sublinhado" aria-label="Sublinhado"><u>U</u></button>
+        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="strikeThrough" title="Tachado" aria-label="Tachado"><s>S</s></button>
         <span class="doc-tool-sep" aria-hidden="true"></span>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="insertUnorderedList" title="Lista">•</button>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="insertOrderedList" title="Lista numerada">1.</button>
-        <button type="button" class="doc-tool-btn" data-action="doc-insert-check" title="Checklist">☑</button>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="formatBlock" data-val="BLOCKQUOTE" title="Citação">”</button>
-        <button type="button" class="doc-tool-btn" data-action="doc-highlight" title="Realçar">🖍</button>
+        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="insertUnorderedList" title="Lista" aria-label="Lista">•</button>
+        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="insertOrderedList" title="Lista numerada" aria-label="Lista numerada">1.</button>
+        <button type="button" class="doc-tool-btn" data-action="doc-insert-check" title="Lista de marcar" aria-label="Lista de marcar">☑</button>
+        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="formatBlock" data-val="BLOCKQUOTE" title="Citação" aria-label="Citação">”</button>
+        <button type="button" class="doc-tool-btn" data-action="doc-highlight" title="Marca-texto" aria-label="Marca-texto"><mark>a</mark></button>
         <span class="doc-tool-sep" aria-hidden="true"></span>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="undo" title="Desfazer">↶</button>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="redo" title="Refazer">↷</button>
+        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="undo" title="Desfazer" aria-label="Desfazer">↶</button>
+        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="redo" title="Refazer" aria-label="Refazer">↷</button>
       </div>
 
       <!-- Barra de anexos: Escanear, Fotos, Áudios e Links -->
@@ -547,7 +588,7 @@ function renderDocumentEditorView() {
           class="doc-title-input"
           id="doc-title"
           value="${esc(entry.title || '')}"
-          placeholder="Título da página"
+          placeholder="Título (opcional)" aria-label="Título"
           data-action="doc-title-input"
         >
         <div
@@ -555,7 +596,7 @@ function renderDocumentEditorView() {
           id="doc-body"
           contenteditable="true"
           spellcheck="true"
-          data-placeholder="Comece a escrever..."
+          role="textbox" aria-multiline="true" aria-label="Texto da página" data-placeholder="Comece a escrever..."
         >${bodyHtml}</div>
 
         <div id="doc-attachments-wrap">
@@ -608,7 +649,7 @@ function renderBookCreatorView() {
       <div class="between">
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="diary-book-editor-cancel" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title">${isEditing ? 'Personalizar Caderno' : 'Novo Caderno'}</div>
+          <div class="sec-title">${isEditing ? 'Editar caderno' : 'Novo caderno'}</div>
         </div>
         <button type="button" class="btn btn-sm btn-primary" data-action="diary-book-editor-save">Salvar</button>
       </div>
@@ -691,7 +732,7 @@ function renderBookCreatorView() {
       </div>
 
       ${canDelete ? `
-        <button type="button" class="btn btn-sm btn-rose" data-action="diary-book-delete-current">Excluir caderno</button>
+        <button type="button" class="btn btn-sm btn-rose" data-action="diary-book-delete-current">Apagar caderno</button>
       ` : ''}
     </section>
   `;
@@ -714,6 +755,7 @@ function syncCurrentDocFromDom(silent = true) {
   const bodyEl = document.getElementById('doc-body');
   if (!titleEl && !bodyEl) return false;
 
+  const before = [entry.title || '', entry.contentHtml ?? plainTextToHtml(entry.content || '')].join('\n');
   if (bodyEl) {
     // Sincroniza atributo checked dos checkboxes antes de serializar innerHTML
     bodyEl.querySelectorAll('input[type="checkbox"]').forEach(chk => {
@@ -724,13 +766,13 @@ function syncCurrentDocFromDom(silent = true) {
     entry.content = htmlToPlainText(entry.contentHtml);
   }
   const rawTitle = titleEl ? titleEl.value.trim() : (entry.title || '');
-  const autoTitle = (entry.content || '').slice(0, 46);
-  entry.title = rawTitle || autoTitle || 'Sem título';
-  entry.updatedAt = todayISO();
+  entry.title = rawTitle || autoTitleFrom(entry.contentHtml || '');
+  // Só abrir para ler não mexe na data da página.
+  if ([entry.title, entry.contentHtml || ''].join('\n') !== before) entry.updatedAt = todayISO();
   saveState({ notify: false });
   const st = document.getElementById('doc-save-state');
   if (st) st.textContent = 'Salvo';
-  if (!silent) toast('Página salva!', 'emerald');
+  if (!silent) toast('Página salva', 'emerald');
   return true;
 }
 
@@ -739,9 +781,20 @@ function scheduleDocAutoSave() {
   if (st) st.textContent = 'Salvando…';
   clearTimeout(autoSaveTimer);
   autoSaveTimer = setTimeout(() => {
+    autoSaveTimer = null;
     syncCurrentDocFromDom(true);
   }, 550);
 }
+
+/** Guarda na hora o que ainda esperava o salvamento automático. */
+function flushDocAutoSave() {
+  if (!autoSaveTimer) return;
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = null;
+  syncCurrentDocFromDom(true);
+}
+window.addEventListener('pagehide', flushDocAutoSave, { capture: true });
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushDocAutoSave(); }, { capture: true });
 
 async function hydrateMediaAttachments(container) {
   if (!container) return;
@@ -907,6 +960,8 @@ export function hydrateDiaryView(mainEl, render) {
     if (bodyEl && !bodyEl.dataset.bound) {
       bodyEl.dataset.bound = '1';
       bodyEl.addEventListener('input', () => scheduleDocAutoSave());
+      // Trocou de aba ou de app no meio da frase: guarda antes de a tela sumir.
+      editorPage.addEventListener('focusout', flushDocAutoSave);
       bodyEl.addEventListener('change', (e) => {
         if (e.target?.type === 'checkbox') {
           playSfx(e.target.checked ? 'task_complete' : 'toggle_off');
@@ -955,7 +1010,7 @@ function createAndOpenPage(bookId, preset = null, render = () => {}) {
   state.ui.diaryView = 'editor';
   saveState();
   render();
-  setTimeout(() => document.getElementById('doc-title')?.focus(), 40);
+  setTimeout(() => document.getElementById('doc-body')?.focus(), 40);
 }
 
 export function openDiaryFormModal(entry = null, preset = null, render = () => {}) {
@@ -974,20 +1029,20 @@ export function openDiaryFormModal(entry = null, preset = null, render = () => {
 /* ==================== ANEXAR LINKS, FOTOS, SCAN E GRAVAÇÃO DE ÁUDIO ==================== */
 function openAddLinkModal(render) {
   openModal(
-    'Adicionar Link',
+    'Adicionar link',
     `
       <div class="field">
-        <label class="label">URL</label>
+        <label class="label" for="dlk-url">Endereço</label>
         <input class="input" id="dlk-url" placeholder="https://...">
       </div>
       <div class="field mb-0">
-        <label class="label">Título (opcional)</label>
+        <label class="label">Nome (opcional)</label>
         <input class="input" id="dlk-lbl" placeholder="Nome do link">
       </div>
     `,
     `
       <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
-      <button type="button" class="btn btn-primary" id="dlk-save">Fixar</button>
+      <button type="button" class="btn btn-primary" id="dlk-save">Adicionar</button>
     `
   );
 
@@ -1008,7 +1063,7 @@ function openAddLinkModal(render) {
     playSfx('tap_primary');
     closeModal();
     render();
-    toast('Link fixado!', 'emerald');
+    toast('Link adicionado', 'emerald');
   };
 
   document.getElementById('dlk-save').onclick = save;
@@ -1024,7 +1079,7 @@ async function toggleAudioRecording(render) {
   }
 
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-    toast('Gravação indisponível — use o botão Áudio para anexar arquivo.', 'amber');
+    toast('Não dá para gravar aqui. Use o botão Áudio.', 'amber');
     return;
   }
 
@@ -1035,6 +1090,7 @@ async function toggleAudioRecording(render) {
     recordingChunks = [];
     recordingSec = 0;
     activeRecorder = recorder;
+    const entryId = state.ui.openDiaryEntryId;
 
     recorder.ondataavailable = (ev) => {
       if (ev.data && ev.data.size > 0) recordingChunks.push(ev.data);
@@ -1057,7 +1113,8 @@ async function toggleAudioRecording(render) {
         return;
       }
       syncCurrentDocFromDom(true);
-      const entry = getActiveEditorEntry();
+      // Vale a página onde a gravação começou, mesmo que ela já tenha sido fechada.
+      const entry = (state.diary || []).find((e) => e.id === entryId);
       if (!entry) return;
       const mid = uid('aud');
       const name = `Gravação (${dur || 1}s)`;
@@ -1067,7 +1124,7 @@ async function toggleAudioRecording(render) {
       saveState();
       playSfx('task_complete');
       render();
-      toast('Áudio fixado na página!', 'emerald');
+      toast('Áudio na página', 'emerald');
     };
 
     recorder.start();
@@ -1085,7 +1142,7 @@ async function toggleAudioRecording(render) {
       if (l) l.textContent = `Parar (${recordingSec}s)`;
     }, 1000);
   } catch (err) {
-    toast('Permissão de microfone negada.', 'rose');
+    toast('O microfone está bloqueado.', 'rose');
   }
 }
 
@@ -1218,7 +1275,7 @@ const CLICK_ACTIONS = {
     const draft = ensureBookDraft();
     const nameInp = document.getElementById('nb-draft-name');
     const name = (nameInp ? nameInp.value : draft.name).trim();
-    if (!name) return toast('Informe o nome do caderno.', 'amber');
+    if (!name) return toast('Dê um nome ao caderno.', 'amber');
 
     const preset = COVER_PRESETS.find(p => p.id === draft.coverBg) || COVER_PRESETS[0];
     if (draft.id) {
@@ -1262,25 +1319,23 @@ const CLICK_ACTIONS = {
     const bk = state.diaryBooks.find(b => b.id === draft.id);
     if (!bk) return;
     const fallback = state.diaryBooks.find(b => b.id !== bk.id);
-    const count = state.diary.filter(e => e.book === bk.id).length;
-
-    confirmModal(
-      `Excluir "${bk.name}"`,
-      count > 0
-        ? `As ${count} páginas serão movidas para "${fallback.name}".`
-        : `Remover o caderno "${bk.name}"?`,
-      () => {
-        state.diary.forEach(e => { if (e.book === bk.id) e.book = fallback.id; });
-        state.diaryBooks = state.diaryBooks.filter(b => b.id !== bk.id);
-        bookDraft = null;
-        state.ui.editingBookId = '';
-        state.ui.openDiaryBookId = '';
-        state.ui.diaryView = 'shelf';
-        saveState();
-        render();
-        toast(`Caderno "${bk.name}" excluído.`, 'amber');
-      }
-    );
+    const moved = state.diary.filter((e) => e.book === bk.id);
+    const idx = state.diaryBooks.indexOf(bk);
+    moved.forEach((e) => { e.book = fallback.id; });
+    state.diaryBooks.splice(idx, 1);
+    bookDraft = null;
+    state.ui.editingBookId = '';
+    state.ui.openDiaryBookId = '';
+    state.ui.diaryView = 'shelf';
+    haptic('warning');
+    saveState();
+    render();
+    toastUndo(`"${bk.name}" apagado${moved.length ? `. As páginas foram para "${fallback.name}"` : ''}`, () => {
+      state.diaryBooks.splice(Math.min(idx, state.diaryBooks.length), 0, bk);
+      moved.forEach((e) => { e.book = bk.id; });
+      saveState();
+      render();
+    });
   },
   'diary-new-page': (el, render) => {
     playSfx('tap_primary');
@@ -1302,11 +1357,13 @@ const CLICK_ACTIONS = {
   },
   'doc-back': (_, render) => {
     clearTimeout(autoSaveTimer);
+    autoSaveTimer = null;
+    const recording = isRecordingAudio();
     stopRecorderCleanup();
     syncCurrentDocFromDom(true);
     // Se a página acabou de ser criada e ficou 100% vazia, descarta sem poluir o caderno
     const entry = getActiveEditorEntry();
-    if (entry && !entry.title.replace('Sem título', '').trim() && !entry.content && !(entry.attachments || []).length && !(entry.links || []).length) {
+    if (entry && !recording && !entry.title.replace('Sem título', '').trim() && !entry.content && !(entry.attachments || []).length && !(entry.links || []).length) {
       state.diary = state.diary.filter(e => e.id !== entry.id);
       saveState({ notify: false });
     }
@@ -1323,6 +1380,9 @@ const CLICK_ACTIONS = {
   'doc-delete-current': (_, render) => {
     const entry = getActiveEditorEntry();
     if (!entry) return;
+    clearTimeout(autoSaveTimer);
+    autoSaveTimer = null;
+    syncCurrentDocFromDom(true);
     stopRecorderCleanup();
     deleteEntryWithUndo(entry.id, render, true);
   },
@@ -1373,25 +1433,41 @@ const CLICK_ACTIONS = {
       { noAutoFocus: true }
     );
   },
-  'doc-att-del': async (el, render) => {
+  'doc-att-del': (el, render) => {
     syncCurrentDocFromDom(true);
     const entry = getActiveEditorEntry();
     if (!entry) return;
     const mid = el.dataset.mid;
-    entry.attachments = (entry.attachments || []).filter(a => a.id !== mid);
-    await deleteDiaryMediaBlob(mid);
+    const idx = (entry.attachments || []).findIndex((a) => a.id === mid);
+    if (idx < 0) return;
+    const [removed] = entry.attachments.splice(idx, 1);
     saveState();
     playSfx('tap_soft');
     render();
+    // O arquivo só some de verdade depois que o desfazer passou.
+    const timer = setTimeout(() => deleteDiaryMediaBlob(mid), 6000);
+    toastUndo(removed.type === 'audio' ? 'Áudio apagado' : 'Foto apagada', () => {
+      clearTimeout(timer);
+      entry.attachments.splice(Math.min(idx, entry.attachments.length), 0, removed);
+      saveState();
+      render();
+    });
   },
   'doc-link-del': (el, render) => {
     syncCurrentDocFromDom(true);
     const entry = getActiveEditorEntry();
     if (!entry) return;
-    entry.links = (entry.links || []).filter(l => l.id !== el.dataset.lid);
+    const idx = (entry.links || []).findIndex((l) => l.id === el.dataset.lid);
+    if (idx < 0) return;
+    const [removed] = entry.links.splice(idx, 1);
     saveState();
     playSfx('tap_soft');
     render();
+    toastUndo('Link apagado', () => {
+      entry.links.splice(Math.min(idx, entry.links.length), 0, removed);
+      saveState();
+      render();
+    });
   },
   'diary-toggle-search': (_, render) => {
     state.ui.diarySearchOpen = !state.ui.diarySearchOpen;
@@ -1454,7 +1530,7 @@ export function handleDiarioChange(act, el, render) {
       saveState();
       playSfx('task_complete');
       render();
-      toast('Foto(s) fixada(s)!', 'emerald');
+      toast('Foto na página', 'emerald');
     }).catch(() => toast('Não foi possível anexar a foto.', 'rose'));
     return true;
   }
@@ -1472,7 +1548,7 @@ export function handleDiarioChange(act, el, render) {
       saveState();
       playSfx('task_complete');
       render();
-      toast('Áudio fixado!', 'emerald');
+      toast('Áudio na página', 'emerald');
     }).catch(() => toast('Não foi possível anexar o áudio.', 'rose'));
     return true;
   }
@@ -1481,6 +1557,14 @@ export function handleDiarioChange(act, el, render) {
 }
 
 export function handleDiarioInput(act, el) {
+  if (act === 'diary-find') {
+    state.ui.diaryFind = el.value;
+    document.getElementById('nb-shelf-grid')?.classList.toggle('hidden', !!el.value.trim());
+    const out = document.getElementById('diary-shelf-out');
+    if (out) out.innerHTML = renderShelfPages();
+    return true;
+  }
+
   if (act === 'diary-search') {
     state.ui.diarySearch = el.value;
     const book = getOpenBook();

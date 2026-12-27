@@ -25,8 +25,9 @@ import {
 import { calcCurrentStreak } from './dados.js';
 import { renderScale } from './bemestar.js';
 import { LEVELS, suggestNow, wellnessDay } from '../services/wellness.js';
-import { isStandaloneTaskActiveToday, isStandaloneTaskDoneToday } from '../services/standaloneTasks.js';
-import { byUrgency, dayItems, moduleItemAction, moduleItems, scoreOf, urgency } from '../services/dayPlan.js';
+import { isStandaloneTaskActiveToday, isStandaloneTaskDoneToday, taskWhen } from '../services/standaloneTasks.js';
+import { byUrgency, dayItems, minutesOf, moduleItemAction, moduleItems, scoreOf, urgency } from '../services/dayPlan.js';
+import { addDays } from '../services/lifeModel.js';
 import { habitsOn, toggleHabit } from '../services/habits.js';
 import { AREAS, areaById, areaOf, areaStats } from '../services/areas.js';
 import { dayMeals } from '../services/dietModel.js';
@@ -37,20 +38,13 @@ import { FILL_ACTIONS, renderFillCard } from './preencher.js';
 import { openSleepModal, openHojeMealsModal, openStandaloneTaskModal, openRoutineModal, openMoodModal, openQuickActionsModal } from './rotinaModais.js';
 
 /* -------------------- HELPERS: TAREFAS AVULSAS / RECORRENTES (FORA DA ROTINA) -------------------- */
-function standaloneRecurrenceLabel(task) {
-  const rec = task.recurrence || 'once';
-  if (rec === 'daily') return 'Todos os dias';
-  if (rec === 'weekdays') return (task.days && task.days.length) ? task.days.join('/') : 'Semanal';
-  if (rec === 'today') return 'Só hoje';
-  return 'Avulsa';
-}
-
 function renderStandaloneTaskRow(task, doneToday) {
-  const recLbl = standaloneRecurrenceLabel(task);
+  const label = taskWhen(task, todayISO());
   const metaParts = [
-    `<span class="primary">${esc(recLbl)}</span>`,
-    task.tag ? `<span>${esc(task.tag)}</span>` : ''
+    label ? `<span class="primary">${esc(label)}</span>` : '',
+    task.tag && task.tag !== 'Pessoal' ? `<span>${esc(task.tag)}</span>` : ''
   ].filter(Boolean).join('<span class="meta-sep">·</span>');
+  const repeats = task.recurrence === 'daily' || task.recurrence === 'weekdays';
 
   return renderSwipeRow({
     id: task.id,
@@ -68,6 +62,7 @@ function renderStandaloneTaskRow(task, doneToday) {
       attrs: { id: task.id }
     },
     leftActions: [
+      ...(doneToday || repeats ? [] : [{ label: 'Amanhã', ico: 'chevronRight', tone: 'neutral', action: 'standalone-task-later', attrs: { id: task.id } }]),
       { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'standalone-task-edit', attrs: { id: task.id } },
       { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'standalone-task-del', attrs: { id: task.id } }
     ]
@@ -298,9 +293,12 @@ function renderNowCard(today) {
     : [];
   const tasks = (state.standaloneTasks || []).filter((t) => isStandaloneTaskActiveToday(t, dayKey, today) && !isStandaloneTaskDoneToday(t, today));
   const d = new Date();
-  const list = suggestNow(state, d.getHours() * 60 + d.getMinutes(), {
+  const nowMin = d.getHours() * 60 + d.getMinutes();
+  // Com hora marcada, a tarefa só aparece perto dela.
+  const near = tasks.filter((t) => !t.time || minutesOf(t.time) <= nowMin + 45).sort((a, b) => (minutesOf(a.time) ?? 1440) - (minutesOf(b.time) ?? 1440));
+  const list = suggestNow(state, nowMin, {
     routine: open.length ? { id: rt.id, name: rt.name, next: open[0].title, left: open.length } : null,
-    tasks
+    tasks: near
   });
   if (!list.length) return '';
   const it = list[nowSkip % list.length];
@@ -308,7 +306,7 @@ function renderNowCard(today) {
     med: ['heart', 'Já tomei', `data-action="med-toggle" data-gid="${esc(it.gid)}" data-id="${esc(it.id)}"`],
     routine: ['play', 'Começar', `data-action="session-start-routine" data-id="${esc(it.id)}"`],
     meal: ['utensils', 'Já comi', `data-action="meal-toggle" data-id="${esc(it.id)}"`],
-    task: ['target', 'Só 5 min', `data-action="session-start-task-focus" data-id="${esc(it.id)}" data-title="${esc(it.title)}" data-min="5"`],
+    task: it.time ? ['clock', 'Feito', `data-action="standalone-task-toggle" data-id="${esc(it.id)}"`] : ['target', 'Só 5 min', `data-action="session-start-task-focus" data-id="${esc(it.id)}" data-title="${esc(it.title)}" data-min="5"`],
     water: ['droplet', 'Bebi', 'data-action="water-quick-inc"']
   }[it.kind];
   return `
@@ -637,15 +635,17 @@ const projectDoneToday = (today) => (state.projects || []).filter((p) => p.statu
   .flatMap((p) => (p.milestones || []).flatMap((ms) => (ms.tasks || []).filter((t) => t.done && t.completedDate === today)
     .map((task) => renderProjectActionRow({ pid: p.id, mid: ms.id, projectName: p.name, task }))));
 
-/** Tarefas que não são de hoje (outro dia da semana, ou "só hoje" que passou): para achar, editar e apagar. */
+/** Tarefas que não são de hoje (outro dia, ou com dia que passou há mais de uma semana): para achar, editar e apagar. */
 function renderOtherTasks(today) {
-  const list = (state.standaloneTasks || []).filter((t) => !t.done && !isStandaloneTaskActiveToday(t, todayDayPT(), today));
+  const order = (t) => t.onlyDate || '9';
+  const list = (state.standaloneTasks || []).filter((t) => !t.done && !isStandaloneTaskActiveToday(t, todayDayPT(), today))
+    .sort((a, b) => order(a).localeCompare(order(b)));
   return list.length ? `
     <details class="vida-details" id="hoje-other-tasks">
       <summary><span class="small muted">Outros dias</span><span class="tiny mono muted">${list.length}</span></summary>
       <div class="list-stack">${list.map((t) => `
         <button type="button" class="diet-pick-row" data-action="standalone-task-edit" data-id="${esc(t.id)}">
-          <span class="flex-1" style="min-width:0"><strong class="small trunc-1">${esc(t.title)}</strong><span class="tiny muted">${esc(t.recurrence === 'today' ? `Era para ${t.onlyDate.split('-').reverse().slice(0, 2).join('/')}` : standaloneRecurrenceLabel(t))}</span></span>
+          <span class="flex-1" style="min-width:0"><strong class="small trunc-1">${esc(t.title)}</strong><span class="tiny muted">${esc(taskWhen(t, today))}</span></span>
           <span class="dim">${icon('edit', 15)}</span>
         </button>`).join('')}</div>
     </details>` : '';
@@ -1067,6 +1067,17 @@ const CLICK_ACTIONS = {
   'standalone-task-edit': (el, render) => {
     const task = (state.standaloneTasks || []).find(t => t.id === el.dataset.id);
     if (task) openStandaloneTaskModal(task, render);
+  },
+  'standalone-task-later': (el, render) => {
+    const task = (state.standaloneTasks || []).find((t) => t.id === el.dataset.id);
+    if (!task) return;
+    const before = { recurrence: task.recurrence, onlyDate: task.onlyDate };
+    Object.assign(task, { recurrence: 'today', onlyDate: addDays(todayISO(), 1) });
+    haptic('light');
+    playSfx('swipe');
+    saveState();
+    render();
+    toastUndo('Ficou para amanhã.', () => { Object.assign(task, before); saveState(); render(); });
   },
   'standalone-task-toggle': (el, render) => {
     const task = (state.standaloneTasks || []).find(t => t.id === el.dataset.id);

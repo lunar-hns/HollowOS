@@ -120,3 +120,11 @@ test('dívidas, agenda, desejos, ano e simulador', () => {
   assert.deepEqual(D.compound({ start: 1000, monthly: 0, rate: 10, years: 2 }), { total: 121000, put: 100000, interest: 21000 });
   assert.deepEqual(D.compound({ start: 0, monthly: 100, rate: 0, years: 1 }), { total: 120000, put: 120000, interest: 0 });
 });
+
+test('de sempre: agrupa por descrição e categoria, com o valor mais recente e sem parcelas nem futuro', () => {
+  const e = (id, date, amount, label, more = {}) => ({ id, type: 'saida', date, amount, label, category: 'Mercado', ...more });
+  const list = [e('a', '2026-05-10', 30, 'Pão'), e('b', '2026-05-12', 80, 'Feira'), e('c', '2026-05-02', 70, 'feira '), e('d', '2026-01-01', 5, 'Velho'), e('f', '2026-06-01', 9, 'Futuro'), e('g', '2026-05-11', 9, 'TV', { parc: { g: 'x', n: 1, of: 3 } })];
+  assert.deepEqual(D.usualEntries(list, 'saida', '2026-05-15').map((x) => x.id), ['b', 'a']);
+  assert.deepEqual(D.usualEntries(undefined, 'saida', '2026-05-15'), []);
+  assert.equal(D.lastPay([e('a', '2026-05-10', 1, ''), e('b', '2026-05-10', 1, '', { pay: 'Pix' })]), 'Pix');
+});

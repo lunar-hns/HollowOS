@@ -312,9 +312,12 @@ export function swapIdeas(state, day, slotKey, { max = 4, turn = 0 } = {}) {
   return [...near.slice(from), ...near.slice(0, from)].slice(0, max);
 }
 
+/** Texto para busca: sem acento e sem maiúscula ("pao" acha "Pão"). */
+export const plain = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
 /** Busca e filtro do catálogo + pratos do usuário. */
 export function searchDishes(state, { category = '', query = '', tag = '', source = 'all' } = {}) {
-  const q = String(query || '').trim().toLowerCase();
+  const q = plain(query).trim();
   const pool = [
     ...(source === 'catalog' ? [] : userDishes(state)),
     ...(source === 'mine' ? [] : DISH_CATALOG)
@@ -323,7 +326,7 @@ export function searchDishes(state, { category = '', query = '', tag = '', sourc
     if (category && d.category !== category) return false;
     if (tag && !dishTags(d).includes(tag)) return false;
     if (!q) return true;
-    const hay = `${d.name} ${(d.ingredients || []).map((i) => resolveIngredient(i)?.name || '').join(' ')}`.toLowerCase();
+    const hay = plain(`${d.name} ${(d.ingredients || []).map((i) => resolveIngredient(i)?.name || '').join(' ')}`);
     return hay.includes(q);
   });
 }

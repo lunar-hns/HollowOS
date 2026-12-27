@@ -109,3 +109,29 @@ test('compras: ingrediente escrito à mão segue porções e pessoas e soma repe
   assert.deepEqual(list(['Seg'], 1), { Louro: 'a gosto', Zimbro: '2 colher + 30 g' });
   assert.deepEqual(list(['Seg', 'Ter'], 2), { Louro: 'a gosto', Zimbro: '6 colher + 60 g' });
 });
+
+test('compras: arroz e feijão entram crus, unidade inteira, quilo com vírgula e gelados no fim', () => {
+  const plan = { Seg: { slots: { a: { dishId: 'x', portion: 1 } } } };
+  const state = { diet: { portionScale: 1, meals: [{ id: 'a', slotKey: 'a' }], plan, combos: [{ id: 'x', name: 'x', category: 'prato', servings: 1,
+    ingredients: [{ foodId: 'arroz', amount: 1000 }, { foodId: 'frango_peito', amount: 1960 }, { foodId: 'limao', amount: 0.5 }] }] } };
+  const groups = M.shoppingFromPlan(state, ['Seg'], 1);
+  assert.deepEqual(groups.flatMap((g) => g.items.map((i) => [i.name, i.label])), [['Arroz branco', '400 g'], ['Limão', '1 un'], ['Peito de frango', '1,96 kg']]);
+});
+
+test('compras: item riscado vale por 6 dias e marca antiga sem data não prende a lista', () => {
+  assert.equal(M.isBought('2026-01-05', '2026-01-04'), true);
+  assert.equal(M.isBought('2026-01-04', '2026-01-04'), false);
+  assert.equal(M.isBought(true, '2026-01-04'), false);
+});
+
+test('troca rápida: mesma categoria, sem repetir prato do dia nem álcool; busca sem acento', () => {
+  const plan = { Seg: { slots: { almoco: { dishId: 'p_moqueca', portion: 1 }, jantar: { dishId: 'p_strogonoff', portion: 1 } } } };
+  const state = { diet: { combos: [], meals: [{ id: 'a', slotKey: 'almoco' }, { id: 'b', slotKey: 'jantar' }], plan } };
+  for (const turn of [0, 1, 17]) {
+    const list = M.swapIdeas(state, 'Seg', 'almoco', { turn });
+    assert.equal(list.length, 4);
+    assert.ok(list.every((d) => d.category === 'prato' && !['p_moqueca', 'p_strogonoff'].includes(d.id)));
+  }
+  assert.deepEqual(M.swapIdeas(state, 'Ter', 'almoco'), []);
+  assert.ok(M.searchDishes(state, { query: 'pao frances' }).some((d) => /Pão francês/.test(d.name)));
+});

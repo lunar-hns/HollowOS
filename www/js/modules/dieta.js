@@ -16,22 +16,15 @@ import { openModal, closeModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { reflectSyncToTasks } from '../services/sync.js';
 import { playSfx } from '../services/sound.js';
-import { RECIPE_POOL } from '../services/recipePool.js';
 import { haptic } from '../services/permissions.js';
 import { renderSwipeRow } from '../services/swipe.js';
+import { addDays } from '../services/lifeModel.js';
 import { renderBodyStreakWidget } from './dados.js';
 import {
-  renderDietHeader, renderDietToday, renderDietWeek, renderDietCatalog, setSlot,
+  renderDietHeader, renderDietToday, renderDietWeek, renderDietCatalog,
   handleDietPlannerClick, handleDietPlannerInput, handleDietPlannerChange, CLICK_FALLBACK
 } from './dietaPlanner.js';
-import { findDish, dayMeals, dishNutrition, normalizeUserDish, shoppingFromPlan, WEEK_DAYS } from '../services/dietModel.js';
-
-const MEAL_SLOTS = [
-  { key: 'cafe', label: 'Café', fullLabel: 'Café da Manhã', category: 'cafe' },
-  { key: 'almoco', label: 'Almoço', fullLabel: 'Almoço', category: 'principal' },
-  { key: 'lanche', label: 'Lanche', fullLabel: 'Lanche', category: 'lanche' },
-  { key: 'jantar', label: 'Jantar', fullLabel: 'Jantar', category: 'principal' }
-];
+import { findDish, dayMeals, dishNutrition, normalizeUserDish, shoppingFromPlan, isBought, plain, BOUGHT_DAYS, WEEK_DAYS } from '../services/dietModel.js';
 
 /* ==================== CALCULADORA DE MACROS & CATÁLOGO DE ALIMENTOS (BASE TACO) ==================== */
 export const FOOD_CATALOG = [
@@ -193,14 +186,6 @@ function sumNutrition(list) {
 }
 
 /* ==================== CORREDORES DE SUPERMERCADO & QUANTIDADES ==================== */
-function formatQty(qty, unit) {
-  const n = Math.round(qty * 10) / 10;
-  const u = String(unit || '').trim().toLowerCase();
-  if (u === 'g' && n >= 1000) return `${(n / 1000).toFixed(2).replace(/\.00$/, '').replace('.', ',')} kg`;
-  if (u === 'ml' && n >= 1000) return `${(n / 1000).toFixed(2).replace(/\.00$/, '').replace('.', ',')} L`;
-  return `${String(n).replace('.', ',')} ${unit || 'un'}`;
-}
-
 export function calcShoppingForRange(range = 'week') {
   const todayIdx = Math.max(0, WEEK_DAYS.indexOf(todayDayPT()));
   const daysList = range === '3days' ? [0, 1, 2].map((i) => WEEK_DAYS[(todayIdx + i) % 7]) : WEEK_DAYS;
@@ -211,28 +196,12 @@ export function calcShoppingForRange(range = 'week') {
     byAisle[g.aisle] = g.items.map((it) => ({ key: `${it.foodId || it.name}`.toLowerCase(), name: it.name, label: it.label }));
   });
   const plannedMealsCount = daysList.reduce((n, d) => n + dayMeals(state, d).filter((m) => m.dish).length, 0);
-  return { daysList, plannedMealsCount, people, byAisle, batchItems: [] };
+  return { daysList, plannedMealsCount, people, byAisle };
 }
 
 function getComboForTodaySlot(slotKey) {
   const entry = state.diet.plan?.[todayDayPT()]?.slots?.[slotKey];
   return entry?.dishId ? findDish(state, entry.dishId) : null;
-}
-
-function getLatestBio() {
-  const list = state.diet.bioimpedance || [];
-  return list.length ? list[0] : null;
-}
-
-function estimateTargetsFromBio(bio, goal = 'manter') {
-  const w = Number(bio?.weightKg) || 75;
-  const bmr = Number(bio?.bmr) || Math.round(w * 23);
-  const tdee = Math.round(bmr * 1.45);
-  let kcal = tdee;
-  if (goal === 'secar') kcal = Math.max(1400, tdee - 400);
-  else if (goal === 'ganhar') kcal = tdee + 300;
-  const proteinG = Math.round(w * (goal === 'ganhar' ? 2.0 : 1.8));
-  return { kcal, proteinG };
 }
 
 /* ==================== SUB-ABA: CONTEÚDOS / REFERÊNCIAS (DIETA) ==================== */
@@ -297,62 +266,59 @@ function openDietLinkModal(item, render) {
   };
 }
 
-/* ==================== SUB-ABA 5: COMPRAS (ESTILO APPLE REMINDERS) ==================== */
-function renderPrepSubTab(subNav) {
+/* ==================== COMPRAS ==================== */
+const bought = (key) => isBought(state.diet.shoppingAutoDone[key], addDays(todayISO(), -BOUGHT_DAYS));
+
+const shopRow = (name, label, done, attrs) => `
+  <button type="button" class="shop-rem-row ${done ? 'is-done' : ''}" ${attrs} aria-pressed="${done}">
+    <span class="chk ${done ? 'on' : ''}" aria-hidden="true">${done ? '✓' : ''}</span>
+    <span class="list-row-title flex-1" style="text-align:left">${esc(name)}</span>
+    ${label ? `<span class="tiny mono primary">${esc(label)}</span>` : ''}
+  </button>`;
+
+function renderPrepSubTab() {
   const range = state.ui.shopRange === '3days' ? '3days' : 'week';
   const calc = calcShoppingForRange(range);
-  const aisleNames = Object.keys(calc.byAisle).filter(a => calc.byAisle[a].length > 0);
+  const manual = state.diet.shoppingManual;
+  const groups = Object.entries(calc.byAisle).filter(([, items]) => items.length);
+  const all = [...groups.flatMap(([, items]) => items.map((it) => bought(it.key))), ...manual.map((x) => !!x.done)];
+  const got = all.filter(Boolean).length;
+  const head = (title, done, total) => `
+    <div class="notes-group-head">
+      <span class="${done === total ? 'dim' : 'primary'}">${esc(title)}</span>
+      <span class="dim">${done === total ? '✓' : done ? `${done}/${total}` : total}</span>
+    </div>`;
 
   return `
     <section class="panel page-diet-panel">
       ${renderDietHeader('prep', { pencil: false })}
-      <div class="between mb-3" style="gap:8px">
-        <span class="tiny muted">${calc.plannedMealsCount} refeições planejadas${calc.people > 1 ? ` · ${calc.people} pessoas` : ''}</span>
-        <div class="row" style="gap:4px">
-          <button type="button" class="btn btn-xs ${range === '3days' ? 'btn-cyan' : 'btn-ghost'}" data-action="shop-range" data-range="3days">3 dias</button>
-          <button type="button" class="btn btn-xs ${range === 'week' ? 'btn-cyan' : 'btn-ghost'}" data-action="shop-range" data-range="week">Semana</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="shop-copy-whatsapp">Copiar</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="shop-reset-checks">Limpar</button>
+      <div class="shop-bar mb-3">
+        <div class="seg-control flex-1" role="group" aria-label="Período">
+          ${[['3days', '3 dias'], ['week', 'Semana']].map(([id, label]) => `<button type="button" class="seg-option ${range === id ? 'active' : ''}" data-action="shop-range" data-range="${id}" aria-pressed="${range === id}">${label}</button>`).join('')}
         </div>
+        ${all.length ? `<button type="button" class="btn btn-icon" data-action="shop-copy-whatsapp" aria-label="Copiar lista" title="Copiar lista">${icon('copy', 16)}</button>` : ''}
+        ${got ? `<button type="button" class="btn btn-icon" data-action="shop-reset-checks" aria-label="Recomeçar a lista" title="Recomeçar a lista">${icon('refresh', 16)}</button>` : ''}
       </div>
+      ${all.length ? `
+        <div class="shop-progress mb-3">
+          <div class="prog"><i style="width:${Math.round((got / all.length) * 100)}%"></i></div>
+          <span class="tiny muted">${got === all.length ? 'Tudo no carrinho' : `<b class="mono">${got}/${all.length}</b> no carrinho`}${calc.people > 1 ? ` · ${calc.people} pessoas` : ''}</span>
+        </div>` : ''}
 
-      ${aisleNames.length ? `
-        <div class="col" style="gap:14px">
-          ${aisleNames.map(aisle => `
-            <div>
-              <div class="notes-group-head">
-                <span class="primary">${esc(aisle)}</span>
-                <span class="dim">${calc.byAisle[aisle].length}</span>
-              </div>
-              <div class="list-stack">
-                ${calc.byAisle[aisle].map(item => {
-                  const done = !!state.diet.shoppingAutoDone[item.key];
-                  return `
-                    <button type="button" class="shop-rem-row ${done ? 'is-done' : ''}" data-action="shop-auto-toggle" data-name="${esc(item.key)}" aria-pressed="${done}">
-                      <span class="chk ${done ? 'on' : ''}" aria-hidden="true">${done ? '✓' : ''}</span>
-                      <span class="list-row-title flex-1" style="text-align:left">${esc(item.name)}</span>
-                      <span class="tiny mono primary">${esc(item.label || formatQty(item.qty, item.unit))}</span>
-                    </button>
-                  `;
-                }).join('')}
-              </div>
-            </div>
-          `).join('')}
-        </div>
-      ` : `
-        <div class="empty-state-box">
-          <div class="empty-state-title">Lista vazia</div>
-        </div>
-      `}
-
-      ${state.diet.shoppingManual.length ? `
-        <div class="mt-4">
-          <div class="notes-group-head">
-            <span>Extras</span>
-            <span class="dim">${state.diet.shoppingManual.length}</span>
-          </div>
+      <div class="col" style="gap:14px">
+        ${groups.map(([aisle, items]) => `
+          <div>
+            ${head(aisle, items.filter((it) => bought(it.key)).length, items.length)}
+            <div class="list-stack">${items.map((it) => shopRow(it.name, it.label, bought(it.key), `data-action="shop-auto-toggle" data-name="${esc(it.key)}"`)).join('')}</div>
+          </div>`).join('') || `
+          <div class="empty-state-box">
+            <div class="empty-state-title">Nenhum prato na semana</div>
+            <button type="button" class="btn btn-sm btn-primary mt-2" data-action="diet-autofill-open">Montar a semana</button>
+          </div>`}
+        <div>
+          ${manual.length ? head('Extras', manual.filter((x) => x.done).length, manual.length) : ''}
           <div class="list-stack">
-            ${state.diet.shoppingManual.map(item => renderSwipeRow({
+            ${manual.map(item => renderSwipeRow({
               id: item.id,
               cls: item.done ? 'is-done' : '',
               surfaceAttrs: `data-action="shop-man-toggle" data-id="${esc(item.id)}" role="button" tabindex="0"`,
@@ -361,31 +327,10 @@ function renderPrepSubTab(subNav) {
               rightSwipe: { label: item.done ? 'Desfazer' : 'Feito', ico: 'check', tone: 'accent', action: 'shop-man-toggle', attrs: { id: item.id } },
               leftActions: [{ label: 'Apagar', ico: 'trash', tone: 'danger', action: 'shop-man-del', attrs: { id: item.id } }]
             })).join('')}
+            <button type="button" class="shop-rem-row shop-add-row" data-action="shop-add">${icon('plus', 16)}<span class="flex-1" style="text-align:left">Outro item</span></button>
           </div>
         </div>
-      ` : ''}
-
-      ${calc.batchItems.length ? `
-        <details class="mt-4">
-          <summary class="notes-group-head" style="cursor:pointer;list-style:none">
-            <span>Adiantar na Cozinha (${calc.batchItems.length})</span>
-            <span class="dim">Abrir ▼</span>
-          </summary>
-          <div class="list-stack mt-2">
-            ${calc.batchItems.map(item => {
-              const pKey = `prep__${item.key}`;
-              const done = !!state.diet.shoppingAutoDone[pKey];
-              return `
-                <button type="button" class="shop-rem-row ${done ? 'is-done' : ''}" data-action="shop-auto-toggle" data-name="${esc(pKey)}" aria-pressed="${done}">
-                  <span class="chk ${done ? 'on' : ''}" aria-hidden="true">${done ? '✓' : ''}</span>
-                  <span class="list-row-title flex-1" style="text-align:left">${esc(item.name)}</span>
-                  <span class="tiny mono primary">${esc(item.label || formatQty(item.qty, item.unit))}</span>
-                </button>
-              `;
-            }).join('')}
-          </div>
-        </details>
-      ` : ''}
+      </div>
     </section>
   `;
 }
@@ -394,7 +339,7 @@ export function renderDieta() {
   const sub = state.subTabs.diet || 'today';
   if (sub === 'cardapio' || sub === 'recipes') return renderDietCatalog();
   if (sub === 'plan' || sub === 'week') return renderDietWeek();
-  if (sub === 'prep') return renderPrepSubTab('');
+  if (sub === 'prep') return renderPrepSubTab();
   if (sub === 'conteudos') return renderDietContentsSubTab();
   return renderDietToday({ loggedNutrition: loggedMealNutrition }) + renderBodyStreakWidget('diet');
 }
@@ -407,116 +352,30 @@ function loggedMealNutrition(meal) {
 
 CLICK_FALLBACK.freeMeal = (meal, render) => openMealFoodBuilderModal(meal, render);
 
-/* ==================== MODAIS: GERADOR DE PLANO, BIO, COMBO, REFEIÇÃO ==================== */
-function applyGeneratedCombosAndFillWeek(combos, render) {
-  const addedIds = { cafe: [], principal: [], lanche: [] };
-  combos.forEach(item => {
-    const cat = ['cafe', 'principal', 'lanche'].includes(item.category) ? item.category : 'principal';
-    const id = uid('cb');
-    state.diet.combos.push({
-      id,
-      name: item.name || 'Refeição',
-      category: cat,
-      kcal: Number(item.kcal) || 0,
-      proteinG: Number(item.proteinG) || 0,
-      prepNote: item.prepNote || '',
-      steps: Array.isArray(item.steps) ? item.steps : [],
-      timers: Array.isArray(item.timers) ? item.timers : [],
-      ingredients: Array.isArray(item.ingredients) ? item.ingredients : []
-    });
-    addedIds[cat].push(id);
-  });
-
-  WEEK_DAYS.forEach((day, idx) => {
-    const at = (list, i) => (list.length ? list[i % list.length] : '');
-    [['cafe', at(addedIds.cafe, idx)], ['almoco', at(addedIds.principal, idx)], ['lanche', at(addedIds.lanche, idx)], ['jantar', at(addedIds.principal, idx + 1)]]
-      .forEach(([slot, id]) => { if (id) setSlot(day, slot, { dishId: id, portion: 1 }); });
-  });
-
-  saveState();
-  playSfx('complete');
-  closeModal();
-  render();
-}
-
-function openDietGeneratorModal(render) {
-  const latestBio = getLatestBio();
-  const est = estimateTargetsFromBio(latestBio, 'manter');
-  const bioSummary = latestBio
-    ? `Peso ${latestBio.weightKg}kg, altura ${latestBio.heightCm || '?'}cm, gordura ${latestBio.bodyFatPct || '?'}%, músculo ${latestBio.muscleKg || '?'}kg, TMB ${latestBio.bmr || '?'}kcal.`
-    : '';
-
-  openModal(
-    'Gerar plano da semana',
-    `
-      <div class="col">
-        ${latestBio
-          ? `<div class="card" style="border-color:var(--primary-line);background:var(--primary-soft)"><div class="tiny bold primary">Bioimpedância carregada</div><div class="tiny muted">${esc(bioSummary)}</div></div>`
-          : ''
-        }
-                  <div class="field mb-0"><label class="label">Objetivo</label><select class="select" id="dg-goal"><option value="secar">Perder Gordura</option><option value="manter" selected>Manter & Saúde</option><option value="ganhar">Ganhar Massa</option></select></div>
-        <div class="grid-2">
-          <div class="field mb-0"><label class="label">Meta kcal/dia</label><input class="input" type="number" id="dg-kcal" value="${est.kcal}"></div>
-          <div class="field mb-0"><label class="label">Meta Proteína g/dia</label><input class="input" type="number" id="dg-prot" value="${est.proteinG}"></div>
-        </div>
-        <div class="field mb-0"><label class="label">Restrições</label><input class="input" id="dg-rest" placeholder="Ex: sem lactose, sem peixe"></div>
-        <div class="col mt-1" style="gap:6px">
-          <button type="button" class="btn btn-primary" id="dg-run-offline">Gerar plano</button>
-        </div>
-      </div>
-    `,
-    `<button type="button" class="btn btn-ghost" data-action="close-modal">Fechar</button>`
-  );
-
-  const goalSel = document.getElementById('dg-goal');
-  goalSel.onchange = () => {
-    const next = estimateTargetsFromBio(latestBio, goalSel.value);
-    document.getElementById('dg-kcal').value = next.kcal;
-    document.getElementById('dg-prot').value = next.proteinG;
-  };
-
-  document.getElementById('dg-run-offline').onclick = () => {
-    const goal = goalSel.value;
-    const rest = document.getElementById('dg-rest').value.toLowerCase();
-    const excl = rest.split(/[,;]+/).map(s => s.replace(/sem|não gosto de|nao gosto de/gi, '').trim()).filter(w => w.length > 2);
-    const eligible = RECIPE_POOL.filter(r => !excl.some(w => `${r.name} ${(r.ingredients || []).map(i => i.name).join(' ')}`.toLowerCase().includes(w)));
-    const sortByGoal = (arr) => [...arr].sort((a, b) => goal === 'secar' ? (a.kcal - b.kcal) : (b.proteinG - a.proteinG));
-    const picked = [
-      ...sortByGoal(eligible.filter(r => r.category === 'cafe')).slice(0, 2),
-      ...sortByGoal(eligible.filter(r => r.category === 'principal')).slice(0, 3),
-      ...sortByGoal(eligible.filter(r => r.category === 'lanche')).slice(0, 2)
-    ];
-    if (!picked.length) return toast('Nenhuma receita compatível.', 'amber');
-    state.diet.targets = {
-      ...state.diet.targets,
-      kcal: Number(document.getElementById('dg-kcal').value) || 2100,
-      proteinG: Number(document.getElementById('dg-prot').value) || 140
-    };
-    applyGeneratedCombosAndFillWeek(picked, render);
-    toast(`Dieta gerada com ${picked.length} opções!`, 'emerald');
-  };
-}
-
+/* ==================== JANELA DA REFEIÇÃO ==================== */
 function openMealModal(meal, render) {
   openModal(
     meal ? 'Editar Refeição' : 'Nova Refeição',
     `
       <div class="grid-2">
-        <div class="field"><label class="label">Nome</label><input class="input" id="fml-n" value="${esc(meal ? meal.name : '')}"></div>
-        <div class="field"><label class="label">Horário</label><input class="input" id="fml-h" value="${esc(meal ? meal.time : '12:00')}"></div>
+        <div class="field mb-0"><label class="label" for="fml-n">Nome</label><input class="input" id="fml-n" value="${esc(meal ? meal.name : '')}" placeholder="Ex.: Ceia"></div>
+        <div class="field mb-0"><label class="label" for="fml-h">Horário</label><input class="input" id="fml-h" type="time" value="${esc(meal ? String(meal.time || '').padStart(5, '0') : nowHHMM())}"></div>
       </div>
-      <div class="field"><label class="label">Vínculo com a Semana</label><select class="select" id="fml-slot"><option value="">— Sem vínculo —</option>${MEAL_SLOTS.map(s => `<option value="${s.key}" ${meal?.slotKey === s.key ? 'selected' : ''}>${s.fullLabel}</option>`).join('')}</select></div>
-      <div class="field mb-0"><label class="label">Descrição quando Livre</label><textarea class="textarea" id="fml-d">${esc(meal ? meal.customDesc : '')}</textarea></div>
     `,
     `<button type="button" class="btn btn-primary" id="fml-save">Salvar</button>`
   );
 
   document.getElementById('fml-save').onclick = () => {
     const name = document.getElementById('fml-n').value.trim();
-    if (!name) return;
-    const payload = { name, time: document.getElementById('fml-h').value.trim(), slotKey: document.getElementById('fml-slot').value, customDesc: document.getElementById('fml-d').value.trim() };
-    if (meal) Object.assign(meal, payload);
-    else state.diet.meals.push({ id: uid('ml'), ...payload, done: false, doneAt: null });
+    if (!name) return toast('Dê um nome à refeição.', 'amber');
+    const payload = { name, time: document.getElementById('fml-h').value };
+    if (meal) Object.assign(meal, payload, { slotKey: meal.slotKey || meal.id });
+    else {
+      // Cada refeição tem o próprio lugar na semana: duas extras não dividem o mesmo prato.
+      const id = uid('ml');
+      state.diet.meals.push({ id, slotKey: id, customDesc: '', ...payload, done: false, doneAt: null });
+    }
+    state.diet.meals.sort((a, b) => String(a.time || '99').padStart(5, '0').localeCompare(String(b.time || '99').padStart(5, '0')));
     saveState();
     closeModal();
     render();
@@ -524,9 +383,8 @@ function openMealModal(meal, render) {
 }
 
 /* ==================== MONTADOR DE REFEIÇÃO POR ALIMENTO (COM IMPACTO AO VIVO NAS METAS) ==================== */
-export function openMealFoodBuilderModal(meal, render = () => {}, { isQuick = false } = {}) {
+function openMealFoodBuilderModal(meal, render) {
   const today = todayISO();
-  const todayDay = todayDayPT();
   const targets = state.diet.targets || { kcal: 2100, proteinG: 140, carbsG: 220, fatG: 65 };
   const plannedCombo = meal?.slotKey ? getComboForTodaySlot(meal.slotKey) : null;
 
@@ -538,7 +396,7 @@ export function openMealFoodBuilderModal(meal, render = () => {}, { isQuick = fa
   let draftFoods = [];
   if (meal && getMealTodayFoods(meal).length) {
     draftFoods = structuredClone(meal.todayFoods);
-  } else if (!isQuick && plannedCombo?.ingredients?.length) {
+  } else if (plannedCombo?.ingredients?.length) {
     draftFoods = plannedCombo.ingredients.map(ing => {
       const catMatch = FOOD_CATALOG.find(f => ing.name.toLowerCase().includes(f.name.split(' ')[0].toLowerCase()));
       return {
@@ -552,10 +410,8 @@ export function openMealFoodBuilderModal(meal, render = () => {}, { isQuick = fa
     });
   }
 
-  let builderTab = 'foods'; // 'foods' | 'dishes'
   let catFilter = 'Todos';
   let searchQ = '';
-  let quickTargetMealId = meal?.id || '__new__';
 
   const FOOD_CATS = ['Todos', 'Proteínas', 'Carbos', 'Frutas/Veg', 'Laticínios'];
 
@@ -586,7 +442,7 @@ export function openMealFoodBuilderModal(meal, render = () => {}, { isQuick = fa
     return `
       <div class="meal-builder-impact">
         <div class="between mb-1">
-          <span class="tiny mono bold primary">IMPACTO DESTA REFEIÇÃO NAS METAS</span>
+          <span class="tiny mono bold primary">NAS METAS DE HOJE</span>
           <strong class="mono primary" style="font-size:13px">+${mealNut.kcal} kcal</strong>
         </div>
         ${barRow('KCAL', baseNut.kcal, mealNut.kcal, targets.kcal, '')}
@@ -606,32 +462,13 @@ export function openMealFoodBuilderModal(meal, render = () => {}, { isQuick = fa
 
     const filteredCatalog = FOOD_CATALOG.filter(f =>
       (catFilter === 'Todos' || f.cat === catFilter) &&
-      (!searchQ || f.name.toLowerCase().includes(searchQ.toLowerCase()))
+      (!searchQ || plain(f.name).includes(plain(searchQ).trim()))
     );
-
-    const slotInfo = meal?.slotKey ? MEAL_SLOTS.find(s => s.key === meal.slotKey) : null;
-    const matchingCombos = slotInfo ? state.diet.combos.filter(c => c.category === slotInfo.category) : state.diet.combos;
-    const dishOptions = matchingCombos.length ? matchingCombos : state.diet.combos;
 
     body.innerHTML = `
       <div class="col" style="gap:10px">
-        ${isQuick ? `
-          <div class="field mb-0">
-            <label class="label">Salvar em qual refeição?</label>
-            <select class="select" id="mb-target-meal">
-              <option value="__new__" ${quickTargetMealId === '__new__' ? 'selected' : ''}>+ Registro rápido (Lanche / Extra de hoje)</option>
-              ${state.diet.meals.map(m => `<option value="${esc(m.id)}" ${quickTargetMealId === m.id ? 'selected' : ''}>${esc(m.name)} (${esc(m.time)})</option>`).join('')}
-            </select>
-          </div>
-        ` : `
-          <div class="seg-control">
-            <button type="button" class="seg-option ${builderTab === 'foods' ? 'active' : ''}" data-mb-tab="foods">Montar Alimentos</button>
-            <button type="button" class="seg-option ${builderTab === 'dishes' ? 'active' : ''}" data-mb-tab="dishes">Pratos Salvos</button>
-          </div>
-        `}
-
-        ${builderTab === 'foods' ? `
-          <div id="mb-impact-slot">${renderImpactHtml()}</div>
+          <button type="button" class="btn btn-sm btn-ghost" id="mb-pick-dish">${icon('utensils', 14)} Escolher um prato</button>
+          ${draftFoods.length ? renderImpactHtml() : ''}
 
           <!-- ALIMENTOS SELECIONADOS -->
           <div class="col" style="gap:5px">
@@ -651,11 +488,11 @@ export function openMealFoodBuilderModal(meal, render = () => {}, { isQuick = fa
                     <button type="button" class="btn btn-xs btn-ghost" data-mb-qty="${idx}" data-dir="-1">−</button>
                     <span class="tiny mono bold" style="min-width:46px;text-align:center">${item.qty}${esc(item.unit)}</span>
                     <button type="button" class="btn btn-xs btn-ghost" data-mb-qty="${idx}" data-dir="1">+</button>
-                    <button type="button" class="btn btn-icon danger" style="width:28px;height:28px;min-width:28px;min-height:28px" data-mb-rem="${idx}" aria-label="Remover">✕</button>
+                    <button type="button" class="btn btn-icon danger" data-mb-rem="${idx}" aria-label="Remover">✕</button>
                   </div>
                 </div>
               `;
-            }).join('') : `<div class="tiny muted" style="padding:8px 10px;background:var(--surface-2);border-radius:var(--radius-sm)">Toque nos alimentos abaixo (ex: Ovo, Frango, Arroz) para ir somando.</div>`}
+            }).join('') : `<div class="tiny muted">Toque nos alimentos abaixo para somar.</div>`}
           </div>
 
           <!-- BUSCA & CATÁLOGO DE ALIMENTOS -->
@@ -694,44 +531,16 @@ export function openMealFoodBuilderModal(meal, render = () => {}, { isQuick = fa
                     <span class="mb-food-meta">${fd.qty}${esc(fd.unit)} · <strong class="primary">${n.kcal} kcal</strong> · ${n.proteinG}g P</span>
                   </button>
                 `;
-              }).join('') || `<p class="tiny dim">Nenhum alimento encontrado — use "+ Livre".</p>`}
+              }).join('') || `<p class="tiny dim">Nada encontrado. Use "+ Livre".</p>`}
             </div>
           </div>
-        ` : `
-          <div class="col" style="gap:6px">
-            <div class="tiny mono dim">ESCOLHER PRATO PRONTO PARA ${todayDay}</div>
-            <button type="button" class="shop-rem-row ${!plannedCombo ? 'is-selected' : ''}" data-pick-combo="">
-              <span class="list-row-title flex-1" style="text-align:left">Livre / Sem prato fixo</span>
-              ${!plannedCombo ? `<span class="tiny mono primary">Atual</span>` : ''}
-            </button>
-            ${dishOptions.map(c => {
-              const nut = estimateComboNutrition(c);
-              const active = plannedCombo?.id === c.id && !getMealTodayFoods(meal).length;
-              return `
-                <button type="button" class="shop-rem-row ${active ? 'is-selected' : ''}" data-pick-combo="${esc(c.id)}">
-                  <div class="list-row-body" style="text-align:left">
-                    <div class="list-row-title">${esc(c.name)}</div>
-                    <div class="list-row-meta"><span class="primary">${nut.kcal} kcal</span><span class="meta-sep">·</span><span>${nut.proteinG}g P</span><span class="meta-sep">·</span><span>${nut.carbsG}g C</span></div>
-                  </div>
-                  ${active ? `<span class="tiny mono primary">✓</span>` : ''}
-                </button>
-              `;
-            }).join('')}
-          </div>
-        `}
       </div>
     `;
 
     body.scrollTop = prevScroll;
 
     // Bind events inside modal
-    body.querySelectorAll('[data-mb-tab]').forEach(btn => {
-      btn.onclick = () => { builderTab = btn.dataset.mbTab; renderModalContent(); };
-    });
-    const targetSel = document.getElementById('mb-target-meal');
-    if (targetSel) {
-      targetSel.onchange = () => { quickTargetMealId = targetSel.value; };
-    }
+    document.getElementById('mb-pick-dish').onclick = () => handleDietPlannerClick('diet-slot-swap', { dataset: { day: todayDayPT(), slot: meal.slotKey } }, render);
     const clearBtn = document.getElementById('mb-clear-all');
     if (clearBtn) {
       clearBtn.onclick = () => { draftFoods = []; renderModalContent(); };
@@ -822,67 +631,31 @@ export function openMealFoodBuilderModal(meal, render = () => {}, { isQuick = fa
         renderModalContent();
       };
     });
-    body.querySelectorAll('[data-pick-combo]').forEach(btn => {
-      btn.onclick = () => {
-        if (meal) {
-          meal.todayFoods = [];
-          meal.todayFoodsDate = '';
-          if (meal.slotKey) {
-            state.diet.weekPlan[todayDay] = state.diet.weekPlan[todayDay] || { cafe: '', almoco: '', lanche: '', jantar: '' };
-            state.diet.weekPlan[todayDay][meal.slotKey] = btn.dataset.pickCombo;
-          }
-          haptic('light');
-          saveState();
-        }
-        closeModal();
-        render();
-      };
-    });
   };
 
   const commitDraft = (markDone = false) => {
-    if (isQuick && quickTargetMealId === '__new__') {
-      if (!draftFoods.length) return toast('Adicione pelo menos um alimento.', 'amber');
-      const newMeal = {
-        id: uid('ml'),
-        slotKey: '',
-        name: draftFoods.length === 1 ? draftFoods[0].name : 'Lanche Rápido',
-        time: nowHHMM(),
-        customDesc: '',
-        todayFoods: draftFoods,
-        todayFoodsDate: today,
-        done: markDone,
-        doneAt: markDone ? nowHHMM() : null
-      };
-      state.diet.meals.push(newMeal);
-    } else {
-      const target = isQuick
-        ? state.diet.meals.find(m => m.id === quickTargetMealId)
-        : meal;
-      if (!target) return;
-      target.todayFoods = draftFoods;
-      target.todayFoodsDate = draftFoods.length ? today : '';
-      if (markDone) {
-        target.done = true;
-        target.doneAt = nowHHMM();
-        reflectSyncToTasks('meal', target.id, true);
-      }
+    meal.todayFoods = draftFoods;
+    meal.todayFoodsDate = draftFoods.length ? today : '';
+    if (markDone) {
+      meal.done = true;
+      meal.doneAt = nowHHMM();
+      reflectSyncToTasks('meal', meal.id, true);
     }
     haptic(markDone ? 'success' : 'light');
     playSfx(markDone ? 'check' : 'pop');
     saveState();
     closeModal();
     render();
-    toast(markDone ? 'Refeição registrada e concluída!' : 'Alimentos salvos na refeição!', 'emerald');
+    toast(markDone ? 'Refeição registrada' : 'Alimentos salvos', 'emerald');
   };
 
   openModal(
-    isQuick ? 'Registrar Alimento Rápido' : `${meal.name} · Montar`,
+    `${meal.name} · Montar`,
     `<div id="mb-init"></div>`,
     `
-      ${!isQuick && meal ? `<button type="button" class="btn btn-xs btn-ghost" id="mb-edit-meta">Editar</button>` : ''}
+      <button type="button" class="btn btn-xs btn-ghost" id="mb-edit-meta">Editar</button>
       <button type="button" class="btn btn-sm btn-ghost" id="mb-save-only">Salvar</button>
-      <button type="button" class="btn btn-sm btn-primary" id="mb-save-done">Salvar & Concluir ✓</button>
+      <button type="button" class="btn btn-sm btn-primary" id="mb-save-done">Salvar e marcar</button>
     `,
     { noAutoFocus: true }
   );
@@ -891,29 +664,22 @@ export function openMealFoodBuilderModal(meal, render = () => {}, { isQuick = fa
 
   document.getElementById('mb-save-only').onclick = () => commitDraft(false);
   document.getElementById('mb-save-done').onclick = () => commitDraft(true);
-  const editMeta = document.getElementById('mb-edit-meta');
-  if (editMeta && meal) {
-    editMeta.onclick = () => openMealModal(meal, render);
-  }
+  document.getElementById('mb-edit-meta').onclick = () => openMealModal(meal, render);
 }
 
 /* ==================== EVENTOS ==================== */
 const CLICK_ACTIONS = {
-  'diet-quick-food-open': (_, render) => openMealFoodBuilderModal(null, render, { isQuick: true }),
   'diet-sub': (el, render) => { state.subTabs.diet = el.dataset.sub; playSfx('click'); saveState(); render(); },
-  'diet-open-generator': (_, render) => openDietGeneratorModal(render),
-  'diet-open-ideas': (_, render) => openDietGeneratorModal(render),
   'shop-range': (el, render) => { state.ui.shopRange = el.dataset.range; playSfx('click'); saveState(); render(); },
   'shop-copy-whatsapp': () => {
     const range = state.ui.shopRange === '3days' ? '3days' : 'week';
     const calc = calcShoppingForRange(range);
-    const lines = [`🛒 *Lista de Mercado (${calc.daysList.join(', ')})*`, ''];
+    const lines = [`*Lista de mercado (${calc.daysList.join(', ')})*`, ''];
     Object.entries(calc.byAisle).forEach(([aisle, items]) => {
-      if (!items.length) return;
+      const left = items.filter((it) => !bought(it.key));
+      if (!left.length) return;
       lines.push(`*${aisle}*`);
-      items.forEach(it => {
-        if (!state.diet.shoppingAutoDone[it.key]) lines.push(`- ${it.name}: ${it.label || formatQty(it.qty, it.unit)}`);
-      });
+      left.forEach((it) => lines.push(`- ${it.name}${it.label ? `: ${it.label}` : ''}`));
       lines.push('');
     });
     const extras = (state.diet.shoppingManual || []).filter(x => !x.done);
@@ -921,32 +687,44 @@ const CLICK_ACTIONS = {
       lines.push('*Extras*');
       extras.forEach(x => lines.push(`- ${x.text}`));
     }
-    safeCopy(lines.join('\n'), 'Lista de mercado copiada para colar no WhatsApp!');
+    safeCopy(lines.join('\n'), 'Lista copiada');
   },
   'shop-auto-toggle': (el, render) => {
     const key = el.dataset.name;
-    state.diet.shoppingAutoDone[key] = !state.diet.shoppingAutoDone[key];
-    playSfx(state.diet.shoppingAutoDone[key] ? 'check' : 'uncheck');
+    const next = !bought(key);
+    if (next) state.diet.shoppingAutoDone[key] = todayISO();
+    else delete state.diet.shoppingAutoDone[key];
+    haptic('light');
+    playSfx(next ? 'check' : 'uncheck');
     saveState();
     render();
   },
   'shop-reset-checks': (_, render) => {
+    const before = [state.diet.shoppingAutoDone, state.diet.shoppingManual];
     state.diet.shoppingAutoDone = {};
-    state.diet.shoppingManual.forEach(item => { item.done = false; });
+    state.diet.shoppingManual = state.diet.shoppingManual.filter((x) => !x.done); // extra comprado sai da lista
     saveState();
     render();
-    toast('Checks limpos!', 'emerald');
+    toastUndo('Lista pronta para a próxima compra', () => {
+      [state.diet.shoppingAutoDone, state.diet.shoppingManual] = before;
+      saveState();
+      render();
+    });
   },
   'shop-add': (_, render) => {
-    openModal('Item Extra', `<input class="input" id="fs-txt" placeholder="Ex: Azeite, papel toalha">`, `<button type="button" class="btn btn-primary" id="fs-save">Adicionar</button>`);
-    document.getElementById('fs-save').onclick = () => {
-      const text = document.getElementById('fs-txt').value.trim();
-      if (!text) return;
-      state.diet.shoppingManual.push({ id: uid('sm'), text, done: false });
+    openModal('Item de compra', `<input class="input" id="fs-txt" placeholder="Ex.: sabão, papel toalha" aria-label="Itens, separados por vírgula" enterkeyhint="done">`, `<button type="button" class="btn btn-primary" id="fs-save">Adicionar</button>`);
+    const save = () => {
+      // Vários de uma vez, separados por vírgula ("Azeite 1,5 L" continua um só).
+      const items = document.getElementById('fs-txt').value.split(/,\s+|,(?!\d)|\n/).map((t) => t.trim()).filter(Boolean);
+      if (!items.length) return;
+      items.forEach((text) => state.diet.shoppingManual.push({ id: uid('sm'), text, done: false }));
       saveState();
       closeModal();
       render();
+      if (state.activeTab !== '02' || state.subTabs.diet !== 'prep') toast(items.length > 1 ? `${items.length} itens na lista` : 'Na lista de compras', 'emerald');
     };
+    document.getElementById('fs-save').onclick = save;
+    document.getElementById('fs-txt').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } };
   },
   'shop-man-toggle': (el, render) => {
     const item = state.diet.shoppingManual.find(x => x.id === el.dataset.id);
@@ -968,11 +746,6 @@ const CLICK_ACTIONS = {
       saveState();
       render();
     });
-  },
-  'meal-swap-sheet': (el, render) => {
-    const meal = state.diet.meals.find(x => x.id === el.dataset.id);
-    if (!meal) return;
-    openMealFoodBuilderModal(meal, render);
   },
   'meal-toggle': (el, render) => {
     const meal = state.diet.meals.find(x => x.id === el.dataset.id);
