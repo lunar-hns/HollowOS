@@ -152,6 +152,8 @@ test('lápis da Vida: esconde e mostra seções', async () => {
 test('finanças: marcar conta como paga no mês e desfazer', async () => {
   const ctx = await browser.newContext({ viewport: { width: 412, height: 900 } });
   const { page } = await openApp(ctx, server.url);
+  // Preço mudado = conta de verdade (as de exemplo intocadas não aparecem na lista).
+  await page.evaluate(async () => { (await import('./js/state.js')).state.subs[0].price = 89.9; });
   await openVida(page, 'financas', { vidaEditMode: false });
   const id = await st(page, (s) => s.subs.find((x) => x.using).id);
   await page.click(`.din-check-btn[data-id="${id}"]`);
