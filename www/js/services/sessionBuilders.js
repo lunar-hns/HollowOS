@@ -330,6 +330,20 @@ export function routineSteps(routine, { dayKey = todayDayPT(), today = todayISO(
   return essential.length ? essential : all.slice(0, 1);
 }
 
+/** Feita = todos os passos que valem agora estão marcados (o que se vê na lista é o que conta). */
+export function routineDone(routine, opts) {
+  const steps = routineSteps(routine, opts);
+  return steps.length > 0 && steps.every((t) => t.done);
+}
+
+/** Acerta a data de conclusão pelos passos; devolve true se a rotina fechou agora. */
+export function settleRoutine(routine, today = todayISO()) {
+  const was = routine.completedDate === today;
+  const now = routineDone(routine);
+  routine.completedDate = now ? today : null;
+  return now && !was;
+}
+
 /** Verifica se algum item (workout, study, hobby:id, med:id, meal:id, maint:id) está atribuído a uma rotina hoje. */
 export function resolveItemRoutineAssignment(itemKey, dayKey = todayDayPT(), isoDate = todayISO()) {
   const routing = state.routineRouting || { rules: [], todayOverrides: { date: '', map: {} } };

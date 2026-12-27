@@ -9,8 +9,14 @@ const CLOSED = 'Não deu';
 
 /* ---------- focos do dia ---------- */
 export const focusToday = (c, today) => (c.focus?.date === today ? c.focus.items || [] : []);
-/** O que ficou aberto no último dia com focos (só para oferecer, nunca entra sozinho). */
-export const focusLeft = (c, today) => (c.focus?.date && c.focus.date < today ? (c.focus.items || []).filter((i) => !i.done) : []);
+/** O que ficou aberto no último dia com focos (só para oferecer, nunca entra sozinho). Começar o dia com um foco novo não apaga essa lista. */
+export function focusLeft(c, today) {
+  if (!c.focus?.date) return [];
+  return c.focus.date < today ? (c.focus.items || []).filter((i) => !i.done) : c.focus.left || [];
+}
+export const focusLeftDate = (c, today) => (c.focus?.date < today ? c.focus.date : c.focus?.leftDate || '');
+/** Focos de hoje com `items`; `left` é o que continua sendo oferecido do dia anterior. */
+export const focusWith = (c, today, items, left = focusLeft(c, today)) => ({ date: today, items: items.slice(0, MAX_FOCUS), left, leftDate: left.length ? focusLeftDate(c, today) : '' });
 
 /* ---------- entregas ---------- */
 export const openTasks = (c) => (c.tasks || []).filter((t) => !t.done).sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
@@ -24,6 +30,12 @@ export function jobNext(j) {
   if (!jobActive(j) || !isIso(j.nextDate) || j.nextDone) return null;
   const interview = j.stage === 'Entrevista' && (!j.nextText || /entrevista/i.test(j.nextText));
   return { date: j.nextDate, time: j.nextTime || '', interview, text: j.nextText || (interview ? 'Entrevista' : 'Próxima ação') };
+}
+/** Mudar de etapa encerra a ação que já passou: a entrevista de ontem não volta a cobrar quando vira proposta. */
+export function moveStage(j, stage, today) {
+  const n = jobNext({ ...j, nextDone: false });
+  if (!n) return { stage, nextDone: !!j.nextDone };
+  return { stage, nextText: n.interview ? n.text : j.nextText, nextDone: !!j.nextDone || n.date <= today };
 }
 export function sortJobs(jobs) {
   const key = (j) => (jobActive(j) ? `0${jobNext(j)?.date || '9'}` : '1');

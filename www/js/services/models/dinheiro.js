@@ -203,18 +203,26 @@ export function lastMonth(src, today) {
 }
 
 /* ---------- quanto dá para gastar ---------- */
-/** null = sem limite nem entrada no mês. A sobra é dividida pelos dias que faltam, contando hoje. */
+/**
+ * null = sem limite nem entrada no mês. A sobra do começo do dia é dividida pelos dias que faltam, contando hoje,
+ * e o que já foi gasto hoje sai só da parte de hoje: gastar tudo deixa zero, e `next` diz quanto cabe por dia a partir de amanhã.
+ * Dívida minha com data até o fim do mês fica separada, como as contas.
+ */
 export function freeToday(src, today) {
   const month = today.slice(0, 7);
-  const totals = flowTotals(monthFlows(src, month));
+  const flows = monthFlows(src, month);
+  const totals = flowTotals(flows);
   const budget = cents(src.budget);
   const base = budget || totals.income;
   if (!base) return null;
   const bills = billsSummary(src.subs, today).open;
   const reserve = reservePlan(src.reserve, src.subs, today).commit;
   const days = daysInMonth(month) - Number(today.slice(8)) + 1;
-  const free = base - totals.spent - bills - reserve;
-  return { base, fromBudget: !!budget, spent: totals.spent, bills, reserve, free, days, perDay: free > 0 ? Math.floor(free / days) : 0 };
+  const debts = sumOf((src.debts || []).filter((d) => d.dir !== 'receber' && isIso(d.date) && d.date.slice(0, 7) <= month), debtLeft);
+  const free = base - totals.spent - bills - debts - reserve;
+  const now = sumOf(flows.filter((f) => f.type === 'saida' && f.src === 'entry' && f.date === today && !(f.parc?.n > 1)), (f) => f.amount);
+  const perDay = free > 0 ? Math.max(0, Math.floor((free + now) / days) - now) : 0;
+  return { base, fromBudget: !!budget, spent: totals.spent, now, bills, debts, reserve, free, days, perDay, next: free > 0 && !perDay && days > 1 ? Math.floor(free / (days - 1)) : 0 };
 }
 
 /* ---------- reserva ---------- */
@@ -298,12 +306,12 @@ export function todayBills(subs, today) {
   }];
 }
 
-/** Só o que buildAgenda não traz: dívida com data, próxima parcela e conta do mês passado em aberto. */
+/** Só o que buildAgenda não traz: dívida com data, próxima parcela (a primeira é a própria compra) e conta do mês passado em aberto. */
 export function agendaExtra(src, today) {
   const debts = (src.debts || []).filter((d) => isIso(d.date) && debtLeft(d) > 0)
     .map((d) => ({ id: d.id, date: d.date, title: d.dir === 'receber' ? `Receber de ${d.name}` : `Pagar ${d.name}`, amount: debtLeft(d) / 100, remind: true }));
   const next = new Map();
-  (src.entries || []).filter((e) => e.parc && e.date >= today).forEach((e) => {
+  (src.entries || []).filter((e) => e.parc && e.date >= today && e.parc.n > 1).forEach((e) => {
     const cur = next.get(e.parc.g);
     if (!cur || e.date < cur.date) next.set(e.parc.g, e);
   });

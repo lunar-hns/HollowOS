@@ -9,7 +9,8 @@ import { haptic } from '../../services/permissions.js';
 import { playSfx } from '../../services/sound.js';
 import { modData, modView } from '../../services/registry.js';
 import { countdownLabel, daysBetween } from '../../services/lifeModel.js';
-import { MAX_FOCUS, STAGES, careerAgenda, careerStatus, careerToday, counterWeek, doneTasks, focusLeft, focusToday, jobActive, jobName, jobNext, openTasks, sortJobs, weekSummary, winsText } from '../../services/models/carreira.js';
+import { MAX_FOCUS, STAGES, careerAgenda, careerStatus, careerToday, counterWeek, doneTasks, focusLeft, focusLeftDate, focusToday, focusWith, jobActive, jobName, jobNext, moveStage, openTasks, sortJobs, weekSummary, winsText } from '../../services/models/carreira.js';
+import { openSelectSheet } from '../../ui.js';
 import { byId, field, input, num, openForm, select, val } from '../formKit.js';
 import { weekKeyFor } from '../revisao.js';
 import { renderVidaHeader } from '../vidaShell.js';
@@ -35,7 +36,7 @@ const more = (id, title, summary, body) => `
 /* ==================== HOJE ==================== */
 function renderToday(c, today) {
   const focus = focusToday(c, today);
-  const left = focus.length ? [] : focusLeft(c, today);
+  const left = focusLeft(c, today).slice(0, MAX_FOCUS - focus.length);
   return `
     <section class="card col mb-3" id="car-hoje">
       <div class="between"><span class="small bold">Focos de hoje</span>${focus.length ? `<span class="tiny mono muted">${focus.filter((f) => f.done).length}/${focus.length}</span>` : ''}</div>
@@ -49,7 +50,7 @@ function renderToday(c, today) {
           <input class="input flex-1" id="car-f" maxlength="90" placeholder="${focus.length ? 'Mais um foco' : 'O que importa hoje?'}" aria-label="Novo foco de hoje" autocomplete="off" enterkeyhint="done">
           <button type="button" class="btn car-plus" id="car-f-add" data-action="carreira-foco-add" aria-label="Adicionar foco">${icon('plus', 16)}</button>
         </div>` : ''}
-      ${left.length ? `<button type="button" class="btn btn-ghost car-wide" data-action="carreira-foco-trazer">Trazer ${left.length === 1 ? 'o que ficou' : `os ${left.length} que ficaram`} de ${fmtShortDate(c.focus.date)}</button>` : ''}
+      ${left.length ? `<button type="button" class="btn btn-ghost car-wide" data-action="carreira-foco-trazer">Trazer ${left.length === 1 ? 'o que ficou' : `os ${left.length} que ficaram`} de ${fmtShortDate(focusLeftDate(c, today))}</button>` : ''}
       ${c.counters.map((k) => {
     const n = Number(k.counts?.[today]) || 0;
     const week = counterWeek(k, thisWeek());
@@ -63,14 +64,10 @@ function renderToday(c, today) {
     </section>`;
 }
 
-function setFocus(items) {
-  data().focus = { date: todayISO(), items: items.slice(0, MAX_FOCUS) };
-}
-
 function addFocus(item, render) {
   const cur = focusToday(data(), todayISO());
   if (cur.length >= MAX_FOCUS) return toast('Já são 3 focos hoje.', 'amber');
-  setFocus([...cur, { id: uid('fo'), done: false, ...item }]);
+  data().focus = focusWith(data(), todayISO(), [...cur, { id: uid('fo'), done: false, ...item }]);
   haptic('light');
   playSfx('pop');
   saveState();
@@ -131,38 +128,49 @@ function renderJobs(c, today) {
   const active = c.jobs.filter(jobActive);
   const next = sortJobs(active).map((j) => ({ j, n: jobNext(j) })).find((x) => x.n && x.n.date >= today);
   const sum = !c.jobs.length ? 'vazio' : next ? `${esc(next.n.text)} ${countdownLabel(daysBetween(today, next.n.date))}` : `${active.length} ${active.length === 1 ? 'ativa' : 'ativas'}`;
-  return more('vagas', 'Vagas', sum, `
-    ${c.jobs.length ? `<div class="list-stack">${sortJobs(c.jobs).map((j) => {
+  const closed = c.jobs.filter((j) => !jobActive(j));
+  const row = (j) => {
     const n = jobNext(j);
     const href = safeHref(j.link);
     return `
       <article class="card">
         <div class="car-line">
-          <button type="button" class="diet-row-main" data-action="carreira-vaga" data-id="${esc(j.id)}"><span class="small bold ${jobActive(j) ? '' : 'muted'}">${esc(j.role)}</span><span class="tiny muted">${esc([j.company, j.stage].filter(Boolean).join(' · '))}</span></button>
+          <button type="button" class="diet-row-main" data-action="carreira-vaga" data-id="${esc(j.id)}"><span class="small bold ${jobActive(j) ? '' : 'muted'}">${esc(j.role)}</span><span class="tiny muted">${esc(j.company || '')}</span></button>
+          <button type="button" class="btn btn-ghost" data-action="carreira-vaga-etapa" data-id="${esc(j.id)}" aria-label="Etapa de ${esc(j.role)}: ${esc(j.stage)}. Mudar">${esc(j.stage)}</button>
           ${href ? `<a class="btn btn-ghost car-plus" href="${esc(href)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir vaga ${esc(j.role)}">${icon('external', 15)}</a>` : ''}
         </div>
         ${n ? `<div class="car-line">${chk('carreira-vaga-feito', j.id, false, `${n.text} feita`)}<span class="flex-1"><span class="small" style="display:block">${esc(n.text)}</span><span class="tiny muted">${when(n.date, today)}${n.time ? ` às ${esc(n.time)}` : ''}</span></span></div>` : ''}
+        ${j.notes && jobActive(j) ? `<div class="tiny muted car-text car-notes">${esc(j.notes)}</div>` : ''}
       </article>`;
-  }).join('')}</div>` : ''}
+  };
+  return more('vagas', 'Vagas', sum, `
+    ${active.length ? `<div class="list-stack">${sortJobs(active).map(row).join('')}</div>` : ''}
+    ${closed.length ? `<details class="vida-details" id="car-d-encerradas"><summary><span class="tiny muted">Não deram</span><span class="tiny muted car-sum">${closed.length}</span></summary><div class="list-stack">${closed.map(row).join('')}</div></details>` : ''}
     ${wideBtn('carreira-vaga', 'Vaga')}`);
 }
 
-function openJob(item, render) {
+/** `stage`: etapa já escolhida fora do formulário. Ação que já foi feita não volta escrita: o campo espera a próxima. */
+function openJob(item, render, stage = item?.stage) {
+  const fresh = !item || item.nextDone || stage !== item.stage;
   openForm({
     title: item ? 'Editar vaga' : 'Nova vaga', list: data().jobs, item, make: { nextDone: false }, render,
     body: `
       ${field('Cargo', input('car-jr', item?.role, 'maxlength="80"'))}
-      <div class="grid-2">${field('Empresa (opcional)', input('car-jc', item?.company, 'maxlength="60"'))}${field('Etapa', select('car-js', STAGES, item?.stage))}</div>
-      ${field('Próxima ação (opcional)', input('car-jn', item?.nextText, 'maxlength="60" placeholder="Ex: mandar portfólio"'))}
-      <div class="grid-2">${field('Data', input('car-jd', item?.nextDate, 'type="date"'))}${field('Hora', input('car-jh', item?.nextTime, 'type="time"'))}</div>
-      ${field('Link (opcional)', input('car-jl', item?.link, 'type="url" inputmode="url"'), true)}`,
+      <div class="grid-2 foco-two">${field('Empresa (opcional)', input('car-jc', item?.company, 'maxlength="60"'))}${field('Etapa', select('car-js', STAGES, stage))}</div>
+      ${field('Próxima ação (opcional)', input('car-jn', fresh ? '' : item.nextText, 'maxlength="60" placeholder="Ex: mandar portfólio"'))}
+      <div class="grid-2 foco-two">${field('Data', input('car-jd', fresh ? '' : item.nextDate, 'type="date"'))}${field('Hora', input('car-jh', fresh ? '' : item.nextTime, 'type="time"'))}</div>
+      ${field('Anotações (opcional)', `<textarea class="textarea car-area" id="car-jo" maxlength="1500" placeholder="Endereço, com quem falar, o que perguntar">${esc(item?.notes || '')}</textarea>`)}
+      ${field('Link (opcional)', input('car-jl', item?.link, 'inputmode="url"'), true)}`,
     read: () => {
       if (!val('car-jr')) return 'Diga o cargo.';
       if (val('car-jl') && !safeHref(val('car-jl'))) return 'Confira o link.';
-      const next = { stage: val('car-js'), nextText: val('car-jn'), nextDate: val('car-jd') };
-      // Ação nova ou remarcada volta a ficar aberta.
-      const same = item && Object.keys(next).every((k) => (item[k] || '') === next[k]);
-      return { role: val('car-jr'), title: val('car-jr'), company: val('car-jc'), link: val('car-jl'), nextTime: val('car-jh'), ...next, nextDone: same ? !!item.nextDone : false };
+      const base = { role: val('car-jr'), title: val('car-jr'), company: val('car-jc'), link: val('car-jl'), notes: val('car-jo') };
+      const next = { nextText: val('car-jn'), nextDate: val('car-jd'), nextTime: val('car-jh') };
+      if (next.nextText && !next.nextDate) return 'Escolha a data da ação.';
+      // Nada novo marcado: a etapa muda e a ação feita continua feita.
+      if (item && fresh && !next.nextDate) return { ...base, ...moveStage(item, val('car-js'), todayISO()) };
+      const same = item && !fresh && item.nextText === next.nextText && item.nextDate === next.nextDate;
+      return { ...base, ...next, nextDone: false, ...(same && item.stage !== val('car-js') ? moveStage(item, val('car-js'), todayISO()) : { stage: val('car-js') }) };
     }
   });
 }
@@ -271,7 +279,17 @@ export const carreiraModule = {
       saveState();
       render();
     },
-    'carreira-foco-trazer': (_, render) => { setFocus(focusLeft(data(), todayISO())); playSfx('pop'); saveState(); render(); },
+    'carreira-foco-trazer': (_, render) => {
+      const c = data();
+      const today = todayISO();
+      const cur = focusToday(c, today);
+      const left = focusLeft(c, today);
+      const room = MAX_FOCUS - cur.length;
+      c.focus = focusWith(c, today, [...cur, ...left.slice(0, room)], left.slice(room));
+      playSfx('pop');
+      saveState();
+      render();
+    },
     'carreira-contador': (el, render) => openCounter(find('counters', el), render),
     'carreira-contar': (el, render) => {
       const k = find('counters', el);
@@ -306,6 +324,25 @@ export const carreiraModule = {
       render();
     },
     'carreira-vaga': (el, render) => openJob(find('jobs', el), render),
+    'carreira-vaga-etapa': (el, render) => {
+      const j = find('jobs', el);
+      if (!j) return;
+      openSelectSheet({
+        title: jobName(j), selected: j.stage, items: STAGES.map((s) => ({ value: s, label: s })),
+        onSelect: (stage) => {
+          if (stage === j.stage) return;
+          // Entrevista pede data e hora: abre o formulário já na etapa certa.
+          if (stage === 'Entrevista') return openJob(j, render, stage);
+          const before = { stage: j.stage, nextDone: j.nextDone, nextText: j.nextText };
+          Object.assign(j, moveStage(j, stage, todayISO()));
+          haptic('light');
+          playSfx('pop');
+          saveState();
+          render();
+          toastUndo(`${jobName(j)}: ${stage}`, () => { Object.assign(j, before); saveState(); render(); });
+        }
+      });
+    },
     'carreira-vaga-feito': (el, render) => {
       const j = find('jobs', el);
       if (!j) return;

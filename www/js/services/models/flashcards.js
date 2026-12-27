@@ -14,8 +14,9 @@ export const newCard = (today, data) => ({ front: '', back: '', sid: '', ...data
  * Próximo estado do cartão (SM-2 simplificado). `grade`: 'errei' | 'dificil' | 'bom'.
  * Uma nota por dia vale para a agenda: repetir no mesmo dia, ou treinar antes da hora, não estica o
  * intervalo. Errar antes da hora traz o cartão para amanhã.
+ * `examDate`: prova da matéria. O cartão que só voltaria depois dela volta na véspera.
  */
-export function gradeCard(card, grade, today) {
+export function gradeCard(card, grade, today, examDate = '') {
   const ivl = Number(card.ivl) || 0;
   const ease = Number(card.ease) || 2.5;
   const tomorrow = addDays(today, 1);
@@ -30,6 +31,8 @@ export function gradeCard(card, grade, today) {
   if (grade === 'dificil') next = ivl < 1 ? 1 : Math.max(ivl + 1, Math.round(ivl * 1.2));
   else next = ivl < 1 ? 2 : Math.max(ivl + 2, Math.round(ivl * ease));
   next = Math.min(MAX_IVL, next);
+  const eve = examDate ? daysBetween(today, examDate) - 1 : 0;
+  if (eve > 0) next = Math.min(next, eve);
   return { ...card, ivl: next, ease: grade === 'dificil' ? round2(Math.max(1.3, ease - 0.15)) : ease, due: addDays(today, next), last: today };
 }
 

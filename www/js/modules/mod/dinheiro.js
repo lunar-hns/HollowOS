@@ -96,16 +96,20 @@ function renderFree(src, today) {
   const tile = (type, label, ico) => `<button type="button" class="hub-tile din-big" data-action="dinheiro-novo" data-type="${type}"><span class="hub-tile-ico">${icon(ico, 15)}</span><span class="hub-tile-title">${label}</span></button>`;
   const parts = f ? [
     `${f.fromBudget ? 'limite' : 'entrou'} ${fmtCents(f.base, true)}`,
-    f.spent && `− saiu ${fmtCents(f.spent, true)}`,
+    f.spent - (f.free > 0 ? f.now : 0) && `− saiu ${fmtCents(f.spent - (f.free > 0 ? f.now : 0), true)}`,
     f.bills && `− contas ${fmtCents(f.bills, true)}`,
-    f.reserve && `− reserva ${fmtCents(f.reserve, true)}`
+    f.debts && `− dívidas ${fmtCents(f.debts, true)}`,
+    f.reserve && `− reserva ${fmtCents(f.reserve, true)}`,
+    f.free > 0 && `÷ ${f.days} ${f.days === 1 ? 'dia' : 'dias'}`,
+    f.free > 0 && f.now && `− hoje ${fmtCents(f.now, true)}`
   ].filter(Boolean).map(tight).join(' ') : '';
   return `
     ${f ? `
       <button type="button" class="din-hero mb-3" data-action="dinheiro-limites" aria-label="Pode gastar hoje ${fmtCents(f.perDay)}. Mudar limites">
         <span class="small muted">Pode gastar hoje</span>
         <strong class="din-total mono">${fmtCents(f.perDay)}</strong>
-        <span class="tiny mono muted">${parts}${f.free > 0 ? ` ${tight(`÷ ${f.days} ${f.days === 1 ? 'dia' : 'dias'}`)}` : ''}</span>
+        <span class="tiny mono muted">${parts}</span>
+        ${f.next ? `<span class="tiny muted">Hoje já foi. De amanhã em diante, ${fmtCents(f.next)} por dia</span>` : ''}
         ${f.free < 0 ? `<span class="tiny amber">Faltam ${fmtCents(-f.free)} para fechar o mês</span>` : ''}
       </button>` : `
       <div class="din-hero mb-3">
@@ -516,7 +520,13 @@ function openBillForm(sub, render) {
       return info;
     }
   });
-  if (!sub) return;
+  if (!sub) {
+    // Dia que já passou: quase sempre já foi paga. A marca acompanha o dia até a pessoa mexer nela.
+    let touched = false;
+    byId('din-paid').onchange = () => { touched = true; };
+    byId('din-d').oninput = () => { if (!touched) byId('din-paid').checked = num('din-d') > 0 && num('din-d') < Number(today.slice(8)); };
+    return;
+  }
   // Editar e apagar têm passos próprios: preço antigo dos meses pagos e histórico de pagamentos.
   const foot = byId('vg-save').parentElement;
   foot.insertAdjacentHTML('afterbegin', '<button type="button" class="btn btn-ghost" id="vg-del">Apagar</button>');

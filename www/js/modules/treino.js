@@ -456,11 +456,14 @@ const evoRow = (s) => `
     ${loadLine(s.entries)}
   </button>`;
 
+/** O Treino é redesenhado por inteiro: sem lembrar, a Evolução fechava sozinha a cada toque. */
+let evoOpen = false;
+
 function renderEvolution() {
   const all = allSeries(state.workout);
   if (!all.length) {
     return `
-      <details class="vida-details mt-3" id="treino-evo">
+      <details class="vida-details mt-3" id="treino-evo" ${evoOpen ? 'open' : ''}>
         <summary><span class="label mb-0">Evolução</span><span class="tiny muted">sem cargas ainda</span></summary>
         <p class="small muted">Toque em +kg em um exercício para começar.</p>
       </details>`;
@@ -475,7 +478,7 @@ function renderEvolution() {
       ${v.kg ? `<span class="tiny muted">${plural(v.sets, 'série', 'séries')}</span>` : ''}
     </div>`;
   return `
-    <details class="vida-details mt-3" id="treino-evo">
+    <details class="vida-details mt-3" id="treino-evo" ${evoOpen ? 'open' : ''}>
       <summary><span class="label mb-0">Evolução</span><span class="tiny muted">${records.length ? `${plural(records.length, 'recorde', 'recordes')} em 30 dias` : plural(all.length, 'exercício', 'exercícios')}</span></summary>
       <div class="hub-grid mb-3">${box('Esta semana', now)}${box('Semana passada', prev)}</div>
       ${records.length ? `
@@ -1023,6 +1026,8 @@ function openPoolMetaEditModal(pid, render) {
 
 /* ==================== DRAG & DROP DE EXERCÍCIOS (MODO LÁPIS) ==================== */
 export function hydrateTreinoView(mainEl, render) {
+  const evo = document.getElementById('treino-evo');
+  if (evo) evo.ontoggle = () => { evoOpen = evo.open; };
   const list = mainEl?.querySelector?.('#ex-visual-list[data-edit="1"]');
   if (!list || list.dataset.dndReady) return;
   list.dataset.dndReady = '1';

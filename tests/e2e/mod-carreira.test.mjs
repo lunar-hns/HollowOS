@@ -46,6 +46,13 @@ test('carreira: focos e entrevista na tela inicial, entrega, conquista e fechame
   assert.equal((await dayItem(page, 'Entrevista: Analista, Loja')).sub, '14:00');
   await page.click('[data-action="carreira-vaga-feito"]');
   assert.equal((await dayItem(page, 'Entrevista: Analista, Loja')).done, true);
+  // Virou proposta com dois toques; depois, segunda entrevista: o formulário já abre na etapa e com a data vazia.
+  await page.click('[data-action="carreira-vaga-etapa"]'); await page.click('[data-picker-val="Proposta"]');
+  assert.deepEqual(await st(page, (s) => [s.mods.carreira.jobs[0].stage, s.mods.carreira.jobs[0].nextDone]), ['Proposta', true]);
+  await page.click('[data-action="carreira-vaga-etapa"]'); await page.click('[data-picker-val="Entrevista"]');
+  assert.deepEqual([await page.inputValue('#car-js'), await page.inputValue('#car-jd')], ['Entrevista', '']);
+  await page.fill('#car-jo', 'Falar com <b>Ana</b>'); await page.click('#vg-save');
+  assert.ok((await page.textContent('#car-d-vagas')).includes('Falar com <b>Ana</b>'));
   await page.click('.diet-row-main[data-action="carreira-vaga"]'); await page.click('#vg-del');
   assert.equal(await st(page, (s) => s.mods.carreira.jobs.length), 0);
   await page.locator('.toast-undo-btn').last().click();

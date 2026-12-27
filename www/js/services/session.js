@@ -20,7 +20,9 @@ import {
   buildBodyMindSteps,
   getTodayScheduledStudy,
   buildStudySteps,
-  routineSteps
+  routineDone,
+  routineSteps,
+  settleRoutine
 } from './sessionBuilders.js';
 import { remainingSeconds } from './wellness.js';
 import { exerciseLoadLabel, repeatLastLoad } from './models/evolucao.js';
@@ -97,8 +99,7 @@ function clearPersistedSession() {
 
 /** Sem sessão aberta, o widget mostra a próxima rotina do dia em vez de um relógio vazio. */
 function idleWidgetText() {
-  const today = todayISO();
-  const next = (state.routines || []).find((r) => r.completedDate !== today && routineSteps(r).some((t) => !t.done));
+  const next = (state.routines || []).find((r) => routineSteps(r).some((t) => !t.done));
   if (!next) return { idleTitle: 'Tudo feito por hoje', idleSub: 'Bom descanso' };
   const left = routineSteps(next).filter((t) => !t.done);
   const min = Math.max(1, Math.round(remainingSeconds(left) / 60));
@@ -211,7 +212,7 @@ function syncMediaSessionAndNotification() {
     return;
   }
 
-  const posText = `Passo ${session.idx + 1}/${session.steps.length}`;
+  const posText = step.kind === 'break' ? 'Pausa' : `Passo ${stepPos()}/${stepsTotal()}`;
   let timeText = '';
   if (session.running && session.endTime > Date.now()) {
     timeText = ` · até ${formatEndHHMM(session.endTime)}`;
@@ -254,7 +255,7 @@ export function restoreActiveSessionIfAny() {
     const snap = JSON.parse(raw);
     if (!snap || !Array.isArray(snap.steps) || !snap.steps.length) return false;
     // Ignora snapshots muito antigos (> 6h)
-    if (Date.now() - (Number(snap.savedAt) || 0) > 6 * 3600 * 1000) {
+    if (Date.now() - (Number(snap.savedAt) || 0) > 6 * 3600 * 1000 || leftOvernight(Number(snap.savedAt) || 0)) {
       clearPersistedSession();
       return false;
     }
@@ -275,6 +276,7 @@ export function restoreActiveSessionIfAny() {
     session.checklistOpen = false;
 
     const step = session.steps[session.idx];
+    if (step?.kind === 'breathing' && step.pattern) initBreathState(step.pattern);
     if (snap.running) {
       if (step?.stopwatch && snap.stopwatchStartMs) {
         session.stopwatchSec = Math.max(0, Math.floor((Date.now() - snap.stopwatchStartMs) / 1000));
@@ -283,6 +285,7 @@ export function restoreActiveSessionIfAny() {
       }
     }
 
+    acquireWakeLock('session');
     bindImmersionListeners();
     document.body.classList.add('session-open');
     document.getElementById('session-overlay')?.classList.remove('hidden');
@@ -300,6 +303,7 @@ export function restoreActiveSessionIfAny() {
 let immersionTimer = null;
 let immersionBound = false;
 let suppressImmersionClickUntil = 0;
+let stepShownAt = 0;
 
 function clearImmersionTimer() {
   if (immersionTimer) {
@@ -358,6 +362,12 @@ function bindImmersionListeners() {
   overlay.addEventListener('pointerdown', onWake, { passive: true });
   overlay.addEventListener('mousemove', onWake, { passive: true });
   overlay.addEventListener('click', (e) => {
+    // Toque duplo sem querer em "Concluir" não fecha também o passo seguinte.
+    if (e.detail > 1 && Date.now() - stepShownAt < 450 && e.target.closest('.zen-done-btn')) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     // "Concluir" fica à vista no descanso da tela: um toque só já vale.
     if (Date.now() < suppressImmersionClickUntil && !e.target.closest('.zen-done-btn')) {
       e.preventDefault();
@@ -651,13 +661,30 @@ function startSessionTimer() {
   scheduleImmersion();
 }
 
+let hiddenAt = 0;
+/** Ficou aberta de um dia para o outro: a manhã não começa na sessão de ontem. */
+const leftOvernight = (since) => since > 0 && isoOf(since) !== todayISO() && Date.now() - since > 2 * 3600 * 1000;
+
+/** Fecha a tela da sessão; o que já foi marcado fica. */
+function hideSession() {
+  clearSessionTimer();
+  clearPersistedSession();
+  releaseWakeLock('session');
+  session.active = false;
+  refreshRoutineWidget();
+  document.body.classList.remove('session-open');
+  document.getElementById('session-overlay').classList.add('hidden');
+}
+
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (!session.active || session.finished) return;
     if (document.visibilityState === 'hidden') {
+      hiddenAt = Date.now();
       persistActiveSession();
       if (session.running) syncMediaSessionAndNotification();
     } else if (document.visibilityState === 'visible') {
+      if (leftOvernight(hiddenAt)) { hideSession(); return; }
       applyPendingWidgetState();
       if (session.running) tickSessionNow();
     }
@@ -925,7 +952,17 @@ const isoOf = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).to
 const sessionDay = () => isoOf(session.startedAt || Date.now());
 const crossedMidnight = () => sessionDay() !== todayISO();
 
-const stepsDone = () => session.steps.filter(s => s.result === 'done').length;
+/** Pausa não é passo: fica fora de toda contagem. */
+const isStep = (s) => s.kind !== 'break';
+const stepsTotal = () => session.steps.filter(isStep).length;
+const stepsDone = () => session.steps.filter(s => isStep(s) && s.result === 'done').length;
+const stepPos = (idx = session.idx) => Math.max(1, session.steps.slice(0, idx + 1).filter(isStep).length);
+
+/** Depois de pular ou adiar não há do que descansar: a pausa seguinte some. */
+function dropNextBreak(from) {
+  const next = session.steps[nextOpenIndex(from)];
+  if (next?.kind === 'break') next.result = 'done';
+}
 
 /** Próximo passo ainda não feito depois de `from` (pula os que já estavam marcados). */
 function nextOpenIndex(from) {
@@ -943,12 +980,13 @@ function finishSession() {
 
   if (session.mode === 'routine' && !late) {
     const routine = state.routines.find(item => item.id === session.refId);
-    // Só conta como concluída se nada foi pulado.
-    if (routine && stepsDone() === session.steps.length) {
-      routine.completedDate = today;
-      // Rotina dentro da rotina: os passos dela fecharam, então o item que a chama também.
-      routineSteps(routine).filter(t => t.syncType === 'subroutine' && !t.done).forEach(t => { t.done = true; applyTaskSync(t, true); });
-    }
+    // Rotina dentro da rotina, de dentro para fora: passos dela fechados fecham o item que a chama.
+    const used = [...new Set([routine, ...session.steps.map(s => state.routines.find(r => r.id === s.routineId))])].filter(Boolean).reverse();
+    used.forEach(r => {
+      routineSteps(r).filter(t => t.syncType === 'subroutine' && !t.done && routineDone(state.routines.find(x => x.id === t.syncTargetId)))
+        .forEach(t => { t.done = true; applyTaskSync(t, true); });
+      settleRoutine(r); // só conta como concluída se nada foi pulado
+    });
   }
   const didKind = (kind) => session.steps.some(s => s.kind === kind && s.result === 'done');
   if (didKind('exercise') || (session.mode === 'workout' && !session.steps.some(s => s.kind === 'exercise') && stepsDone())) {
@@ -976,6 +1014,7 @@ function finishSession() {
 function loadSessionStep(index) {
   clearSessionTimer();
   session.idx = index;
+  stepShownAt = Date.now();
 
   const step = session.steps[index];
   if (!step) {
@@ -1048,17 +1087,17 @@ function renderFinishedScreen() {
     ? `<button type="button" class="btn btn-sm btn-ghost" data-action="session-unmark-restart">Refazer</button>`
     : '';
 
-  const total = session.steps.length;
+  const total = stepsTotal();
   const done = stepsDone();
   const left = total - done;
   const min = Math.max(1, Math.round((Date.now() - (session.startedAt || Date.now())) / 60000));
-  const leftSteps = session.steps.filter(s => s.result !== 'done');
+  const leftSteps = session.steps.filter(s => isStep(s) && s.result !== 'done');
 
   return `
     <div class="zen-stage" style="margin:auto">
       <div class="zen-finish-ico ${left ? 'is-partial' : ''}" aria-hidden="true">${left ? `${done}/${total}` : icon('check', 34)}</div>
       <h2 class="zen-title">${left ? (done ? `Você fez ${done} de ${total}` : 'Sessão encerrada') : 'Tudo feito'}</h2>
-      <p class="small muted">${esc(session.title)} · ${min} min${left && done ? '. O que você fez já conta.' : ''}</p>
+      <p class="small muted">${esc(session.title)}${min <= 180 ? ` · ${min} min` : ''}${left && done ? '. O que você fez já conta.' : ''}</p>
       ${left ? `
         <div class="card col" style="width:100%;max-width:420px;text-align:left;gap:6px">
           <span class="tiny muted">Ficou para depois</span>
@@ -1240,7 +1279,7 @@ export function renderSessionOverlay() {
   const step = session.steps[session.idx];
   overlay.dataset.stepKind = step?.kind || '';
   const realItem = getSessionRealItem(step);
-  const remainingCount = session.steps.filter((x, i) => i > session.idx && x.result !== 'done').length;
+  const remainingCount = session.steps.filter((x, i) => i > session.idx && isStep(x) && x.result !== 'done').length;
   const nextIdx = nextOpenIndex(session.idx);
   const nextStep = session.steps[nextIdx] || null;
   const isLastStep = !nextStep;
@@ -1266,7 +1305,7 @@ export function renderSessionOverlay() {
 
     <div class="zen-topbar">
       <button type="button" class="btn btn-xs btn-ghost zen-step-pill" data-action="session-toggle-drawer" title="Ver fila de passos">
-        <span class="mono primary bold">Passo ${session.idx + 1} de ${session.steps.length}</span>
+        <span class="mono primary bold">${step.kind === 'break' ? 'Pausa' : `Passo ${stepPos()} de ${stepsTotal()}`}</span>
         <span class="hide-mob muted">· ${esc(session.title)}</span>
         <span class="tiny dim">▾</span>
       </button>
@@ -1410,7 +1449,9 @@ export function renderSessionOverlay() {
 
       <div class="zen-cta-row">
         ${session.steps.length > 1 ? `<button type="button" class="btn btn-ghost zen-nav-btn" data-action="session-prev" ${session.idx === 0 ? 'disabled' : ''} aria-label="Passo anterior">${icon('chevronLeft', 18)}</button>` : ''}
-        <button type="button" class="btn btn-ghost zen-skip-btn" data-action="session-stuck">Travei</button>
+        ${step.result === 'done' && isStep(step)
+          ? '<button type="button" class="btn btn-ghost zen-skip-btn" data-action="session-undo">Não fiz</button>'
+          : '<button type="button" class="btn btn-ghost zen-skip-btn" data-action="session-stuck">Travei</button>'}
         <button type="button" class="btn btn-primary zen-done-btn" data-action="session-done-next">
           ${icon('check', 16)}
           <span>${isLastStep ? 'Finalizar' : 'Concluir'}</span>
@@ -1519,13 +1560,7 @@ const CLICK_ACTIONS = {
     launchPrepSession();
   },
   'session-close': (_, render) => {
-    clearSessionTimer();
-    clearPersistedSession();
-    releaseWakeLock('session');
-    session.active = false;
-    refreshRoutineWidget();
-    document.body.classList.remove('session-open');
-    document.getElementById('session-overlay').classList.add('hidden');
+    hideSession();
     render();
   },
   'session-toggle-drawer': () => {
@@ -1546,13 +1581,7 @@ const CLICK_ACTIONS = {
     openMusicModal(render);
   },
   'session-open-kitchen': () => {
-    clearSessionTimer();
-    clearPersistedSession();
-    releaseWakeLock('session');
-    session.active = false;
-    refreshRoutineWidget();
-    document.body.classList.remove('session-open');
-    document.getElementById('session-overlay').classList.add('hidden');
+    hideSession();
     import('./kitchen.js').then(m => m.openKitchenMode());
   },
   'session-bg-mode': (el) => {
@@ -1655,9 +1684,28 @@ const CLICK_ACTIONS = {
   'session-skip': () => {
     closeModal();
     markStep('skip');
+    dropNextBreak(session.idx);
     loadSessionStep(nextOpenIndex(session.idx));
   },
   'session-stuck': () => openStuckModal(),
+  /** Marcou sem querer e voltou: o passo reabre aqui e na rotina. */
+  'session-undo': () => {
+    const step = session.steps[session.idx];
+    const item = getSessionRealItem(step);
+    delete step.result;
+    if (item && !(session.mode === 'routine' && crossedMidnight())) {
+      item.done = false;
+      if (session.mode === 'routine') {
+        applyTaskSync(item, false);
+        const routine = state.routines.find(r => r.id === (step.routineId || session.refId));
+        if (routine) settleRoutine(routine);
+      }
+    }
+    haptic('light');
+    playSfx('uncheck');
+    saveState();
+    loadSessionStep(session.idx);
+  },
   'session-two-min': () => {
     closeModal();
     clearSessionTimer();
@@ -1672,6 +1720,7 @@ const CLICK_ACTIONS = {
     if (nextOpenIndex(session.idx) >= session.steps.length) return toast('Este já é o último passo.', '');
     const [step] = session.steps.splice(session.idx, 1);
     session.steps.push(step);
+    dropNextBreak(session.idx - 1);
     loadSessionStep(nextOpenIndex(session.idx - 1));
     toast('Foi para o fim da fila.', '');
   },

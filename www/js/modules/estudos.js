@@ -806,7 +806,9 @@ function openCourseModal(course, render) {
         <label class="label" for="fcrs-n">Nome</label>
         <input class="input" id="fcrs-n" maxlength="90" value="${esc(course ? course.name : '')}" placeholder="Ex: Japonês, Preparatório">
       </div>
-      ${coverPicker(course, course ? state.courses.indexOf(course) : state.courses.length)}
+      <details class="vida-details foco-details"><summary><span class="label mb-0">Capa</span><span class="tiny muted">formato, cor ou foto</span></summary>
+        <div class="mt-2 mb-3">${coverPicker(course, course ? state.courses.indexOf(course) : state.courses.length)}</div></details>
+      <details class="vida-details foco-details" ${course?.platformUrl || course?.driveUrl || course?.notes ? 'open' : ''}><summary><span class="label mb-0">Links e anotações</span></summary><div class="mt-2">
       <div class="field">
         <label class="label" for="fcrs-p">Link das aulas (opcional)</label>
         <input class="input" id="fcrs-p" inputmode="url" value="${esc(course ? course.platformUrl : '')}" placeholder="https://...">
@@ -818,7 +820,7 @@ function openCourseModal(course, render) {
       <div class="field mb-0">
         <label class="label" for="fcrs-no">Anotações (opcional)</label>
         <textarea class="textarea" id="fcrs-no" rows="2">${esc(course ? course.notes : '')}</textarea>
-      </div>
+      </div></div></details>
     `,
     `
       ${course ? '<button type="button" class="btn btn-ghost" id="fcrs-del">Apagar</button>' : ''}
@@ -846,12 +848,13 @@ function openCourseModal(course, render) {
       const id = uid('crs');
       state.courses.push({ id, category: 'Curso', schedule: '', ...payload, subjects: [] });
       state.ui.activeCourseId = id;
+      state.subTabs.studies = 'cursos';
     }
 
     saveState();
     closeModal();
     render();
-    toast('Curso salvo', 'emerald');
+    if (course) toast('Curso salvo', 'emerald');
   };
 }
 
@@ -863,14 +866,14 @@ function openSubjectModal(course, subject, render) {
         <label class="label">Nome</label>
         <input class="input" id="fsub-n" value="${esc(subject ? subject.name : '')}" placeholder="Ex: Gramática, Módulo 1">
       </div>
-      <div class="grid-2">
+      <div class="grid-2 foco-two">
         <div class="field">
           <label class="label">Aulas feitas</label>
-          <input class="input" type="number" min="0" id="fsub-c" value="${esc(subject ? subject.completedLessons : 0)}">
+          <input class="input" type="number" min="0" inputmode="numeric" id="fsub-c" value="${esc(subject ? subject.completedLessons : 0)}">
         </div>
         <div class="field">
           <label class="label">Total de aulas</label>
-          <input class="input" type="number" min="1" id="fsub-t" value="${esc(subject ? subject.totalLessons : 10)}">
+          <input class="input" type="number" min="1" inputmode="numeric" id="fsub-t" value="${esc(subject ? subject.totalLessons : 10)}">
         </div>
       </div>
       <div class="field">
@@ -888,6 +891,8 @@ function openSubjectModal(course, subject, render) {
     `
   );
 
+  // Tocar no número já escolhe tudo: digitar troca em vez de emendar.
+  ['fsub-c', 'fsub-t'].forEach((id) => { byId(id).onfocus = (e) => e.target.select(); });
   document.getElementById('fsub-save').onclick = () => {
     const name = document.getElementById('fsub-n').value.trim();
     if (!name) return toast('Dê um nome à matéria.', 'amber');
@@ -1209,7 +1214,7 @@ function openExamForm(item, render) {
   openForm({
     title: item ? 'Editar prova ou entrega' : 'Nova prova ou entrega',
     body: `
-      <div class="grid-2">
+      <div class="grid-2 foco-two">
         ${field('Tipo', select('ex-k', EXAM_TYPES, item?.type))}
         ${field('Data', input('ex-d', item?.date, 'type="date"'))}
       </div>
@@ -1254,6 +1259,8 @@ function toggleExam(id) {
 
 /* ---------- cartões ---------- */
 const examSids = (d, today) => nearExams(d.exams, today).filter((e) => e.type !== 'Entrega' && e.sid).map((e) => e.sid);
+/** Prova marcada mais próxima da matéria (hoje não conta: o que falta é para depois dela). */
+const nextExamDate = (sid) => (sid && openExams(estView().exams, todayISO()).find((e) => e.type !== 'Entrega' && e.sid === sid && e.date > todayISO())?.date) || '';
 const todayQueue = (d = estView(), today = todayISO()) => dueQueue(d.cards, today, d.limit, examSids(d, today));
 const nCards = (n) => plural(n, 'cartão', 'cartões');
 
@@ -1386,7 +1393,7 @@ function paintReview() {
   }
   const done = rev.total - new Set(rev.queue).size;
   const today = todayISO();
-  const wait = (g) => { const n = daysBetween(today, gradeCard(card, g, today).due); return n <= 1 ? 'amanhã' : `${n} dias`; };
+  const wait = (g) => { const n = daysBetween(today, gradeCard(card, g, today, nextExamDate(card.sid)).due); return n <= 1 ? 'amanhã' : `${n} dias`; };
   const grade = (g, label, cls) => `<button type="button" class="btn ${cls}" data-action="estudos-grade" data-g="${g}"><span>${label}</span><span class="tiny">${wait(g)}</span></button>`;
   const front = `<span class="tiny muted">${esc(subjectName(card.sid))}</span><span class="est-rev-front">${esc(card.front)}</span>`;
   box.innerHTML = `
@@ -1405,7 +1412,7 @@ function gradeReview(g) {
   if (!card) return;
   const answer = val('est-rev-ans');
   if (answer) card.back = answer;
-  Object.assign(card, gradeCard(card, g, todayISO()));
+  Object.assign(card, gradeCard(card, g, todayISO(), nextExamDate(card.sid)));
   rev.seen.add(card.id);
   rev.queue.shift();
   // Errou: volta no fim da fila, no máximo duas vezes. Depois disso, só amanhã.
@@ -1542,6 +1549,7 @@ const estBlock = (title, summary, body) => `
 /** Curso de cada dia: é o que aparece como "Estudos de hoje" na tela inicial. */
 function renderWeek() {
   const courses = state.courses || [];
+  if (!courses.length) return estBlock('Semana', 'sem curso', `<div>${addBtn('course-add', 'Curso')}</div>`);
   const off = (d) => getTodayScheduledStudy(d).isOff;
   const days = DAYS_PT.filter((d) => !off(d)).length;
   return estBlock('Semana', days ? `${plural(days, 'dia', 'dias')} de estudo` : 'sem dias de estudo', DAYS_PT.map((d) => {
@@ -1550,7 +1558,7 @@ function renderWeek() {
     return `
       <label class="row est-day"><span class="small">${d}</span>
         <select class="select flex-1" data-action="study-sched-course" data-day="${d}" aria-label="Estudo de ${d}">
-          ${opt('', courses.length ? `Automático (${courses[0].name})` : 'Estudo livre')}${courses.map((c) => opt(c.id, c.name)).join('')}${opt('off', 'Folga')}
+          ${opt('', `Automático (${courses[0].name})`)}${courses.map((c) => opt(c.id, c.name)).join('')}${opt('off', 'Folga')}
         </select></label>`;
   }).join(''));
 }
@@ -1713,7 +1721,7 @@ const EST_ACTIONS = {
     const r = byItemId(list, el.dataset.id);
     if (r) removeEst(list, r, r.title, render);
   },
-  'estudos-card-add': (el, render) => openQuickCard(el.dataset.sid || getTodayScheduledStudy().subject?.id || '', render),
+  'estudos-card-add': (el, render) => openQuickCard(el.dataset.sid || examSids(estView(), todayISO())[0] || getTodayScheduledStudy().subject?.id || '', render),
   'estudos-card-edit': (el, render) => { const c = byItemId(estData().cards, el.dataset.id); if (c) openCardForm(c, render); },
   'estudos-deck': (el) => openDeck(el.dataset.sid),
   'estudos-review-deck': (el, render) => startReview(estReviewDeck(el.dataset.sid), render),

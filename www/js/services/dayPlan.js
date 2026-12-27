@@ -87,7 +87,7 @@ export function dayItems(today = todayISO()) {
     const tasks = routineSteps(rt, { dayKey, today, lite });
     if (!tasks.length) return;
     const n = tasks.filter((t) => t.done).length;
-    out.push({ key: `rt_${rt.id}`, ico: 'play', group: 'Rotinas', title: rt.name, sub: `${n}/${tasks.length}`, done: rt.completedDate === today || n === tasks.length, part: n / tasks.length, nav: true, attrs: act('session-start-routine', { id: rt.id }) });
+    out.push({ key: `rt_${rt.id}`, ico: 'play', group: 'Rotinas', title: rt.name, sub: `${n}/${tasks.length}`, done: n === tasks.length, part: n / tasks.length, nav: true, attrs: act('session-start-routine', { id: rt.id }) });
   });
   (state.standaloneTasks || []).filter((t) => isStandaloneTaskActiveToday(t, dayKey, today)).forEach((t) => {
     out.push({ key: `task_${t.id}`, ico: 'target', group: 'Tarefas', title: t.title, sub: t.onlyDate && t.onlyDate < today ? taskWhen(t, today) : t.time, time: t.onlyDate && t.onlyDate < today ? '' : t.time, done: isStandaloneTaskDoneToday(t, today), attrs: act('standalone-task-toggle', { id: t.id }) });

@@ -30,6 +30,9 @@ let lastFetchMeta = { failedCategories: [], usedFallback: false, error: '' };
 let fetchingCalendar = false;
 let schedulerStarted = false;
 let activeReaderCat = 'Todas';
+/** Quantas notícias ficam à mostra (só da tela). */
+const PAGE = 8;
+let shown = PAGE;
 
 /* -------------------- TEMPO RELATIVO ("há 2h", "há 18m") -------------------- */
 function formatRelativeTime(dateInput) {
@@ -384,31 +387,18 @@ export function renderNoticiasSection(render, back = { action: 'routine-sub' }) 
             <div class="sec-title">Notícias</div>
           </div>
           <div class="row" style="gap:6px">
-            <button type="button" class="btn btn-xs btn-cyan" data-action="session-start-news" title="Modo foco (5m)">${icon('play', 11)} Foco</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="session-start-news" aria-label="Ler por 5 minutos">${icon('play', 12)} 5 min</button>
             <button type="button" class="btn btn-icon" data-action="news-manage-cats" aria-label="Categorias" title="Categorias">${icon('sliders', 14)}</button>
-            <button type="button" class="btn btn-sm btn-primary" data-action="news-fetch-real" ${fetchingNews ? 'disabled' : ''}>
-              ${icon('refresh', 13)} ${fetchingNews ? '...' : 'Atualizar'}
-            </button>
+            <button type="button" class="btn btn-icon" data-action="news-fetch-real" aria-label="${fetchingNews ? 'Atualizando' : 'Atualizar'}" title="Atualizar" ${fetchingNews ? 'disabled' : ''}>${icon('refresh', 15)}</button>
           </div>
         </div>
       </div>
 
-      <!-- Alternador Hoje / Ontem + Filtro rápido de leitura por categoria -->
-      <div class="between mb-3" style="gap:8px;flex-wrap:wrap">
-        <div class="seg-scroll flex-1" role="tablist" aria-label="Filtrar por categoria">
-          <button type="button" class="seg-chip ${activeReaderCat === 'Todas' ? 'active' : ''}" data-action="news-reader-cat" data-cat="Todas">Todas</button>
-          ${itemCats.map(cat => `
-            <button type="button" class="seg-chip ${activeReaderCat === cat ? 'active' : ''}" data-action="news-reader-cat" data-cat="${esc(cat)}">${esc(cat)}</button>
-          `).join('')}
-        </div>
-
-        ${news.yesterdayBrief ? `
-          <div class="row" style="gap:4px">
-            <button type="button" class="btn btn-xs ${briefView === 'today' ? 'btn-cyan' : 'btn-ghost'}" data-action="news-brief-view" data-view="today">Hoje</button>
-            <button type="button" class="btn btn-xs ${briefView === 'yesterday' ? 'btn-cyan' : 'btn-ghost'}" data-action="news-brief-view" data-view="yesterday">Ontem</button>
-          </div>
-        ` : ''}
-      </div>
+      ${briefView === 'yesterday' ? '<div class="label">Ontem</div>' : ''}
+      ${itemCats.length > 1 ? `
+        <div class="seg-scroll mb-3" role="group" aria-label="Filtrar por categoria">
+          ${['Todas', ...itemCats].map((cat) => `<button type="button" class="seg-chip nw-chip ${activeReaderCat === cat ? 'active' : ''}" data-action="news-reader-cat" data-cat="${esc(cat)}" aria-pressed="${activeReaderCat === cat}">${esc(cat)}</button>`).join('')}
+        </div>` : ''}
 
       <!-- Aviso resiliente se alguma fonte falhou ou usou fallback -->
       ${showWarning ? `
@@ -424,54 +414,28 @@ export function renderNoticiasSection(render, back = { action: 'routine-sub' }) 
         </div>
       ` : ''}
 
-      <!-- Resumo opcional (recolhível para não poluir a leitura rápida) -->
-      ${activeBrief?.summary ? `
-        <details class="card mb-3 briefing-summary-box">
-          <summary class="between" style="cursor:pointer;list-style:none">
-            <span class="tiny mono primary bold">RESUMO RÁPIDO · ${briefView === 'yesterday' ? 'ONTEM' : 'HOJE'}</span>
-            <span class="tiny dim">Ler ▾</span>
-          </summary>
-          <div class="small muted mt-2" style="white-space:pre-line;line-height:1.6">${esc(activeBrief.summary)}</div>
-        </details>
-      ` : ''}
-
       <!-- Feed de leitura confortável (ou Skeleton enquanto carrega) -->
       ${fetchingNews && !visibleItems.length
         ? renderNewsSkeleton()
         : (visibleItems.length ? `
           <div class="news-grid">
-            ${visibleItems.map((item, vIdx) => {
-              const origIdx = allItems.indexOf(item);
-              const isPinned = pinnedUrls.has((item.url || item.title || '').toLowerCase());
+            ${visibleItems.slice(0, shown).map((item, i) => {
+              const saved = pinnedUrls.has((item.url || item.title || '').toLowerCase());
               const href = safeHref(item.url);
-              const relTime = formatRelativeTime(item.pubDate);
-              const isLead = vIdx === 0 && visibleItems.length > 1;
+              const isLead = i === 0 && visibleItems.length > 1;
+              const meta = [activeReaderCat === 'Todas' ? item.category : '', item.source, formatRelativeTime(item.pubDate)].filter(Boolean).map(esc).join(' · ');
+              const body = `
+                <span class="tiny muted trunc-1">${meta}</span>
+                <span class="news-title">${esc(item.title)}</span>
+                ${isLead && item.snippet ? `<span class="news-snippet">${esc(item.snippet)}</span>` : ''}`;
               return `
-                <article class="news-card ${isLead ? 'news-card-lead' : ''}">
-                  <div class="news-meta">
-                    ${isLead ? `<span class="badge badge-amber">Manchete</span>` : ''}
-                    <span class="badge">${esc(item.category || 'Geral')}</span>
-                    <span class="tiny mono muted news-source">${esc(item.source || 'Fonte')}</span>
-                    ${relTime ? `<span class="tiny mono muted">· ${esc(relTime)}</span>` : ''}
-                  </div>
-
-                  ${href
-                    ? `<a class="news-title" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a>`
-                    : `<div class="news-title">${esc(item.title)}</div>`
-                  }
-
-                  ${item.snippet ? `<p class="news-snippet">${esc(item.snippet)}</p>` : ''}
-
-                  <div class="news-actions">
-                    ${href ? `<a class="btn btn-xs btn-ghost" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Ler ${icon('external', 11)}</a>` : ''}
-                    <button type="button" class="btn btn-xs btn-ghost" data-action="news-save-diary" data-idx="${origIdx}" data-view="${briefView}" title="Salvar nos Cadernos">${icon('notebook', 12)} Caderno</button>
-                    <button type="button" class="btn btn-xs btn-ghost" data-action="news-save-idea" data-idx="${origIdx}" data-view="${briefView}" title="Salvar em Ideias">${icon('sparkles', 12)} Ideia</button>
-                    <button type="button" class="btn btn-xs ${isPinned ? 'btn-cyan' : 'btn-ghost'}" data-action="news-pin-headline" data-idx="${origIdx}" data-view="${briefView}">${isPinned ? 'Fixado' : 'Fixar'}</button>
-                  </div>
-                </article>
-              `;
+                <article class="news-card nw-card ${isLead ? 'news-card-lead' : ''}">
+                  ${href ? `<a class="nw-main" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${body}</a>` : `<div class="nw-main">${body}</div>`}
+                  <button type="button" class="btn btn-icon nw-save ${saved ? 'on' : ''}" data-action="news-pin-headline" data-idx="${allItems.indexOf(item)}" data-view="${briefView}" aria-pressed="${saved}" aria-label="${saved ? 'Tirar dos salvos' : 'Salvar'}: ${esc(item.title)}">${icon('star', 16)}</button>
+                </article>`;
             }).join('')}
           </div>
+          ${visibleItems.length > shown ? `<button type="button" class="btn btn-ghost nw-wide mt-3" data-action="news-more">Mostrar mais (${visibleItems.length - shown})</button>` : ''}
         ` : `
           <div class="empty-state-box">
             <div class="small bold">Nenhuma notícia ainda</div>
@@ -481,67 +445,70 @@ export function renderNoticiasSection(render, back = { action: 'routine-sub' }) 
           </div>
         `)
       }
+      ${news.yesterdayBrief?.feedItems?.length ? `<button type="button" class="btn btn-ghost nw-wide mt-3" data-action="news-brief-view" data-view="${briefView === 'today' ? 'yesterday' : 'today'}">${briefView === 'today' ? 'Ver as de ontem' : 'Voltar para hoje'}</button>` : ''}
     </section>
 
-    <!-- Tópicos fixados (só expandido se houver itens, ou discreto) -->
     ${(news.items || []).length ? `
       <section class="panel">
-        <div class="between mb-2">
-          <div class="sec-title">Salvos (${news.items.length})</div>
-        </div>
-
-        <div class="grid-2">
-          ${news.items.map(item => {
-            const href = safeHref(item.url);
-            return `
-              <div class="card col" style="gap:5px">
-                <div class="between">
-                  <span class="tiny mono primary">${esc(item.category || 'Link')}</span>
-                  <div class="row" style="gap:2px">
-                    <button type="button" class="btn btn-icon" data-action="brief-edit" data-id="${esc(item.id)}" aria-label="Editar">${icon('edit', 13)}</button>
-                    <button type="button" class="btn btn-icon danger" data-action="brief-del" data-id="${esc(item.id)}" aria-label="Excluir">${icon('trash', 13)}</button>
-                  </div>
-                </div>
-                <strong class="small">${esc(item.title)}</strong>
-                ${item.summary ? `<p class="tiny muted">${esc(item.summary)}</p>` : ''}
-                ${href ? `<a class="tiny primary mono mt-1" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Abrir ↗</a>` : ''}
-              </div>
-            `;
-          }).join('')}
-        </div>
+        <details class="vida-details" id="nw-saved" open>
+          <summary><span class="label mb-0">Salvas</span><span class="tiny muted">${news.items.length}</span></summary>
+          <div class="news-grid mt-2">
+            ${news.items.map((item) => {
+              const href = safeHref(item.url);
+              const body = `<span class="tiny muted trunc-1">${esc(item.category || 'Link')}</span><span class="news-title">${esc(item.title)}</span>`;
+              return `
+                <article class="news-card nw-card">
+                  ${href ? `<a class="nw-main" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${body}</a>` : `<div class="nw-main">${body}</div>`}
+                  <button type="button" class="btn btn-icon nw-save" data-action="brief-edit" data-id="${esc(item.id)}" aria-label="Opções: ${esc(item.title)}">${icon('edit', 15)}</button>
+                </article>`;
+            }).join('')}
+          </div>
+        </details>
       </section>
     ` : ''}
   `;
 }
 
+/** Notícia salva: anotar, levar para os Cadernos ou para Ideias, ou tirar da lista. */
 function openBriefingModal(item, render) {
   if (!item) return;
-  openModal(
-    'Editar notícia salva',
-    `
-      <div class="grid-2">
-        <div class="field"><label class="label">Título</label><input class="input" id="fb-t" value="${esc(item.title)}"></div>
-        <div class="field"><label class="label">Categoria</label><input class="input" id="fb-c" value="${esc(item.category)}"></div>
-      </div>
-      <div class="field mb-0"><label class="label">Nota</label><textarea class="textarea" id="fb-s">${esc(item.summary)}</textarea></div>
-    `,
-    `<button type="button" class="btn btn-primary" id="fb-save">Salvar</button>`
-  );
-
+  const id = esc(item.id);
+  openModal('Notícia salva', `
+    <div class="field"><label class="label" for="fb-t">Título</label><input class="input" id="fb-t" value="${esc(item.title)}"></div>
+    <div class="field"><label class="label" for="fb-s">Nota (opcional)</label><textarea class="textarea" id="fb-s">${esc(item.summary)}</textarea></div>
+    <div class="row" style="gap:8px">
+      <button type="button" class="btn btn-ghost flex-1" data-action="news-save-diary" data-id="${id}">${icon('notebook', 13)} Pôr nos Cadernos</button>
+      <button type="button" class="btn btn-ghost flex-1" data-action="news-save-idea" data-id="${id}">${icon('sparkles', 13)} Virar ideia</button>
+    </div>`, `
+    <button type="button" class="btn btn-ghost" id="fb-del">Apagar</button>
+    <button type="button" class="btn btn-primary" id="fb-save">Salvar</button>`, { noAutoFocus: true });
+  document.getElementById('fb-del').onclick = () => { closeModal(); removeSaved(item, render); };
   document.getElementById('fb-save').onclick = () => {
     const title = document.getElementById('fb-t').value.trim();
-    if (!title) return;
-    const payload = {
-      title,
-      category: document.getElementById('fb-c').value.trim() || 'Geral',
-      summary: document.getElementById('fb-s').value.trim()
-    };
-    Object.assign(item, payload);
+    if (!title) return toast('Dê um título.', 'amber');
+    Object.assign(item, { title, summary: document.getElementById('fb-s').value.trim() });
     saveState();
     closeModal();
     render();
   };
 }
+
+function removeSaved(item, render) {
+  const idx = state.news.items.indexOf(item);
+  if (idx < 0) return;
+  state.news.items.splice(idx, 1);
+  haptic('light');
+  playSfx('uncheck');
+  saveState();
+  render();
+  toastUndo('Saiu das salvas', () => {
+    state.news.items.splice(Math.min(idx, state.news.items.length), 0, item);
+    saveState();
+    render();
+  });
+}
+
+const savedItem = (el) => state.news.items.find((i) => i.id === el.dataset.id) || null;
 
 function resolveBriefItem(el) {
   const view = el.dataset.view === 'yesterday' ? 'yesterday' : 'today';
@@ -576,12 +543,15 @@ const CLICK_ACTIONS = {
   'news-brief-view': (el, render) => {
     state.news.briefView = el.dataset.view === 'yesterday' ? 'yesterday' : 'today';
     activeReaderCat = 'Todas';
+    shown = PAGE;
     haptic('light');
     playSfx('click');
     saveState({ notify: false });
     render();
   },
+  'news-more': (_, render) => { shown += PAGE; render(); },
   'news-reader-cat': (el, render) => {
+    shown = PAGE;
     activeReaderCat = el.dataset.cat || 'Todas';
     haptic('light');
     playSfx('click');
@@ -592,13 +562,12 @@ const CLICK_ACTIONS = {
     openCategoriesModal(render);
   },
   'news-save-diary': (el, render) => {
-    const { item } = resolveBriefItem(el);
+    const item = savedItem(el);
     if (!item) return;
     const defaultBookId = state.diaryBooks?.[0]?.id || 'bk_diario';
     const today = todayISO();
     const bodyLines = [
-      item.snippet || '',
-      item.source ? `Fonte: ${item.source}` : '',
+      item.summary || '',
       item.url ? `Link: ${item.url}` : ''
     ].filter(Boolean).join('\n\n');
 
@@ -611,43 +580,42 @@ const CLICK_ACTIONS = {
       title: item.title,
       content: bodyLines,
       mood: 'Neutro',
-      tags: ['Briefing', item.category || 'Geral'].filter(Boolean),
+      tags: ['Notícias', item.category || 'Geral'].filter(Boolean),
       favorite: false
     });
     haptic('success');
     playSfx('pop');
     saveState();
+    closeModal();
     render();
-    toast('Salvo nos Cadernos!', 'emerald');
+    toast('Está nos Cadernos.', 'emerald');
   },
   'news-save-idea': (el, render) => {
-    const { item } = resolveBriefItem(el);
+    const item = savedItem(el);
     if (!item) return;
     state.ideaBank = state.ideaBank || [];
     state.ideaBank.unshift({
       id: uid('ct'),
       title: item.title,
       stage: 'Ideia',
-      category: item.category || 'Briefing',
-      notes: item.snippet || `Fonte: ${item.source || 'Briefing'}`,
+      category: item.category || 'Notícias',
+      notes: item.summary || '',
       url: item.url || ''
     });
     haptic('success');
     playSfx('pop');
     saveState();
+    closeModal();
     render();
-    toast('Salvo em Ideias (Foco → Projetos)!', 'emerald');
+    toast('Está em Ideias, em Projetos.', 'emerald');
   },
   'news-pin-headline': (el, render) => {
     const { brief, item } = resolveBriefItem(el);
     if (!item) return;
 
     const key = (item.url || item.title || '').toLowerCase();
-    const exists = (state.news.items || []).some(i => (i.url || i.title || '').toLowerCase() === key);
-    if (exists) {
-      toast('Já está nos Salvos!', '');
-      return;
-    }
+    const saved = (state.news.items || []).find((i) => (i.url || i.title || '').toLowerCase() === key);
+    if (saved) return removeSaved(saved, render);
 
     state.news.items.unshift({
       id: uid('br'),
@@ -660,7 +628,6 @@ const CLICK_ACTIONS = {
     playSfx('pop');
     saveState();
     render();
-    toast('Fixado nos Salvos!', 'emerald');
   },
   'news-cat-toggle': (el, render) => {
     const cat = el.dataset.cat;
@@ -700,20 +667,7 @@ const CLICK_ACTIONS = {
     saveState();
     render();
   },
-  'brief-edit': (el, render) => openBriefingModal(state.news.items.find(entry => entry.id === el.dataset.id), render),
-  'brief-del': (el, render) => {
-    const idx = state.news.items.findIndex(item => item.id === el.dataset.id);
-    if (idx < 0) return;
-    const [removed] = state.news.items.splice(idx, 1);
-    saveState();
-    render();
-    toastUndo('Notícia removida.', () => {
-      state.news.items.splice(Math.min(idx, state.news.items.length), 0, removed);
-      saveState();
-      render();
-      toast('Notícia restaurada!', 'emerald');
-    });
-  }
+  'brief-edit': (el, render) => openBriefingModal(state.news.items.find(entry => entry.id === el.dataset.id), render)
 };
 
 export function handleNoticiasClick(act, el, render) {

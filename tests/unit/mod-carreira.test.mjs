@@ -44,3 +44,18 @@ test('semana e texto das conquistas', () => {
   assert.deepEqual(M.weekSummary(c, '2026-12-21'), { tasks: 1, wins: 1, counters: [{ label: 'Reuniões', total: 3 }] });
   assert.equal(M.winsText(c.wins), '28/12/2026: Curso\n22/12/2026: Site novo (20% mais vendas)');
 });
+
+test('começar o dia com um foco novo não perde o que ficou de ontem', () => {
+  const c = { focus: { date: '2026-12-25', items: [{ id: 'a', text: 'A' }, { id: 'b', text: 'B', done: true }, { id: 'c', text: 'C' }] } };
+  c.focus = M.focusWith(c, T, [{ id: 'n', text: 'Novo' }]);
+  assert.deepEqual([M.focusToday(c, T).length, M.focusLeft(c, T).map((f) => f.id), M.focusLeftDate(c, T)], [1, ['a', 'c'], '2026-12-25']);
+  c.focus = M.focusWith(c, T, [...M.focusToday(c, T), ...M.focusLeft(c, T)], []);
+  assert.deepEqual([M.focusToday(c, T).length, M.focusLeft(c, T), M.focusLeftDate(c, T)], [3, [], '']);
+});
+
+test('vaga: entrevista feita não volta a cobrar quando muda de etapa', () => {
+  const j = { role: 'Dev', stage: 'Entrevista', nextDate: '2026-12-25', nextTime: '14:00' };
+  const moved = { ...j, ...M.moveStage(j, 'Proposta', T) };
+  assert.deepEqual([M.jobNext(moved), moved.nextText], [null, 'Entrevista']);
+  assert.equal(M.jobNext({ ...j, nextDate: '2026-12-30', nextText: 'Mandar teste', ...M.moveStage({ ...j, nextDate: '2026-12-30', nextText: 'Mandar teste' }, 'Enviei', T) }).date, '2026-12-30');
+});
