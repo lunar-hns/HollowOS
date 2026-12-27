@@ -101,3 +101,9 @@ Planos e auditorias anteriores ficam em [`docs/archive/`](archive/).
 - GIF contínuo: ExerciseDB v1, só online. A versão gratuita pede atribuição e é para uso não comercial.
 - `www/assets/covers/`: capas das músicas, geradas por `node scripts/build-covers.mjs`.
 - `www/assets/audio/sfx/`: sons de toque gerados por `python3 scripts/build-sounds.py` (graves, curtos e baixos). `task_complete` e `timer_finish` são os originais.
+
+## Tela inicial e cores
+- `services/areas.js` liga cada item do dia e cada seção a uma das 8 áreas; seção nova precisa entrar lá (`tests/unit/areas.test.mjs` cobra).
+- `modules/preencher.js` tem a lista `STEPS`: uma pergunta por seção, que grava no mesmo formato do formulário da seção.
+- Cores por assunto: `data-tone` em `css/modules/8-telas.css`, misturadas ao destaque do tema conforme `state.ui.tones`.
+- `services/dishArt.js` desenha os pratos em SVG a partir dos ingredientes.

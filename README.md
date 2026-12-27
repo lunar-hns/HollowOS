@@ -1,6 +1,6 @@
 <div align="center">
 
-# HOLLOWOS `v7.0`
+# HOLLOWOS `v7.1`
 
 **Sistema Operacional Pessoal Offline-First Anti-TDAH**
 
@@ -64,6 +64,12 @@ Sem sub-abas e sem tutorial. O que é de hoje cai sozinho na tela inicial, e com
 - **Pessoas e lazer:** Relações (aniversários, presentes, combinados, momentos), Pet, Viagens (roteiro, mala, reservas, orçamento), Biblioteca (AniList, MyAnimeList, CSV do Letterboxd e Goodreads, citações, empréstimos) e Notícias.
 - **Crescer:** Metas com passos, Eu (autoconhecimento, como vai a vida, mural, cartas para o futuro), Carreira (focos, entregas, vagas), Conquistas (30 medalhas e retrospectiva do mês) e Dados.
 - **Agenda e Eventos:** tudo que tem data em um lugar, com aviso na véspera e no dia.
+
+### Tela inicial em 8 áreas
+Rotinas, Hábitos, Tarefas, Corpo, Comida, Foco, Casa e Lazer: cada uma mostra o progresso de hoje, e tocar abre só o que falta nela, com atalho para todas as seções do assunto.
+
+### Preencher aos poucos
+Uma pergunta por vez, com respostas em toques e modelos prontos. "Depois" adia; "Não uso" esconde a seção. Fica no fim da tela inicial, na Vida e no botão +.
 
 ### O dia em 100%
 O círculo da tela inicial soma rotinas, tarefas, remédios, refeições, água, sono, treino, hábitos e o que as seções trazem para hoje. Só chega a 100% com tudo feito; tocar nele mostra o que falta e resolve ali mesmo.

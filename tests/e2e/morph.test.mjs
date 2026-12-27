@@ -103,6 +103,7 @@ test('Hoje com cliques reais: água, remédio e seções atualizam sem recriar a
   const med = page.locator('.swipe-surface[data-action="med-toggle"]').first();
   const medId = await med.getAttribute('data-id');
   await med.click();
+  if (!(await page.locator('.swipe-surface[data-action="radar-toggle"]').count())) await page.click('[data-action="tasks-more"]');
   await page.locator('.swipe-surface[data-action="radar-toggle"]').first().dispatchEvent('click');
   const r = await page.evaluate(async (id) => {
     const S = await import('./js/state.js');
