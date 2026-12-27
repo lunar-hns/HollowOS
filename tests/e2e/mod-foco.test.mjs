@@ -142,7 +142,7 @@ test('cadernos: escrever sem perder texto, achar em todos e só ler não muda a 
   await page.click('.panel [data-action="diary-new-page"]');
   await page.waitForFunction(() => document.activeElement?.id === 'doc-body');
   await page.keyboard.type('Primeira linha'); await page.keyboard.press('Enter'); await page.keyboard.type('segunda');
-  await page.locator('.mob-tab').first().click();
+  await page.locator('.hub-back-btn').click();
   assert.deepEqual(await st((s) => [s.diary[0].title, s.diary[0].content]), ['Primeira linha', 'Primeira linha segunda'], 'trocar de aba na hora não perde texto');
 
   await go('05', (s) => { s.ui.openDiaryBookId = 'b2'; s.ui.diaryView = 'book'; });

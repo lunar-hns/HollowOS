@@ -83,10 +83,16 @@ export const lateCares = (sub) => caresOf(sub).filter((r) => {
 /* ---------- cabeçalho das seções ---------- */
 export function renderVidaHeader(sub, { pencil = true, actions = '' } = {}) {
   const tab = VIDA_TABS.find((t) => t.id === sub);
+  const backToHome = state.ui.navMode !== 'tabs' && state.ui.vidaReturnTo !== 'vida';
+  const backBtn = tab
+    ? (backToHome
+        ? `<button type="button" class="btn btn-icon" data-action="go-home" aria-label="Voltar para Hoje">${icon('chevronLeft', 18)}</button>`
+        : `<button type="button" class="btn btn-icon" data-action="vida-sub" data-sub="hoje" aria-label="Voltar para Vida">${icon('chevronLeft', 18)}</button>`)
+    : (state.ui.navMode !== 'tabs' ? `<button type="button" class="btn btn-icon" data-action="go-home" aria-label="Voltar para Hoje">${icon('chevronLeft', 18)}</button>` : '');
   return `
     <div class="between mb-3" style="gap:8px">
       <div class="row" style="gap:8px;min-width:0">
-        ${tab ? `<button type="button" class="btn btn-icon" data-action="vida-sub" data-sub="hoje" aria-label="Voltar para Vida">${icon('chevronLeft', 18)}</button>` : ''}
+        ${backBtn}
         <div class="sec-title">${tab ? tab.label : 'Vida'}</div>
       </div>
       <div class="row" style="gap:6px;flex-shrink:0">

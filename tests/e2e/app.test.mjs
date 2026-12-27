@@ -345,7 +345,8 @@ test('Voltar do sistema: fecha a janela, volta à Hoje, avisa e sai no segundo t
   assert.equal(await menuOpen(), true);
   await page.evaluate(() => history.back());
   await page.waitForFunction(() => document.getElementById('fab-menu').classList.contains('hidden'));
-  await page.click('.mob-tab[data-group="vida"]');
+  await page.click('[data-action="home-area"][data-id="casa"]');
+  await page.click('.area-link[data-sub="dinheiro"]');
   await page.click('#top-actions-bar [data-action="open-drive-modal"]');
   await page.evaluate(() => history.back());
   await page.waitForFunction(() => document.getElementById('modal-backdrop').classList.contains('hidden'));

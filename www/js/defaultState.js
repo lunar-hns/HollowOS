@@ -55,6 +55,7 @@ export function createDefaultState() {
       vida: 'hoje'
     },
     ui: {
+      navMode: 'hub', // 'hub' (tudo pela Hoje) | 'tabs' (barra inferior clássica)
       navOrder: ['01', '02', '03', '04', '05', '06', '07'],
       navGroupOrder: ['hoje', 'corpo', 'foco', 'cadernos', 'vida'],
       groupLastTab: { corpo: '04', foco: '03' },

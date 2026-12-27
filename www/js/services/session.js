@@ -20,12 +20,16 @@ import {
   buildBodyMindSteps,
   getTodayScheduledStudy,
   buildStudySteps,
+  getWorkoutModalityLabel,
   routineDone,
   routineSteps,
   settleRoutine
 } from './sessionBuilders.js';
-import { remainingSeconds } from './wellness.js';
+import { LEVELS, remainingSeconds, wellnessDay } from './wellness.js';
 import { exerciseLoadLabel, repeatLastLoad } from './models/evolucao.js';
+import { dayMeals } from './dietModel.js';
+import { dueQueue } from './models/flashcards.js';
+import { collectSlotPendingItems, isLifeRefDone, lifeRefNavigation, makeLifeRef, setLifeRefDone } from './lifeActions.js';
 
 /* -------------------- GUIA EMBUTIDO DE MEDITAÇÃO & RESPIRAÇÃO -------------------- */
 export const MIND_GUIDES_HTML = `
@@ -380,7 +384,8 @@ function bindImmersionListeners() {
 
 export const session = {
   active: false,
-  mode: 'routine', // 'routine' | 'workout' | 'study' | 'mind' | 'stretch'
+  minimized: false,
+  mode: 'routine', // 'routine' | 'dayrun' | 'workout' | 'study' | 'mind' | 'stretch'
   refId: null,
   sid: 0, // identifica a sessão (o widget só aplica mudanças da mesma sessão)
   title: '',
@@ -666,12 +671,59 @@ function startSessionTimer() {
 /** Ficou aberta de um dia para o outro: a manhã não começa na sessão de ontem. */
 const leftOvernight = (since) => since > 0 && isoOf(since) !== todayISO() && Date.now() - since > 2 * 3600 * 1000;
 
+/** Renderiza (ou oculta) a barra flutuante de rotina minimizada. */
+function renderSessionMiniBar() {
+  const bar = document.getElementById('session-mini-bar');
+  if (!bar) return;
+  if (!session.active || !session.minimized || session.finished) {
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+    return;
+  }
+  const step = session.steps[session.idx];
+  bar.classList.remove('hidden');
+  bar.innerHTML = `
+    <button type="button" class="session-mini-main" data-action="session-restore" aria-label="Voltar para a rotina em andamento">
+      <span class="session-mini-dot" aria-hidden="true"></span>
+      <span class="col flex-1" style="min-width:0;gap:1px">
+        <span class="tiny mono primary">ROTINA · ${stepPos()}/${stepsTotal()}</span>
+        <strong class="small trunc-1">${esc(step?.title || session.title)}</strong>
+      </span>
+      <span class="btn btn-xs btn-primary">Voltar</span>
+    </button>
+    <button type="button" class="btn btn-icon btn-ghost" style="min-width:34px;min-height:34px" data-action="session-close" aria-label="Encerrar rotina">${icon('x', 14)}</button>
+  `;
+}
+
+/** Minimiza a sessão sem perdê-la para o usuário resolver algo em outra tela e voltar depois. */
+function minimizeSession() {
+  if (!session.active) return;
+  clearSessionTimer();
+  session.minimized = true;
+  document.body.classList.remove('session-open');
+  document.getElementById('session-overlay')?.classList.add('hidden');
+  renderSessionMiniBar();
+}
+
+/** Restaura a sessão minimizada exatamente no passo em que estava. */
+function restoreSession() {
+  if (!session.active) return;
+  session.minimized = false;
+  renderSessionMiniBar();
+  document.body.classList.add('session-open');
+  document.getElementById('session-overlay')?.classList.remove('hidden');
+  renderSessionOverlay();
+  refreshRoutineWidget(true);
+}
+
 /** Fecha a tela da sessão; o que já foi marcado fica. */
 function hideSession() {
   clearSessionTimer();
   clearPersistedSession();
   releaseWakeLock('session');
   session.active = false;
+  session.minimized = false;
+  renderSessionMiniBar();
   refreshRoutineWidget();
   document.body.classList.remove('session-open');
   document.getElementById('session-overlay').classList.add('hidden');
@@ -698,6 +750,7 @@ export function startCustomSession({ mode, refId, title, steps, startIdx = 0 }) 
     return;
   }
   session.active = true;
+  session.minimized = false;
   session.sid = Date.now();
   session.mode = mode;
   session.refId = refId;
@@ -707,6 +760,7 @@ export function startCustomSession({ mode, refId, title, steps, startIdx = 0 }) 
   session.finished = false;
   session.stepsDrawerOpen = false;
   session.checklistOpen = false;
+  renderSessionMiniBar();
 
   loadSessionStep(startIdx);
   acquireWakeLock('session');
@@ -763,6 +817,29 @@ function flattenRoutineSteps(routineId, visited = new Set(), prefix = '') {
       });
     }
 
+    if (task.syncType === 'auto_slot') {
+      const pending = collectSlotPendingItems(task.slotConfig || {}, todayISO(), dayKey);
+      if (pending.length) {
+        pending.forEach((it, i) => out.push({
+          id: `slot_${task.id}_${it.key}`,
+          routineId: routine.id,
+          parentTaskId: task.id,
+          kind: 'life-item',
+          badge: it.group || 'Hoje',
+          title: it.title,
+          subtitle: it.sub || '',
+          durationSec: 0,
+          sectionName: task.title || 'Pendências do dia',
+          sectionPos: `${i + 1}/${pending.length}`,
+          returnToTitle: nextMainTitle,
+          lifeRef: makeLifeRef(it)
+        }));
+      } else {
+        task.done = true;
+      }
+      continue;
+    }
+
     if (task.syncType === 'workout_item') {
       const fixedVal = task.workoutMode === 'fixed' ? (task.workoutByDay?.[dayKey] || '') : '';
       if (fixedVal && fixedVal.includes('::')) {
@@ -783,10 +860,71 @@ function flattenRoutineSteps(routineId, visited = new Set(), prefix = '') {
       out.push({
         id: task.id,
         routineId: routine.id,
-        kind: 'routine',
+        kind: 'workout-pick',
         badge: 'Treino',
-        title: task.title || 'Treino do dia',
+        title: task.title || 'Escolher treino',
+        returnToTitle: nextMainTitle,
         durationSec: task.durationSec || 0
+      });
+      continue;
+    }
+
+    if (task.syncType === 'sleep') {
+      out.push({
+        id: task.id,
+        routineId: routine.id,
+        kind: 'sleep-quick',
+        badge: 'Sono',
+        title: task.title || 'Registrar sono',
+        durationSec: 0
+      });
+      continue;
+    }
+
+    if (task.syncType === 'energy_mood') {
+      out.push({
+        id: task.id,
+        routineId: routine.id,
+        kind: 'energy-mood',
+        badge: 'Bem-estar',
+        title: task.title || 'Check-in de energia',
+        durationSec: 0
+      });
+      continue;
+    }
+
+    if (task.syncType === 'flashcards') {
+      out.push({
+        id: task.id,
+        routineId: routine.id,
+        kind: 'flashcards-run',
+        badge: 'Estudos',
+        title: task.title || 'Revisar cartões',
+        durationSec: task.durationSec || 0
+      });
+      continue;
+    }
+
+    if (task.syncType === 'project_sprint') {
+      let picked = null;
+      const list = (state.projects || []).filter((p) => p.status === 'Ativo');
+      const ordered = [...list.filter((p) => p.id === task.syncTargetId), ...list.filter((p) => p.tracked && p.id !== task.syncTargetId), ...list.filter((p) => !p.tracked && p.id !== task.syncTargetId)];
+      for (const p of ordered) {
+        for (const ms of (p.milestones || [])) {
+          const pt = (ms.tasks || []).find((x) => !x.done);
+          if (pt) { picked = { pid: p.id, mid: ms.id, tid: pt.id, projectName: p.name, text: pt.text }; break; }
+        }
+        if (picked) break;
+      }
+      out.push({
+        id: task.id,
+        routineId: routine.id,
+        kind: 'project-sprint',
+        badge: 'Projetos',
+        title: picked ? picked.text : (task.title || 'Avançar em um projeto'),
+        subtitle: picked ? picked.projectName : 'Sem próxima etapa cadastrada',
+        projectRef: picked ? { pid: picked.pid, mid: picked.mid, tid: picked.tid } : null,
+        durationSec: task.durationSec || 1500
       });
       continue;
     }
@@ -840,6 +978,16 @@ function flattenRoutineSteps(routineId, visited = new Set(), prefix = '') {
           continue;
         }
       }
+      out.push({
+        id: task.id,
+        routineId: routine.id,
+        kind: 'study-pick',
+        badge: 'Estudos',
+        title: task.title || 'Sessão de foco',
+        returnToTitle: nextMainTitle,
+        durationSec: task.durationSec || 0
+      });
+      continue;
     }
 
     if (task.syncType === 'session_kitchen') {
@@ -900,12 +1048,17 @@ export function launchRoutineSession(routineId) {
 
   const steps = flattenRoutineSteps(routine.id);
   if (!steps.length) {
-    toast('Nenhuma etapa disponível.', 'amber');
+    settleRoutine(routine);
+    saveState();
+    toast('Tudo em dia nesta rotina! Nenhuma pendência agora.', 'emerald');
     return;
   }
 
   // Retoma de onde parou: o que já foi marcado hoje não volta a ser pedido.
-  const doneToday = (st) => !!(state.routines.find(r => r.id === st.routineId)?.tasks.find(t => t.id === (st.parentTaskId || st.id))?.done);
+  const doneToday = (st) => {
+    if (st.kind === 'life-item' && st.lifeRef) return isLifeRefDone(st.lifeRef, todayISO());
+    return !!(state.routines.find(r => r.id === st.routineId)?.tasks.find(t => t.id === (st.parentTaskId || st.id))?.done);
+  };
   // Tudo já feito: recomeça do primeiro, sem nada marcado.
   if (!steps.every(st => st.kind === 'break' || doneToday(st))) steps.forEach(st => { if (doneToday(st)) st.result = 'done'; });
   // Pausa ao lado de um passo já feito não volta a ser pedida.
@@ -918,6 +1071,37 @@ export function launchRoutineSession(routineId) {
     title: routine.name,
     steps,
     startIdx: Math.max(0, firstOpen)
+  });
+}
+
+/** Roda uma fila guiada com TUDO o que falta hoje (pendências reais de todos os módulos). */
+export function launchDayRunSession(slotConfig = null, title = 'Resolver o dia') {
+  const today = todayISO();
+  const dayKey = todayDayPT();
+  const pending = collectSlotPendingItems(
+    slotConfig || { areas: [], shift: 'any', maxItems: 25, includeUndated: true, includeExtras: true },
+    today,
+    dayKey
+  );
+  if (!pending.length) {
+    toast('Tudo resolvido por hoje!', 'emerald');
+    return;
+  }
+  const steps = pending.map((it) => ({
+    id: `day_${it.key}`,
+    kind: 'life-item',
+    badge: it.group || 'Hoje',
+    title: it.title,
+    subtitle: it.sub || '',
+    durationSec: 0,
+    lifeRef: makeLifeRef(it)
+  }));
+  startCustomSession({
+    mode: 'dayrun',
+    refId: 'dayrun',
+    title,
+    steps,
+    startIdx: 0
   });
 }
 
@@ -1197,10 +1381,165 @@ function renderStepSpecificBody(step) {
   if (step.kind === 'kitchen-jump') {
     return `
       <div class="zen-cue-card">
-        <p class="small muted mb-2">Esta etapa usa o Modo Cozinha com receitas e múltiplos timers simultâneos.</p>
+        <p class="small muted mb-2">Abra o Modo Cozinha para ver ingredientes e timers. Ao fechar, você volta direto para este passo da rotina.</p>
         <button type="button" class="btn btn-sm btn-primary" data-action="session-open-kitchen">${icon('flame', 13)} Abrir Modo Cozinha</button>
       </div>
     `;
+  }
+
+  if (step.kind === 'workout-pick') {
+    const locs = state.workout?.locations || {};
+    const chips = Object.keys(locs).flatMap((locKey) => {
+      const loc = locs[locKey];
+      const lbl = loc?.label || getWorkoutModalityLabel(locKey);
+      return (loc?.splits || []).map((sp) => `
+        <button type="button" class="fill-chip" data-action="session-splice-workout" data-loc="${esc(locKey)}" data-split="${esc(sp.id)}">
+          ${icon('dumbbell', 13)} ${esc(lbl)} · ${esc(sp.name.split('—')[0].trim())}
+        </button>`);
+    });
+    return `
+      <div class="zen-life-card">
+        <span class="tiny mono primary">ESCOLHA O TREINO DE HOJE</span>
+        <div class="zen-inline-picks">${chips.join('') || '<span class="tiny muted">Nenhum treino cadastrado.</span>'}</div>
+        <p class="tiny muted">Ao terminar os exercícios, a rotina continua de onde parou.</p>
+      </div>
+    `;
+  }
+
+  if (step.kind === 'study-pick') {
+    const modes = [['sprint', 'Sprint 15m'], ['pomodoro', 'Pomodoro 25m'], ['deep', 'Foco 50m'], ['free', 'Livre']];
+    return `
+      <div class="zen-life-card">
+        <span class="tiny mono primary">ESCOLHA O RITMO DE FOCO</span>
+        <div class="zen-inline-picks">
+          ${modes.map(([m, lbl]) => `<button type="button" class="fill-chip" data-action="session-splice-study" data-mode="${m}">${icon('book', 13)} ${lbl}</button>`).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  if (step.kind === 'sleep-quick') {
+    const cur = Number(state.tracker.sleepHours) || 0;
+    const opts = [5, 6, 7, 7.5, 8, 9];
+    return `
+      <div class="zen-life-card">
+        <span class="tiny mono primary">QUANTAS HORAS VOCÊ DORMIU?</span>
+        <div class="zen-inline-picks">
+          ${opts.map((h) => `<button type="button" class="fill-chip ${cur === h ? 'on' : ''}" data-action="session-set-sleep" data-hours="${h}">${String(h).replace('.', ',')}h</button>`).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  if (step.kind === 'energy-mood') {
+    const cur = wellnessDay(state, todayISO());
+    const row = (field, label, val) => `
+      <div>
+        <div class="between mb-1"><span class="tiny mono muted">${label}</span><span class="tiny primary">${val ? LEVELS[val - 1] : 'Toque para marcar'}</span></div>
+        <div class="zen-inline-picks">
+          ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="fill-chip ${val === n ? 'on' : ''}" data-action="session-set-wellness" data-field="${field}" data-val="${n}">${n}</button>`).join('')}
+        </div>
+      </div>`;
+    return `<div class="zen-life-card">${row('energy', 'ENERGIA', cur.energy)}${row('mood', 'HUMOR', cur.mood)}</div>`;
+  }
+
+  if (step.kind === 'flashcards-run') {
+    const cards = state.mods?.estudos?.cards || [];
+    const due = dueQueue(cards, todayISO()).length;
+    return `
+      <div class="zen-life-card">
+        <span class="tiny mono primary">CARTÕES DE REVISÃO</span>
+        <p class="small">${due ? `${due} ${due === 1 ? 'cartão vencendo' : 'cartões vencendo'} hoje.` : 'Nenhum cartão pendente hoje.'}</p>
+        ${due ? `<button type="button" class="btn btn-sm btn-primary" data-action="estudos-review-deck" data-sid="">${icon('sparkles', 13)} Revisar cartões agora</button>` : ''}
+      </div>
+    `;
+  }
+
+  if (step.kind === 'project-sprint') {
+    return step.projectRef ? `
+      <div class="zen-life-card">
+        <span class="tiny mono primary">PRÓXIMA AÇÃO DO PROJETO</span>
+        <p class="small muted">Ao tocar em Concluir, esta etapa já é marcada como feita em <strong>${esc(step.subtitle || 'Projetos')}</strong>.</p>
+      </div>
+    ` : '';
+  }
+
+  if (step.kind === 'life-item' && step.lifeRef) {
+    const ref = step.lifeRef;
+    const doneNow = isLifeRefDone(ref, todayISO());
+    if (ref.sourceKind === 'sleep') {
+      const cur = Number(state.tracker.sleepHours) || 0;
+      const opts = [5, 6, 7, 7.5, 8, 9];
+      return `
+        <div class="zen-life-card">
+          <span class="tiny mono primary">ANOTAR SONO EM 1 TOQUE</span>
+          <div class="zen-inline-picks">
+            ${opts.map((h) => `<button type="button" class="fill-chip ${cur === h ? 'on' : ''}" data-action="session-set-sleep" data-hours="${h}">${String(h).replace('.', ',')}h</button>`).join('')}
+          </div>
+        </div>`;
+    }
+    if (ref.sourceKind === 'workout') {
+      const locs = state.workout?.locations || {};
+      const chips = Object.keys(locs).flatMap((locKey) => {
+        const loc = locs[locKey];
+        const lbl = loc?.label || getWorkoutModalityLabel(locKey);
+        return (loc?.splits || []).slice(0, 3).map((sp) => `
+          <button type="button" class="fill-chip" data-action="session-splice-workout" data-loc="${esc(locKey)}" data-split="${esc(sp.id)}">
+            ${icon('dumbbell', 13)} ${esc(lbl)} · ${esc(sp.name.split('—')[0].trim())}
+          </button>`);
+      });
+      return `
+        <div class="zen-life-card">
+          <span class="tiny mono primary">INICIAR TREINO DENTRO DA ROTINA</span>
+          <div class="zen-inline-picks">${chips.join('')}</div>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="session-go-life-ref">Abrir tela de Treino (volto depois)</button>
+        </div>`;
+    }
+    if (ref.sourceKind === 'study') {
+      const modes = [['sprint', 'Sprint 15m'], ['pomodoro', 'Pomodoro 25m'], ['deep', 'Foco 50m']];
+      return `
+        <div class="zen-life-card">
+          <span class="tiny mono primary">ESTUDAR DENTRO DA ROTINA</span>
+          <div class="zen-inline-picks">
+            ${modes.map(([m, lbl]) => `<button type="button" class="fill-chip" data-action="session-splice-study" data-mode="${m}">${icon('book', 13)} ${lbl}</button>`).join('')}
+          </div>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="session-go-life-ref">Abrir Estudos (volto depois)</button>
+        </div>`;
+    }
+    if (ref.sourceKind === 'mod' && ref.mod === 'estudos' && ref.modId === 'cards') {
+      return `
+        <div class="zen-life-card">
+          <span class="tiny mono primary">FLASHCARDS</span>
+          <p class="small muted">Revise os cartões sem sair da rotina.</p>
+          <button type="button" class="btn btn-sm btn-primary" data-action="estudos-review-deck" data-sid="">${icon('sparkles', 13)} Revisar cartões</button>
+        </div>`;
+    }
+    if (ref.sourceKind === 'meal') {
+      const meal = dayMeals(state, todayDayPT()).find((m) => m.meal.id === ref.refId);
+      const dish = meal?.dish && !meal.free ? meal.dish : null;
+      return `
+        <div class="zen-life-card">
+          <span class="tiny mono primary">${esc(dish ? dish.name : 'REFEIÇÃO')}</span>
+          <div class="row-wrap" style="gap:6px">
+            <button type="button" class="btn btn-xs btn-cyan" data-action="session-open-kitchen" data-dish="${esc(dish?.id || '')}">${icon('flame', 13)} Cozinhar</button>
+            <span class="tiny muted" style="align-self:center">Ou toque em Concluir se já comeu.</span>
+          </div>
+        </div>`;
+    }
+    const nav = lifeRefNavigation(ref);
+    if ((ref.open || ref.nav) && nav) {
+      return `
+        <div class="zen-life-card">
+          <div class="between"><span class="tiny mono primary">${esc(ref.group || 'VIDA')}</span>${doneNow ? '<span class="badge badge-cyan">Feito</span>' : ''}</div>
+          <p class="small muted">Resolva em ${esc(ref.group || 'sua seção')}: a rotina fica minimizada embaixo para você voltar com 1 toque.</p>
+          <button type="button" class="btn btn-sm btn-primary" data-action="session-go-life-ref">${icon('chevronRight', 14)} Abrir ${esc(ref.group || 'seção')} e voltar depois</button>
+        </div>`;
+    }
+    return `
+      <div class="zen-life-card">
+        <div class="between"><span class="tiny mono primary">${esc(ref.group || 'HOJE')}</span>${doneNow ? '<span class="badge badge-cyan">Já feito</span>' : ''}</div>
+        <p class="tiny muted">${doneNow ? 'Já marcado como feito hoje — pode avançar.' : 'Toque em Concluir abaixo para marcar como feito no app.'}</p>
+      </div>`;
   }
 
   if (step.kind === 'news-briefing') {
@@ -1327,6 +1666,14 @@ export function renderSessionOverlay() {
           aria-label="${session.alertEnabled ? 'Desativar alerta sonoro e vibração' : 'Ativar alerta sonoro e vibração'}"
           title="${session.alertEnabled ? 'Som e vibração ao encerrar: ON' : 'Som e vibração ao encerrar: OFF'}"
         >${icon(session.alertEnabled ? 'volume' : 'volumeX', 16)}</button>
+
+        <button
+          type="button"
+          class="btn btn-icon zen-top-ico"
+          data-action="session-minimize"
+          aria-label="Minimizar rotina para usar o app"
+          title="Minimizar rotina"
+        >${icon('chevronDown', 16)}</button>
 
         <button type="button" class="btn btn-icon zen-top-ico" data-action="session-close" aria-label="Sair da sessão">✕</button>
       </div>
@@ -1561,6 +1908,19 @@ const CLICK_ACTIONS = {
     closeModal();
     launchPrepSession();
   },
+  'session-start-dayrun': () => {
+    closeModal();
+    launchDayRunSession();
+  },
+  'session-minimize': (_, render) => {
+    minimizeSession();
+    playSfx('tap_soft');
+    render();
+  },
+  'session-restore': () => {
+    playSfx('pop');
+    restoreSession();
+  },
   'session-close': (_, render) => {
     hideSession();
     render();
@@ -1582,9 +1942,99 @@ const CLICK_ACTIONS = {
   'session-music-picker': (_, render) => {
     openMusicModal(render);
   },
-  'session-open-kitchen': () => {
-    hideSession();
-    import('./kitchen.js').then(m => m.openKitchenMode());
+  'session-open-kitchen': (el) => {
+    clearSessionTimer();
+    const explicitDish = el?.dataset?.dish || '';
+    const nextMealDish = !explicitDish
+      ? dayMeals(state, todayDayPT()).find((m) => !m.meal.done && m.dish && !m.free)?.dish?.id || ''
+      : '';
+    import('./kitchen.js').then((m) => m.openKitchenMode(explicitDish || nextMealDish || null, {
+      fromRoutine: true,
+      onClose: (completed) => {
+        if (!session.active) return;
+        if (completed) CLICK_ACTIONS['session-done-next']();
+        else renderSessionOverlay();
+      }
+    }));
+  },
+  'session-splice-workout': (el) => {
+    const loc = el.dataset.loc;
+    const splitId = el.dataset.split;
+    const cur = session.steps[session.idx];
+    if (!cur || !loc || !splitId) return;
+    const wSteps = buildBodyMindSteps([{ type: 'workout_auto', loc, splitId }]);
+    if (!wSteps.length) return toast('Este treino não tem exercícios cadastrados.', 'amber');
+    const compiled = wSteps.map((s, i) => ({
+      ...s,
+      sectionName: cur.title || 'Treino',
+      sectionPos: `${i + 1}/${wSteps.length}`,
+      returnToTitle: cur.returnToTitle || '',
+      parentTaskId: cur.parentTaskId || cur.id,
+      routineId: cur.routineId || ''
+    }));
+    session.steps.splice(session.idx, 1, ...compiled);
+    session.sid = Date.now();
+    playSfx('pop');
+    loadSessionStep(session.idx);
+    refreshRoutineWidget(true);
+  },
+  'session-splice-study': (el) => {
+    const mode = el.dataset.mode || 'pomodoro';
+    const cur = session.steps[session.idx];
+    if (!cur) return;
+    const sched = getTodayScheduledStudy();
+    const stSteps = buildStudySteps({
+      courseId: sched.course?.id || state.courses?.[0]?.id || '',
+      subjectId: sched.subject?.id || '',
+      mode
+    });
+    if (!stSteps.length) return;
+    const compiled = stSteps.map((s, i) => ({
+      ...s,
+      sectionName: cur.title || 'Estudos',
+      sectionPos: `${i + 1}/${stSteps.length}`,
+      returnToTitle: cur.returnToTitle || '',
+      parentTaskId: cur.parentTaskId || cur.id,
+      routineId: cur.routineId || ''
+    }));
+    session.steps.splice(session.idx, 1, ...compiled);
+    session.sid = Date.now();
+    playSfx('pop');
+    loadSessionStep(session.idx);
+    refreshRoutineWidget(true);
+  },
+  'session-set-sleep': (el) => {
+    const hours = Number(el.dataset.hours) || 0;
+    if (!hours) return;
+    state.tracker.sleepHours = hours;
+    saveState();
+    toast(`Sono registrado: ${String(hours).replace('.', ',')}h`, 'emerald');
+    CLICK_ACTIONS['session-done-next']();
+  },
+  'session-set-wellness': (el) => {
+    const field = el.dataset.field;
+    const val = Number(el.dataset.val) || 0;
+    if (!['energy', 'mood'].includes(field) || !val) return;
+    const today = todayISO();
+    state.vida = state.vida || {};
+    state.vida.wellness = state.vida.wellness || {};
+    state.vida.wellness[today] = { ...(state.vida.wellness[today] || {}), [field]: val };
+    playSfx('click');
+    haptic('light');
+    saveState();
+    renderSessionOverlay();
+  },
+  'session-go-life-ref': (_, render) => {
+    const cur = session.steps[session.idx];
+    const nav = lifeRefNavigation(cur?.lifeRef);
+    if (!nav) return;
+    minimizeSession();
+    if (nav.tab) state.activeTab = nav.tab;
+    if (nav.mod && nav.sub) state.subTabs[nav.mod] = nav.sub;
+    if (nav.projectId) state.ui.activeProjectId = nav.projectId;
+    playSfx('click');
+    saveState({ notify: false });
+    render();
   },
   'session-bg-mode': (el) => {
     state.ui.sessionBg = state.ui.sessionBg || { mode: 'aurora', imageUrl: '', dim: 0.72 };
@@ -1695,6 +2145,14 @@ const CLICK_ACTIONS = {
     const step = session.steps[session.idx];
     const item = getSessionRealItem(step);
     delete step.result;
+    if (step?.kind === 'life-item' && step.lifeRef && !crossedMidnight()) {
+      setLifeRefDone(step.lifeRef, false, todayISO());
+    }
+    if (step?.kind === 'project-sprint' && step.projectRef) {
+      const p = (state.projects || []).find((x) => x.id === step.projectRef.pid);
+      const t = p?.milestones?.find((m) => m.id === step.projectRef.mid)?.tasks?.find((x) => x.id === step.projectRef.tid);
+      if (t) { t.done = false; t.completedDate = ''; }
+    }
     if (item && !(session.mode === 'routine' && crossedMidnight())) {
       item.done = false;
       if (session.mode === 'routine') {
@@ -1796,6 +2254,14 @@ const CLICK_ACTIONS = {
         });
         toast('Texto salvo nos Cadernos!', 'emerald');
       }
+    }
+    if (curStep?.kind === 'life-item' && curStep.lifeRef && !crossedMidnight()) {
+      setLifeRefDone(curStep.lifeRef, true, todayISO());
+    }
+    if (curStep?.kind === 'project-sprint' && curStep.projectRef) {
+      const p = (state.projects || []).find((x) => x.id === curStep.projectRef.pid);
+      const t = p?.milestones?.find((m) => m.id === curStep.projectRef.mid)?.tasks?.find((x) => x.id === curStep.projectRef.tid);
+      if (t) { t.done = true; t.completedDate = todayISO(); }
     }
     // Se for item dinâmico encaixado (saúde, manutenção, refeição, hobby), marca no estado real!
     if (curStep?.kind === 'routed-item' && curStep.routedItem) {

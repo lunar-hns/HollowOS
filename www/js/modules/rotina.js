@@ -35,7 +35,8 @@ import { AREAS, areaById, areaOf, areaStats } from '../services/areas.js';
 import { dayMeals } from '../services/dietModel.js';
 import { dishThumb } from '../services/dishArt.js';
 import { isHidden } from '../services/registry.js';
-import { ROUTINE_MODELS, buildRoutine, modelMinutes, parseStep, stepIdeas } from '../services/models/rotinas.js';
+import { ROUTINE_MODELS, LIVE_ROUTINE_MODEL, buildRoutine, modelMinutes, parseStep, stepIdeas } from '../services/models/rotinas.js';
+import { AUTO_SLOT_PRESETS, collectSlotPendingItems, describeSlotConfig } from '../services/lifeActions.js';
 import { FILL_ACTIONS, renderFillCard } from './preencher.js';
 import { openSleepModal, openHojeMealsModal, openStandaloneTaskModal, openRoutineModal, openMoodModal, openQuickActionsModal } from './rotinaModais.js';
 
@@ -677,7 +678,17 @@ function renderDayPanel(today, items) {
   if (area.id === 'rotinas') {
     const order = byUrgency(state.routines.map((rt) => ({ rt, time: routineDone(rt) ? '' : rt.reminderTime }))).map((x) => x.rt);
     const rank = (r) => (routineDone(r) ? 2 : routineSteps(r).length ? 0 : 1);
-    body = [0, 1, 2].flatMap((n) => order.filter((r) => rank(r) === n)).map(renderRoutineRow).join('');
+    const lifeLeft = collectSlotPendingItems({ areas: [], shift: 'any', maxItems: 25, includeUndated: true, includeExtras: true }, today, todayDayPT()).length;
+    const dayRunBtn = lifeLeft ? `
+      <button type="button" class="rt-day-hero" data-action="session-start-dayrun">
+        <span class="rt-day-hero-ico">${icon('sparkles', 16)}</span>
+        <span class="col flex-1" style="gap:1px;min-width:0">
+          <strong class="small trunc-1">Resolver o dia</strong>
+          <span class="tiny muted trunc-1">${lifeLeft === 1 ? '1 pendência aberta no app' : `${lifeLeft} pendências abertas no app`} · guiar passo a passo</span>
+        </span>
+        <span class="tiny mono primary bold">${icon('play', 12)}</span>
+      </button>` : '';
+    body = [0, 1, 2].flatMap((n) => order.filter((r) => rank(r) === n)).map(renderRoutineRow).join('') + dayRunBtn;
   } else if (area.id === 'habitos') {
     const list = isHidden('bemestar') ? [] : habitsOn(today);
     body = list.length ? `<div class="habit-chips is-grid" id="hoje-habits-card">${list.map((h) => `
@@ -712,12 +723,22 @@ function renderDayPanel(today, items) {
 
 function openRoutineModels() {
   openModal('Nova rotina', `
-    <div class="list-stack">${ROUTINE_MODELS.map((m, i) => `
+    <div class="list-stack">
+      <button type="button" class="rt-day-hero" data-action="routine-model-live">
+        <span class="rt-day-hero-ico">${icon('sparkles', 16)}</span>
+        <span class="flex-1" style="min-width:0">
+          <strong class="small" style="display:block">Resolver o dia (automática)</strong>
+          <span class="tiny muted" style="display:block">Puxa sozinha remédios, contas, casa, foco e lazer</span>
+        </span>
+        <span class="dim">${icon('plus', 15)}</span>
+      </button>
+      ${ROUTINE_MODELS.map((m, i) => `
       <button type="button" class="diet-pick-row" data-action="routine-model" data-idx="${i}">
         <span class="hub-tile-ico">${icon(m.ico, 16)}</span>
         <span class="flex-1" style="min-width:0"><strong class="small">${m.name}</strong><span class="tiny muted" style="display:block">${m.steps.length} passos · ${modelMinutes(m)} min · ${m.time}</span></span>
         <span class="dim">${icon('plus', 15)}</span>
-      </button>`).join('')}</div>`,
+      </button>`).join('')}
+    </div>`,
   '<button type="button" class="btn w-full" data-action="routine-add">Criar do zero</button>', { noAutoFocus: true });
 }
 
@@ -739,6 +760,34 @@ function buildAllWorkoutSelectOptions(selectedVal = '') {
 
 let routineItemDraft = null;
 
+const STEP_KINDS = [
+  ['normal', 'Comum', ''],
+  ['auto_slot', 'Pendências do dia', 'Pendências do dia'],
+  ['water', 'Água (+500ml)', 'Beber água'],
+  ['health', 'Remédio', 'Tomar remédio'],
+  ['meal', 'Refeição', 'Fazer refeição'],
+  ['session_kitchen', 'Modo Cozinha', 'Cozinhar refeição'],
+  ['workout', 'Treino', 'Treino do dia'],
+  ['session_study', 'Estudos / Foco', 'Sessão de estudos'],
+  ['flashcards', 'Cartões (revisão)', 'Revisar cartões'],
+  ['session_body_mind', 'Mente / Respiração', 'Respirar e acalmar'],
+  ['project_sprint', 'Ação de Projeto', 'Avançar no projeto'],
+  ['habit', 'Hábito', 'Cumprir hábito'],
+  ['sleep', 'Registrar sono', 'Registrar sono'],
+  ['energy_mood', 'Energia e humor', 'Check-in de energia'],
+  ['session_journal', 'Cadernos', 'Escrever nos Cadernos'],
+  ['session_news', 'Notícias', 'Ler notícias do dia'],
+  ['subroutine', 'Sub-rotina', 'Rodar sub-rotina']
+];
+const KIND_IDS = new Set(STEP_KINDS.map(([k]) => k));
+const SLOT_AREA_IDS = ['corpo', 'comida', 'tarefas', 'foco', 'casa', 'lazer', 'habitos'];
+
+function syncTypeToDraftKind(syncType) {
+  if (!syncType) return 'normal';
+  if (syncType === 'workout_item') return 'workout';
+  return KIND_IDS.has(syncType) ? syncType : 'link';
+}
+
 function ensureRoutineItemDraft() {
   const ed = state.ui.routineItemEditor;
   if (!ed) return null;
@@ -747,27 +796,30 @@ function ensureRoutineItemDraft() {
   }
   const rt = findRoutine(ed.rid);
   const existing = ed.tid ? rt?.tasks?.find(t => t.id === ed.tid) : null;
+  const kind = syncTypeToDraftKind(existing?.syncType);
+  const slot = existing?.slotConfig || {};
   routineItemDraft = {
     rid: ed.rid,
     tid: existing?.id || '',
     title: existing?.title || '',
     onlyDate: existing?.onlyDate || '',
-    linkLabel: '',
+    linkLabel: kind === 'link' ? (syncLabel(existing) || 'Já ligado') : '',
     durationMin: existing?.durationSec ? Math.round(existing.durationSec / 60) : 0,
     essential: !!existing?.essential,
     allDays: !Array.isArray(existing?.days) || existing.days.length === 0,
     days: Array.isArray(existing?.days) && existing.days.length ? [...existing.days] : [...DAYS_PT],
-    kind: existing?.syncType === 'workout_item'
-      ? 'workout'
-      : (existing?.syncType === 'health' ? 'health' : (existing?.syncType === 'meal' ? 'meal' : 'normal')),
+    kind,
     workoutMode: existing?.workoutMode || 'pick', // 'pick' (Escolher na hora) | 'fixed' (Treino fixo por dia)
     workoutByDay: { ...(existing?.workoutByDay || {}) },
-    syncTargetId: existing?.syncTargetId || ''
+    syncTargetId: existing?.syncTargetId || '',
+    slotConfig: {
+      areas: Array.isArray(slot.areas) ? [...slot.areas] : [],
+      shift: slot.shift || 'any',
+      maxItems: Number(slot.maxItems) || 10,
+      includeUndated: slot.includeUndated !== false,
+      includeExtras: slot.includeExtras !== false
+    }
   };
-  // Vínculos criados por outro caminho (água, estudos, sub-rotina…) continuam valendo depois de editar.
-  if (existing?.syncType && !['workout_item', 'health', 'meal'].includes(existing.syncType)) {
-    Object.assign(routineItemDraft, { kind: 'link', linkLabel: syncLabel(existing) || 'Já ligado' });
-  }
   return routineItemDraft;
 }
 
@@ -789,8 +841,14 @@ function renderRoutineItemEditorScreen() {
   const draft = ensureRoutineItemDraft();
   if (!draft) return '';
   const activeDays = draft.allDays ? DAYS_PT : draft.days;
-  const kinds = [['normal', 'Comum'], ['workout', 'Treino'], ['health', 'Remédio'], ['meal', 'Refeição'], ...(draft.linkLabel ? [['link', draft.linkLabel]] : [])];
+  const kinds = [...STEP_KINDS.map(([k, lbl]) => [k, lbl]), ...(draft.linkLabel ? [['link', draft.linkLabel]] : [])];
   const minutes = [...new Set([0, 1, 2, 5, 10, 15, 30, draft.durationMin])].sort((x, y) => x - y);
+  const slotPreviewCount = draft.kind === 'auto_slot'
+    ? collectSlotPendingItems(draft.slotConfig, todayISO(), todayDayPT()).length
+    : 0;
+  const otherRoutines = (state.routines || []).filter((r) => r.id !== draft.rid);
+  const allHabits = habitsOn(todayISO());
+  const activeProjects = (state.projects || []).filter((p) => p.status === 'Ativo');
 
   return `
     <section class="panel panel-hero" data-tone="amber">
@@ -828,6 +886,38 @@ function renderRoutineItemEditorScreen() {
             <div class="fill-chips">
               ${kinds.map(([k, lbl]) => `<button type="button" class="fill-chip ${draft.kind === k ? 'on' : ''}" data-action="ri-pick-kind" data-kind="${k}" aria-pressed="${draft.kind === k}">${esc(lbl)}</button>`).join('')}
             </div>
+
+            ${draft.kind === 'auto_slot' ? `
+              <div class="card col" style="gap:10px">
+                <div class="between">
+                  <span class="tiny mono primary">BLOCO AUTOMÁTICO</span>
+                  <span class="rt-slot-badge">${slotPreviewCount === 1 ? '1 item agora' : `${slotPreviewCount} itens agora`}</span>
+                </div>
+                <p class="tiny muted">Ao dar Play na rotina, este passo puxa sozinho tudo o que está pendente nas áreas escolhidas.</p>
+                <div>
+                  <span class="label">Modelos rápidos</span>
+                  <div class="fill-chips">
+                    ${AUTO_SLOT_PRESETS.map((p) => `<button type="button" class="fill-chip" data-action="ri-slot-preset" data-preset="${esc(p.id)}">${esc(p.label)}</button>`).join('')}
+                  </div>
+                </div>
+                <div>
+                  <span class="label">Áreas (vazio = todas)</span>
+                  <div class="fill-chips">
+                    ${SLOT_AREA_IDS.map((aid) => {
+                      const area = areaById(aid);
+                      const on = draft.slotConfig.areas.includes(aid);
+                      return `<button type="button" class="fill-chip ${on ? 'on' : ''}" data-action="ri-slot-area" data-area="${aid}" aria-pressed="${on}">${icon(area.ico, 13)}${esc(area.label)}</button>`;
+                    }).join('')}
+                  </div>
+                </div>
+                <div>
+                  <span class="label">Turno dos horários</span>
+                  <div class="fill-chips">
+                    ${[['any', 'Qualquer hora'], ['manha', 'Manhã'], ['tarde', 'Tarde'], ['noite', 'Noite']].map(([sh, lbl]) => `<button type="button" class="fill-chip ${draft.slotConfig.shift === sh ? 'on' : ''}" data-action="ri-slot-shift" data-shift="${sh}" aria-pressed="${draft.slotConfig.shift === sh}">${lbl}</button>`).join('')}
+                  </div>
+                </div>
+              </div>` : ''}
+
             ${draft.kind === 'workout' ? `
               <div class="fill-chips">
                 ${[['pick', 'Escolher na hora'], ['fixed', 'Fixo por dia']].map(([k, lbl]) => `<button type="button" class="fill-chip ${draft.workoutMode === k ? 'on' : ''}" data-action="ri-workout-mode" data-mode="${k}" aria-pressed="${draft.workoutMode === k}">${lbl}</button>`).join('')}
@@ -837,15 +927,35 @@ function renderRoutineItemEditorScreen() {
                   <span class="small bold" style="min-width:38px">${day}</span>
                   <select class="select flex-1 ri-wday-sel" data-day="${day}" aria-label="Treino de ${day}">${buildAllWorkoutSelectOptions(draft.workoutByDay[day] || '')}</select>
                 </div>`).join('') : ''}` : ''}
+
             ${draft.kind === 'health' ? `
               <select class="select" id="ri-sync-target" aria-label="Qual remédio">
                 <option value="">Escolha o remédio</option>
                 ${(state.healthGroups || []).flatMap((g) => (g.items || []).map((it) => `<option value="${esc(it.id)}" ${draft.syncTargetId === it.id ? 'selected' : ''}>${esc(it.name)}${it.timeHint ? ` · ${esc(it.timeHint)}` : ''}</option>`)).join('')}
               </select>` : ''}
+
             ${draft.kind === 'meal' ? `
               <select class="select" id="ri-sync-target" aria-label="Qual refeição">
                 <option value="">Escolha a refeição</option>
                 ${(state.diet?.meals || []).map((m) => `<option value="${esc(m.id)}" ${draft.syncTargetId === m.id ? 'selected' : ''}>${esc(m.name)}${m.time ? ` · ${esc(m.time)}` : ''}</option>`).join('')}
+              </select>` : ''}
+
+            ${draft.kind === 'habit' ? `
+              <select class="select" id="ri-sync-target" aria-label="Qual hábito">
+                <option value="">Escolha o hábito</option>
+                ${allHabits.map((h) => `<option value="${esc(h.id)}" ${draft.syncTargetId === h.id ? 'selected' : ''}>${esc(h.label)}</option>`).join('')}
+              </select>` : ''}
+
+            ${draft.kind === 'project_sprint' ? `
+              <select class="select" id="ri-sync-target" aria-label="Qual projeto">
+                <option value="">Automático (próximo projeto ativo)</option>
+                ${activeProjects.map((p) => `<option value="${esc(p.id)}" ${draft.syncTargetId === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+              </select>` : ''}
+
+            ${draft.kind === 'subroutine' ? `
+              <select class="select" id="ri-sync-target" aria-label="Qual sub-rotina">
+                <option value="">Escolha a sub-rotina</option>
+                ${otherRoutines.map((r) => `<option value="${esc(r.id)}" ${draft.syncTargetId === r.id ? 'selected' : ''}>${esc(r.name)} (${r.tasks.length} passos)</option>`).join('')}
               </select>` : ''}
           </div>
         </details>
@@ -877,13 +987,18 @@ function renderRoutineDetailScreen(routine) {
         <input class="input" id="rt-quick" data-rid="${esc(routine.id)}" maxlength="120" autocomplete="off" enterkeyhint="done" placeholder="Novo passo. Ex: café 10 min" aria-label="Novo passo">
         <button type="button" class="btn btn-icon btn-primary" data-action="routine-quick-add" aria-label="Adicionar passo">${icon('plus', 16)}</button>
       </div>
+      <div class="row-wrap mt-2 mb-2" style="gap:6px">
+        <button type="button" class="btn btn-xs btn-cyan" data-action="task-add" data-rid="${esc(routine.id)}">${icon('sparkles', 12)} + Passo ligado ao app / Pendências</button>
+      </div>
       ${ideas.length ? `<div class="rt-ideas">${ideas.map(([title, min]) => `<button type="button" class="area-link" data-action="routine-idea" data-id="${esc(routine.id)}" data-title="${esc(title)}" data-min="${min}">${icon('plus', 12)}${esc(title)}</button>`).join('')}</div>` : ''}
 
       ${routine.tasks.length ? `<div class="tiny muted mb-2">${plural(routine.tasks.length, 'passo', 'passos')}${mins ? ` · ${mins} min` : ''}</div>` : ''}
       <div class="list-stack">
         ${routine.tasks.map((task, idx) => {
           const dayInfo = task.onlyDate ? 'Só hoje' : (Array.isArray(task.days) && task.days.length ? task.days.join('/') : '');
-          const kindTag = task.syncType === 'workout_item' ? (task.workoutMode === 'fixed' ? 'Treino fixo' : 'Treino') : syncLabel(task);
+          const kindTag = task.syncType === 'auto_slot'
+            ? `${describeSlotConfig(task.slotConfig)} (${collectSlotPendingItems(task.slotConfig || {}, todayISO(), todayDayPT()).length} agora)`
+            : (task.syncType === 'workout_item' ? (task.workoutMode === 'fixed' ? 'Treino fixo' : 'Treino') : syncLabel(task));
           const meta = [fmtDurationShort(task.durationSec), dayInfo, kindTag, task.essential ? 'Lite' : ''].filter(Boolean).join(' · ');
           const leftActions = [
             { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'routine-item-edit', attrs: { rid: routine.id, tid: task.id } },
@@ -989,6 +1104,15 @@ const CLICK_ACTIONS = {
     render();
   },
   'routine-models': () => openRoutineModels(),
+  'routine-model-live': (_, render) => {
+    const rt = buildRoutine(LIVE_ROUTINE_MODEL, uid);
+    state.routines.push(rt);
+    Object.assign(state.ui, { activeRoutineId: rt.id, hojeRoutineExpanded: true });
+    saveState();
+    closeModal();
+    render();
+    toastUndo(`Rotina "${rt.name}" criada.`, () => { state.routines = state.routines.filter((r) => r.id !== rt.id); saveState(); render(); });
+  },
   'routine-model': (el, render) => {
     const model = ROUTINE_MODELS[Number(el.dataset.idx)];
     if (!model) return;
@@ -1175,7 +1299,41 @@ const CLICK_ACTIONS = {
     const draft = ensureRoutineItemDraft();
     if (!draft) return;
     syncRoutineItemDraftInputs();
-    draft.kind = el.dataset.kind || 'normal';
+    const prevDef = STEP_KINDS.find(([k]) => k === draft.kind)?.[2] || '';
+    const nextKind = el.dataset.kind || 'normal';
+    const nextDef = STEP_KINDS.find(([k]) => k === nextKind)?.[2] || '';
+    if ((!draft.title.trim() || draft.title.trim() === prevDef) && nextDef) {
+      draft.title = nextDef;
+    }
+    draft.kind = nextKind;
+    playSfx('tap_soft');
+    render();
+  },
+  'ri-slot-preset': (el, render) => {
+    const draft = ensureRoutineItemDraft();
+    const preset = AUTO_SLOT_PRESETS.find((p) => p.id === el.dataset.preset);
+    if (!draft || !preset) return;
+    syncRoutineItemDraftInputs();
+    draft.slotConfig = { ...preset.config, areas: [...preset.config.areas] };
+    draft.title = preset.label;
+    playSfx('tap_soft');
+    render();
+  },
+  'ri-slot-area': (el, render) => {
+    const draft = ensureRoutineItemDraft();
+    const aid = el.dataset.area;
+    if (!draft || !aid) return;
+    syncRoutineItemDraftInputs();
+    const cur = draft.slotConfig.areas || [];
+    draft.slotConfig.areas = cur.includes(aid) ? cur.filter((x) => x !== aid) : [...cur, aid];
+    playSfx('tap_soft');
+    render();
+  },
+  'ri-slot-shift': (el, render) => {
+    const draft = ensureRoutineItemDraft();
+    if (!draft) return;
+    syncRoutineItemDraftInputs();
+    draft.slotConfig.shift = el.dataset.shift || 'any';
     playSfx('tap_soft');
     render();
   },
@@ -1193,27 +1351,42 @@ const CLICK_ACTIONS = {
     syncRoutineItemDraftInputs();
     const rt = findRoutine(draft.rid);
     if (!rt) return;
-    const title = draft.title.trim() || (draft.kind === 'workout' ? 'Treino do dia' : '');
+    const defaultTitle = STEP_KINDS.find(([k]) => k === draft.kind)?.[2] || '';
+    const title = draft.title.trim() || defaultTitle;
     if (!title) return toast('Escreva o nome do passo.', 'amber');
 
     const linked = draft.kind === 'link' ? rt.tasks.find(t => t.id === draft.tid) : null;
+    const targetKinds = new Set(['health', 'meal', 'habit', 'project_sprint', 'subroutine']);
+    const syncType = linked
+      ? linked.syncType
+      : (draft.kind === 'normal' ? '' : (draft.kind === 'workout' ? 'workout_item' : draft.kind));
     const payload = {
       title,
       durationSec: Math.max(0, Number(draft.durationMin) || 0) * 60,
       essential: !!draft.essential,
       days: draft.allDays ? [] : [...draft.days],
       onlyDate: draft.onlyDate,
-      syncType: linked ? linked.syncType : draft.kind === 'workout'
-        ? 'workout_item'
-        : (draft.kind === 'health' ? 'health' : (draft.kind === 'meal' ? 'meal' : '')),
-      syncTargetId: linked ? linked.syncTargetId || '' : (draft.kind === 'health' || draft.kind === 'meal') ? (draft.syncTargetId || '') : '',
+      syncType,
+      syncTargetId: linked ? (linked.syncTargetId || '') : (targetKinds.has(draft.kind) ? (draft.syncTargetId || '') : ''),
       workoutMode: draft.kind === 'workout' ? draft.workoutMode : '',
       workoutByDay: draft.kind === 'workout' && draft.workoutMode === 'fixed' ? { ...draft.workoutByDay } : {}
     };
+    if (draft.kind === 'auto_slot') {
+      payload.slotConfig = {
+        areas: [...(draft.slotConfig.areas || [])],
+        shift: draft.slotConfig.shift || 'any',
+        maxItems: Number(draft.slotConfig.maxItems) || 10,
+        includeUndated: draft.slotConfig.includeUndated !== false,
+        includeExtras: draft.slotConfig.includeExtras !== false
+      };
+    }
 
     if (draft.tid) {
       const existing = rt.tasks.find(t => t.id === draft.tid);
-      if (existing) Object.assign(existing, payload);
+      if (existing) {
+        Object.assign(existing, payload);
+        if (draft.kind !== 'auto_slot') delete existing.slotConfig;
+      }
     } else {
       rt.tasks.push({
         id: uid('t'),
@@ -1224,6 +1397,7 @@ const CLICK_ACTIONS = {
       });
     }
 
+    settleRoutine(rt);
     routineItemDraft = null;
     state.ui.routineItemEditor = null;
     playSfx('task_complete');

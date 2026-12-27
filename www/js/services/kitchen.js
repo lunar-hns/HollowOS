@@ -15,7 +15,9 @@ export const kitchen = {
   checkedIngredients: {},
   checkedSteps: {},
   timers: [], // [{ id, label, totalSec, secLeft, running, ringing }]
-  tickId: null
+  tickId: null,
+  fromRoutine: false,
+  onClose: null
 };
 
 function getAllRecipes() {
@@ -112,9 +114,11 @@ export function addKitchenTimer(label, minutes) {
   renderKitchenOverlay();
 }
 
-export function openKitchenMode(initialRecipeId = null) {
+export function openKitchenMode(initialRecipeId = null, { fromRoutine = false, onClose = null } = {}) {
   closeModal();
   kitchen.active = true;
+  kitchen.fromRoutine = !!fromRoutine;
+  kitchen.onClose = typeof onClose === 'function' ? onClose : null;
   const all = getAllRecipes();
 
   if (initialRecipeId && all.some(r => r.id === initialRecipeId)) {
@@ -130,8 +134,11 @@ export function openKitchenMode(initialRecipeId = null) {
   renderKitchenOverlay();
 }
 
-export function closeKitchenMode() {
+export function closeKitchenMode(completed = false) {
+  const cb = kitchen.onClose;
   kitchen.active = false;
+  kitchen.fromRoutine = false;
+  kitchen.onClose = null;
   releaseWakeLock('kitchen');
   if (!kitchen.timers.some(t => t.running) && kitchen.tickId) {
     clearInterval(kitchen.tickId);
@@ -142,6 +149,7 @@ export function closeKitchenMode() {
     el.classList.add('hidden');
     el.innerHTML = '';
   }
+  if (cb) cb(!!completed);
 }
 
 export function renderKitchenOverlay() {
@@ -171,6 +179,11 @@ export function renderKitchenOverlay() {
   el.innerHTML = `
     <div class="kitchen-shell">
       <div class="kt-top">
+        ${kitchen.fromRoutine ? `
+          <div class="between" style="gap:8px">
+            <button type="button" class="btn btn-sm btn-primary flex-1" data-action="kitchen-finish-routine">${icon('check', 14)} Pronto · Voltar à rotina</button>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="kitchen-close">Só voltar</button>
+          </div>` : ''}
         <div class="row" style="gap:6px">
           <select class="select flex-1" id="kt-recipe-sel" data-action="kitchen-pick-recipe" aria-label="Escolher receita">
             ${options('mine', 'Meus pratos')}${options('catalog', 'Catálogo')}
@@ -232,7 +245,8 @@ export function renderKitchenOverlay() {
 
 const CLICK_ACTIONS = {
   'open-kitchen-mode': (el) => openKitchenMode(el?.dataset?.id || null),
-  'kitchen-close': () => closeKitchenMode(),
+  'kitchen-close': () => closeKitchenMode(false),
+  'kitchen-finish-routine': () => closeKitchenMode(true),
   'kitchen-toggle-ing': (el) => {
     const k = el.dataset.key;
     kitchen.checkedIngredients[k] = !kitchen.checkedIngredients[k];

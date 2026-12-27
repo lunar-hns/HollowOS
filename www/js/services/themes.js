@@ -356,6 +356,7 @@ export function applyThemePreferences() {
   root.setAttribute('data-mode', isLight ? 'light' : 'dark');
   root.setAttribute('data-animations', state.ui.animations === false ? 'off' : 'on');
   root.setAttribute('data-tones', ['tema', 'vivas'].includes(state.ui.tones) ? state.ui.tones : 'suaves');
+  root.setAttribute('data-nav-mode', state.ui.navMode === 'tabs' ? 'tabs' : 'hub');
   root.setAttribute('data-geometry', geometry);
   root.setAttribute('data-surface', surface);
 

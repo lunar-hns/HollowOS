@@ -1,0 +1,104 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { startServer, openApp } from '../helpers/server.mjs';
+
+let server;
+let browser;
+before(async () => { server = await startServer(); browser = await chromium.launch(); });
+after(async () => { await browser?.close(); await server?.close(); });
+
+const st = (page, fn) => page.evaluate(`(async () => { const S = (await import('./js/state.js')).state; return (${fn})(S); })()`);
+
+test('Modo Hub Único: barra inferior oculta, busca global no topo, retorno direto para Hoje e toggle em Aparência', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+
+  assert.equal(await page.locator('#mobile-nav').isVisible(), false, 'modo Hub oculta barra inferior');
+  await page.click('#top-actions-bar [data-action="vida-search"]');
+  assert.ok(await page.locator('#vs-out .fill-chip').count() >= 10, 'busca vazia já mostra atalhos das seções');
+  await page.click('#vs-out .fill-chip:has-text("Dinheiro")');
+  assert.equal(await st(page, (s) => `${s.activeTab}/${s.subTabs.vida}`), '07/dinheiro');
+  await page.click('#app-main [data-action="go-home"]');
+  assert.equal(await st(page, (s) => s.activeTab), '01', 'voltar devolve direto para Hoje');
+
+  // Abrir Treino pela área Corpo e voltar pela barra contextual ‹ Hoje
+  await page.click('[data-action="home-area"][data-id="corpo"]');
+  await page.click('.area-link[data-tab="04"]');
+  assert.equal(await st(page, (s) => s.activeTab), '04');
+  assert.equal(await page.locator('.hub-back-btn').isVisible(), true);
+  await page.click('.hub-back-btn');
+  assert.equal(await st(page, (s) => s.activeTab), '01');
+
+  // Trocar para Barra inferior em Configurações › Aparência reexibe #mobile-nav
+  await page.click('#top-actions-bar [data-action="open-drive-modal"]');
+  await page.click('[data-action="cfg-tab"][data-tab="aparencia"]');
+  await page.click('[data-action="ui-nav-mode"][data-mode="tabs"]');
+  assert.equal(await page.locator('#mobile-nav').isVisible(), true, 'modo Barra inferior reexibe #mobile-nav');
+  await page.click('[data-action="ui-nav-mode"][data-mode="hub"]');
+  assert.equal(await page.locator('#mobile-nav').isVisible(), false);
+
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('Rotinas Vivas: Resolver o dia, Cozinha por cima sem perder rotina, Minimizar e voltar', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+
+  // Semeia pendências reais e uma rotina com Cozinha + Passo comum
+  await page.evaluate(async () => {
+    const { state, saveState } = await import('./js/state.js');
+    const { todayISO } = await import('./js/utils.js');
+    const today = todayISO();
+    state.standaloneTasks = [{ id: 't_life_1', title: 'Enviar contrato', recurrence: 'today', onlyDate: today, done: false }];
+    state.healthGroups = [{ id: 'hg_t', name: 'Remédios', items: [{ id: 'med_life_1', name: 'Vitamina D', timeHint: '00:01', taken: false }] }];
+    state.routines = [{
+      id: 'rt_cook',
+      name: 'Teste Cozinha',
+      tasks: [
+        { id: 'st_k', title: 'Cozinhar almoço', durationSec: 0, essential: true, done: false, syncType: 'session_kitchen', syncTargetId: '', preTasks: [], subTasks: [] },
+        { id: 'st_after', title: 'Lavar louça', durationSec: 60, essential: true, done: false, syncType: '', syncTargetId: '', preTasks: [], subTasks: [] }
+      ]
+    }];
+    saveState();
+    (await import(document.querySelector('script[type=module]').getAttribute('src'))).render();
+  });
+
+  // 1. Resolver o dia pela área Rotinas
+  await page.click('[data-action="home-area"][data-id="rotinas"]');
+  await page.click('[data-action="session-start-dayrun"]');
+  await page.waitForSelector('#session-overlay:not(.hidden)');
+  assert.ok((await page.textContent('.zen-title')).includes('Vitamina D'), 'item mais urgente vem primeiro');
+  await page.click('.zen-done-btn');
+  assert.equal(await st(page, (s) => s.healthGroups[0].items[0].taken), true, 'concluir na rotina marca o remédio real');
+
+  // 2. Minimizar a rotina, navegar e voltar ao passo exato
+  await page.click('[data-action="session-minimize"]');
+  assert.equal(await page.locator('#session-overlay').isVisible(), false);
+  assert.equal(await page.locator('#session-mini-bar').isVisible(), true);
+  await page.click('[data-action="session-restore"]');
+  assert.equal(await page.locator('#session-overlay').isVisible(), true);
+  assert.equal(await page.locator('#session-mini-bar').isVisible(), false);
+  await page.click('[data-action="session-close"]');
+
+  // 3. Modo Cozinha por cima da rotina sem destruí-la
+  await page.click('.rt-row-play[data-id="rt_cook"]');
+  await page.waitForSelector('#session-overlay:not(.hidden)');
+  await page.click('[data-action="session-open-kitchen"]');
+  await page.waitForSelector('#kitchen-overlay:not(.hidden)');
+  await page.click('[data-action="kitchen-finish-routine"]');
+  await page.waitForFunction(() => document.getElementById('kitchen-overlay')?.classList.contains('hidden'));
+  assert.equal(await page.locator('#session-overlay').isVisible(), true, 'rotina continuou viva por baixo da Cozinha');
+  assert.ok((await page.textContent('.zen-title')).includes('Lavar louça'), 'avançou automaticamente para o próximo passo');
+  await page.click('[data-action="session-close"]');
+
+  // 4. Criar rotina automática pelo modal de modelos
+  await page.click('[data-action="routine-models"]');
+  await page.click('[data-action="routine-model-live"]');
+  assert.ok(await st(page, (s) => s.routines.some((r) => r.name === 'Resolver o dia' && r.tasks.some((t) => t.syncType === 'auto_slot'))));
+
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

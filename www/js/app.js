@@ -73,6 +73,7 @@ function renderTopActions() {
   if (!bar) return;
   const playing = isMusicPlaying();
   bar.innerHTML = `
+    <button type="button" class="btn btn-ghost btn-sm top-act-btn" data-action="vida-search" aria-label="Buscar no app" title="Buscar">${icon('search', 15)}</button>
     <button type="button" class="btn btn-ghost btn-sm top-act-btn music-pill-btn" data-action="open-music-modal" aria-label="Som e música" title="Som & Música">
       <span id="top-music-eq" class="eq-bars ${playing ? 'playing primary' : ''}" aria-hidden="true"><span></span><span></span><span></span></span>
       <span class="hide-md">Som</span>
@@ -311,6 +312,32 @@ function renderNav() {
 
 function renderGroupSwitcher() {
   const grp = getGroupForTab(state.activeTab);
+  const isHub = state.ui.navMode !== 'tabs';
+  if (isHub) {
+    if (state.activeTab === '01' || state.activeTab === '07') return '';
+    const multi = grp && grp.tabs.length > 1;
+    return `
+      <div class="hub-nav-bar" role="navigation" aria-label="Voltar para Hoje">
+        <button type="button" class="hub-back-btn" data-action="go-home" aria-label="Voltar para Hoje">${icon('chevronLeft', 16)}<span>Hoje</span></button>
+        ${multi ? `
+          <div class="hub-nav-pills" role="tablist" aria-label="Módulos de ${esc(grp.label)}">
+            ${grp.tabs.map(t => {
+              const active = state.activeTab === t.id;
+              return `
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected="${active}"
+                  class="group-pill ${active ? 'active' : ''}"
+                  data-action="switch-tab"
+                  data-tab="${t.id}"
+                >${esc(t.label)}</button>
+              `;
+            }).join('')}
+          </div>` : `<span class="hub-nav-title">${esc(grp?.label || '')}</span>`}
+      </div>
+    `;
+  }
   if (!grp || grp.tabs.length <= 1) return '';
   return `
     <div class="group-switcher" role="tablist" aria-label="Módulos de ${esc(grp.label)}">
@@ -673,6 +700,15 @@ function openSessionPickerModal(step = 'root', ctx = {}) {
         'Iniciar Timer',
         `
           <div class="col" style="gap:14px">
+            <button type="button" class="rt-day-hero" data-action="session-start-dayrun">
+              <span class="rt-day-hero-ico">${icon('sparkles', 16)}</span>
+              <span class="col flex-1" style="gap:1px;min-width:0">
+                <strong class="small trunc-1">Resolver o dia</strong>
+                <span class="tiny muted trunc-1">Puxa tudo que falta hoje passo a passo</span>
+              </span>
+              <span class="tiny mono primary bold">${icon('play', 12)}</span>
+            </button>
+
             <div class="col" style="gap:7px">
               <div class="label mb-0">Rotinas</div>
               <div class="col" style="gap:6px">
@@ -1056,7 +1092,7 @@ function handleHardwareBack() {
     closeKitchenMode();
     return true;
   }
-  if (session.active) {
+  if (session.active && !session.minimized) {
     handleSessionClick('session-close', null, render);
     return true;
   }
@@ -1201,6 +1237,10 @@ function handleHardwareBack() {
   }
   if (tab === '07' && state.subTabs.vida && state.subTabs.vida !== 'hoje') {
     state.subTabs.vida = 'hoje';
+    if (state.ui.navMode !== 'tabs' && state.ui.vidaReturnTo !== 'vida') {
+      resetAllSubViews();
+      state.activeTab = '01';
+    }
     playSfx('tap_soft');
     saveState({ notify: false });
     render();
@@ -1258,6 +1298,14 @@ function initHardwareBackNavigation() {
 /* -------------------- DELEGAÇÃO GLOBAL DE EVENTOS -------------------- */
 const GLOBAL_CLICK_ACTIONS = {
   'close-modal': () => closeModal(),
+  'go-home': () => {
+    resetAllSubViews();
+    state.subTabs.vida = 'hoje';
+    state.activeTab = '01';
+    playSfx('tap_soft');
+    saveState({ notify: false });
+    render();
+  },
   'switch-group': (el) => {
     if (Date.now() < suppressNavClickUntil) return;
     const grp = NAV_GROUPS.find(g => g.id === el.dataset.group);
@@ -1296,6 +1344,7 @@ const GLOBAL_CLICK_ACTIONS = {
         state.ui.groupLastTab[grp.id] = el.dataset.tab;
       }
     }
+    if (el.dataset.mod === 'vida') state.ui.vidaReturnTo = 'home';
     if (el.dataset.mod && el.dataset.sub) state.subTabs[el.dataset.mod] = el.dataset.sub;
     playSfx('click');
     saveState();

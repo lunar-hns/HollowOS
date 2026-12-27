@@ -41,6 +41,7 @@ import {
   stripProtoPollution
 } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
+import { VIDA_GROUPS } from '../modules/vidaShell.js';
 import {
   WALLPAPER_MODES,
   GEOMETRY_MODES,
@@ -324,6 +325,7 @@ function renderSettingsAparenciaTab() {
 
       <!-- CORES, CANTOS E SUPERFÍCIE -->
       <div class="settings-section col">
+        ${segRow('Navegação', 'ui-nav-mode', 'mode', [['hub', 'Tudo pela Hoje'], ['tabs', 'Barra inferior']], state.ui.navMode === 'tabs' ? 'tabs' : 'hub')}
         ${segRow('Cores por assunto', 'ui-tones', 'id', [['suaves', 'Suaves'], ['tema', 'Só o tema'], ['vivas', 'Vivas']], state.ui.tones || 'suaves',
           `<span class="tone-demo" aria-hidden="true">${['amber', 'lime', 'emerald', 'rose', 'orange', 'sky', 'violet', 'pink'].map((t) => `<i data-tone="${t}"></i>`).join('')}</span>`)}
         ${segRow('Cantos', 'ui-geometry', 'geom', GEOMETRY_MODES.map(g => [g.id, `<span class="geom-preview" style="border-radius:${geomPreviewRadii[g.id]}" aria-hidden="true"></span>${g.label}`]), geometry)}
@@ -432,6 +434,14 @@ function renderSettingsAparenciaTab() {
         ` : ''}
       </div>
       </details>
+
+      <div class="settings-section between">
+        <div>
+          <div class="small bold">Seções visíveis</div>
+          <div class="tiny muted">${(state.ui.hiddenMods || []).length ? `${state.ui.hiddenMods.length} escondida${state.ui.hiddenMods.length > 1 ? 's' : ''}` : 'Todas ativas na tela Hoje'}</div>
+        </div>
+        <button type="button" class="btn btn-xs" data-action="cfg-sections-modal">Escolher</button>
+      </div>
 
       <div class="settings-section between">
         <span class="small bold">Animações</span>
@@ -1085,6 +1095,47 @@ const CLICK_ACTIONS = {
     state.ui.sessionBg.mode = el.dataset.mode || 'aurora';
     saveState();
     openSettingsModal(render);
+  },
+  'ui-nav-mode': (el, render) => {
+    state.ui.navMode = el.dataset.mode === 'tabs' ? 'tabs' : 'hub';
+    playSfx('click');
+    applyThemePreferences();
+    saveState();
+    render();
+    openSettingsModal(render);
+  },
+  'cfg-sections-modal': (_, render) => {
+    const draw = () => {
+      openModal(
+        'Seções visíveis',
+        `<p class="small muted mb-3">Desligue o que você não usa para deixar a tela Hoje mais limpa. Nada é apagado.</p>
+         <div class="col" style="gap:10px">
+           ${VIDA_GROUPS.map((g) => `
+             <div>
+               <div class="label mb-1">${esc(g.label)}</div>
+               <div class="fill-chips">
+                 ${g.tabs.map((t) => {
+                   const on = !isHidden(t.id);
+                   return `<button type="button" class="fill-chip ${on ? 'on' : ''}" data-action="cfg-toggle-mod" data-id="${esc(t.id)}" aria-pressed="${on}">${icon(t.ico, 14)}${esc(t.label)}</button>`;
+                 }).join('')}
+               </div>
+             </div>`).join('')}
+         </div>`,
+        '<button type="button" class="btn btn-primary w-full" data-action="open-drive-modal">Voltar</button>',
+        { noAutoFocus: true, preserveScroll: true }
+      );
+    };
+    draw();
+    render();
+  },
+  'cfg-toggle-mod': (el, render) => {
+    const id = el.dataset.id;
+    const list = state.ui.hiddenMods || [];
+    state.ui.hiddenMods = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+    playSfx('click');
+    saveState();
+    render();
+    CLICK_ACTIONS['cfg-sections-modal'](el, render);
   },
   'ui-tones': (el, render) => {
     state.ui.tones = el.dataset.id;

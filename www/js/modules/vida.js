@@ -690,24 +690,39 @@ function openFound(hit, render) {
 
 function openSearchModal(render) {
   const index = searchIndex();
-  let hits = [];
+  const quickSections = [
+    ...OTHER_TABS.filter(([tab]) => tab !== '01').map(([tab, title, ico]) => ({ title, ico, tab, kind: 'Seção' })),
+    ...VIDA_TABS.filter((t) => !isHidden(t.id)).map((t) => ({ title: t.label, ico: t.ico, sub: t.id, kind: 'Vida' }))
+  ];
+  let hits = [...quickSections];
+  const drawQuick = () => `
+    <div class="label mb-1">Ir direto para uma seção</div>
+    <div class="fill-chips">
+      ${quickSections.map((h, i) => `<button type="button" class="fill-chip" data-hit="${i}">${icon(h.ico, 14)}${esc(h.title)}</button>`).join('')}
+    </div>`;
   openModal('Buscar', `
     <input class="input" type="search" id="vs-q" placeholder="Pessoa, livro, documento, seção" aria-label="Buscar" autocomplete="off" enterkeyhint="go">
-    <div class="vs-out list-stack mt-3" id="vs-out" aria-live="polite"></div>`, '', { onClose: () => { hits = []; } });
+    <div class="vs-out list-stack mt-3" id="vs-out" aria-live="polite">${drawQuick()}</div>`, '', { onClose: () => { hits = []; } });
   const q = document.getElementById('vs-q');
   const out = document.getElementById('vs-out');
   q.addEventListener('input', () => {
+    if (!q.value.trim()) {
+      hits = [...quickSections];
+      out.innerHTML = drawQuick();
+      return;
+    }
     hits = searchItems(index, q.value);
     out.innerHTML = hits.map((h, i) => `
       <button type="button" class="diet-pick-row" data-hit="${i}">
         <span class="hub-tile-ico" aria-hidden="true">${icon(h.ico, 15)}</span>
         <span class="flex-1" style="min-width:0"><span class="small bold trunc-1" style="display:block">${esc(h.title)}</span><span class="tiny muted trunc-1" style="display:block">${esc(h.kind)}</span></span>
         <span class="dim">${icon('chevronRight', 14)}</span>
-      </button>`).join('') || (q.value.trim() ? '<p class="small muted">Nada com esse nome.</p>' : '');
+      </button>`).join('') || '<p class="small muted">Nada com esse nome.</p>';
   });
   q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && hits[0]) { e.preventDefault(); openFound(hits[0], render); } });
   out.addEventListener('click', (e) => {
-    const hit = hits[Number(e.target.closest('[data-hit]')?.dataset.hit)];
+    const btn = e.target.closest('[data-hit]');
+    const hit = btn ? hits[Number(btn.dataset.hit)] : null;
     if (hit) openFound(hit, render);
   });
   q.focus();
@@ -718,7 +733,12 @@ const CLICK_ACTIONS = {
   ...GESTAO_ACTIONS,
   ...BEMESTAR_ACTIONS,
   ...DADOS_ACTIONS,
-  'vida-sub': (el, render) => openSection(el.dataset.sub, el.dataset.id || '', render),
+  'vida-sub': (el, render) => {
+    if (el.dataset.sub !== 'hoje' && state.activeTab === '07' && vidaSub() === 'hoje') {
+      state.ui.vidaReturnTo = 'vida';
+    }
+    openSection(el.dataset.sub, el.dataset.id || '', render);
+  },
   'vida-search': (_, render) => { playSfx('click'); openSearchModal(render); },
   'vida-hide': (el, render) => {
     const list = state.ui.hiddenMods || [];

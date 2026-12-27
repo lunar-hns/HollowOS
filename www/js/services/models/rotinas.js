@@ -7,14 +7,30 @@ export const ROUTINE_MODELS = [
   { name: 'Arrumar em 15 min', ico: 'sparkles', time: '19:00', steps: [['Louça', 6, 1], ['Lixo', 2, 1], ['Roupas no cesto', 2], ['Superfícies', 5]] },
   { name: 'Noite tranquila', ico: 'moon', time: '22:00', steps: [['Separar a roupa de amanhã', 3], ['Escovar os dentes', 3, 1], ['Celular longe da cama', 1, 1], ['Luz baixa e respirar', 5]] }
 ];
+/** Rotina pronta que puxa automaticamente todas as pendências do app em blocos guiados. */
+export const LIVE_ROUTINE_MODEL = {
+  name: 'Resolver o dia',
+  ico: 'sparkles',
+  time: '08:00',
+  steps: [
+    ['Registrar sono', 0, 1, { syncType: 'sleep' }],
+    ['Check-in de energia', 0, 1, { syncType: 'energy_mood' }],
+    ['Pendências da manhã', 0, 1, { syncType: 'auto_slot', slotConfig: { areas: ['corpo', 'comida', 'habitos', 'tarefas'], shift: 'manha', maxItems: 8, includeUndated: true, includeExtras: false } }],
+    ['Foco, Casa e Dinheiro', 0, 0, { syncType: 'auto_slot', slotConfig: { areas: ['foco', 'casa', 'tarefas'], shift: 'any', maxItems: 10, includeUndated: true, includeExtras: true } }],
+    ['Pessoas, Leitura e Lazer', 0, 0, { syncType: 'auto_slot', slotConfig: { areas: ['lazer'], shift: 'any', maxItems: 6, includeUndated: true, includeExtras: false } }],
+    ['Fechar o dia no Caderno', 5, 0, { syncType: 'session_journal' }]
+  ]
+};
+
 export const modelMinutes = (m) => m.steps.reduce((n, s) => n + s[1], 0);
 
 export function buildRoutine(model, makeId) {
   return {
     id: makeId('rt'), name: model.name, icon: model.ico, reminderTime: model.time, completedDate: null,
-    tasks: model.steps.map(([title, min, essential]) => ({
+    tasks: model.steps.map(([title, min, essential, extra]) => ({
       id: makeId('t'), title, durationSec: min * 60, essential: !!essential, done: false,
-      syncType: '', syncTargetId: '', preTasks: [], subTasks: []
+      syncType: '', syncTargetId: '', preTasks: [], subTasks: [],
+      ...(extra || {})
     }))
   };
 }

@@ -1,0 +1,102 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { installEnv, appModule } from '../helpers/env.mjs';
+
+installEnv();
+const { state } = await import(appModule('js/state.js'));
+const { todayISO, todayDayPT, uid } = await import(appModule('js/utils.js'));
+const { registerModules, modData } = await import(appModule('js/services/registry.js'));
+const D = await import(appModule('js/services/dayPlan.js'));
+const L = await import(appModule('js/services/lifeActions.js'));
+const R = await import(appModule('js/services/models/rotinas.js'));
+
+const today = todayISO();
+const dayKey = todayDayPT();
+
+test('scoreOf não conta em dobro rotina composta só de blocos automáticos (auto_slot)', () => {
+  registerModules([{ id: 'casa', label: 'Casa', ico: 'home', today: () => [{ id: 'm1', title: 'Trocar filtro', done: modData('casa').done === true }] }]);
+  state.routines = [
+    {
+      id: 'rt_auto',
+      name: 'Só pendências',
+      tasks: [{ id: 't_slot', title: 'Pendências', done: false, syncType: 'auto_slot', slotConfig: { areas: ['casa'], shift: 'any', maxItems: 10 } }]
+    }
+  ];
+  state.standaloneTasks = [];
+  state.healthGroups = [];
+  state.radar = [];
+  state.hobbies = [];
+  state.diet.meals = [];
+  state.courses = [];
+  state.news = { ...state.news, lastReadDate: today };
+  state.ui.hiddenMods = ['bemestar'];
+  Object.assign(state.tracker, { waterBlocks: 6, sleepHours: 8, workoutDoneDate: today });
+
+  const before = D.dayItems(today);
+  const rtItem = before.find((i) => i.key === 'rt_rt_auto');
+  assert.equal(rtItem.scoreWeight, 0, 'rotina 100% auto_slot não duplica peso no scoreOf');
+  assert.ok(D.scoreOf(before) < 100, 'pendência da casa ainda segura abaixo de 100%');
+
+  modData('casa').done = true;
+  const after = D.dayItems(today);
+  assert.equal(D.scoreOf(after), 100, 'mesmo sem marcar task.done na rotina auto_slot, resolver o item fecha o dia em 100%');
+
+  state.ui.hiddenMods = [];
+  registerModules([]);
+});
+
+test('collectSlotPendingItems filtra por área e turno e inclui eventos e próxima ação de projeto', () => {
+  state.standaloneTasks = [
+    { id: 'st1', title: 'Ligar cedo', recurrence: 'today', onlyDate: today, time: '08:00', done: false },
+    { id: 'st2', title: 'Ler à noite', recurrence: 'today', onlyDate: today, time: '22:30', done: false }
+  ];
+  state.vida.events = [{ id: 'ev1', title: 'Dentista hoje', date: today, time: '14:00', done: false }];
+  state.projects = [{
+    id: 'p1', name: 'Site', status: 'Ativo', tracked: true,
+    milestones: [{ id: 'm1', title: 'M1', tasks: [{ id: 'pt1', text: 'Subir página', done: false }] }]
+  }];
+
+  const focoOnly = L.collectSlotPendingItems({ areas: ['foco'], shift: 'any', maxItems: 10, includeExtras: true }, today, dayKey);
+  assert.ok(focoOnly.some((i) => i.sourceKind === 'ptask' && i.refId === 'pt1'), 'inclui próxima ação de projeto na área foco');
+  assert.ok(!focoOnly.some((i) => i.sourceKind === 'event'), 'não mistura evento de tarefas na área foco');
+
+  const tarefasAll = L.collectSlotPendingItems({ areas: ['tarefas'], shift: 'any', maxItems: 10, includeExtras: true }, today, dayKey);
+  assert.ok(tarefasAll.some((i) => i.sourceKind === 'event' && i.refId === 'ev1'), 'inclui evento de hoje');
+
+  // Turno manhã com relógio às 07:00 não traz item das 22:30
+  const morningNow = new Date(`${today}T07:00:00`);
+  const morning = L.collectSlotPendingItems({ areas: ['tarefas'], shift: 'manha', maxItems: 10, includeUndated: false, includeExtras: false }, today, dayKey, morningNow);
+  assert.ok(morning.some((i) => i.refId === 'st1'), 'traz item das 08:00 na manhã');
+  assert.ok(!morning.some((i) => i.refId === 'st2'), 'não traz item das 22:30 na manhã');
+});
+
+test('setLifeRefDone é idempotente e desfaz corretamente sem double-toggle', () => {
+  state.standaloneTasks = [{ id: 'st_idem', title: 'Pagar conta', recurrence: 'once', done: false }];
+  state.healthGroups = [{ id: 'hg1', name: 'Remédios', items: [{ id: 'med1', name: 'Vitamina', taken: false }] }];
+  state.vida.events = [{ id: 'ev_idem', title: 'Consulta', date: today, done: false }];
+
+  const taskRef = { sourceKind: 'task', refId: 'st_idem' };
+  assert.equal(L.setLifeRefDone(taskRef, true, today), true);
+  assert.equal(L.isLifeRefDone(taskRef, today), true);
+  assert.equal(L.setLifeRefDone(taskRef, true, today), false, 'segunda chamada true não desmarca');
+  assert.equal(L.isLifeRefDone(taskRef, today), true);
+  assert.equal(L.setLifeRefDone(taskRef, false, today), true, 'desfazer funciona');
+  assert.equal(L.isLifeRefDone(taskRef, today), false);
+
+  const medRef = { sourceKind: 'med', refId: 'med1', gid: 'hg1' };
+  assert.equal(L.setLifeRefDone(medRef, true, today), true);
+  assert.equal(L.setLifeRefDone(medRef, true, today), false);
+  assert.equal(state.healthGroups[0].items[0].taken, true);
+
+  const evRef = { sourceKind: 'event', refId: 'ev_idem' };
+  assert.equal(L.setLifeRefDone(evRef, true, today), true);
+  assert.equal(state.vida.events[0].done, true);
+});
+
+test('LIVE_ROUTINE_MODEL gera rotina pronta com blocos auto_slot e conectores', () => {
+  const rt = R.buildRoutine(R.LIVE_ROUTINE_MODEL, uid);
+  assert.equal(rt.name, 'Resolver o dia');
+  assert.ok(rt.tasks.some((t) => t.syncType === 'auto_slot' && Array.isArray(t.slotConfig?.areas)));
+  assert.ok(rt.tasks.some((t) => t.syncType === 'sleep'));
+  assert.ok(rt.tasks.some((t) => t.syncType === 'session_journal'));
+});

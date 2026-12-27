@@ -1,6 +1,8 @@
 import { state } from '../state.js';
 import { todayISO, nowHHMM } from '../utils.js';
 import { settleRoutine } from './sessionBuilders.js';
+import { habitsOn, toggleHabit } from './habits.js';
+import { logDose } from './models/saude.js';
 
 /* -------------------- SINCRONIZAÇÃO BIDIRECIONAL -------------------- */
 export function findHealthItem(id) {
@@ -34,7 +36,15 @@ export function applyTaskSync(task, isDone) {
       if (found) {
         found.item.taken = isDone;
         found.item.takenAt = isDone ? nowHHMM() : null;
+        logDose(found.item, today, isDone);
       }
+      break;
+    }
+
+    case 'habit': {
+      if (!task.syncTargetId) break;
+      const cur = habitsOn(today).find((h) => h.id === task.syncTargetId);
+      if (cur && !!cur.done !== !!isDone) toggleHabit(task.syncTargetId, today);
       break;
     }
 
@@ -110,12 +120,30 @@ export function syncLabel(task) {
       const sub = state.routines.find(r => r.id === task.syncTargetId);
       return sub ? `Sub-rotina: ${sub.name} (${sub.tasks.length})` : 'sub-rotina';
     }
+    case 'habit': {
+      const h = habitsOn(todayISO()).find((x) => x.id === task.syncTargetId);
+      return h ? `Hábito: ${h.label}` : 'hábito';
+    }
+    case 'sleep':
+      return 'Registrar sono';
+    case 'energy_mood':
+      return 'Check-in de energia';
+    case 'flashcards':
+      return 'Revisar cartões';
+    case 'project_sprint':
+      return 'Próxima ação de projeto';
+    case 'auto_slot':
+      return 'Pendências do dia';
     case 'session_body_mind':
-      return 'Sessão Corpo & Mente';
+      return 'Corpo & Mente';
     case 'session_study':
-      return 'Sessão Foco & Estudos';
+      return 'Foco & Estudos';
     case 'session_kitchen':
       return 'Modo Cozinha';
+    case 'session_news':
+      return 'Notícias do dia';
+    case 'session_journal':
+      return 'Anotar no Caderno';
     default:
       return '';
   }

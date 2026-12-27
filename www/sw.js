@@ -60,6 +60,7 @@ const APP_SHELL = [
   './js/modules/treino.js',
   './js/modules/vida.js',
   './js/services/lifeModel.js',
+  './js/services/lifeActions.js',
   './js/services/registry.js',
   './js/services/dayPlan.js',
   './js/services/dishArt.js',

@@ -11,12 +11,15 @@ import { getModule, isHidden, modulesToday } from './registry.js';
 
 export const WATER_GOAL = 6; // copos de 500 ml
 
-/** % do dia: média simples dos itens; `part` (0 a 1) vale para itens parciais, como a água. */
+/** % do dia: média simples dos itens contáveis; `part` (0 a 1) vale para itens parciais, como a água. */
 export function scoreOf(items) {
-  if (!items.length) return 0;
-  if (items.every((i) => i.done)) return 100;
-  const sum = items.reduce((n, i) => n + (i.done ? 1 : Math.max(0, Math.min(1, Number(i.part) || 0))), 0);
-  return Math.min(99, Math.floor((sum / items.length) * 100));
+  const counted = items.filter((i) => (i.scoreWeight ?? 1) > 0);
+  if (!counted.length) return 0;
+  const doneOf = (i) => (i.scoreDone !== undefined ? !!i.scoreDone : !!i.done);
+  const partOf = (i) => (i.scorePart !== undefined ? i.scorePart : i.part);
+  if (counted.every(doneOf)) return 100;
+  const sum = counted.reduce((n, i) => n + (doneOf(i) ? 1 : Math.max(0, Math.min(1, Number(partOf(i)) || 0))), 0);
+  return Math.min(99, Math.floor((sum / counted.length) * 100));
 }
 
 /** Itens dos módulos, já com o nome da seção. */
@@ -74,23 +77,29 @@ const inLite = (i) => i.done || (i.mod
   ? LITE_MODS.has(i.mod) || (i.late === true && LITE_LATE.has(i.mod))
   : LITE_GROUPS.has(i.group) || i.pets);
 
-/**
- * Itens de hoje que contam para os 100%: { key, ico, group, title, sub, time, late, done, part, nav, attrs }.
- * Próximas ações de projeto e itens da biblioteca ficam de fora: são convites, não têm fim no dia.
- */
-export function dayItems(today = todayISO()) {
-  const dayKey = todayDayPT();
-  const lite = !!state.ui.lowBattery;
-  const out = [];
+/** Chave canônica em `dayItems` de um passo de rotina vinculado (para evitar contagem dupla em `scoreOf`). */
+function linkedDayKeyOf(task) {
+  if (!task?.syncType) return '';
+  if (task.syncType === 'auto_slot') return '__auto_slot__';
+  if (task.syncType === 'health' && task.syncTargetId) return `med:${task.syncTargetId}`;
+  if (task.syncType === 'meal' && task.syncTargetId) return `meal:${task.syncTargetId}`;
+  if (task.syncType === 'radar' && task.syncTargetId) return `maint:${task.syncTargetId}`;
+  if (task.syncType === 'habit' && task.syncTargetId) return `habit_${task.syncTargetId}`;
+  if (task.syncType === 'sleep') return 'sleep';
+  if (task.syncType === 'workout_item' || task.syncType === 'session_body_mind') return 'workout';
+  if (task.syncType === 'session_study') return 'study';
+  if (task.syncType === 'session_news') return 'news';
+  return '';
+}
 
-  (state.routines || []).forEach((rt) => {
-    const tasks = routineSteps(rt, { dayKey, today, lite });
-    if (!tasks.length) return;
-    const n = tasks.filter((t) => t.done).length;
-    out.push({ key: `rt_${rt.id}`, ico: 'play', group: 'Rotinas', title: rt.name, sub: `${n}/${tasks.length}`, done: n === tasks.length, part: n / tasks.length, nav: true, attrs: act('session-start-routine', { id: rt.id }) });
-  });
+/**
+ * Coleta todos os itens do dia EXCETO rotinas (usado por `dayItems` e pelos blocos dinâmicos das rotinas,
+ * sem risco de recursão circular).
+ */
+export function collectNonRoutineDayItems(today = todayISO(), dayKey = todayDayPT(), { applyLite = false } = {}) {
+  const out = [];
   (state.standaloneTasks || []).filter((t) => isStandaloneTaskActiveToday(t, dayKey, today)).forEach((t) => {
-    out.push({ key: `task_${t.id}`, ico: 'target', group: 'Tarefas', title: t.title, sub: t.onlyDate && t.onlyDate < today ? taskWhen(t, today) : t.time, time: t.onlyDate && t.onlyDate < today ? '' : t.time, done: isStandaloneTaskDoneToday(t, today), attrs: act('standalone-task-toggle', { id: t.id }) });
+    out.push({ key: `task_${t.id}`, sourceKind: 'task', refId: t.id, ico: 'target', group: 'Tarefas', title: t.title, sub: t.onlyDate && t.onlyDate < today ? taskWhen(t, today) : t.time, time: t.onlyDate && t.onlyDate < today ? '' : t.time, done: isStandaloneTaskDoneToday(t, today), attrs: act('standalone-task-toggle', { id: t.id }) });
   });
   getTodayDynamicItems(dayKey, today).forEach((i) => {
     if (i.kind === 'news' && isHidden('noticias')) return;
@@ -100,12 +109,52 @@ export function dayItems(today = todayISO()) {
     const [ico, group, nav, attrs] = DYNAMIC[i.kind];
     // Cuidado de casa ou de bicho mora na área Casa.
     const care = i.kind === 'maint' ? (state.radar || []).find((r) => r.id === i.refId)?.category : '';
-    out.push({ key: i.itemKey, area: care === 'Casa' || care === 'Pets' ? 'casa' : '', pets: care === 'Pets', kind: i.kind, refId: i.refId, ico, group, title: i.title, sub: i.meta, done: !!i.done, nav, attrs: attrs(i) });
+    out.push({ key: i.itemKey, sourceKind: i.kind, gid: i.gid || '', area: care === 'Casa' || care === 'Pets' ? 'casa' : '', pets: care === 'Pets', kind: i.kind, refId: i.refId, ico, group, title: i.title, sub: i.meta, done: !!i.done, nav, attrs: attrs(i) });
   });
   const water = Math.min(WATER_GOAL, Number(state.tracker.waterBlocks) || 0);
-  out.push({ key: 'water', ico: 'droplet', group: 'Água e sono', title: 'Beber água', sub: `${String(water * 0.5).replace('.', ',')} de 3 L`, done: water >= WATER_GOAL, part: water / WATER_GOAL, attrs: act('water-quick-inc') });
-  out.push({ key: 'sleep', ico: 'moon', group: 'Água e sono', title: 'Anotar o sono', done: Number(state.tracker.sleepHours) > 0, nav: true, attrs: act('sleep-log-open') });
-  if (!isHidden('bemestar')) habitsOn(today).forEach((h) => out.push({ key: `habit_${h.id}`, ico: h.ico, group: 'Hábitos', title: h.label, done: h.done, attrs: act('habit-toggle', { id: h.id }) }));
-  moduleItems(today).forEach((i) => out.push({ key: `${i.mod}_${i.id}`, mod: i.mod, ico: i.ico, group: i.label, title: i.title, sub: i.sub, time: i.time, late: i.late, done: !!i.done, part: i.part, nav: !!i.open, attrs: moduleItemAttrs(i) }));
+  out.push({ key: 'water', sourceKind: 'water', ico: 'droplet', group: 'Água e sono', title: 'Beber água', sub: `${String(water * 0.5).replace('.', ',')} de 3 L`, done: water >= WATER_GOAL, part: water / WATER_GOAL, attrs: act('water-quick-inc') });
+  out.push({ key: 'sleep', sourceKind: 'sleep', ico: 'moon', group: 'Água e sono', title: 'Anotar o sono', done: Number(state.tracker.sleepHours) > 0, nav: true, attrs: act('sleep-log-open') });
+  if (!isHidden('bemestar')) habitsOn(today).forEach((h) => out.push({ key: `habit_${h.id}`, sourceKind: 'habit', refId: h.id, ico: h.ico, group: 'Hábitos', title: h.label, done: h.done, attrs: act('habit-toggle', { id: h.id }) }));
+  moduleItems(today).forEach((i) => out.push({ key: `${i.mod}_${i.id}`, sourceKind: 'mod', mod: i.mod, modId: i.id, open: !!i.open, tab: i.tab || '', ico: i.ico, group: i.label, title: i.title, sub: i.sub, time: i.time, late: i.late, done: !!i.done, part: i.part, nav: !!i.open, attrs: moduleItemAttrs(i) }));
+  return applyLite && state.ui.lowBattery ? out.filter(inLite) : out;
+}
+
+/**
+ * Itens de hoje que contam para os 100%: { key, ico, group, title, sub, time, late, done, part, nav, attrs }.
+ * Próximas ações de projeto e itens da biblioteca ficam de fora: são convites, não têm fim no dia.
+ */
+export function dayItems(today = todayISO()) {
+  const dayKey = todayDayPT();
+  const lite = !!state.ui.lowBattery;
+  const nonRoutine = collectNonRoutineDayItems(today, dayKey);
+  const nonRoutineKeys = new Set(nonRoutine.map((i) => i.key));
+  const out = [];
+
+  (state.routines || []).forEach((rt) => {
+    const tasks = routineSteps(rt, { dayKey, today, lite });
+    if (!tasks.length) return;
+    const n = tasks.filter((t) => t.done).length;
+    const own = tasks.filter((t) => {
+      const k = linkedDayKeyOf(t);
+      return !k || (k !== '__auto_slot__' && !nonRoutineKeys.has(k));
+    });
+    const hasLinked = own.length < tasks.length;
+    const ownDone = own.filter((t) => t.done).length;
+    const entry = {
+      key: `rt_${rt.id}`, ico: 'play', group: 'Rotinas', title: rt.name,
+      sub: `${n}/${tasks.length}`, done: n === tasks.length, part: n / tasks.length,
+      nav: true, attrs: act('session-start-routine', { id: rt.id })
+    };
+    if (hasLinked) {
+      if (!own.length) {
+        entry.scoreWeight = 0;
+      } else {
+        entry.scoreDone = ownDone === own.length;
+        entry.scorePart = ownDone / own.length;
+      }
+    }
+    out.push(entry);
+  });
+  out.push(...nonRoutine);
   return lite ? out.filter(inLite) : out;
 }

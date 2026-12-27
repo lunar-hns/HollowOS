@@ -537,7 +537,7 @@ const SECRET_TOP_KEYS = ['geminiApiKey', 'driveClientId'];
 const DEVICE_LINK_KEYS = ['driveAccount', 'driveAutoSync', 'driveLastSync', 'driveLastSyncAt'];
 /** Preferências de `ui` que são do usuário (sincronizam). O resto de `ui` é estado de navegação local. */
 const SYNCED_UI_KEYS = [
-  'navOrder', 'navGroupOrder', 'themeId', 'themeMode', 'themeDarkId', 'themeLightId',
+  'navMode', 'navOrder', 'navGroupOrder', 'themeId', 'themeMode', 'themeDarkId', 'themeLightId',
   'geometry', 'surface', 'glass', 'wallpaper', 'sessionBg', 'animations', 'customThemes',
   'activeSplitIds', 'onboardingSeen', 'autoTimer', 'showCompletedTasksToday',
   'quickActions', 'hiddenMods', 'tones'
