@@ -24,7 +24,9 @@ export function parseStep(text) {
   const raw = String(text || '').replace(/\s+/g, ' ').trim();
   const m = /^(.*?)[\s,(-]+(\d{1,3})\s*(min(?:utos?)?|m|h|horas?)\)?$/i.exec(raw);
   const min = m ? Number(m[2]) * (/^h/i.test(m[3]) ? 60 : 1) : 0;
-  return m && min > 0 && min <= 240 ? { title: m[1].trim(), min } : { title: raw, min: 0 };
+  const ok = m && min > 0 && min <= 240;
+  const title = ok ? m[1].trim() : raw;
+  return { title: title.charAt(0).toUpperCase() + title.slice(1), min: ok ? min : 0 };
 }
 
 /** Passos prontos que combinam com o nome da rotina e ainda não estão nela: [nome, minutos]. */

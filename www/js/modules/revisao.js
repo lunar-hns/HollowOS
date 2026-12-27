@@ -106,7 +106,6 @@ export function renderWeeklyReviewCard() {
               <dd><strong>${esc(r.value)}</strong> ${r.d}</dd>
             </div>`).join('')}
         </dl>
-        ${now.bestDay ? `<div class="tiny muted">Melhor dia: <strong>${esc(fmtShortDate(now.bestDay))}</strong></div>` : ''}
       `}
 
       <details class="vida-details">

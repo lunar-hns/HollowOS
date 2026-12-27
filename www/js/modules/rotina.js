@@ -274,10 +274,15 @@ if (typeof document !== 'undefined') {
 function renderEnergyRow(today) {
   const { energy } = wellnessDay(state, today);
   const low = energy > 0 && energy <= 2;
+  if (state.ui.lowBattery) return `
+    <div class="gh-energy">
+      <span class="tiny muted">Modo Lite: hoje conta só o essencial</span>
+      <button type="button" class="btn btn-xs" data-action="toggle-low-battery" aria-pressed="true">Desligar</button>
+    </div>`;
   return `
     <div class="gh-energy">
       <span class="tiny muted">${energy ? `Energia ${LEVELS[energy - 1].toLowerCase()}` : 'Sua energia agora?'}</span>
-      ${low && !state.ui.lowBattery
+      ${low
         ? '<button type="button" class="btn btn-xs btn-primary" data-action="toggle-low-battery">Ligar modo Lite</button>'
         : renderScale('energy', energy, 'Energia')}
     </div>`;
@@ -692,7 +697,7 @@ function renderDayPanel(today, items) {
       <div class="area-grid">${AREAS.map((a) => renderAreaTile(a, stats[a.id], a.id === area.id)).join('')}</div>
       <div class="area-body" data-tone="${area.tone}" data-area="${area.id}">
         <div class="between" style="gap:8px"><strong class="area-title">${area.label}</strong><div class="row" style="gap:6px">${eye}${add}</div></div>
-        ${body ? `<div class="list-stack">${body}</div>${more}` : `<p class="small muted area-empty">${mine.length ? 'Tudo feito por hoje.' : 'Nada para hoje.'}</p>`}
+        ${body ? `<div class="list-stack">${body}</div>${more}` : `<p class="small muted area-empty">${mine.length ? 'Tudo feito por hoje.' : state.ui.lowBattery ? 'Hoje pode ficar para depois.' : 'Nada para hoje.'}</p>`}
         ${area.id === 'tarefas' ? renderOtherTasks(today) : ''}
         ${links.length ? `<div class="area-links">${links.map((l) => `<button type="button" class="area-link" ${l.attrs}>${icon(l.ico, 13)}${l.label}</button>`).join('')}</div>` : ''}
       </div>
@@ -777,7 +782,6 @@ function syncRoutineItemDraftInputs() {
 function renderRoutineItemEditorScreen() {
   const draft = ensureRoutineItemDraft();
   if (!draft) return '';
-  const rt = findRoutine(draft.rid);
   const activeDays = draft.allDays ? DAYS_PT : draft.days;
   const kinds = [['normal', 'Comum'], ['workout', 'Treino'], ['health', 'Remédio'], ['meal', 'Refeição'], ...(draft.linkLabel ? [['link', draft.linkLabel]] : [])];
   const minutes = [...new Set([0, 1, 2, 5, 10, 15, 30, draft.durationMin])].sort((x, y) => x - y);
@@ -786,7 +790,7 @@ function renderRoutineItemEditorScreen() {
     <section class="panel panel-hero" data-tone="amber">
       <div class="row mb-3" style="gap:8px;flex-wrap:nowrap">
         <button type="button" class="btn btn-icon" data-action="routine-item-cancel" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-        <div class="sec-title trunc-1">${draft.tid ? 'Editar passo' : 'Novo passo'}${rt ? ` · ${esc(rt.name)}` : ''}</div>
+        <div class="sec-title trunc-1">${draft.tid ? 'Editar passo' : 'Novo passo'}</div>
       </div>
 
       <div class="col" style="gap:16px">
@@ -1250,6 +1254,7 @@ const CLICK_ACTIONS = {
   },
   'toggle-low-battery': (el, render) => {
     state.ui.lowBattery = !state.ui.lowBattery;
+    lastScore = null; // mudar a conta do dia não é fechar o dia
     // Ligar o Lite pode fechar a rotina: o botão continua debaixo do dedo.
     if (el.closest('.area-body')) Object.assign(state.ui, { homeArea: 'rotinas', homeAreaDate: todayISO() });
     playSfx('click');

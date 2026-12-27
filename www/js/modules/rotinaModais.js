@@ -93,115 +93,65 @@ export function openMoodModal() {
 
 /* -------------------- MODAL: REGISTRAR SONO DO DIA -------------------- */
 export function openSleepModal(render = () => {}) {
+  const today = todayISO();
   const goal = Math.max(4, Math.min(12, Number(state.tracker.sleepGoal) || 8));
-  let cur = Math.max(0, Math.min(24, Number(state.tracker.sleepHours) || 0));
-  if (cur === 0) cur = 7.5;
-
-  const fmtSleep = (h) => `${String(Number(h).toFixed(1)).replace(/\.0$/, '')}h`;
-  const presets = [5, 6, 7, 7.5, 8, 9];
+  const logged = Math.max(0, Math.min(24, Number(state.tracker.sleepHours) || 0));
+  // Sem registro hoje, começa pela última noite anotada.
+  const last = Object.entries(state.tracker.history || {}).filter(([d, h]) => d < today && Number(h?.sleep) > 0).sort((x, y) => y[0].localeCompare(x[0]))[0];
+  let cur = logged || Number(last?.[1].sleep) || 7.5;
+  const fmtSleep = (h) => `${String(Number(h).toFixed(1)).replace(/\.0$/, '').replace('.', ',')}h`;
+  const goalNow = () => Math.max(4, Math.min(12, Number(document.getElementById('slp-goal')?.value) || goal));
 
   openModal(
-    'Sono de Hoje',
+    'Quanto você dormiu?',
     `
-      <div class="col" style="gap:12px">
-        <div class="sleep-hero-box">
-          <div class="tiny mono dim">HORAS DORMIDAS</div>
-          <div class="row" style="justify-content:center;gap:14px;margin:8px 0">
-            <button type="button" class="btn btn-sm btn-ghost" id="slp-dec" aria-label="Diminuir 30 min">−0,5h</button>
-            <strong class="mono primary" id="slp-val" style="font-size:32px;min-width:86px;text-align:center">${fmtSleep(cur)}</strong>
-            <button type="button" class="btn btn-sm btn-ghost" id="slp-inc" aria-label="Aumentar 30 min">+0,5h</button>
-          </div>
-          <div class="tiny muted" id="slp-status">Meta: ${fmtSleep(goal)}</div>
-        </div>
-
-        <div>
-          <div class="label mb-1">Atalhos rápidos</div>
-          <div class="row-wrap" style="gap:6px">
-            ${presets.map(h => `
-              <button type="button" class="btn btn-xs ${cur === h ? 'btn-cyan' : 'btn-ghost'}" data-slp-preset="${h}">${fmtSleep(h)}</button>
-            `).join('')}
-          </div>
-        </div>
-
-        <div class="field mb-0">
-          <label class="label">Meta diária de sono (horas)</label>
-          <input class="input" type="number" step="0.5" min="4" max="12" id="slp-goal" value="${goal}">
-        </div>
+      <div class="fill-chips slp-chips" data-tone="violet">
+        ${[5, 6, 6.5, 7, 7.5, 8, 8.5, 9].map((h) => `<button type="button" class="fill-chip ${logged === h ? 'on' : ''}" data-slp-preset="${h}">${fmtSleep(h)}</button>`).join('')}
       </div>
+      <div class="between mt-3" style="gap:8px">
+        <button type="button" class="btn btn-icon" id="slp-dec" aria-label="Meia hora a menos">−</button>
+        <strong class="mono" id="slp-val" style="font-size:24px">${fmtSleep(cur)}</strong>
+        <button type="button" class="btn btn-icon" id="slp-inc" aria-label="Meia hora a mais">+</button>
+      </div>
+      <details class="vida-details mt-3">
+        <summary><span class="small muted">Meta por noite</span><span class="tiny muted">${fmtSleep(goal)}</span></summary>
+        <input class="input" type="number" inputmode="decimal" step="0.5" min="4" max="12" id="slp-goal" value="${goal}" aria-label="Meta de horas por noite">
+      </details>
     `,
     `
-      ${Number(state.tracker.sleepHours) > 0 ? `<button type="button" class="btn btn-xs btn-ghost" id="slp-clear">Zerar</button>` : ''}
-      <button type="button" class="btn btn-primary" id="slp-save">Salvar Sono</button>
+      ${logged > 0 ? '<button type="button" class="btn btn-ghost" id="slp-clear">Limpar</button>' : ''}
+      <button type="button" class="btn btn-primary" id="slp-save">Salvar ${fmtSleep(cur)}</button>
     `,
     { noAutoFocus: true }
   );
 
-  const syncUi = () => {
-    const valEl = document.getElementById('slp-val');
-    const stEl = document.getElementById('slp-status');
-    const gNow = Math.max(4, Math.min(12, Number(document.getElementById('slp-goal')?.value) || goal));
-    if (valEl) valEl.textContent = fmtSleep(cur);
-    if (stEl) {
-      const pct = Math.min(100, Math.round((cur / gNow) * 100));
-      stEl.textContent = cur >= gNow
-        ? `Meta atingida ✓ (${pct}%)`
-        : `${pct}% da meta de ${fmtSleep(gNow)}`;
-    }
-    document.querySelectorAll('[data-slp-preset]').forEach(b => {
-      const on = Number(b.dataset.slpPreset) === cur;
-      b.classList.toggle('btn-cyan', on);
-      b.classList.toggle('btn-ghost', !on);
-    });
-  };
-
-  syncUi();
-
-  document.getElementById('slp-dec').onclick = () => {
-    cur = Math.max(0.5, Math.round((cur - 0.5) * 2) / 2);
-    haptic('light');
-    syncUi();
-  };
-  document.getElementById('slp-inc').onclick = () => {
-    cur = Math.min(16, Math.round((cur + 0.5) * 2) / 2);
-    haptic('light');
-    syncUi();
-  };
-  document.querySelectorAll('[data-slp-preset]').forEach(btn => {
-    btn.onclick = () => {
-      cur = Number(btn.dataset.slpPreset) || 7.5;
-      haptic('light');
-      syncUi();
-    };
-  });
-  document.getElementById('slp-goal')?.addEventListener('input', syncUi);
-
-  const clrBtn = document.getElementById('slp-clear');
-  if (clrBtn) {
-    clrBtn.onclick = () => {
-      state.tracker.sleepHours = 0;
-      saveState();
-      closeModal();
-      render();
-      toast('Registro de sono limpo.', '');
-    };
-  }
-
-  document.getElementById('slp-save').onclick = () => {
-    const gNow = Math.max(4, Math.min(12, Number(document.getElementById('slp-goal')?.value) || 8));
-    state.tracker.sleepHours = cur;
-    state.tracker.sleepGoal = gNow;
-    haptic('success');
-    playSfx('check');
+  const store = (hours) => {
+    Object.assign(state.tracker, { sleepHours: hours, sleepGoal: goalNow() });
+    haptic(hours ? 'success' : 'light');
+    playSfx(hours ? 'check' : 'uncheck');
     saveState();
     closeModal();
     render();
-    toast(`Sono registrado: ${fmtSleep(cur)}`, 'emerald');
+    toast(hours ? `Sono anotado: ${fmtSleep(hours)}` : 'Registro de sono limpo.', hours ? 'emerald' : '');
   };
+  const step = (delta) => {
+    cur = Math.max(0.5, Math.min(16, Math.round((cur + delta) * 2) / 2));
+    document.getElementById('slp-val').textContent = fmtSleep(cur);
+    document.getElementById('slp-save').textContent = `Salvar ${fmtSleep(cur)}`;
+    haptic('light');
+  };
+  document.getElementById('slp-dec').onclick = () => step(-0.5);
+  document.getElementById('slp-inc').onclick = () => step(0.5);
+  document.querySelectorAll('[data-slp-preset]').forEach((btn) => { btn.onclick = () => store(Number(btn.dataset.slpPreset)); });
+  document.getElementById('slp-save').onclick = () => store(cur);
+  const clear = document.getElementById('slp-clear');
+  if (clear) clear.onclick = () => store(0);
 }
+/* -------------------- MODAL: REFEIÇÕES DE HOJE -------------------- */
 export function openHojeMealsModal(render) {
   const meals = state.diet?.meals || [];
   openModal(
-    'Refeições de Hoje',
+    'Refeições de hoje',
     `
       <div class="col" style="gap:8px">
         ${meals.map(m => `
@@ -216,15 +166,16 @@ export function openHojeMealsModal(render) {
               <strong class="small trunc-1 ${m.done ? 'strike' : ''}">${esc(m.name)}</strong>
               <span class="tiny dim">${esc(m.time || '')}</span>
             </span>
-            <span class="tiny mono ${m.done ? 'primary bold' : 'dim'}">${m.done ? 'Concluído ✓' : 'Marcar'}</span>
+            <span class="tiny mono ${m.done ? 'primary bold' : 'dim'}">${m.done ? 'Feito' : 'Marcar'}</span>
           </button>
         `).join('') || `<p class="tiny muted">Nenhuma refeição configurada.</p>`}
       </div>
     `,
-    `<button type="button" class="btn btn-sm btn-ghost" data-action="switch-tab" data-tab="02" onclick="document.getElementById('modal-backdrop')?.classList.add('hidden')">Abrir Dieta ↗</button>`,
+    `<button type="button" class="btn btn-sm btn-ghost" data-action="switch-tab" data-tab="02" id="hoje-meals-diet">Abrir Dieta</button>`,
     { noAutoFocus: true }
   );
 
+  document.getElementById('hoje-meals-diet')?.addEventListener('click', () => closeModal());
   document.querySelectorAll('[data-hoje-meal]').forEach(btn => {
     btn.onclick = () => {
       const meal = (state.diet?.meals || []).find(x => x.id === btn.dataset.hojeMeal);

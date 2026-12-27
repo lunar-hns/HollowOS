@@ -1,5 +1,6 @@
 import { logError } from './services/logger.js';
 import { esc, toastUndo } from './utils.js';
+import { icon } from './icons.js';
 import { haptic } from './services/permissions.js';
 import { playSfx } from './services/sound.js';
 
@@ -257,7 +258,7 @@ export function openModal(title, bodyHtml, footHtml = '', options = {}) {
     <div class="sheet-handle-wrap" aria-hidden="true"><span class="sheet-handle"></span></div>
     <div class="modal-head">
       <div class="modal-title" id="modal-title" tabindex="-1">${esc(title)}</div>
-      <button type="button" class="btn btn-icon" data-action="close-modal" aria-label="Fechar">✕</button>
+      <button type="button" class="btn btn-icon" data-action="close-modal" aria-label="Fechar">${icon('x', 16)}</button>
     </div>
     <div id="modal-body">${bodyHtml}</div>
     ${footHtml ? `<div class="modal-foot">${footHtml}</div>` : ''}
@@ -358,7 +359,7 @@ export function openSelectSheet({ title = 'Escolher', items = [], selected = '',
     <div class="sheet-handle-wrap" aria-hidden="true"><span class="sheet-handle"></span></div>
     <div class="picker-head">
       <div class="modal-title">${esc(title)}</div>
-      <button type="button" class="btn btn-icon" id="picker-close-btn" aria-label="Fechar">✕</button>
+      <button type="button" class="btn btn-icon" id="picker-close-btn" aria-label="Fechar">${icon('x', 16)}</button>
     </div>
     <div class="picker-list">
       ${groups.map((grp) => `
@@ -426,7 +427,7 @@ export function openActionSheet({ title = 'Ações', actions = [] } = {}) {
     <div class="sheet-handle-wrap" aria-hidden="true"><span class="sheet-handle"></span></div>
     <div class="picker-head">
       <div class="modal-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">${esc(title)}</div>
-      <button type="button" class="btn btn-icon" id="picker-close-btn" aria-label="Fechar">✕</button>
+      <button type="button" class="btn btn-icon" id="picker-close-btn" aria-label="Fechar">${icon('x', 16)}</button>
     </div>
     <div class="picker-list">
       ${actions.map((act, idx) => `

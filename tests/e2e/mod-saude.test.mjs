@@ -113,9 +113,11 @@ test('consulta de hoje aparece na tela inicial e marca; apagar com desfazer', as
 
 test('medidas, exame com foto, vacina, ciclo e emergência', async () => {
   const { ctx, page, errors } = await start();
-  await page.evaluate(() => document.querySelectorAll('#sd-records details').forEach((d) => { d.open = true; }));
+  // Cada bloco nasce fechado depois do primeiro registro.
+  const openAll = () => page.evaluate(() => document.querySelectorAll('#sd-records details').forEach((d) => { d.open = true; }));
+  await openAll();
   const measure = async (date, kg, cm) => {
-    await page.click('.btn[data-action="saude-measure"]');
+    await openAll(); await page.click('.btn[data-action="saude-measure"]');
     await page.fill('#sd-date', date); await page.fill('#sd-weightKg', kg); if (cm) await page.fill('#sd-heightCm', cm);
     await page.click('#vg-save');
   };
@@ -128,12 +130,12 @@ test('medidas, exame com foto, vacina, ciclo e emergência', async () => {
 
   const png = Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 1400; c.height = 700; c.getContext('2d').fillRect(0, 0, 700, 700); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
   await page.click('.btn[data-action="saude-exam"]');
-  await page.fill('#sd-name', 'Raio X');
+  await page.click('[data-action="form-fill"]:has-text("Raio X")');
   await page.setInputFiles('#sd-photo', { name: 'x.png', mimeType: 'image/png', buffer: png });
   await page.waitForSelector('#sd-photo-box img');
   await page.click('#vg-save');
   assert.match(await get(page, (s) => s.mods.saude.exams[0].photo), /^data:image\/jpeg/);
-  await page.click('.diet-pick-row[data-action="saude-exam"]');
+  await openAll(); await page.click('.diet-pick-row[data-action="saude-exam"]');
   assert.equal(await page.locator('#sd-photo-box img').evaluate((i) => i.naturalWidth), 900);
   await page.fill('#sd-res', 'Sem alterações'); await page.click('#vg-save');
   assert.match(await get(page, (s) => s.mods.saude.exams[0].photo), /^data:image/);
@@ -150,7 +152,7 @@ test('medidas, exame com foto, vacina, ciclo e emergência', async () => {
   await page.click('.diet-pick-row[data-action="saude-cycle"]'); await page.click('#vg-del');
   assert.match(await page.locator('.toast').last().textContent(), /Registro de/);
 
-  await page.evaluate(() => { document.getElementById('sd-emergencia').open = true; });
+  await openAll();
   await page.click('[data-action="saude-emergency"]');
   await page.selectOption('#sd-blood', 'O+'); await page.fill('#sd-contact', 'Ana'); await page.fill('#sd-phone', '(11) 99999-0000'); await page.click('#vg-save');
   assert.equal(await page.getAttribute('#sd-emergencia a', 'href'), 'tel:11999990000');

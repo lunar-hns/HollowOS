@@ -91,3 +91,37 @@ test('tarefa em um campo: o texto escolhe dia e hora, o toque corrige, e dá par
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('rotina: criar já abre os passos, um campo só, editar não perde o vínculo e apagar tem desfazer', async () => {
+  const { ctx, page, errors, get, draw } = await openWed(360);
+  await draw((s) => { s.routines = [{ id: 'v', name: 'Velha', completedDate: null, reminderTime: '', tasks: [{ id: 'w', title: 'Copo', syncType: 'water', syncTargetId: '', durationSec: 0, preTasks: [], subTasks: [] }] }]; Object.assign(s.ui, { homeArea: 'rotinas', homeAreaDate: s.lastDate }); });
+  await page.click('[data-action="routine-models"]');
+  await page.click('[data-action="routine-add"]');
+  await page.fill('#fr-nm', 'Manhã');
+  await page.press('#fr-nm', 'Enter');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'rt-quick');
+  await page.keyboard.type('café 10 min');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Ler');
+  await page.keyboard.press('Enter');
+  await page.locator('[data-action="routine-idea"]').first().click();
+  await page.fill('#rcfg-name', 'Manhã de folga');
+  await page.fill('#rcfg-time', '08:15');
+  await page.click('[data-action="routine-close-detail"]');
+  assert.deepEqual(await get((s) => { const r = s.routines[1]; return [r.name, r.reminderTime, r.tasks.map((t) => [t.title, t.durationSec / 60])]; }), ['Manhã de folga', '08:15', [['Café', 10], ['Ler', 0], ['Beber água', 1]]]);
+
+  await draw((s) => { s.ui.openRoutineDetailId = 'v'; });
+  await page.locator('.swipe-surface[data-action="routine-item-edit"]').click();
+  await page.fill('#ri-title', 'Copo grande');
+  await page.click('[data-action="ri-min"][data-min="5"]');
+  await page.click('[data-action="ri-toggle-day"][data-day="Dom"]');
+  await page.click('[data-action="routine-item-save"]');
+  assert.deepEqual(await get((s) => { const t = s.routines[0].tasks[0]; return [t.title, t.syncType, t.durationSec, t.days.length]; }), ['Copo grande', 'water', 300, 6]);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.click('[data-action="routine-del"]');
+  assert.equal(await get((s) => s.routines.length), 1);
+  await page.locator('.toast-undo-btn').last().click();
+  assert.equal(await get((s) => s.routines[0].name), 'Velha');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

@@ -121,7 +121,7 @@ test('gestão: gasto, meta, lista, pessoa e documento', async () => {
   await openVida(page, 'pessoas');
   await page.locator('[data-action="relacoes-add"]').first().click();
   await page.fill('#rel-n', 'Bia'); await page.fill('#rel-e', '7'); await page.click('#vg-save');
-  assert.ok((await page.textContent('#app-main')).includes('hora de falar'));
+  assert.ok((await page.textContent('#app-main')).includes('Hora de falar'));
   await page.click('[data-action="relacoes-talk"]');
   assert.ok((await page.textContent('#app-main')).includes('Falou hoje'));
 
@@ -180,5 +180,51 @@ test('eventos: agrupa próximos e ideias; marcar como feito com desfazer', async
   await page.evaluate(() => document.querySelector('[data-action="ev-done"][data-id="e1"]').click());
   assert.equal(await st(page, (s) => s.vida.events.find((e) => e.id === 'e1').status), 'Feito');
   assert.ok((await page.textContent('#app-main')).includes('Feitos e passados'));
+  await ctx.close();
+});
+
+test('dados: o toque conta o dia e a seta mostra a semana anterior; revisão salva só com toques', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  await page.evaluate(async () => {
+    const S = await import('./js/state.js');
+    const U = await import('./js/utils.js');
+    S.state.tracker.history = {};
+    for (let i = 1; i < 14; i++) S.state.tracker.history[U.isoDaysAgo(i)] = { water: 6, sleep: 7.5, routines: 1, meals: 0, workout: i === 9, dayScore: i < 7 ? 80 : 40 };
+  });
+  await openVida(page, 'dados');
+  await page.click('.dd-bars button >> nth=5');
+  assert.ok((await page.textContent('.dd-day')).includes('água 3 L, sono 7,5 h, 1 rotina'));
+  await page.click('[data-action="dados-semana"][data-dir="1"]');
+  assert.ok((await page.textContent('.dd-big')).includes('40%'));
+  assert.ok(await page.isDisabled('[data-action="dados-semana"][data-dir="1"]'), 'para onde o histórico começa');
+  await page.click('.review-card details > summary');
+  await page.click('[data-fill="review-worked"][data-value="Treinar"]');
+  await page.click('[data-fill="review-worked"][data-value="Dormir melhor"]');
+  await page.click('[data-fill="review-focus"][data-value="Beber água"]');
+  await page.click('[data-action="review-save"]');
+  assert.deepEqual(await st(page, (s) => { const r = s.weeklyReviews.at(-1); return [r.worked, r.focus]; }), ['Treinar\nDormir melhor', 'Beber água']);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('eventos: dia num toque e apagar com desfazer sem o lápis', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  await page.evaluate(async () => { (await import('./js/state.js')).state.vida.events = []; });
+  await openVida(page, 'eventos', { vidaEditMode: false });
+  await page.click('[data-action="ev-add"][data-model="compromisso"]');
+  await page.fill('#fev-t', 'Consulta <b>x</b>');
+  await page.click('[data-fill="fev-d"] >> nth=1');
+  await page.click('#fev-save');
+  const saved = await st(page, (s) => [s.vida.events[0].date, s.vida.events[0].occasion]);
+  assert.deepEqual(saved, [await page.evaluate(async () => (await import('./js/services/lifeModel.js')).addDays((await import('./js/utils.js')).todayISO(), 1)), 'Compromisso']);
+  await page.click('.swipe-surface[data-action="ev-open"]');
+  await page.click('#evd-edit');
+  await page.click('#fev-del');
+  assert.equal(await st(page, (s) => s.vida.events.length), 0);
+  await page.locator('.toast-undo-btn').last().click();
+  assert.equal(await st(page, (s) => s.vida.events.length), 1);
+  assert.deepEqual(errors, []);
   await ctx.close();
 });

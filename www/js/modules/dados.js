@@ -12,6 +12,7 @@ import {
   fmtMinutesHours
 } from '../utils.js';
 import { dayItems, scoreOf } from '../services/dayPlan.js';
+import { icon } from '../icons.js';
 import { playSfx } from '../services/sound.js';
 import { renderWeeklyReviewCard } from './revisao.js';
 import { renderVidaHeader } from './vidaShell.js';
@@ -145,6 +146,7 @@ export function renderWeeklyTracker() {
 /* -------------------- RENDER: HISTÓRICO -------------------- */
 /** Dia aberto no gráfico; só da tela. */
 let openDay = '';
+let weeksBack = 0;
 
 /** O dia em palavras: só o que foi registrado. */
 export function daySummary(h = {}) {
@@ -162,28 +164,32 @@ export function daySummary(h = {}) {
 const mean = (list) => Math.round(list.reduce((n, x) => n + x, 0) / (list.length || 1));
 
 export function renderHistory() {
-  const days = Array.from({ length: 14 }, (_, i) => isoDaysAgo(13 - i)).map((date) => ({ date, day: getWeekdayShort(date), score: calcDayScore(date) }));
-  const now = mean(days.slice(7).map((d) => d.score));
-  const before = mean(days.slice(0, 7).map((d) => d.score));
+  const oldest = Object.keys(state.tracker.history || {}).sort()[0] || todayISO();
+  const week = (n) => Array.from({ length: 7 }, (_, i) => isoDaysAgo(n * 7 + 6 - i)).map((date) => ({ date, day: getWeekdayShort(date), score: calcDayScore(date) }));
+  const days = week(weeksBack);
+  const avg = mean(days.map((d) => d.score));
+  const older = days[0].date > oldest;
+  const before = older ? mean(week(weeksBack + 1).map((d) => d.score)) : 0;
   const streak = calcCurrentStreak();
-  const sel = days.find((d) => d.date === openDay) || days[13];
+  const sel = days.find((d) => d.date === openDay) || days[6];
   const text = daySummary(state.tracker.history?.[sel.date]);
+  const nav = (dir, label, on) => `<button type="button" class="btn btn-icon" data-action="dados-semana" data-dir="${dir}" aria-label="${label}" ${on ? '' : 'disabled'}>${icon(dir > 0 ? 'chevronLeft' : 'chevronRight', 16)}</button>`;
   return `
     <div class="between dd-top">
-      <span><strong class="dd-big mono">${now}%</strong> <span class="small muted">em média nos últimos 7 dias</span></span>
-      ${before ? `<span class="tiny muted">antes ${before}%</span>` : ''}
+      <span><strong class="dd-big mono">${avg}%</strong> <span class="small muted">${weeksBack ? `de ${fmtShortDate(days[0].date)} a ${fmtShortDate(days[6].date)}` : 'nos últimos 7 dias'}</span>${before ? `<span class="tiny muted dd-prev">Semana anterior: ${before}%</span>` : ''}</span>
+      <span class="row" style="gap:4px">${nav(1, 'Semana anterior', older)}${nav(-1, 'Semana seguinte', weeksBack > 0)}</span>
     </div>
-    <div class="dd-bars" role="group" aria-label="Últimos 14 dias">
+    <div class="dd-bars" role="group" aria-label="Como foi cada dia">
       ${days.map((d) => `
         <button type="button" data-action="dados-dia" data-date="${d.date}" class="${d === sel ? 'on' : ''}" aria-pressed="${d === sel}" aria-label="${d.day}, ${fmtShortDate(d.date)}: ${d.score}%">
-          <span><i style="height:${Math.max(3, d.score)}%"></i></span><b>${d.day.slice(0, 1)}</b>
+          <span><i style="height:${Math.max(3, d.score)}%"></i></span><b>${d.date === todayISO() ? 'Hoje' : d.day}</b>
         </button>`).join('')}
     </div>
     <div class="dd-day" aria-live="polite">
       <strong class="small">${sel.date === todayISO() ? 'Hoje' : `${sel.day}, ${fmtShortDate(sel.date)}`} · ${sel.score}%</strong>
       <span class="tiny muted">${text || 'Nada anotado'}</span>
     </div>
-    ${streak > 1 ? `<div class="tiny muted mt-2">${streak} dias seguidos de cuidado</div>` : ''}`;
+    ${streak > 1 && !weeksBack ? `<div class="tiny muted mt-2">${streak} dias seguidos de cuidado</div>` : ''}`;
 }
 
 /** O que não é do dia a dia: cursos, projetos e humor dos Cadernos, só quando existem. */
@@ -226,7 +232,8 @@ export function renderDadosSection() {
 }
 
 export const DADOS_ACTIONS = {
-  'dados-dia': (el, render) => { openDay = el.dataset.date; playSfx('click'); render(); }
+  'dados-dia': (el, render) => { openDay = el.dataset.date; playSfx('click'); render(); },
+  'dados-semana': (el, render) => { weeksBack = Math.max(0, weeksBack + Number(el.dataset.dir)); openDay = ''; playSfx('click'); render(); }
 };
 export function renderBodyStreakWidget(kind = 'workout') {
   const last7 = Array.from({ length: 7 }, (_, i) => isoDaysAgo(6 - i));

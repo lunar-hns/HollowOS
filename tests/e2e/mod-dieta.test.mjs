@@ -125,7 +125,7 @@ test('compras: riscar, vários extras de uma vez, recomeçar com desfazer; extra
   await page.fill('#fs-txt', 'Sabão, Suco 1,5 L');
   await page.press('#fs-txt', 'Enter');
   assert.deepEqual(await st(page, (s) => s.diet.shoppingManual.map((x) => x.text)), ['Sabão', 'Suco 1,5 L']);
-  await page.click('[data-action="shop-man-toggle"]');
+  await page.click('.swipe-surface[data-action="shop-man-toggle"]');
   assert.match(await page.textContent('.shop-progress'), /^\s*2\//);
   await fits(page);
   await page.click('[data-action="shop-reset-checks"]');

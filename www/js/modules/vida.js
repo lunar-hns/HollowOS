@@ -143,7 +143,7 @@ function renderEventosSubTab() {
       <div class="hub-grid is-dock mb-3">
         ${models.map((m) => `
           <button type="button" class="hub-tile" data-action="ev-add" data-model="${m.id}" aria-label="Novo: ${m.label}">
-            <span class="hub-tile-ico">${icon(m.ico, 17)}</span><span class="hub-tile-title">+ ${m.label}</span>
+            <span class="hub-tile-ico">${icon(m.ico, 17)}</span><span class="hub-tile-title">${m.label}</span>
           </button>`).join('')}
         <button type="button" class="hub-tile" data-action="ev-discover" aria-label="Achar lugares perto">
           <span class="hub-tile-ico">${icon('mapPin', 17)}</span><span class="hub-tile-title">Lugares</span>

@@ -66,6 +66,37 @@ test('Saúde escondida tira remédios e cuidados do dia; sem curso não há estu
   assert.ok(!kinds().has('Estudos'));
 });
 
+test('modo Lite: o dia conta só o essencial, e o que já foi feito continua valendo', () => {
+  registerModules([
+    { id: 'casa', label: 'Casa', ico: 'home', today: () => [{ id: 'a', title: 'Varrer', late: true }] },
+    { id: 'pet', label: 'Pet', ico: 'paw', today: () => [{ id: 'b', title: 'Ração' }] }
+  ]);
+  const step = (id, essential) => ({ id, title: id, essential, done: false });
+  state.routines = [{ id: 'r1', name: 'Com essencial', tasks: [step('a'), step('b', true)] }, { id: 'r2', name: 'Sem marcar nada', tasks: [step('c'), step('d')] }];
+  state.vida.wellness = {};
+  state.news = { ...state.news, lastReadDate: '' };
+  H.toggleHabit('luz', today);
+  const full = D.dayItems(today).length;
+  state.ui.lowBattery = true;
+  const items = D.dayItems(today);
+  assert.ok(items.length < full);
+  const titles = items.map((i) => i.title);
+  assert.ok(titles.includes('Ração') && titles.includes('Beber água') && titles.includes('Luz do dia'), titles.join('|'));
+  assert.ok(!titles.includes('Varrer') && !titles.includes('Conversar') && !titles.includes('Notícias do dia'), titles.join('|'));
+  assert.deepEqual(items.filter((i) => i.group === 'Rotinas').map((i) => i.sub), ['0/1', '0/1'], 'sem essencial marcado, vale o primeiro passo');
+  state.ui.lowBattery = false;
+  registerModules([]);
+});
+
+const { parseStep, stepIdeas } = await import(appModule('js/services/models/rotinas.js'));
+test('passo em uma linha: tempo no fim vira duração, e as ideias não repetem', () => {
+  assert.deepEqual(parseStep('café 10 min'), { title: 'Café', min: 10 });
+  assert.deepEqual(parseStep('Banho (1h)'), { title: 'Banho', min: 60 });
+  assert.deepEqual(parseStep('Tomar 2 copos'), { title: 'Tomar 2 copos', min: 0 });
+  assert.ok(!stepIdeas('Manhã', ['beber ÁGUA']).some(([t]) => t === 'Beber água'));
+  assert.ok(stepIdeas('Qualquer nome').length > 0);
+});
+
 const { parseTask, taskWhen, isStandaloneTaskActiveToday: active } = await import(appModule('js/services/standaloneTasks.js'));
 const SUN = '2026-12-27';
 const read = (text) => { const r = parseTask(text, SUN, 14 * 60); return [r.title, taskWhen(r, SUN)]; };

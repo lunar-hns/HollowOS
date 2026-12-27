@@ -209,6 +209,8 @@
 :root[data-animations="off"] :is(.zen-dock > *, .zen-cta-row > *) { transition: none; }
 .zen-finish-acts { width: 100%; max-width: 320px; gap: 8px; }
 .zen-finish-acts .btn { min-height: 48px; }
+.slp-chips { display: grid; grid-template-columns: repeat(4, 1fr); }
+.slp-chips .fill-chip { justify-content: center; min-height: 52px; font-size: 15px; }
 .rt-name { flex: 1; min-width: 0; font-weight: 600; }
 .rt-quick { display: flex; gap: 8px; }
 .rt-quick .input { flex: 1; min-width: 0; }
@@ -236,6 +238,7 @@
 .shop-progress .tiny { flex-shrink: 0; }
 .shop-add-row { background: none; border: 1px dashed var(--border-default); color: var(--muted); font: inherit; font-size: 14px; }
 .treino-title { min-width: 0; }
+@media (max-width: 380px) { .diet-meal-list ~ .hub-grid.is-dock.cols-6 .hub-tile-title { font-size: 9.5px; white-space: nowrap; } }
 .treino-title .tiny { margin-top: 1px; }
 /* Grade de 3 com sobra: a última linha ocupa a largura toda, sem buraco. */
 .workout-group-grid.rest-2, .workout-group-grid.rest-1, .calm-grid.rest-2, .calm-grid.rest-1 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
@@ -288,10 +291,12 @@
 @media (prefers-reduced-motion: reduce) { .fk-chip { transition: none; } }
 .fk-off:not([open]) { display: none; }
 .vg-ag { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.dd-top { align-items: baseline; gap: 8px; }
+.dd-top { gap: 8px; }
+.dd-top .btn:disabled { opacity: 0.35; }
 .dd-big { font-size: 26px; color: var(--accent); }
-.dd-bars { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); margin-top: 10px; }
-.dd-bars button { min-width: 0; padding: 0 2px; display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; color: var(--muted); font: inherit; cursor: pointer; }
+.dd-prev { display: block; margin-top: 2px; }
+.dd-bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 10px; }
+.dd-bars button { min-width: 0; padding: 0 5px; display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; color: var(--muted); font: inherit; cursor: pointer; }
 .dd-bars button > span { width: 100%; height: 92px; display: flex; align-items: flex-end; border-radius: 6px; background: var(--surface-3); overflow: hidden; }
 .dd-bars i { width: 100%; border-radius: 6px; background: color-mix(in srgb, var(--accent) 55%, var(--surface-3)); }
 .dd-bars .on i { background: var(--accent); }

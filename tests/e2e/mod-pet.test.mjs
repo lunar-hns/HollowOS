@@ -47,6 +47,8 @@ test('pet: cadastro com foto, cuidado na tela inicial, saúde, gasto e desfazer'
   await page.fill('#pet-n', 'Remédio'); await page.click('#vg-save');
   await openHome(page);
   await page.click('[data-action="home-area"][data-id="casa"]');
+  const more = page.locator('.area-body [data-action="tasks-more"][aria-expanded="false"]');
+  if (await more.count()) await more.click();
   assert.ok((await page.textContent('#app-main')).includes('Cuidar de Rex'));
   await page.locator('.swipe-surface[data-action="day-toggle"][data-mod="pet"]').first().click();
   const today = await page.evaluate(async () => (await import('./js/utils.js')).todayISO());
