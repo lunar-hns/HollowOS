@@ -67,7 +67,7 @@ test('eu: semana vira tarefa, quadro com desfazer, mural, carta de hoje e pausa'
   await page.click('.modal-foot [data-action="close-modal"]');
   assert.equal((await dayItem(page, 'Abrir sua carta')).done, true);
 
-  await page.click('.eu-wide[data-action="eu-pausa"]');
+  await page.click('.fk-chip[data-action="eu-pausa"]');
   await page.fill('#eu-pl', 'comer doce'); await page.click('#vg-save');
   assert.equal(await st(page, (s) => s.mods.eu.pauses.length), 0);
   await page.fill('#eu-pl', 'Instagram'); await page.click('#vg-save');

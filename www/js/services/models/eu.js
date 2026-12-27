@@ -4,16 +4,16 @@ import { daysBetween } from '../lifeModel.js';
 const isIso = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 
 /* ---------- como vai a vida ---------- */
-/** `goal` = área da meta criada a partir daqui; `hint` = sugestão de passo pequeno. */
+/** `goal` = área da meta criada a partir daqui; `ideas` = passos pequenos para escolher num toque. */
 export const LIFE_AREAS = [
-  { id: 'saude', label: 'Saúde', goal: 'Saúde', hint: 'Ex: marcar uma consulta' },
-  { id: 'mente', label: 'Mente', goal: 'Pessoal', hint: 'Ex: 10 minutos sem tela' },
-  { id: 'trabalho', label: 'Trabalho', goal: 'Trabalho', hint: 'Ex: terminar uma pendência antiga' },
-  { id: 'dinheiro', label: 'Dinheiro', goal: 'Dinheiro', hint: 'Ex: conferir as contas do mês' },
-  { id: 'casa', label: 'Casa', goal: 'Casa', hint: 'Ex: arrumar uma gaveta' },
-  { id: 'relacoes', label: 'Relações', goal: 'Relações', hint: 'Ex: mandar mensagem para alguém' },
-  { id: 'lazer', label: 'Lazer', goal: 'Pessoal', hint: 'Ex: separar uma hora para um hobby' },
-  { id: 'aprender', label: 'Aprender', goal: 'Estudos', hint: 'Ex: ler 5 páginas' }
+  { id: 'saude', label: 'Saúde', goal: 'Saúde', ideas: ['Marcar uma consulta', 'Caminhar 10 minutos', 'Dormir meia hora antes'] },
+  { id: 'mente', label: 'Mente', goal: 'Pessoal', ideas: ['10 minutos sem tela', 'Respirar 2 minutos', 'Ouvir uma música com calma'] },
+  { id: 'trabalho', label: 'Trabalho', goal: 'Trabalho', ideas: ['Terminar uma pendência antiga', 'Escolher a tarefa principal', 'Responder uma mensagem parada'] },
+  { id: 'dinheiro', label: 'Dinheiro', goal: 'Dinheiro', ideas: ['Conferir as contas do mês', 'Anotar os gastos de hoje', 'Separar um valor pequeno'] },
+  { id: 'casa', label: 'Casa', goal: 'Casa', ideas: ['Arrumar uma gaveta', 'Lavar a louça', 'Separar o que vou doar'] },
+  { id: 'relacoes', label: 'Relações', goal: 'Relações', ideas: ['Mandar mensagem para alguém', 'Ligar para a família', 'Marcar um café'] },
+  { id: 'lazer', label: 'Lazer', goal: 'Pessoal', ideas: ['Uma hora para um hobby', 'Ver um filme', 'Passear perto de casa'] },
+  { id: 'aprender', label: 'Aprender', goal: 'Estudos', ideas: ['Ler 5 páginas', 'Assistir uma aula', 'Revisar o que já estudei'] }
 ];
 
 /** Notas desta semana ao lado da última semana anterior que tem registro. `week` = segunda-feira. */

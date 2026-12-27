@@ -13,7 +13,8 @@ import { modData, modView } from '../../services/registry.js';
 import { addDays } from '../../services/lifeModel.js';
 import { wellnessDay } from '../../services/wellness.js';
 import { HORIZONS, LIFE_AREAS, deltaLabel, isFoodOrWeight, letterReady, lifeCheck, moveBlock, pauseBest, pauseMinutes, sortLetters, spanLabel, waitLabel } from '../../services/models/eu.js';
-import { byId, field, input, openForm, removeWithUndo, val } from '../formKit.js';
+import { adds, byId, field, input, openForm, removeWithUndo, suggest, val } from '../formKit.js';
+import { renderScale } from '../bemestar.js';
 import { weekKeyFor } from '../revisao.js';
 import { renderVidaHeader } from '../vidaShell.js';
 
@@ -68,23 +69,31 @@ const wideBtn = (action, label) => `<button type="button" class="btn btn-ghost e
 /* ==================== COMO VAI A VIDA ==================== */
 function renderLife() {
   const c = lifeCheck(view().checks, thisWeek());
-  if (!c.complete || adjusting) {
+  const scale = (a) => [1, 2, 3, 4, 5].map((n) => `<button type="button" class="eu-seg ${n <= a.value ? 'on' : ''}" data-action="eu-nota" data-id="${a.id}" data-v="${n}" aria-pressed="${n === a.value}" aria-label="${a.label}: ${n}"><i></i></button>`).join('');
+  if (adjusting) {
     return `
       <section class="card col mb-3" id="eu-life">
-        <div class="between"><span class="small bold">Como vai a vida</span>${c.complete ? '<button type="button" class="btn btn-sm btn-primary" data-action="eu-nota-ajustar">Pronto</button>' : `<span class="tiny muted">${c.filled ? `${c.filled} de ${c.areas.length}` : 'uma vez por semana'}</span>`}</div>
+        <div class="between"><span class="small bold">Como vai a vida</span><button type="button" class="btn btn-sm btn-primary" data-action="eu-nota-ajustar">Pronto</button></div>
         <div>
           ${c.areas.map((a) => `
-            <div class="eu-rate" role="group" aria-label="${a.label}, de 1 a 5">
-              <span class="small">${a.label}</span>
-              ${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="eu-seg ${n <= a.value ? 'on' : ''}" data-action="eu-nota" data-id="${a.id}" data-v="${n}" aria-pressed="${n === a.value}" aria-label="${a.label}: ${n}"><i></i></button>`).join('')}
-            </div>`).join('')}
+            <div class="eu-rate" role="group" aria-label="${a.label}, de 1 a 5"><span class="small">${a.label}</span>${scale(a)}</div>`).join('')}
         </div>
       </section>`;
   }
-  return `
-    <section class="card col mb-3" id="eu-life">
-      <div class="between"><span class="small bold">Como vai a vida</span><button type="button" class="btn btn-sm btn-ghost" data-action="eu-nota-ajustar">Ajustar</button></div>
-      <div class="small muted">Qual área merece um passo esta semana?</div>
+  if (!c.complete) {
+    // Uma área por vez: um toque responde e já traz a próxima.
+    const a = c.areas.find((x) => !x.value);
+    return `
+      <section class="card col mb-3" id="eu-life">
+        <div class="between"><span class="tiny muted">Como vai a vida esta semana</span><button type="button" class="btn btn-sm btn-ghost" data-action="eu-nota-ajustar">Ver todas</button></div>
+        <div class="between"><strong class="eu-now">${a.label}</strong><span class="tiny mono muted">${c.filled + 1} de ${c.areas.length}</span></div>
+        <div class="eu-five" role="group" aria-label="${a.label}, de 1 a 5">
+          ${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-action="eu-nota" data-id="${a.id}" data-v="${n}" aria-label="${a.label}: ${n} de 5">${n}</button>`).join('')}
+        </div>
+        <div class="between tiny muted"><span>difícil</span><span>ótimo</span></div>
+      </section>`;
+  }
+  const areas = `
       <div class="eu-areas">
         ${c.areas.map((a) => `
           <button type="button" class="eu-area ${c.focus === a.id ? 'on' : ''}" data-action="eu-area" data-id="${a.id}" aria-label="${a.label}: ${a.value} de 5${a.prev ? `, antes ${a.prev}` : ''}. Dar um passo">
@@ -92,14 +101,21 @@ function renderLife() {
             <span class="eu-bar"><i style="width:${a.value * 20}%"></i>${a.prev ? `<b style="left:${a.prev * 20}%"></b>` : ''}</span>
           </button>`).join('')}
       </div>
-      ${c.prevWeek ? `<div class="tiny muted">O risco marca a semana de ${fmtShortDate(c.prevWeek)}.</div>` : ''}
+      ${c.prevWeek ? `<div class="tiny muted">O risco marca a semana de ${fmtShortDate(c.prevWeek)}.</div>` : ''}`;
+  // Passo escolhido: a semana já está cuidada, fica guardada com o foco no título.
+  if (c.focus) return more('vida', 'Como vai a vida', `Foco: ${esc(c.areas.find((a) => a.id === c.focus)?.label || '')}`, `${areas}<button type="button" class="btn btn-ghost" data-action="eu-nota-ajustar">Ajustar notas</button>`);
+  return `
+    <section class="card col mb-3" id="eu-life">
+      <div class="between"><span class="small bold">Como vai a vida</span><button type="button" class="btn btn-sm btn-ghost" data-action="eu-nota-ajustar">Ajustar</button></div>
+      <div class="small muted">Qual área merece um passo esta semana?</div>
+      ${areas}
     </section>`;
 }
 
 function openAreaStep(area, render) {
-  openModal(`Um passo: ${area.label}`, field('O que dá para fazer', input('eu-step', '', `maxlength="90" placeholder="${esc(area.hint)}"`), true), `
+  openModal(`Um passo: ${area.label}`, field('O que dá para fazer', input('eu-step', '', 'maxlength="90" placeholder="Escolha ou escreva"') + suggest('eu-step', area.ideas), true), `
     <button type="button" class="btn btn-ghost" id="eu-step-goal">Virar meta</button>
-    <button type="button" class="btn btn-primary" id="eu-step-task">Fazer hoje</button>`);
+    <button type="button" class="btn btn-primary" id="eu-step-task">Fazer hoje</button>`, { noAutoFocus: true });
   const finish = (kind) => () => {
     const text = val('eu-step');
     if (!text) return toast('Escreva um passo pequeno.', 'amber');
@@ -135,12 +151,11 @@ function renderMood() {
   const noted = days.filter((d) => d.mood);
   const letter = (iso) => 'DSTQQSS'[new Date(`${iso}T12:00:00`).getDay()];
   const aria = noted.map((d) => `${fmtShortDate(d.iso)}: ${MOODS[d.mood - 1]}`).join(', ') || 'sem registro';
+  const now = days.at(-1).mood;
   return `
     <section class="card col mb-3" id="eu-mood">
-      <div class="between">
-        <span class="small bold">Humor em 14 dias</span>
-        <button type="button" class="btn btn-sm btn-ghost" data-action="vida-sub" data-sub="bemestar">${noted.length ? 'Bem-estar' : 'Anotar em Bem-estar'}</button>
-      </div>
+      <div class="between"><span class="small bold">Humor</span><span class="tiny muted">${now ? `Hoje: ${MOODS[now - 1].toLowerCase()}` : 'Como está hoje?'}</span></div>
+      ${renderScale('mood', now, 'Humor')}
       ${noted.length ? `<div class="eu-mood" role="img" aria-label="${esc(aria)}">${days.map((d) => `<span><i class="${d.mood ? '' : 'off'}" style="height:${d.mood ? d.mood * 9 : 3}px"></i><b>${letter(d.iso)}</b></span>`).join('')}</div>` : ''}
     </section>`;
 }
@@ -156,7 +171,8 @@ const kindBody = {
 
 function renderBoard() {
   const board = blocks().filter((b) => b !== topMantra());
-  return more('quadro', 'Meu quadro', board.length || 'vazio', `
+  if (!board.length) return '';
+  return more('quadro', 'Meu quadro', board.length, `
     ${board.map((b) => `
       <button type="button" class="card eu-block" style="border-left-color:${esc(b.color || COLORS[0][0])}" data-action="eu-bloco" data-id="${esc(b.id)}">
         <span class="small bold">${esc(b.title)}</span>${(kindBody[b.kind] || kindBody.note)(b)}
@@ -205,7 +221,8 @@ function openBlock(item, render, kind = 'chips') {
 
 function openPresets(render) {
   openModal('Modelos de bloco', `<div class="list-stack">${PRESETS.map((p, i) => `
-    <button type="button" class="diet-pick-row" data-preset="${i}"><span class="flex-1"><span class="small bold" style="display:block">${p.title}</span><span class="tiny muted">${p.kind === 'split' ? `${p.leftLabel} / ${p.rightLabel}` : (p.tags?.join(', ') || p.content)}</span></span>${icon('plus', 15)}</button>`).join('')}</div>`, '', { noAutoFocus: true });
+    <button type="button" class="diet-pick-row" data-preset="${i}"><span class="flex-1" style="min-width:0"><span class="small bold" style="display:block">${p.title}</span><span class="tiny muted trunc-1" style="display:block">${p.kind === 'split' ? `${p.leftLabel} / ${p.rightLabel}` : (p.tags?.join(', ') || p.content)}</span></span>${icon('plus', 15)}</button>`).join('')}</div>`, '<button type="button" class="btn btn-ghost" id="eu-blank">Começar em branco</button>', { noAutoFocus: true });
+  byId('eu-blank').onclick = () => openBlock(null, render);
   document.querySelectorAll('[data-preset]').forEach((btn) => {
     btn.onclick = () => {
       list('selfKnowledge').push({ id: uid('sk'), content: '', tags: [], leftLabel: '', leftItems: [], rightLabel: '', rightItems: [], ...structuredClone(PRESETS[Number(btn.dataset.preset)]) });
@@ -221,15 +238,17 @@ function openPresets(render) {
 function openReflection(item, render) {
   const today = todayISO();
   const entry = item || reflections().find((r) => r.date === today);
-  const prompt = entry?.prompt || promptOfDay();
+  let prompt = entry?.prompt || promptOfDay();
   if (entry && !entry.label) entry.label = 'Reflexão';
   openForm({
     title: entry && entry.date !== today ? `Reflexão de ${fmtShortDate(entry.date)}` : 'Reflexão de hoje',
-    body: `<p class="small bold mb-2">${esc(prompt)}</p><textarea class="textarea" style="min-height:130px" id="eu-ans" aria-label="Resposta">${esc(entry?.answer || '')}</textarea>
-      ${entry ? '' : '<button type="button" class="btn btn-ghost eu-wide mt-2" id="eu-to-diary">Escrever nos Cadernos</button>'}`,
-    list: list('selfReflectionLog'), item: entry, make: { date: today, prompt }, render,
-    read: () => (val('eu-ans') ? { answer: val('eu-ans'), label: 'Reflexão' } : 'Escreva uma linha, já vale.')
+    body: `<p class="small bold mb-2" id="eu-prompt">${esc(prompt)}</p><textarea class="textarea" style="min-height:130px" id="eu-ans" aria-label="Resposta">${esc(entry?.answer || '')}</textarea>
+      ${entry ? '' : '<div class="eu-two mt-2"><button type="button" class="btn btn-ghost" id="eu-other">Outra pergunta</button><button type="button" class="btn btn-ghost" id="eu-to-diary">Nos Cadernos</button></div>'}`,
+    list: list('selfReflectionLog'), item: entry, make: { date: today }, render,
+    read: () => (val('eu-ans') ? { prompt, answer: val('eu-ans'), label: 'Reflexão' } : 'Escreva uma linha, já vale.')
   });
+  const other = byId('eu-other');
+  if (other) other.onclick = () => { prompt = PROMPTS[(PROMPTS.indexOf(prompt) + 1) % PROMPTS.length]; byId('eu-prompt').textContent = prompt; };
   const diary = byId('eu-to-diary');
   if (diary) diary.onclick = () => { const text = val('eu-ans'); closeModal(); sendToDiary(prompt, text, render); };
 }
@@ -252,11 +271,12 @@ function sendToDiary(prompt, text, render) {
 /* ==================== MURAL ==================== */
 function renderPhotos() {
   const { photos } = view();
-  return more('mural', 'Mural', photos.length ? `${photos.length} ${photos.length === 1 ? 'foto' : 'fotos'}` : 'vazio', `
-    ${photos.length ? `<div class="eu-wall">${photos.map((p) => `
+  if (!photos.length) return '';
+  return more('mural', 'Mural', `${photos.length} ${photos.length === 1 ? 'foto' : 'fotos'}`, `
+    <div class="eu-wall">${photos.map((p) => `
       <button type="button" data-action="eu-foto-abrir" data-id="${esc(p.id)}" aria-label="Abrir ${esc(p.label)}">
         <img src="${esc(safeImageUrl(p.src))}" alt="" loading="lazy">${p.caption ? `<span class="tiny trunc-1">${esc(p.caption)}</span>` : ''}
-      </button>`).join('')}</div>` : ''}
+      </button>`).join('')}</div>
     <label class="btn btn-ghost eu-wide">+ Foto<input type="file" accept="image/*" class="eu-file" data-action="eu-foto"></label>`);
 }
 
@@ -273,11 +293,12 @@ function openPhoto(item, render) {
 function renderLetters() {
   const today = todayISO();
   const letters = sortLetters(view().letters, today);
+  if (!letters.length) return '';
   const ready = letters.filter((l) => letterReady(l, today) && !l.openedOn).length;
   const sealed = letters.filter((l) => !letterReady(l, today));
-  const sum = ready ? `${ready} para abrir` : sealed.length ? `próxima ${waitLabel(today, sealed[0].openOn)}` : letters.length ? 'todas lidas' : 'vazio';
+  const sum = ready ? `${ready} para abrir` : sealed.length ? `próxima ${waitLabel(today, sealed[0].openOn)}` : 'todas lidas';
   return more('cartas', 'Cartas para o futuro', sum, `
-    ${letters.length ? `<div class="list-stack">${letters.map((l) => {
+    <div class="list-stack">${letters.map((l) => {
     const open = letterReady(l, today);
     return `
       <button type="button" class="diet-pick-row" data-action="eu-carta-abrir" data-id="${esc(l.id)}">
@@ -285,7 +306,7 @@ function renderLetters() {
         <span class="flex-1"><span class="small bold" style="display:block">${open ? (l.openedOn ? 'Carta lida' : 'Pronta para abrir') : `Abre ${waitLabel(today, l.openOn)}`}</span>
         <span class="tiny muted">Escrita em ${fmtFullDateBR(l.writtenOn)}</span></span>
       </button>`;
-  }).join('')}</div>` : ''}
+  }).join('')}</div>
     ${wideBtn('eu-carta', 'Carta')}`);
 }
 
@@ -294,7 +315,7 @@ function openNewLetter(render) {
   openForm({
     title: 'Carta para o futuro',
     body: `${field('Carta', '<textarea class="textarea" style="min-height:150px" id="eu-lt"></textarea>')}
-      ${field('Abrir em', input('eu-ld', addDays(today, 182), `type="date" min="${addDays(today, 1)}"`), true)}`,
+      ${field('Abrir em', input('eu-ld', addDays(today, 182), `type="date" min="${addDays(today, 1)}"`) + suggest('eu-ld', [[addDays(today, 30), '1 mês'], [addDays(today, 182), '6 meses'], [addDays(today, 365), '1 ano']]), true)}`,
     list: data().letters, item: null, make: { label: 'Carta', writtenOn: today, openedOn: '' }, render,
     read: () => (!val('eu-lt') ? 'Escreva a carta.' : val('eu-ld') <= today ? 'Escolha uma data depois de hoje.' : { text: val('eu-lt'), openOn: val('eu-ld') }),
     done: 'Carta guardada até a data.'
@@ -314,8 +335,9 @@ function openLetter(item, render) {
 /* ==================== PAUSA DE TELA ==================== */
 function renderPauses() {
   const { pauses } = view();
+  if (!pauses.length) return '';
   const now = Date.now();
-  const sum = pauses.length === 1 ? spanLabel(pauseMinutes(pauses[0], now)) : pauses.length ? `${pauses.length} em andamento` : 'vazio';
+  const sum = pauses.length === 1 ? spanLabel(pauseMinutes(pauses[0], now)) : `${pauses.length} em andamento`;
   return more('pausas', 'Pausa de tela', sum, `
     ${pauses.map((p) => `
       <div class="card row" style="gap:10px">
@@ -335,7 +357,7 @@ function openPause(item, render) {
   const since = item ? localDay(item.startedAt) : today;
   openForm({
     title: item ? 'Editar pausa' : 'Nova pausa de tela',
-    body: `${field('Ficar sem', input('eu-pl', item?.label, 'maxlength="40" placeholder="Ex: feed do Instagram"'))}
+    body: `${field('Ficar sem', input('eu-pl', item?.label, 'maxlength="40" placeholder="Ex: jogos no celular"') + (item ? '' : suggest('eu-pl', ['redes sociais', 'vídeos curtos', 'jogos no celular', 'notícias'])))}
       ${field('Desde (opcional)', input('eu-ps', since, `type="date" max="${today}"`), true)}`,
     list: data().pauses, item, make: { best: 0, startedAt: new Date().toISOString() }, render,
     read: () => {
@@ -351,6 +373,7 @@ function openPause(item, render) {
 
 /* ==================== PÁGINA ==================== */
 function renderEu() {
+  const v = view();
   const m = topMantra();
   const answer = reflections().find((r) => r.date === todayISO());
   const past = reflections().filter((r) => r !== answer);
@@ -362,24 +385,29 @@ function renderEu() {
   return `
     <section class="panel eu">
       ${renderVidaHeader('eu', { pencil: false })}
-      ${m ? `<button type="button" class="eu-quote mb-3" data-action="eu-bloco" data-id="${esc(m.id)}" aria-label="Editar frase">“${esc(m.content)}”</button>`
-    : '<button type="button" class="btn btn-ghost eu-wide mb-3" data-action="eu-frase">+ Frase</button>'}
+      ${m ? `<button type="button" class="eu-quote mb-3" data-action="eu-bloco" data-id="${esc(m.id)}" aria-label="Editar frase">“${esc(m.content)}”</button>` : ''}
+      ${renderLife()}
+      ${renderMood()}
       <button type="button" class="card col eu-ask mb-3" data-action="eu-refletir">
         <span class="tiny muted">Pergunta de hoje</span>
         <span class="small bold">${esc(answer?.prompt || promptOfDay())}</span>
         ${answer ? `<span class="small muted eu-text">${esc(answer.answer)}</span>` : '<span class="small primary">Responder</span>'}
       </button>
-      ${renderLife()}
-      ${renderMood()}
       ${renderBoard()}
       ${past.length ? more('reflexoes', 'Reflexões', past.length, `<div class="list-stack">${past.slice(0, 60).map((r) => `
         <button type="button" class="diet-pick-row" data-action="eu-refletir" data-id="${esc(r.id)}"><span class="flex-1"><span class="tiny muted" style="display:block">${fmtShortDate(r.date)} · ${esc(r.prompt)}</span><span class="small eu-text">${esc(r.answer)}</span></span></button>`).join('')}</div>`) : ''}
       ${renderPhotos()}
       ${renderLetters()}
       ${renderPauses()}
+      ${adds([
+    ...(m ? [] : [{ label: 'Frase', action: 'eu-frase' }]),
+    ...(blocks().some((b) => b !== m) ? [] : [{ label: 'Quadro', action: 'eu-modelos' }]),
+    ...(v.photos.length ? [] : [{ html: '<label class="fk-chip">+ Foto<input type="file" accept="image/*" class="eu-file" data-action="eu-foto"></label>' }]),
+    ...(v.letters.length ? [] : [{ label: 'Carta para o futuro', action: 'eu-carta' }]),
+    ...(v.pauses.length ? [] : [{ label: 'Pausa de tela', action: 'eu-pausa' }])
+  ])}
       <div class="list-stack mt-3">
         ${link('data-action="vida-sub" data-sub="dados"', 'barChart', 'Revisão da semana', focus ? `Foco: ${esc(focus)}` : review ? 'Salva' : '3 perguntas')}
-        ${link('data-action="switch-tab" data-tab="05"', 'notebook', 'Cadernos', 'Seu diário')}
       </div>
     </section>`;
 }

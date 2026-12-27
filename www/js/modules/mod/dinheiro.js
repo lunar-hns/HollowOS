@@ -3,7 +3,7 @@
  * (state.impulseHistory) e, em state.mods.dinheiro, repetições, limites, dívidas, reserva, desejos e investimentos.
  */
 import { state, saveState } from '../../state.js';
-import { esc, fmtShortDate, toast, toastUndo, todayISO, uid } from '../../utils.js';
+import { esc, fmtShortDate, plural, toast, toastUndo, todayISO, uid } from '../../utils.js';
 import { closeModal, openActionSheet, openModal } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { haptic } from '../../services/permissions.js';
@@ -13,10 +13,11 @@ import { renderSwipeRow } from '../../services/swipe.js';
 import { countdownLabel, daysBetween, shiftMonth } from '../../services/lifeModel.js';
 import {
   agendaExtra, billPayments, billsSummary, buildInstallments, categoryBars, compound, cents, debtLeft, debtPaid, debtTotals, dueNow,
-  editRepeat, endRepeat, fixedCost, flowTotals, fmtCents, freeToday, freezePastPrices, investByType, lastMonth, monthFlows, parseMoney,
-  repeatIn, reservePlan, splitCents, todayBills, togglePaid, wishDaysLeft, yearSummary
+  editRepeat, endRepeat, fixedCost, flowTotals, fmtCents, freeToday, freezePastPrices, investByType, isSampleBill, lastMonth, lastPay, monthFlows,
+  parseMoney, repeatIn, reservePlan, splitCents, todayBills, togglePaid, usualEntries, wishDaysLeft, yearSummary
 } from '../../services/models/dinheiro.js';
 import { byId, field, input, num, openForm, select, val } from '../formKit.js';
+import { fillChips, moreAdd } from '../saude.js';
 import { renderVidaHeader } from '../vidaShell.js';
 
 const DEFAULTS = {
@@ -26,6 +27,7 @@ const DEFAULTS = {
 };
 const SPEND_CATS = ['Mercado', 'Comida fora', 'Transporte', 'Casa', 'Saúde', 'Lazer', 'Compras', 'Educação', 'Pets', 'Outros'];
 const INCOME_CATS = ['Salário', 'Freela', 'Venda', 'Presente', 'Outros'];
+const BILL_IDEAS = [['Aluguel', 'Casa'], ['Luz', 'Casa'], ['Água', 'Casa'], ['Internet', 'Casa'], ['Celular', 'Casa'], ['Cartão', 'Outros']];
 const PAY = ['Pix', 'Débito', 'Crédito', 'Dinheiro', 'Boleto'];
 const INVEST_TYPES = ['Renda fixa', 'Tesouro', 'Poupança', 'Ações', 'Fundos imobiliários', 'Fundos', 'Previdência', 'Cripto', 'Outros'];
 const WAITS = [[1, '1 dia'], [7, '7 dias'], [30, '30 dias']];
@@ -42,9 +44,12 @@ function wallet() {
   return state.vida.money;
 }
 
+/** Contas da pessoa: as de exemplo, nunca usadas, não entram em nenhuma soma. */
+const realBills = () => (state.subs || []).filter((s) => !isSampleBill(s));
+
 function source() {
   const m = state.vida.money;
-  return { ...view(), subs: state.subs || [], budget: Number(m?.budget) || 0, entries: Array.isArray(m?.entries) ? m.entries : [] };
+  return { ...view(), subs: realBills(), budget: Number(m?.budget) || 0, entries: Array.isArray(m?.entries) ? m.entries : [] };
 }
 
 const monthLabel = (month, opts = { month: 'long' }) => {
@@ -123,7 +128,7 @@ function billRow(r) {
     leadingHtml: lead,
     titleHtml: `<button type="button" class="din-link trunc-1" data-action="dinheiro-conta" data-id="${esc(sub.id)}">${esc(sub.name)}</button>`,
     metaHtml: sub.using
-      ? `<span class="${paid ? 'primary' : r.days <= 3 ? 'amber' : ''}">${when}</span><span class="meta-sep">·</span>${r.prev ? `de ${monthLabel(r.month).toLowerCase()}` : `Dia ${Number(sub.day) || 1}`}${sub.category ? `<span class="meta-sep">·</span>${esc(sub.category)}` : ''}`
+      ? `<span class="${paid ? 'primary' : r.days <= 3 ? 'amber' : ''}">${when}</span><span class="meta-sep">·</span>${r.prev ? `de ${monthLabel(r.month).toLowerCase()}` : `Dia ${Number(sub.day) || 1}`}`
       : `Dia ${Number(sub.day) || 1}${sub.category ? `<span class="meta-sep">·</span>${esc(sub.category)}` : ''}`,
     trailingHtml: `<strong class="mono">${fmtCents(sub.using ? r.amount : cents(sub.price))}</strong>`,
     rightSwipe: sub.using ? { label: paid ? 'Desfazer' : 'Paga', ico: 'check', tone: 'accent', action: 'dinheiro-pagar', attrs } : null
@@ -135,6 +140,7 @@ function renderBills(src, today) {
   const paused = src.subs.filter((x) => !x.using);
   // Em aberto primeiro, por vencimento.
   const rows = [...s.rows.filter((r) => !r.paidOn), ...s.rows.filter((r) => r.paidOn)];
+  const samples = (state.subs || []).filter(isSampleBill);
   return `
     <section class="panel">
       <div class="between mb-2"><div class="sec-title">Contas de ${monthLabel(today.slice(0, 7)).toLowerCase()}</div>${rows.length ? btn('dinheiro-conta', '+ Conta') : ''}</div>
@@ -142,13 +148,19 @@ function renderBills(src, today) {
         <div class="col mb-3 din-sum">
           <div class="between"><span class="small"><b class="mono">${fmtCents(s.paid)}</b> <span class="muted">de ${fmtCents(s.total)} pagos</span></span><span class="tiny mono muted">${s.pct}%</span></div>
           ${prog(s.pct)}
-          <div class="tiny muted">${[s.late ? `<span class="amber">${s.late} ${s.late === 1 ? 'atrasada' : 'atrasadas'}</span>` : '', s.next ? `Próxima: ${esc(s.next.sub.name)}, ${countdownLabel(s.next.days)}` : s.late ? '' : 'Tudo pago neste mês', `${fmtCents(s.total * 12)} por ano`].filter(Boolean).join(' · ')}</div>
+          <div class="tiny muted">${[s.late ? `<span class="amber">${s.late} ${s.late === 1 ? 'atrasada' : 'atrasadas'}</span>` : '', s.next ? `Próxima: ${esc(s.next.sub.name)}, ${countdownLabel(s.next.days)}` : s.late ? '' : 'Tudo pago neste mês'].filter(Boolean).join(' · ')}</div>
         </div>
         <div class="list-stack">${rows.map(billRow).join('')}</div>` : none('Nenhuma conta fixa.', 'dinheiro-conta', '+ Conta')}
       ${paused.length ? `
         <details class="vida-details mt-2" id="din-pausadas">
           <summary><span class="label mb-0">Pausadas</span><span class="tiny muted trunc-1">${paused.length} · ${fmtCents(paused.reduce((n, x) => n + cents(x.price), 0))} a menos por mês</span></summary>
           <div class="list-stack mt-2">${paused.map((sub) => billRow({ sub })).join('')}</div>
+        </details>` : ''}
+      ${samples.length ? `
+        <details class="vida-details mt-2" id="din-exemplos">
+          <summary><span class="label mb-0">Exemplos</span><span class="tiny muted trunc-1">não entram na conta</span></summary>
+          <div class="col din-list mt-2">${samples.map((x) => row({ action: 'dinheiro-conta', id: x.id, title: x.name, sub: `Dia ${Number(x.day) || 1}`, value: fmtCents(cents(x.price)) })).join('')}</div>
+          <div class="mt-2">${btn('dinheiro-exemplos', 'Tirar exemplos')}</div>
         </details>` : ''}
     </section>`;
 }
@@ -215,18 +227,19 @@ function renderDebts(src, today) {
       extra: left ? btn('dinheiro-abater', receive ? 'Recebi' : 'Paguei', `data-id="${esc(d.id)}" aria-label="${receive ? 'Recebi de' : 'Paguei a'} ${esc(d.name)}"`) : ''
     });
   };
-  const sum = [owe && `devo ${fmtCents(owe)}`, owed && `me devem ${fmtCents(owed)}`].filter(Boolean).join(' · ') || (done.length ? 'tudo quitado' : 'nenhuma');
-  return block('dividas', 'Dívidas', sum, src.debts.length ? `
+  const sum = [owe && `devo ${fmtCents(owe)}`, owed && `me devem ${fmtCents(owed)}`].filter(Boolean).join(' · ') || 'tudo quitado';
+  if (!src.debts.length) return '';
+  return block('dividas', 'Dívidas', sum, `
     ${open.map(line).join('')}
     ${done.length ? `<details class="vida-details" id="din-quitadas"><summary><span class="label mb-0">Quitadas</span><span class="tiny muted">${done.length}</span></summary><div class="col din-body">${done.map(line).join('')}</div></details>` : ''}
-    <div>${btn('dinheiro-divida', '+ Dívida')}</div>` : none('O que você deve e o que devem a você.', 'dinheiro-divida', '+ Dívida'));
+    <div>${btn('dinheiro-divida', '+ Dívida')}</div>`);
 }
 
 function renderReserve(src, today) {
   const r = src.reserve;
   const p = reservePlan(r, src.subs, today);
   const moves = [...(r.moves || [])].sort((a, b) => b.date.localeCompare(a.date));
-  if (!p.target && !moves.length) return block('reserva', 'Reserva', 'definir', none('Dinheiro para imprevistos.', 'dinheiro-reserva', 'Definir alvo'));
+  if (!p.target && !moves.length) return '';
   const plan = p.monthly
     ? `Guardar ${fmtCents(p.monthly)} por mês até ${monthLabel(r.until, { month: 'short', year: 'numeric' }).toLowerCase()}${p.savedNow > 0 ? ` · ${fmtCents(p.savedNow)} neste mês` : ''}`
     : p.expired ? 'O prazo passou. Escolha outro no alvo.' : p.left ? `Faltam ${fmtCents(p.left)}` : p.target ? 'Alvo completo' : 'Sem alvo definido';
@@ -243,6 +256,7 @@ function renderReserve(src, today) {
 
 function renderWishes(src, today) {
   const held = state.impulseHistory || [];
+  if (!src.wishes.length && !held.length) return '';
   const saved = held.reduce((n, e) => n + cents(e.amount), 0);
   const list = [...src.wishes].sort((a, b) => wishDaysLeft(a, today) - wishDaysLeft(b, today));
   const ready = list.filter((w) => !wishDaysLeft(w, today)).length;
@@ -252,9 +266,9 @@ function renderWishes(src, today) {
     return `<div class="col din-wish">${row({ action: 'dinheiro-desejo', id: w.id, title: w.name, sub: left ? `Pensar por mais ${left} ${left === 1 ? 'dia' : 'dias'}` : 'A espera terminou. Ainda quer?', value: Number(w.price) ? fmtCents(cents(w.price)) : '' })}
       ${left ? '' : `<div class="row-wrap din-actions">${btn('dinheiro-comprei', 'Comprei', id)}${btn('dinheiro-desisti', 'Não quero mais', id)}</div>`}</div>`;
   };
-  const sum = [list.length && (ready ? `${ready} para decidir` : `${list.length} em espera`), saved && `${fmtCents(saved)} poupados`].filter(Boolean).join(' · ') || 'nenhum';
+  const sum = [list.length && (ready ? `${ready} para decidir` : `${list.length} em espera`), saved && `${fmtCents(saved)} poupados`].filter(Boolean).join(' · ') || plural(held.length, 'compra evitada', 'compras evitadas');
   return block('desejos', 'Desejos', sum, `
-    ${list.map(line).join('') || '<span class="small muted">Anote o que quer comprar e decida depois da espera.</span>'}
+    ${list.map(line).join('')}
     <div class="row-wrap din-actions">${btn('dinheiro-desejo', '+ Desejo', '', 'btn-primary')}${btn('open-impulse-modal', `${icon('shield', 13)} Vou comprar agora?`)}</div>
     ${held.length ? `<details class="vida-details" id="din-evitados"><summary><span class="label mb-0">Compras evitadas</span><span class="tiny muted trunc-1">${held.length} · ${fmtCents(saved)}</span></summary><div class="col din-body">${held.map((e) => row({ action: 'dinheiro-evitado', id: e.id, title: e.label, sub: fmtShortDate(e.date), value: fmtCents(cents(e.amount)) })).join('')}</div></details>` : ''}`);
 }
@@ -267,7 +281,7 @@ function renderInvest(src) {
   const r = compound({ ...s, start });
   const f = (key, label, value) => field(label, input(`din-sim-${key}`, value, `data-action="dinheiro-sim" data-key="${key}" inputmode="decimal" autocomplete="off"`), true);
   const br = (v) => String(v).replace('.', ',');
-  return block('invest', 'Investimentos', total ? fmtCents(total) : 'nenhum', `
+  return block('invest', src.invest.length ? 'Investimentos' : 'Simulador', src.invest.length ? fmtCents(total) : 'quanto o dinheiro rende', `
     ${types.map((t) => `
       <div class="col din-group">
         <div class="between"><span class="tiny bold">${esc(t.type)}</span><span class="tiny mono muted">${fmtCents(t.total)} · ${total ? Math.round((t.total / total) * 100) : 0}%</span></div>
@@ -276,19 +290,20 @@ function renderInvest(src) {
           return row({ action: 'dinheiro-invest', id: i.id, title: i.name, sub: [gain == null ? '' : `${gain < 0 ? '' : '+'}${fmtCents(gain)}`, i.updated ? `visto em ${fmtShortDate(i.updated)}` : ''].filter(Boolean).join(' · '), value: fmtCents(cents(i.value)) });
         }).join('')}
       </div>`).join('')}
-    ${types.length ? `<div>${btn('dinheiro-invest', '+ Investimento')}</div>` : none('O que você tem investido.', 'dinheiro-invest', '+ Investimento')}
+    ${types.length ? `<div>${btn('dinheiro-invest', '+ Investimento')}</div>
     <details class="vida-details" id="din-simulador">
-      <summary><span class="label mb-0">Simulador</span><span class="tiny muted trunc-1">quanto vira com o tempo</span></summary>
+      <summary><span class="label mb-0">Simulador</span><span class="tiny muted trunc-1">quanto vira com o tempo</span></summary>` : '<div>'}
       <div class="din-2 mt-2">${f('start', 'Começo com (R$)', Number.isInteger(start) ? start : br(start.toFixed(2)))}${f('monthly', 'Por mês (R$)', br(s.monthly))}${f('rate', 'Juros ao ano (%)', br(s.rate))}${f('years', 'Anos', br(s.years))}</div>
       <div class="din-sim mt-3"><strong class="din-total mono" id="din-sim-total">${fmtCents(r.total)}</strong><span class="tiny muted">${fmtCents(r.put)} seus + ${fmtCents(r.interest)} de juros</span>
       <span class="tiny muted">Estimativa, sem impostos nem inflação. Não é recomendação de investimento.</span></div>
-    </details>`);
+    ${types.length ? '</details>' : '</div>'}`);
 }
 
 function renderYear(src, today) {
   const now = today.slice(0, 4);
   const year = /^\d{4}$/.test(state.ui.moneyYear || '') ? state.ui.moneyYear : now;
   const y = yearSummary(src, year, today);
+  if (!y.rows.length && year === now && !src.entries.some((e) => e.date < `${now}-01-01`)) return '';
   const line = (name, r, cls = '') => `<tr class="${cls}"><th scope="row">${name}</th><td>${fmtCents(r.income, true).slice(3)}</td><td>${fmtCents(r.spent, true).slice(3)}</td><td class="${r.balance < 0 ? 'amber' : ''}">${fmtCents(r.balance, true).replace('R$ ', '')}</td></tr>`;
   return block('ano', 'Resumo do ano', `${year} · saldo ${fmtCents(y.balance)}`, `
     <div class="between din-nowrap">
@@ -303,17 +318,25 @@ function renderYear(src, today) {
 function render() {
   const today = todayISO();
   const src = source();
+  const debts = renderDebts(src, today);
+  const reserve = renderReserve(src, today);
+  const wishes = renderWishes(src, today);
   return `
     <section class="panel">${renderVidaHeader('dinheiro', { pencil: false })}${renderFree(src, today)}</section>
     ${renderBills(src, today)}
     ${renderFlows(src, today)}
     <section class="panel din-blocks">
-      ${renderDebts(src, today)}${renderReserve(src, today)}${renderWishes(src, today)}${renderInvest(src)}${renderYear(src, today)}
+      ${debts}${reserve}${wishes}${renderInvest(src)}${renderYear(src, today)}
+      ${moreAdd('din-mais', [
+        !debts && ['dinheiro-divida', 'Dívida'], !reserve && ['dinheiro-reserva', 'Reserva'], !wishes && ['dinheiro-desejo', 'Desejo'],
+        !src.invest.length && ['dinheiro-invest', 'Investimento'], !wishes && ['open-impulse-modal', 'Vou comprar agora?']
+      ].filter(Boolean))}
     </section>`;
 }
 
 /* ==================== FORMULÁRIOS ==================== */
-const moneyInput = (id, value, attrs = '') => input(id, Number(value) ? Number(value).toFixed(2).replace('.', ',') : '', `inputmode="decimal" autocomplete="off" placeholder="0,00" ${attrs}`);
+const money = (v) => (Number(v) ? Number(v).toFixed(2).replace('.', ',') : '');
+const moneyInput = (id, value, attrs = '') => input(id, money(value), `inputmode="decimal" autocomplete="off" placeholder="0,00" ${attrs}`);
 const amountOf = (id) => parseMoney(val(id));
 const chips = (name, options, current) => `<div class="din-chips" role="radiogroup">${options.map((o) => {
   const [value, label] = Array.isArray(o) ? o : [o, o];
@@ -376,22 +399,27 @@ function openEntryForm({ type = 'saida', item = null, rule = null, month = '', p
   const replaced = !!rule?.next && view().repeats.some((r) => r.id === rule.next);
   const canRepeat = item ? (!item.parc && item.date.startsWith(today.slice(0, 7))) : !replaced;
   const total = item?.parc ? wallet().entries.filter((e) => e.parc?.g === item.parc.g).reduce((n, e) => n + cents(e.amount), 0) : 0;
+  // Valores lembrados: o que se repete vira um toque e o pagamento começa no último usado.
+  const usual = isNew && !cur.label ? usualEntries(wallet().entries, kind, today) : [];
+  const pay = cur.pay || (isNew && out ? lastPay(wallet().entries) : '');
   openModal(isNew ? (out ? 'Gastei' : 'Recebi') : 'Editar lançamento', `
     <div class="field din-amount"><label class="label" for="vg-a">Valor (R$)</label>${moneyInput('vg-a', cur.amount, 'enterkeyhint="done"')}
       ${item?.parc ? `<span class="tiny muted">Parcela ${Number(item.parc.n)} de ${Number(item.parc.of)}, compra de ${fmtCents(total)}</span>` : ''}</div>
+    ${fillChips(usual.map((e) => [`${e.label || e.category} ${fmtCents(cents(e.amount), true).slice(3)}`, { 'vg-a': money(e.amount), 'vg-l': e.label || '', 'din-cat': e.category, ...(out && e.pay ? { 'din-pay': e.pay } : {}) }]))}
     ${field('Categoria', chips('din-cat', withCurrent(out ? SPEND_CATS : INCOME_CATS, cur.category), cur.category))}
-    <div class="din-2">
-      ${field('Descrição (opcional)', input('vg-l', cur.label, `placeholder="${out ? 'Ex: Feira' : 'Ex: Site do João'}"`))}
-      ${field('Data', input('vg-d', cur.date || today, 'type="date"'))}
-    </div>
-    ${out ? `
-      <details class="vida-details" ${cur.pay ? 'open' : ''}>
-        <summary><span class="label mb-0">Pagamento${isNew ? ', repetir, parcelar' : ''} (opcional)</span></summary>
-        ${field('Forma de pagamento', chips('din-pay', withCurrent(PAY, cur.pay), cur.pay))}
+    ${out || !canRepeat ? '' : check('din-rep', 'Repetir todo mês', !!rule && rule.until !== month)}
+    <details class="vida-details" ${isNew ? '' : 'open'}>
+      <summary><span class="label mb-0">Detalhes</span><span class="tiny muted trunc-1">${[esc(cur.label || ''), !cur.date || cur.date === today ? 'hoje' : fmtShortDate(cur.date), esc(pay)].filter(Boolean).join(' · ')}</span></summary>
+      <div class="din-2">
+        ${field('Descrição (opcional)', input('vg-l', cur.label, `placeholder="${out ? 'Ex: Feira' : 'Ex: Site do João'}"`))}
+        ${field('Data', input('vg-d', cur.date || today, 'type="date"'))}
+      </div>
+      ${out ? `
+        ${field('Pagamento (opcional)', chips('din-pay', withCurrent(PAY, pay), pay))}
         ${isNew ? field('Parcelar em (vezes)', input('din-n', '', 'type="number" min="2" max="120" inputmode="numeric" placeholder="À vista"')) : ''}
         <p class="tiny muted" id="din-prev" aria-live="polite"></p>
-        ${canRepeat ? check('din-rep', 'Repetir todo mês', !!rule && rule.until !== month) : ''}
-      </details>` : canRepeat ? check('din-rep', 'Repetir todo mês', !!rule && rule.until !== month) : ''}
+        ${canRepeat ? check('din-rep', 'Repetir todo mês', !!rule && rule.until !== month) : ''}` : ''}
+    </details>
     ${rule ? `<p class="tiny muted mb-0">${replaced ? 'Já houve outra mudança depois deste mês.' : 'A mudança vale deste mês em diante.'}</p>` : ''}`, `
     ${isNew ? '' : '<button type="button" class="btn btn-ghost" id="vg-del">Apagar</button>'}
     <button type="button" class="btn btn-primary" id="vg-save">Salvar</button>`);
@@ -437,7 +465,12 @@ function openEntryForm({ type = 'saida', item = null, rule = null, month = '', p
     commit(render, 'check');
   };
   byId('vg-save').onclick = save;
-  byId('vg-a').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } };
+  byId('vg-a').onkeydown = (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    // Sem categoria, o Enter só fecha o teclado para a escolha aparecer.
+    if (picked('din-cat')) save(); else byId('vg-a').blur();
+  };
   if (!isNew) byId('vg-del').onclick = () => askRemove(item, rule, month, render);
 }
 
@@ -447,8 +480,10 @@ function openLimitsForm(render) {
   const cats = [...new Set([...SPEND_CATS, ...Object.keys(limits), ...flowTotals(monthFlows(source(), todayISO().slice(0, 7))).categories.map((c) => c.name)])];
   openModal('Limites do mês', `
     ${field('Gastar no máximo por mês, com as contas (R$)', moneyInput('vg-b', w.budget))}
-    <div class="label">Por categoria (opcional)</div>
-    <div class="din-2">${cats.map((c, i) => field(esc(c), moneyInput(`din-l-${i}`, limits[c]))).join('')}</div>`,
+    <details class="vida-details" ${w.budget || Object.keys(limits).length ? 'open' : ''}>
+      <summary><span class="label mb-0">Por categoria</span><span class="tiny muted">opcional</span></summary>
+      <div class="din-2">${cats.map((c, i) => field(esc(c), moneyInput(`din-l-${i}`, limits[c]))).join('')}</div>
+    </details>`,
   '<button type="button" class="btn btn-primary" id="vg-save">Salvar</button>');
   byId('vg-save').onclick = () => {
     wallet().budget = amountOf('vg-b');
@@ -464,6 +499,7 @@ function openBillForm(sub, render) {
     title: sub ? 'Editar conta' : 'Nova conta',
     body: `
       ${field('Nome', input('din-n', sub?.name, 'placeholder="Ex: Aluguel, internet"'))}
+      ${sub ? '' : fillChips(BILL_IDEAS.filter(([n]) => !realBills().some((s) => s.name.trim().toLowerCase() === n.toLowerCase())).map(([n, c]) => [n, { 'din-n': n, 'din-c': c }]))}
       <div class="din-2">
         ${field('Valor por mês (R$)', moneyInput('din-v', sub?.price))}
         ${field('Vence no dia', input('din-d', sub?.day || Number(today.slice(8)), 'type="number" min="1" max="31" inputmode="numeric"'))}
@@ -552,8 +588,8 @@ function openMoveForm({ title, list, item, value, sign = 1, done = '' }, render)
 function openReserveForm(render) {
   const today = todayISO();
   const r = view().reserve;
-  const p = reservePlan(r, state.subs, today);
-  const fixed = fixedCost(state.subs);
+  const p = reservePlan(r, realBills(), today);
+  const fixed = fixedCost(realBills());
   openModal('Alvo da reserva', `
     <div class="din-2">
       ${field('Meses de custo fixo', input('din-m', r.months || 6, 'type="number" min="0" max="60" inputmode="numeric"'))}
@@ -633,6 +669,14 @@ const ACTIONS = {
   'dinheiro-ano': (el, render) => { state.ui.moneyYear = el.dataset.year === todayISO().slice(0, 4) ? '' : el.dataset.year; render(); },
 
   'dinheiro-conta': (el, render) => openBillForm(byRef(state.subs, el) || null, render),
+  'dinheiro-exemplos': (_, render) => {
+    const before = [...state.subs];
+    state.subs = state.subs.filter((s) => !isSampleBill(s));
+    const gone = before.filter((s) => !state.subs.includes(s));
+    haptic('warning');
+    commit(render);
+    toastUndo('Exemplos apagados', () => { state.subs.push(...gone); commit(render); });
+  },
   'dinheiro-pagar': (el, render) => {
     const sub = byRef(state.subs, el);
     if (!sub) return;
@@ -657,7 +701,7 @@ const ACTIONS = {
   'dinheiro-reserva': (_, render) => openReserveForm(render),
   'dinheiro-guardar': (el, render) => {
     const sign = Number(el.dataset.dir) < 0 ? -1 : 1;
-    const p = reservePlan(view().reserve, state.subs, todayISO());
+    const p = reservePlan(view().reserve, realBills(), todayISO());
     openMoveForm({ title: sign < 0 ? 'Tirei da reserva' : 'Guardei na reserva', list: data().reserve.moves, value: sign > 0 ? Math.max(0, p.monthly - p.savedNow) / 100 : 0, sign }, render);
   },
   'dinheiro-mov': (el, render) => {

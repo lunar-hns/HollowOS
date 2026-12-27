@@ -188,13 +188,25 @@ export function foodNutrition(foodId, amount) {
   return { kcal: food.k * factor, proteinG: food.p * factor, carbsG: food.c * factor, fatG: food.f * factor, fiberG: food.fb * factor };
 }
 
-/** Texto curto da quantidade: "60 g", "200 ml", "2 un". */
+/** Texto curto da quantidade: "60 g", "200 ml", "1,5 kg", "2 un". */
 export function formatAmount(food, amount) {
   const qty = Math.round((Number(amount) || 0) * 10) / 10;
-  if (!food) return String(qty);
-  if (food.u === 'un') return `${qty} ${qty === 1 ? 'un' : 'un'}`;
-  return `${qty} ${food.u}`;
+  const br = (n) => String(n).replace('.', ',');
+  if (!food) return br(qty);
+  if (food.u !== 'un' && qty >= 1000) return `${br(Math.round(qty / 10) / 100)} ${food.u === 'ml' ? 'L' : 'kg'}`;
+  return `${br(qty)} ${food.u}`;
 }
+
+/**
+ * No mercado se compra o cru: { alimento: [quanto do cru dá 1 do pronto, nome na lista, unidade] }.
+ * O peso das receitas continua sendo o do prato pronto.
+ */
+export const RAW_BUY = {
+  arroz: [0.4, 'Arroz branco'], arroz_integral: [0.4, 'Arroz integral'], feijao: [0.4, 'Feijão carioca'], feijao_preto: [0.4, 'Feijão preto'],
+  grao_bico: [0.45, 'Grão-de-bico'], lentilha: [0.4, 'Lentilha'], quinoa: [0.35, 'Quinoa'], macarrao: [0.45, 'Macarrão'], macarrao_integral: [0.45, 'Macarrão integral'],
+  cuscuz: [0.4, 'Flocão de milho (cuscuz)'], cafe: [0.1, 'Café em pó', 'g'], pipoca: [1, 'Milho de pipoca'],
+  batata: [1, 'Batata inglesa'], batata_doce: [1, 'Batata-doce'], mandioca: [1, 'Mandioca']
+};
 
 const NAME_HINTS = [
   [/frango/i, 'frango_peito'], [/patinho|carne mo[ií]da/i, 'patinho'], [/alcatra|bife|contra.?fil/i, 'alcatra'],

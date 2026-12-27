@@ -7,7 +7,7 @@
  *
  * Plano: state.diet.plan[dia] = { free: bool, slots: { [slotKey]: { dishId, portion } | { free: true } } }
  */
-import { FOODS, BENEFITS, foodNutrition, guessFoodId, convertLegacyAmount, formatAmount, foodGrams } from './foodDb.js';
+import { FOODS, BENEFITS, RAW_BUY, foodNutrition, guessFoodId, convertLegacyAmount, formatAmount, foodGrams } from './foodDb.js';
 import { DISH_CATALOG, DISH_CATEGORIES } from './dishCatalog.js';
 
 export const WEEK_DAYS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
@@ -270,15 +270,46 @@ export function shoppingFromPlan(state, days = WEEK_DAYS, people = 1) {
   const byAisle = new Map();
   totals.forEach((amount, foodId) => {
     const food = FOODS[foodId];
-    const rounded = food.u === 'un' ? Math.ceil(amount * 2) / 2 : Math.ceil(amount / 10) * 10;
+    const [ratio, name, unit] = RAW_BUY[foodId] || [1, food.n];
+    const u = unit || food.u;
+    // Só o que se compra inteiro: ninguém leva meio limão.
+    const rounded = u === 'un' ? Math.ceil(amount - 1e-6) : Math.ceil((amount * ratio) / 10 - 1e-6) * 10;
     const list = byAisle.get(food.aisle) || [];
-    list.push({ foodId, name: food.n, amount: rounded, label: formatAmount(food, rounded) });
+    list.push({ foodId, name, amount: rounded, label: formatAmount({ u }, rounded) });
     byAisle.set(food.aisle, list);
   });
   if (loose.size) byAisle.set('Outros', [...loose.values()].map(({ name, units, texts }) => ({ foodId: '', name, amount: 0, label: looseLabel(units, texts) })));
   return [...byAisle.entries()]
     .map(([aisle, items]) => ({ aisle, items: items.sort((a, b) => a.name.localeCompare(b.name, 'pt')) }))
-    .sort((a, b) => a.aisle.localeCompare(b.aisle, 'pt'));
+    .sort((a, b) => aisleRank(a.aisle) - aisleRank(b.aisle) || a.aisle.localeCompare(b.aisle, 'pt'));
+}
+
+/** Ordem de quem anda no mercado: secos primeiro, gelados e congelados por último. */
+const AISLES = ['Mercearia', 'Suplementos', 'Bebidas', 'Padaria', 'Hortifrúti', 'Outros', 'Frios', 'Laticínios', 'Açougue', 'Peixaria', 'Congelados'];
+const aisleRank = (a) => (AISLES.indexOf(a) + 1) || AISLES.indexOf('Outros') + 1;
+
+/** Item riscado vale por 6 dias: na compra da semana seguinte a lista volta limpa sozinha. */
+export const BOUGHT_DAYS = 6;
+export const isBought = (mark, oldest) => typeof mark === 'string' && mark > oldest;
+
+/**
+ * Até `max` pratos para trocar em um toque: mesma categoria, calorias parecidas e fora do dia.
+ * Os seus pratos vêm primeiro; `turn` gira as opções para não serem sempre as mesmas.
+ */
+export function swapIdeas(state, day, slotKey, { max = 4, turn = 0 } = {}) {
+  const today = dayMeals(state, day);
+  const cur = today.find((m) => m.meal.slotKey === slotKey)?.dish;
+  if (!cur) return [];
+  const used = new Set(today.map((m) => m.dish?.id));
+  const kcal = dishNutrition(cur).kcal;
+  const near = [...userDishes(state), ...DISH_CATALOG]
+    .filter((d) => d.category === cur.category && !used.has(d.id) && !dishFlags(d).alcohol)
+    .map((d) => ({ d, mine: d.source === 'mine' ? 0 : 1, gap: Math.abs(dishNutrition(d).kcal - kcal) }))
+    .sort((a, b) => a.mine - b.mine || a.gap - b.gap)
+    .slice(0, max * 2)
+    .map((x) => x.d);
+  const from = near.length > max ? (turn * max) % near.length : 0;
+  return [...near.slice(from), ...near.slice(0, from)].slice(0, max);
 }
 
 /** Busca e filtro do catálogo + pratos do usuário. */

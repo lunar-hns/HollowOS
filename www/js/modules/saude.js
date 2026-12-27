@@ -14,6 +14,33 @@ import { addBtn, byId, empty, field, input, num, openForm, select, val } from '.
 const CARE_PLACES = [['Saúde', 'Geral'], ['Autocuidado', 'Beleza'], ['Casa', 'Casa'], ['Pet', 'Pets']]; // rótulo e categoria guardada
 const dec = (n) => String(n).replace('.', ',');
 
+/* -------------------- PEÇAS DAS SEÇÕES DA VIDA -------------------- */
+/** O que ainda está vazio fica junto numa linha só: [[ação, rótulo, atributos]]. */
+export const moreAdd = (id, items, label = '+ Adicionar') => (items.length ? `
+  <details class="vida-details vc-more" id="${id}">
+    <summary><span class="label mb-0">${label}</span><span class="tiny muted trunc-1">${items.map((i) => i[1].toLowerCase()).join(', ')}</span></summary>
+    <div class="row-wrap">${items.map(([action, name, attrs = '']) => `<button type="button" class="btn btn-sm btn-ghost" data-action="${action}" ${attrs}>${name}</button>`).join('')}</div>
+  </details>` : '');
+
+/** Sugestões que preenchem o formulário aberto: [[rótulo, { idDoCampo ou nomeDaEscolha: valor }]]. */
+export const fillChips = (options) => (options.length ? `<div class="vc-strip mb-3" role="group" aria-label="Sugestões">${options.map(([label, fields]) => `<button type="button" class="btn btn-sm btn-ghost" data-action="form-fill" data-fill="${esc(JSON.stringify(fields))}">${esc(label)}</button>`).join('')}</div>` : '');
+
+function fillForm(el) {
+  Object.entries(JSON.parse(el.dataset.fill)).forEach(([key, value]) => {
+    const target = byId(key);
+    const choices = target ? [] : [...document.getElementsByName(key)];
+    if (target) {
+      target.value = value;
+      target.dispatchEvent(new Event('input'));
+      target.dispatchEvent(new Event('change'));
+    }
+    choices.forEach((x) => { x.checked = x.value === String(value); });
+  });
+  el.parentElement.querySelectorAll('.btn').forEach((b) => b.classList.toggle('is-on', b === el));
+  haptic('light');
+  playSfx('click');
+}
+
 /** Botão de marcar com alvo de toque grande; o resto da linha abre para editar. */
 const checkBtn = (attrs, on, name) => `<button type="button" class="sd-check" ${attrs} aria-pressed="${on}" aria-label="${esc(name)}"><span class="chk ${on ? 'on' : ''}" aria-hidden="true">${on ? '✓' : ''}</span></button>`;
 
@@ -218,6 +245,7 @@ export function openRadarForm(entry, render) {
 const findHealthGroup = (id) => state.healthGroups.find((group) => group.id === id);
 
 const CLICK_ACTIONS = {
+  'form-fill': fillForm,
   'hg-edit': (el, render) => { const g = findHealthGroup(el.dataset.id); if (g) openHealthGroupForm(g, render); },
   'med-toggle': (el, render) => {
     const item = findHealthGroup(el.dataset.gid)?.items.find(entry => entry.id === el.dataset.id);

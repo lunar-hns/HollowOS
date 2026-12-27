@@ -12,7 +12,7 @@ import {
   dispatchAction,
   compressImageFileToDataUrl
 } from '../utils.js';
-import { openModal, closeModal, confirmModal } from '../ui.js';
+import { openModal, closeModal, openSelectSheet } from '../ui.js';
 import { icon } from '../icons.js';
 import { haptic } from '../services/permissions.js';
 import { playSfx } from '../services/sound.js';
@@ -78,7 +78,7 @@ export function renderProjectVisualCover(project, stats, idx = 0, { isPreview = 
           <span class="prj-cover-pct">${pct}%</span>
         </div>
         <div class="prj-cover-bottom">
-          <div class="prj-cover-title" ${isPreview ? 'id="prj-preview-title"' : ''}>${esc(project?.name || 'Novo Projeto')}</div>
+          <div class="prj-cover-title" ${isPreview ? 'id="prj-preview-title"' : ''}>${esc(project?.name || 'Novo projeto')}</div>
           <div class="prj-cover-prog"><i style="width:${pct}%"></i></div>
         </div>
       </div>
@@ -149,6 +149,29 @@ function getProjectStats(project) {
   return { totalTasks, doneTasks, pct, nextAction, totalEstimated, totalPaid };
 }
 
+/** Etapa que recebe tarefa nova: a do próximo passo ou, se tudo foi feito, a última. */
+function currentMilestone(project) {
+  const list = project.milestones || [];
+  return list.find((ms) => (ms.tasks || []).some((t) => !t.done)) || list[list.length - 1] || null;
+}
+
+function addProjectTask(project, text, mid = '', extra = {}) {
+  project.milestones = project.milestones || [];
+  if (!project.milestones.length) project.milestones.push({ id: uid('ms'), title: 'Primeiros passos', tasks: [] });
+  const ms = project.milestones.find((m) => m.id === mid) || currentMilestone(project);
+  ms.tasks = ms.tasks || [];
+  ms.tasks.push({ id: uid('pt'), text, priority: 'Média', done: false, ...extra });
+}
+
+/** Posição do projeto na lista toda: a capa automática é a mesma em qualquer tela ou filtro. */
+const coverIdx = (project) => Math.max(0, state.projects.findIndex((p) => p.id === project?.id));
+
+const quickField = (id, action, placeholder, attrs = '') => `
+  <div class="row foco-quick">
+    <input class="input flex-1" id="${id}" maxlength="160" placeholder="${placeholder}" aria-label="${placeholder}" autocomplete="off" enterkeyhint="done" data-enter-action="${action}" ${attrs}>
+    <button type="button" class="btn btn-ghost" data-action="${action}" data-for="${id}" ${attrs} aria-label="Adicionar">${icon('plus', 16)}</button>
+  </div>`;
+
 /* -------------------- RENDER SUB-NAV -------------------- */
 function renderInboxRow(item) {
   const metaParts = [
@@ -158,7 +181,7 @@ function renderInboxRow(item) {
 
   const leftActions = [
     ...(!item.done ? [{ label: 'Focar', ico: 'play', tone: 'accent', action: 'session-start-task-focus', attrs: { id: item.id, title: item.text, min: '25' } }] : []),
-    ...(state.projects.length ? [{ label: 'Projeto', ico: 'folder', tone: 'neutral', action: 'inbox-to-prj', attrs: { id: item.id } }] : []),
+    ...(state.projects.some((p) => p.status !== 'Concluído') ? [{ label: 'Projeto', ico: 'folder', tone: 'neutral', action: 'inbox-to-prj', attrs: { id: item.id } }] : []),
     { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'inbox-edit', attrs: { id: item.id } },
     { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'inbox-del', attrs: { id: item.id } }
   ];
@@ -181,98 +204,66 @@ function renderInboxRow(item) {
   });
 }
 
+/** Um projeto na tela principal: onde está e o que fazer agora, com marcar e começar ali mesmo. */
+function renderNextStep(project) {
+  const stats = getProjectStats(project);
+  const next = stats.nextAction;
+  const due = project.deadline ? ` · até ${fmtShortDate(project.deadline)}` : '';
+  const ids = next ? `data-pid="${esc(project.id)}" data-mid="${esc(next.milestoneId)}" data-tid="${esc(next.task.id)}"` : '';
+  let step;
+  if (next) {
+    step = `
+      <div class="row foco-step">
+        <button type="button" class="foco-chk" data-action="prj-step-done" ${ids} aria-label="Marcar como feito: ${esc(next.task.text)}"><span class="chk" aria-hidden="true"></span></button>
+        <span class="small flex-1 foco-clamp">${esc(next.task.text)}</span>
+        <button type="button" class="btn btn-sm btn-cyan" data-action="session-start-task-focus" data-id="${esc(next.task.id)}" data-title="${esc(next.task.text)}" data-min="25" aria-label="Começar 25 minutos em ${esc(next.task.text)}">${icon('play', 12)} Começar</button>
+      </div>`;
+  } else {
+    step = `
+      ${quickField(`prj-first-${esc(project.id)}`, 'prj-step-add', stats.totalTasks ? 'E agora, qual o próximo passo?' : 'Qual é o primeiro passo?', `data-pid="${esc(project.id)}"`)}
+      ${stats.totalTasks ? `<button type="button" class="btn btn-sm btn-ghost" data-action="prj-finish" data-id="${esc(project.id)}">${icon('check', 13)} Concluir projeto</button>` : ''}`;
+  }
+  return `
+    <article class="card foco-next" id="foco-next-${esc(project.id)}" style="--tone:${getProjectCoverPreset(project, coverIdx(project)).accent}">
+      <button type="button" class="foco-next-head" data-action="prj-open" data-id="${esc(project.id)}">
+        <span class="small bold trunc-1 flex-1">${esc(project.name)}</span>
+        <span class="tiny muted foco-nowrap">${stats.totalTasks ? `${stats.doneTasks} de ${stats.totalTasks}` : ''}${stats.totalTasks ? due : due.replace(' · ', '')}</span>
+        <span class="dim" aria-hidden="true">${icon('chevronRight', 14)}</span>
+      </button>
+      <div class="prog"><i style="width:${stats.pct}%"></i></div>
+      ${step}
+    </article>`;
+}
+
 function renderProjectsTodaySubTab() {
-  const allProjects = state.projects || [];
-  const activeProjects = allProjects.filter(p => p.status === 'Ativo');
-  const openInboxCount = (state.inbox || []).filter(i => !i.done).length;
-  const ideasCount = (state.ideaBank || []).filter(i => i.stage !== 'Concluído').length;
-
-  let totalTasks = 0;
-  let doneTasks = 0;
-  const projectSummaries = activeProjects.map(p => {
-    const st = getProjectStats(p);
-    totalTasks += st.totalTasks;
-    doneTasks += st.doneTasks;
-    return { project: p, stats: st };
-  });
-
-  const overallPct = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
-  const ringCirc = 2 * Math.PI * 38;
-  const ringOffset = (ringCirc * (1 - overallPct / 100)).toFixed(2);
-  const allDone = totalTasks > 0 && doneTasks >= totalTasks;
-
-  const nextDeadlineProject = activeProjects
-    .filter(p => p.deadline)
-    .sort((a, b) => String(a.deadline).localeCompare(String(b.deadline)))[0] || null;
+  const active = (state.projects || []).filter((p) => p.status === 'Ativo')
+    .sort((a, b) => String(a.deadline || '9').localeCompare(String(b.deadline || '9')));
+  const openInbox = (state.inbox || []).filter((i) => !i.done);
 
   return `
     <section class="panel panel-hero prj-radar-widget">
-      <div class="between" style="gap:8px">
-        <div class="sec-title">Radar de Projetos</div>
-        ${allDone
-          ? `<span class="done-pill">Concluído ✓</span>`
-          : (nextDeadlineProject
-              ? `<span class="badge badge-amber">Prazo ${fmtShortDate(nextDeadlineProject.deadline)}</span>`
-              : `<span class="tiny mono muted">${doneTasks}/${totalTasks} etapas</span>`)}
+      <div class="between">
+        <div class="sec-title">Próximos passos</div>
+        ${active.length > 4 ? `<button type="button" class="btn btn-xs btn-ghost" data-action="projects-sub" data-sub="ativos">Ver os ${active.length}</button>` : ''}
       </div>
-
-      <div class="prj-radar-top">
-        <div class="prj-radar-ring-wrap" aria-label="Progresso geral: ${overallPct}%">
-          <svg class="prj-radar-svg" viewBox="0 0 96 96" aria-hidden="true">
-            <circle class="prj-radar-track" cx="48" cy="48" r="38"></circle>
-            <circle
-              class="prj-radar-fill"
-              cx="48"
-              cy="48"
-              r="38"
-              stroke-dasharray="${ringCirc.toFixed(2)}"
-              stroke-dashoffset="${ringOffset}"
-            ></circle>
-          </svg>
-          <div class="prj-radar-pct">${overallPct}%</div>
-        </div>
-
-        <div class="prj-radar-kpis">
-          <button type="button" class="prj-kpi-tile" data-tone="sky" data-action="projects-sub" data-sub="ativos">
-            <span class="prj-kpi-num primary">${activeProjects.length}</span>
-            <span class="prj-kpi-lbl">Ativos</span>
-          </button>
-          <button type="button" class="prj-kpi-tile" data-tone="amber" data-action="projects-sub" data-sub="inbox">
-            <span class="prj-kpi-num">${openInboxCount}</span>
-            <span class="prj-kpi-lbl">Caixa</span>
-          </button>
-          <button type="button" class="prj-kpi-tile" data-tone="violet" data-action="projects-sub" data-sub="ideias">
-            <span class="prj-kpi-num">${ideasCount}</span>
-            <span class="prj-kpi-lbl">Ideias</span>
-          </button>
-        </div>
-      </div>
-
-      ${projectSummaries.length ? `
-        <div class="prj-bars-list">
-          ${projectSummaries.slice(0, 4).map(({ project, stats }) => `
-            <button type="button" class="prj-bar-item" style="--tone:${getProjectCoverPreset(project, allProjects.indexOf(project)).accent}" data-action="prj-open" data-id="${esc(project.id)}">
-              <div class="between" style="gap:8px;width:100%">
-                <span class="small bold trunc-1">${esc(project.name)}</span>
-                <span class="tiny mono ${stats.pct >= 100 ? 'primary bold' : 'muted'}">${stats.pct}%</span>
-              </div>
-              <div class="prog"><i style="width:${stats.pct}%"></i></div>
-            </button>
-          `).join('')}
-        </div>
-      ` : `
-        <button type="button" class="btn btn-sm btn-primary" data-action="prj-add">+ Novo Projeto</button>
-      `}
+      ${active.slice(0, 4).map(renderNextStep).join('') || `
+        <p class="small muted">Nenhum projeto ativo.</p>
+        <div><button type="button" class="btn btn-sm btn-primary" data-action="prj-add">+ Projeto</button></div>`}
     </section>
 
     <div class="hub-grid is-dock mt-2">
-      ${[['projects-sub', 'ativos', 'folder', 'Projetos', 'sky', 0], ['projects-sub', 'inbox', 'check', 'Caixa', 'amber', openInboxCount], ['projects-sub', 'ideias', 'sparkles', 'Ideias', 'violet', 0], ['prj-config-new', '', 'plus', 'Novo', 'emerald', 0]].map(([act, sub, ico, label, tone, n]) => `
+      ${[['projects-sub', 'ativos', 'folder', 'Projetos', 'sky', 0], ['projects-sub', 'inbox', 'check', 'Caixa', 'amber', openInbox.length], ['projects-sub', 'ideias', 'sparkles', 'Ideias', 'violet', 0], ['prj-config-new', '', 'plus', 'Novo', 'emerald', 0]].map(([act, sub, ico, label, tone, n]) => `
         <button type="button" class="hub-tile" data-tone="${tone}" data-action="${act}" ${sub ? `data-sub="${sub}"` : ''}>
           <span class="hub-tile-ico">${icon(ico, 16)}</span>
           <span class="hub-tile-title">${label}</span>
           ${n ? `<span class="pending-badge">${n}</span>` : ''}
         </button>`).join('')}
     </div>
+
+    <section class="panel mt-2 foco-box">
+      ${quickField('inbox-quick-txt', 'inbox-quick-save', 'Anotar tarefa na Caixa')}
+      ${openInbox.length ? `<div class="list-stack mt-2">${openInbox.slice(0, 3).map(renderInboxRow).join('')}</div>` : ''}
+    </section>
   `;
 }
 
@@ -283,6 +274,7 @@ function renderProjectDetail(project) {
   const editMode = !!state.ui.projectEditMode;
   const collapsedMap = state.ui.collapsedMilestones || {};
   const showBudget = !!project.showBudget;
+  const current = currentMilestone(project);
 
   return `
     <section class="panel">
@@ -292,7 +284,7 @@ function renderProjectDetail(project) {
           <div class="sec-title" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(project.name)}</div>
         </div>
         <div class="row" style="gap:4px;flex-shrink:0">
-          <button type="button" class="btn btn-icon ${project.tracked ? 'primary' : ''}" data-action="prj-toggle-track" data-id="${esc(project.id)}" aria-pressed="${!!project.tracked}" title="${project.tracked ? 'Rastreando em Hoje' : 'Rastrear em Hoje'}">${icon('bell', 15)}</button>
+          <button type="button" class="btn btn-icon ${project.tracked ? 'primary' : ''}" data-action="prj-toggle-track" data-id="${esc(project.id)}" aria-pressed="${!!project.tracked}" aria-label="Mostrar em Hoje" title="${project.tracked ? 'Aparece em Hoje' : 'Mostrar em Hoje'}">${icon('bell', 15)}</button>
           ${driveHref ? `<a class="btn btn-xs btn-ghost" href="${esc(driveHref)}" target="_blank" rel="noopener noreferrer">Drive ↗</a>` : ''}
           <button type="button" class="btn btn-icon" data-action="prj-config-open" data-id="${esc(project.id)}" aria-label="Configurações do projeto" title="Configurações do projeto">${icon('sliders', 15)}</button>
           <button
@@ -308,7 +300,7 @@ function renderProjectDetail(project) {
 
       <div class="macro-header mb-3">
         <div class="between">
-          <span class="tiny mono muted">${stats.doneTasks}/${stats.totalTasks} tarefas${showBudget && stats.totalEstimated ? ` · ${money(stats.totalPaid)} / ${money(stats.totalEstimated)}` : ''}</span>
+          <span class="tiny mono muted">${stats.doneTasks} de ${stats.totalTasks} tarefas${project.deadline ? ` · até ${fmtShortDate(project.deadline)}` : ''}${showBudget && stats.totalEstimated ? ` · ${money(stats.totalPaid)} / ${money(stats.totalEstimated)}` : ''}</span>
           <span class="mono bold primary">${stats.pct}%</span>
         </div>
         <div class="prog"><i style="width:${stats.pct}%"></i></div>
@@ -325,8 +317,8 @@ function renderProjectDetail(project) {
         ${(project.milestones || []).map(ms => {
           const total = (ms.tasks || []).length;
           const done = (ms.tasks || []).filter(t => t.done).length;
-          const isFolded = !!collapsedMap[ms.id];
           const msDone = total > 0 && done >= total;
+          const isFolded = collapsedMap[ms.id] ?? msDone;
           return `
             <div class="card col" style="gap:8px;padding:10px 11px">
               <div class="between" style="gap:6px">
@@ -336,6 +328,7 @@ function renderProjectDetail(project) {
                   style="background:none;border:none;color:inherit;padding:2px 0;text-align:left;cursor:pointer;gap:7px;min-width:0"
                   data-action="ms-toggle-collapse"
                   data-mid="${esc(ms.id)}"
+                  data-folded="${isFolded}"
                   aria-expanded="${!isFolded}"
                 >
                   <span class="dim" style="flex-shrink:0">${icon(isFolded ? 'chevronRight' : 'chevronDown', 14)}</span>
@@ -369,20 +362,20 @@ function renderProjectDetail(project) {
                       action: 'ptask-toggle',
                       attrs: { pid: project.id, mid: ms.id, tid: t.id }
                     },
-                    leftActions: editMode ? [
+                    leftActions: [
+                      ...(t.done ? [] : [{ label: 'Focar', ico: 'play', tone: 'accent', action: 'session-start-task-focus', attrs: { id: t.id, title: t.text, min: '25' } }]),
                       { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'ptask-edit', attrs: { pid: project.id, mid: ms.id, tid: t.id } },
                       { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'ptask-del', attrs: { pid: project.id, mid: ms.id, tid: t.id } }
-                    ] : [],
+                    ],
                     showDesktopMore: editMode
-                  })).join('') || `<p class="tiny dim" style="padding:4px 2px">Sem tarefas.</p>`}
+                  })).join('') || ''}
                 </div>
+                ${ms.id === current?.id ? quickField('prj-quick-step', 'prj-step-add', 'Nova tarefa', `data-pid="${esc(project.id)}" data-mid="${esc(ms.id)}"`) : ''}
               ` : ''}
             </div>
           `;
         }).join('') || `
-          <div class="empty-state-box">
-            <div class="empty-state-title">Sem etapas</div>
-          </div>
+          ${quickField('prj-quick-step', 'prj-step-add', 'Qual é o primeiro passo?', `data-pid="${esc(project.id)}"`)}
         `}
       </div>
 
@@ -451,8 +444,8 @@ function ensureProjectDraft() {
       driveUrl: existing.driveUrl || '',
       notes: existing.notes || '',
       showBudget: !!existing.showBudget,
-      coverStyle: getProjectCoverStyle(existing, 0),
-      coverBg: getProjectCoverPreset(existing, 0).id,
+      coverStyle: getProjectCoverStyle(existing, coverIdx(existing)),
+      coverBg: getProjectCoverPreset(existing, coverIdx(existing)).id,
       coverImage: existing.coverImage || ''
     };
   } else {
@@ -460,6 +453,7 @@ function ensureProjectDraft() {
     projectDraft = {
       id: '',
       name: '',
+      first: '',
       status: 'Ativo',
       deadline: '',
       goal: '',
@@ -477,6 +471,7 @@ function ensureProjectDraft() {
 function syncProjectDraftInputs() {
   if (!projectDraft) return;
   const n = document.getElementById('pcfg-name'); if (n) projectDraft.name = n.value;
+  const f = document.getElementById('pcfg-first'); if (f) projectDraft.first = f.value;
   const s = document.getElementById('pcfg-status'); if (s) projectDraft.status = s.value;
   const d = document.getElementById('pcfg-deadline'); if (d) projectDraft.deadline = d.value;
   const g = document.getElementById('pcfg-goal'); if (g) projectDraft.goal = g.value;
@@ -495,7 +490,7 @@ function renderProjectConfigScreen() {
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="prj-config-cancel" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title">${isEditing ? 'Configurações do Projeto' : 'Novo Projeto'}</div>
+          <div class="sec-title">${isEditing ? 'Editar projeto' : 'Novo projeto'}</div>
         </div>
         <button type="button" class="btn btn-sm btn-primary" data-action="prj-config-save">Salvar</button>
       </div>
@@ -508,12 +503,22 @@ function renderProjectConfigScreen() {
 
       <div class="col" style="gap:12px">
         <div class="field mb-0">
-          <label class="label">Título do Projeto</label>
-          <input class="input" id="pcfg-name" data-action="pcfg-name-inp" value="${esc(draft.name)}" placeholder="Ex: App Novo, CNH, Reforma...">
+          <label class="label" for="pcfg-name">Nome</label>
+          <input class="input" id="pcfg-name" data-action="pcfg-name-inp" value="${esc(draft.name)}" placeholder="Ex: Tirar a CNH, Reforma do quarto">
         </div>
 
+        ${isEditing ? '' : `
+        <div class="field mb-0">
+          <label class="label" for="pcfg-first">Primeiro passo (opcional)</label>
+          <input class="input" id="pcfg-first" value="${esc(draft.first)}" maxlength="160" placeholder="Algo que dê para fazer hoje">
+        </div>`}
+
+        <details class="vida-details foco-details" id="pcfg-look">
+          <summary><span class="label mb-0">Capa</span><span class="tiny muted">formato, cor ou foto</span></summary>
+          <div class="col mt-2" style="gap:12px">
+
         <div class="col" style="gap:6px">
-          <label class="label mb-0">Formato do Card</label>
+          <label class="label mb-0">Formato</label>
           <div class="notes-tags-strip">
             ${PROJECT_COVER_STYLES.map(st => `
               <button type="button" class="notes-tag-pill ${draft.coverStyle === st.id ? 'active' : ''}" data-action="pcfg-style" data-style="${st.id}">${st.label}</button>
@@ -523,7 +528,7 @@ function renderProjectConfigScreen() {
 
         <div class="col" style="gap:6px">
           <div class="between">
-            <label class="label mb-0">Fundo / Capa</label>
+            <label class="label mb-0">Cor ou foto</label>
             <div class="row" style="gap:6px">
               ${draft.coverImage ? `<button type="button" class="btn btn-xs btn-ghost" data-action="pcfg-cover-clear">Remover foto</button>` : ''}
               <label class="btn btn-xs btn-cyan" style="cursor:pointer">
@@ -546,9 +551,15 @@ function renderProjectConfigScreen() {
           </div>
         </div>
 
+          </div>
+        </details>
+
+        <details class="vida-details foco-details" id="pcfg-more">
+          <summary><span class="label mb-0">Prazo e mais</span><span class="tiny muted">${[esc(draft.status), draft.deadline ? `até ${fmtShortDate(draft.deadline)}` : ''].filter(Boolean).join(' · ')}</span></summary>
+          <div class="col mt-2" style="gap:12px">
         <div class="grid-2">
           <div class="field mb-0">
-            <label class="label">Status</label>
+            <label class="label" for="pcfg-status">Situação</label>
             <select class="select" id="pcfg-status">
               ${PROJECT_STATUSES.map(s => `<option ${draft.status === s ? 'selected' : ''}>${s}</option>`).join('')}
             </select>
@@ -560,12 +571,12 @@ function renderProjectConfigScreen() {
         </div>
 
         <div class="card between" style="padding:10px 12px">
-          <span class="small bold">Orçamento no projeto</span>
-          <button type="button" class="btn btn-xs ${draft.showBudget ? 'btn-cyan' : 'btn-ghost'}" data-action="pcfg-toggle-budget" aria-pressed="${draft.showBudget}">${draft.showBudget ? 'Ativado' : 'Desativado'}</button>
+          <span class="small bold">Anotar custos</span>
+          <button type="button" class="btn btn-xs ${draft.showBudget ? 'btn-cyan' : 'btn-ghost'}" data-action="pcfg-toggle-budget" aria-pressed="${draft.showBudget}">${draft.showBudget ? 'Ligado' : 'Desligado'}</button>
         </div>
 
         <div class="field mb-0">
-          <label class="label">Link / Drive (opcional)</label>
+          <label class="label" for="pcfg-drive">Link (opcional)</label>
           <input class="input" id="pcfg-drive" value="${esc(draft.driveUrl)}" placeholder="https://...">
         </div>
 
@@ -573,10 +584,12 @@ function renderProjectConfigScreen() {
           <label class="label">Notas (opcional)</label>
           <textarea class="textarea" id="pcfg-notes">${esc(draft.notes)}</textarea>
         </div>
+          </div>
+        </details>
 
         <div class="between mt-2" style="gap:8px">
           ${isEditing
-            ? `<button type="button" class="btn btn-xs btn-rose" data-action="prj-del-current">Excluir projeto</button>`
+            ? `<button type="button" class="btn btn-xs btn-rose" data-action="prj-del-current">Apagar projeto</button>`
             : `<span></span>`}
           <button type="button" class="btn btn-sm btn-primary" data-action="prj-config-save">Salvar</button>
         </div>
@@ -606,7 +619,7 @@ function renderProjectsList() {
       </div>
 
       <div class="prj-shelf-grid">
-        ${filtered.map((project, idx) => {
+        ${filtered.map((project) => {
           const stats = getProjectStats(project);
           return `
             <div class="prj-card-wrap">
@@ -617,15 +630,15 @@ function renderProjectsList() {
                 data-id="${esc(project.id)}"
                 aria-label="Abrir projeto ${esc(project.name)}"
               >
-                ${renderProjectVisualCover(project, stats, idx)}
+                ${renderProjectVisualCover(project, stats, coverIdx(project))}
               </button>
               <button
                 type="button"
                 class="prj-bell-fab ${project.tracked ? 'active' : ''}"
                 data-action="prj-toggle-track"
                 data-id="${esc(project.id)}"
-                aria-label="${project.tracked ? 'Parar de rastrear' : 'Rastrear em Hoje'}"
-                title="${project.tracked ? 'Rastreando em Hoje' : 'Rastrear em Hoje'}"
+                aria-label="${project.tracked ? 'Tirar de Hoje' : 'Mostrar em Hoje'}"
+                title="${project.tracked ? 'Aparece em Hoje' : 'Mostrar em Hoje'}"
               >${icon('bell', 14)}</button>
             </div>
           `;
@@ -651,23 +664,14 @@ function renderInboxSubTab() {
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
           <button type="button" class="btn btn-icon" data-action="projects-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title">Inbox</div>
+          <div class="sec-title">Caixa</div>
         </div>
         <div class="row" style="gap:4px">
           ${doneInbox ? `<button type="button" class="btn btn-xs btn-ghost" data-action="tcfg-inbox-clear">Limpar (${doneInbox})</button>` : ''}
-          <button type="button" class="btn btn-xs btn-primary" data-action="inbox-add">+ Tarefa</button>
         </div>
       </div>
 
-      <div class="quick-capture-bar mb-3">
-        <input
-          class="input flex-1"
-          id="inbox-quick-txt"
-          placeholder="Nova tarefa..."
-          data-enter-action="inbox-quick-save"
-        >
-        <button type="button" class="btn btn-sm btn-primary" data-action="inbox-quick-save">+</button>
-      </div>
+      <div class="mb-3">${quickField('inbox-quick-txt', 'inbox-quick-save', 'Nova tarefa')}</div>
 
       <div class="notes-tags-strip mb-3">
         ${INBOX_TAGS.map(tag => `
@@ -678,7 +682,7 @@ function renderInboxSubTab() {
       <div class="list-stack">
         ${filteredInbox.map(renderInboxRow).join('') || `
           <div class="empty-state-box">
-            <div class="empty-state-title">Inbox limpo</div>
+            <div class="empty-state-title">Nada por aqui</div>
           </div>
         `}
       </div>
@@ -752,8 +756,8 @@ export function renderProjetos() {
 /* -------------------- MODAIS -------------------- */
 function openMilestoneModal(project, ms, render) {
   openModal(
-    ms ? 'Editar Etapa / Marco' : 'Nova Etapa / Marco',
-    `<input class="input" id="fms-t" value="${esc(ms ? ms.title : '')}" placeholder="Ex: 2. Exames e Aulas Teóricas">`,
+    ms ? 'Editar etapa' : 'Nova etapa',
+    `<input class="input" id="fms-t" value="${esc(ms ? ms.title : '')}" placeholder="Ex: Exames e aulas teóricas" aria-label="Nome da etapa">`,
     `<button type="button" class="btn btn-primary" id="fms-save">Salvar</button>`
   );
   document.getElementById('fms-save').onclick = () => {
@@ -769,13 +773,13 @@ function openMilestoneModal(project, ms, render) {
 
 function openProjectTaskModal(ms, task, render) {
   openModal(
-    task ? 'Editar Tarefa' : 'Nova Tarefa na Etapa',
+    task ? 'Editar tarefa' : 'Nova tarefa',
     `
-      <div class="field"><label class="label">Micro-tarefa (ação concreta)</label><input class="input" id="fpt-t" value="${esc(task ? task.text : '')}" placeholder="Ex: Ligar para clínica e agendar exame"></div>
+      <div class="field"><label class="label" for="fpt-t">O que fazer</label><input class="input" id="fpt-t" value="${esc(task ? task.text : '')}" placeholder="Ex: Ligar para a clínica e marcar o exame"></div>
       <div class="field mb-0">
         <label class="label">Prioridade</label>
         <select class="select" id="fpt-p">
-          ${['Alta', 'Média', 'Baixa'].map(p => `<option ${task?.priority === p ? 'selected' : ''}>${p}</option>`).join('')}
+          ${['Alta', 'Média', 'Baixa'].map(p => `<option ${(task?.priority || 'Média') === p ? 'selected' : ''}>${p}</option>`).join('')}
         </select>
       </div>
     `,
@@ -799,9 +803,9 @@ function openProjectTaskModal(ms, task, render) {
 
 function openBudgetModal(project, item, render) {
   openModal(
-    item ? 'Editar Item de Orçamento' : 'Novo Custo / Compra do Projeto',
+    item ? 'Editar custo' : 'Novo custo',
     `
-      <div class="field"><label class="label">Item / Serviço</label><input class="input" id="fpb-i" value="${esc(item ? item.item : '')}" placeholder="Ex: Taxa Detran, Consulta, Fonte do Pet"></div>
+      <div class="field"><label class="label" for="fpb-i">O que é</label><input class="input" id="fpb-i" value="${esc(item ? item.item : '')}" placeholder="Ex: Taxa do Detran"></div>
       <div class="grid-2">
         <div class="field mb-0"><label class="label">Valor estimado (R$)</label><input class="input" type="number" step="0.01" min="0" id="fpb-e" value="${esc(item ? item.estimated : 0)}"></div>
         <div class="field mb-0"><label class="label">Valor já pago (R$)</label><input class="input" type="number" step="0.01" min="0" id="fpb-p" value="${esc(item ? item.paid : 0)}"></div>
@@ -827,12 +831,12 @@ function openBudgetModal(project, item, render) {
 
 function openInboxModal(item, render) {
   openModal(
-    item ? 'Editar Tarefa' : 'Nova Tarefa no Inbox',
+    item ? 'Editar tarefa' : 'Nova tarefa na Caixa',
     `
-      <div class="field"><label class="label">Descrição</label><input class="input" id="fi-t" value="${esc(item ? item.text : '')}"></div>
+      <div class="field"><label class="label" for="fi-t">Tarefa</label><input class="input" id="fi-t" value="${esc(item ? item.text : '')}"></div>
       <div class="grid-2">
         <div class="field">
-          <label class="label">Tag</label>
+          <label class="label" for="fi-g">Assunto</label>
           <select class="select" id="fi-g">
             ${INBOX_ITEM_TAGS.map(tag => `<option ${item?.tag === tag ? 'selected' : ''}>${tag}</option>`).join('')}
           </select>
@@ -840,7 +844,7 @@ function openInboxModal(item, render) {
         <div class="field">
           <label class="label">Prioridade</label>
           <select class="select" id="fi-p">
-            ${['Alta', 'Média', 'Baixa'].map(prio => `<option ${item?.priority === prio ? 'selected' : ''}>${prio}</option>`).join('')}
+            ${['Alta', 'Média', 'Baixa'].map(prio => `<option ${(item?.priority || 'Média') === prio ? 'selected' : ''}>${prio}</option>`).join('')}
           </select>
         </div>
       </div>
@@ -868,49 +872,37 @@ function openInboxModal(item, render) {
 }
 
 function openMoveInboxToProjectModal(inboxItem, render) {
-  openModal(
-    'Mover para Projeto',
-    `
-      <p class="small muted mb-3">"${esc(inboxItem.text)}"</p>
-      <div class="field mb-0">
-        <label class="label">Escolha o projeto</label>
-        <select class="select" id="fmv-prj">
-          ${state.projects.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}
-        </select>
-      </div>
-    `,
-    `<button type="button" class="btn btn-primary" id="fmv-go">Mover</button>`
-  );
-
-  document.getElementById('fmv-go').onclick = () => {
-    const prj = state.projects.find(p => p.id === document.getElementById('fmv-prj').value);
-    if (!prj) return;
-    if (!prj.milestones.length) prj.milestones.push({ id: uid('ms'), title: '1. Tarefas', tasks: [] });
-    prj.milestones[0].tasks.push({ id: uid('pt'), text: inboxItem.text, priority: inboxItem.priority || 'Média', done: !!inboxItem.done });
-    state.inbox = state.inbox.filter(i => i.id !== inboxItem.id);
-    saveState();
-    closeModal();
-    render();
-    toast(`Movida para "${prj.name}"!`, 'emerald');
-  };
+  openSelectSheet({
+    title: 'Levar para qual projeto?',
+    items: state.projects.filter((p) => p.status !== 'Concluído').map((p) => ({ value: p.id, label: p.name })),
+    onSelect: (id) => {
+      const prj = findProject(id);
+      if (!prj) return;
+      addProjectTask(prj, inboxItem.text, '', { priority: inboxItem.priority || 'Média', done: !!inboxItem.done });
+      state.inbox = state.inbox.filter((i) => i.id !== inboxItem.id);
+      saveState();
+      render();
+      toast(`Agora está em "${prj.name}"`, 'emerald');
+    }
+  });
 }
 
 function openIdeaModal(item, render) {
   openModal(
-    item ? 'Editar Ideia' : 'Nova Ideia / Rascunho',
+    item ? 'Editar ideia' : 'Nova ideia',
     `
       <div class="field"><label class="label">Título</label><input class="input" id="fct-t" value="${esc(item ? item.title : '')}"></div>
       <div class="grid-2">
         <div class="field">
-          <label class="label">Estágio</label>
+          <label class="label">Situação</label>
           <select class="select" id="fct-s">
             ${IDEA_STAGES.map(stage => `<option ${item?.stage === stage ? 'selected' : ''}>${stage}</option>`).join('')}
           </select>
         </div>
-        <div class="field"><label class="label">Categoria / Canal</label><input class="input" id="fct-c" value="${esc(item ? item.category : 'Conteúdo')}" placeholder="Ex: Blog, Vídeo, Projeto, Estudo"></div>
+        <div class="field"><label class="label">Assunto</label><input class="input" id="fct-c" value="${esc(item ? item.category : '')}" placeholder="Ex: Vídeo, Casa"></div>
       </div>
-      <div class="field"><label class="label">Rascunho / Tópicos</label><textarea class="textarea" id="fct-no">${esc(item ? item.notes : '')}</textarea></div>
-      <div class="field mb-0"><label class="label">Link de referência (opcional)</label><input class="input" id="fct-u" value="${esc(item ? item.url : '')}" placeholder="https://..."></div>
+      <div class="field"><label class="label">Anotações (opcional)</label><textarea class="textarea" id="fct-no">${esc(item ? item.notes : '')}</textarea></div>
+      <div class="field mb-0"><label class="label">Link (opcional)</label><input class="input" id="fct-u" value="${esc(item ? item.url : '')}" placeholder="https://..."></div>
     `,
     `<button type="button" class="btn btn-primary" id="fct-save">Salvar</button>`
   );
@@ -939,6 +931,26 @@ function openIdeaModal(item, render) {
 /* -------------------- EVENTOS -------------------- */
 const findProject = (id) => state.projects.find(p => p.id === id);
 
+/** Apaga da lista com desfazer. */
+function removeFrom(list, id, message, render) {
+  const idx = list.findIndex((x) => x.id === id);
+  if (idx < 0) return;
+  const [removed] = list.splice(idx, 1);
+  haptic('warning');
+  saveState();
+  render();
+  toastUndo(message(removed), () => {
+    list.splice(Math.min(idx, list.length), 0, removed);
+    saveState();
+    render();
+  });
+}
+
+function removeProject(id, render) {
+  if (state.ui.activeProjectId === id) state.ui.activeProjectId = '';
+  removeFrom(state.projects, id, (p) => `"${p.name}" apagado`, render);
+}
+
 const CLICK_ACTIONS = {
   'projects-sub': (el, render) => {
     state.subTabs.projects = el.dataset.sub;
@@ -966,7 +978,7 @@ const CLICK_ACTIONS = {
     const mid = el.dataset.mid;
     if (!mid) return;
     state.ui.collapsedMilestones = state.ui.collapsedMilestones || {};
-    state.ui.collapsedMilestones[mid] = !state.ui.collapsedMilestones[mid];
+    state.ui.collapsedMilestones[mid] = el.dataset.folded !== 'true';
     playSfx('tap_soft');
     render();
   },
@@ -1024,7 +1036,7 @@ const CLICK_ACTIONS = {
     const d = ensureProjectDraft();
     syncProjectDraftInputs();
     const name = d.name.trim();
-    if (!name) return toast('Informe o título do projeto.', 'amber');
+    if (!name) return toast('Dê um nome ao projeto.', 'amber');
 
     const payload = {
       name,
@@ -1049,7 +1061,7 @@ const CLICK_ACTIONS = {
         id,
         category: 'Pessoal',
         ...payload,
-        milestones: [{ id: uid('ms'), title: '1. Primeiros Passos', tasks: [] }],
+        milestones: [{ id: uid('ms'), title: 'Primeiros passos', tasks: d.first?.trim() ? [{ id: uid('pt'), text: d.first.trim(), priority: 'Média', done: false }] : [] }],
         budget: []
       });
       state.subTabs.projects = 'ativos';
@@ -1063,21 +1075,15 @@ const CLICK_ACTIONS = {
     haptic('success');
     saveState();
     render();
-    toast('Projeto salvo!', 'emerald');
+    toast('Projeto salvo', 'emerald');
   },
   'prj-del-current': (_, render) => {
     const d = ensureProjectDraft();
     if (!d.id) return;
-    confirmModal('Excluir Projeto', 'Remover este projeto e todas as etapas?', () => {
-      state.projects = state.projects.filter(p => p.id !== d.id);
-      if (state.ui.activeProjectId === d.id) state.ui.activeProjectId = '';
-      projectDraft = null;
-      state.ui.projectConfigOpen = false;
-      state.ui.projectConfigId = '';
-      saveState();
-      render();
-      toast('Projeto excluído.', 'amber');
-    });
+    projectDraft = null;
+    state.ui.projectConfigOpen = false;
+    state.ui.projectConfigId = '';
+    removeProject(d.id, render);
   },
   'prj-toggle-track': (el, render) => {
     const p = findProject(el.dataset.id);
@@ -1087,7 +1093,7 @@ const CLICK_ACTIONS = {
     playSfx(p.tracked ? 'toggle_on' : 'toggle_off');
     saveState();
     render();
-    toast(p.tracked ? `"${p.name}" agora aparece em Hoje → Tarefas` : `"${p.name}" silenciado em Hoje`, p.tracked ? 'emerald' : '');
+    toast(p.tracked ? `"${p.name}" aparece em Hoje` : `"${p.name}" saiu de Hoje`, p.tracked ? 'emerald' : '');
   },
   'prj-back': (_, render) => {
     state.ui.activeProjectId = '';
@@ -1110,12 +1116,46 @@ const CLICK_ACTIONS = {
     render();
   },
   'prj-del': (el, render) => {
-    confirmModal('Excluir Projeto', 'Remover este projeto, etapas e orçamento?', () => {
-      state.projects = state.projects.filter(p => p.id !== el.dataset.id);
-      if (state.ui.activeProjectId === el.dataset.id) state.ui.activeProjectId = '';
+    removeProject(el.dataset.id, render);
+  },
+  'prj-step-done': (el, render) => {
+    const project = findProject(el.dataset.pid);
+    const t = project?.milestones.find((m) => m.id === el.dataset.mid)?.tasks.find((x) => x.id === el.dataset.tid);
+    if (!t || t.done) return;
+    const set = (on) => {
+      t.done = on;
+      t.completedDate = on ? todayISO() : '';
       saveState();
       render();
-    });
+    };
+    haptic('success');
+    playSfx('check');
+    set(true);
+    toastUndo(`Feito: ${t.text}`, () => set(false));
+  },
+  'prj-step-add': (el, render) => {
+    const project = findProject(el.dataset.pid);
+    const inp = el.dataset.for ? document.getElementById(el.dataset.for) : el;
+    const text = inp?.value.trim() || '';
+    if (!project) return;
+    if (!text) return inp?.focus();
+    addProjectTask(project, text, el.dataset.mid);
+    inp.value = '';
+    haptic('light');
+    playSfx('pop');
+    saveState();
+    render();
+  },
+  'prj-finish': (el, render) => {
+    const p = findProject(el.dataset.id);
+    if (!p) return;
+    const before = p.status;
+    p.status = 'Concluído';
+    haptic('success');
+    playSfx('task_complete');
+    saveState();
+    render();
+    toastUndo(`"${p.name}" concluído`, () => { p.status = before; saveState(); render(); });
   },
   'ms-add': (el, render) => {
     const p = findProject(el.dataset.pid);
@@ -1129,15 +1169,15 @@ const CLICK_ACTIONS = {
   'ms-del': (el, render) => {
     const p = findProject(el.dataset.pid);
     if (!p) return;
-    p.milestones = p.milestones.filter(m => m.id !== el.dataset.mid);
-    saveState();
-    render();
+    removeFrom(p.milestones, el.dataset.mid, (m) => `Etapa "${m.title}" apagada`, render);
   },
   'ptask-toggle': (el, render) => {
     const t = findProject(el.dataset.pid)?.milestones.find(m => m.id === el.dataset.mid)?.tasks.find(x => x.id === el.dataset.tid);
     if (!t) return;
     t.done = !t.done;
     t.completedDate = t.done ? todayISO() : '';
+    haptic('light');
+    playSfx(t.done ? 'check' : 'uncheck');
     saveState();
     render();
   },
@@ -1153,17 +1193,7 @@ const CLICK_ACTIONS = {
   'ptask-del': (el, render) => {
     const ms = findProject(el.dataset.pid)?.milestones.find(m => m.id === el.dataset.mid);
     if (!ms) return;
-    const idx = ms.tasks.findIndex(x => x.id === el.dataset.tid);
-    if (idx < 0) return;
-    const [removed] = ms.tasks.splice(idx, 1);
-    saveState();
-    render();
-    toastUndo('Etapa removida.', () => {
-      ms.tasks.splice(Math.min(idx, ms.tasks.length), 0, removed);
-      saveState();
-      render();
-      toast('Etapa restaurada!', 'emerald');
-    });
+    removeFrom(ms.tasks, el.dataset.tid, (t) => `"${t.text}" apagada`, render);
   },
   'pbud-add': (el, render) => {
     const p = findProject(el.dataset.pid);
@@ -1185,9 +1215,7 @@ const CLICK_ACTIONS = {
   'pbud-del': (el, render) => {
     const p = findProject(el.dataset.pid);
     if (!p) return;
-    p.budget = p.budget.filter(x => x.id !== el.dataset.bid);
-    saveState();
-    render();
+    removeFrom(p.budget, el.dataset.bid, (b) => `"${b.item}" apagado`, render);
   },
   'inbox-filter': (el, render) => {
     state.ui.inboxFilter = el.dataset.tag;
@@ -1197,24 +1225,27 @@ const CLICK_ACTIONS = {
     const item = state.inbox.find(x => x.id === el.dataset.id);
     if (!item) return;
     item.done = !item.done;
+    haptic('light');
+    playSfx(item.done ? 'check' : 'uncheck');
     saveState();
     render();
   },
   'inbox-quick-save': (_, render) => {
     const inp = document.getElementById('inbox-quick-txt');
     const text = inp?.value.trim() || '';
-    if (!text) return;
+    if (!text) return inp?.focus();
     state.inbox.unshift({
       id: uid('in'),
       text,
-      tag: 'Pessoal',
+      tag: INBOX_ITEM_TAGS.includes(state.ui.inboxFilter) ? state.ui.inboxFilter : 'Pessoal',
       priority: 'Média',
       done: false
     });
+    inp.value = '';
     haptic('light');
     saveState();
     render();
-    toast('Capturado no Inbox!', 'emerald');
+    toast('Guardado na Caixa', 'emerald');
   },
   'inbox-add': (_, render) => openInboxModal(null, render),
   'inbox-edit': (el, render) => openInboxModal(state.inbox.find(x => x.id === el.dataset.id), render),
@@ -1228,7 +1259,7 @@ const CLICK_ACTIONS = {
     const [removed] = state.inbox.splice(idx, 1);
     saveState();
     render();
-    toastUndo('Item removido do Inbox.', () => {
+    toastUndo(`"${removed.text}" apagada`, () => {
       state.inbox.splice(Math.min(idx, state.inbox.length), 0, removed);
       saveState();
       render();
@@ -1283,7 +1314,7 @@ export function handleProjetosInput(act, el) {
     const d = ensureProjectDraft();
     d.name = el.value;
     const prev = document.getElementById('prj-preview-title');
-    if (prev) prev.textContent = el.value.trim() || 'Novo Projeto';
+    if (prev) prev.textContent = el.value.trim() || 'Novo projeto';
     return true;
   }
   return false;

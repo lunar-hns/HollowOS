@@ -21,11 +21,65 @@ export const field = (label, control, last = false) => `<div class="field${last 
 export const input = (id, value = '', attrs = '') => `<input class="input" id="${id}" value="${esc(value ?? '')}" ${attrs}>`;
 export const select = (id, options, current) => `<select class="select" id="${id}">${options.map((o) => `<option ${o === current ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
 
+/**
+ * Sugestões tocáveis para o campo `id`: 'texto' ou [valor, 'rótulo'].
+ * `add: true` soma uma linha à caixa de texto; sem ele, o toque troca o valor (tocar de novo limpa).
+ */
+export const suggest = (id, options, { add = false } = {}) => `
+  <div class="fk-sug" role="group" aria-label="Sugestões">${options.map((o) => {
+    const [value, label] = Array.isArray(o) ? o : [o, o];
+    return `<button type="button" class="fk-chip" data-fill="${id}" data-value="${esc(value)}" ${add ? 'data-add="1"' : ''}>${esc(label)}</button>`;
+  }).join('')}</div>`;
+
+/** Linha única para o que ainda está vazio. `open` = id de um bloco com a classe `fk-off`; `action` = data-action. */
+export const adds = (items) => (items.length ? `
+  <div class="fk-adds">${items.map((i) => (i.html || `<button type="button" class="fk-chip" ${i.open ? `data-reveal="${esc(i.open)}"` : `data-action="${i.action}"`}>+ ${i.label}</button>`)).join('')}</div>` : '');
+
+function paintSuggestions(id) {
+  const el = byId(id);
+  if (!el) return;
+  document.querySelectorAll('[data-fill]').forEach((b) => {
+    if (b.dataset.fill !== id) return;
+    const on = b.dataset.add ? el.value.split('\n').some((l) => l.trim() === b.dataset.value) : el.value === b.dataset.value;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+}
+
+function tapSuggestion(btn) {
+  const el = byId(btn.dataset.fill);
+  if (!el) return;
+  const { value } = btn.dataset;
+  if (btn.dataset.add) {
+    const lines = el.value.split('\n').map((l) => l.trim()).filter(Boolean);
+    el.value = (lines.includes(value) ? lines.filter((l) => l !== value) : [...lines, value]).join('\n');
+  } else el.value = el.value === value ? '' : value;
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+  haptic('light');
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('click', (e) => {
+    const fill = e.target.closest?.('[data-fill]');
+    if (fill) return tapSuggestion(fill);
+    const box = byId(e.target.closest?.('[data-reveal]')?.dataset.reveal);
+    if (!box) return;
+    box.open = !box.open;
+    if (box.open) {
+      box.querySelector('input:not([type="file"])')?.focus({ preventScroll: true });
+      box.scrollIntoView({ block: 'nearest' });
+    }
+  });
+  document.addEventListener('input', (e) => { if (e.target?.id) paintSuggestions(e.target.id); });
+}
+
 /** Modal de formulário: `read()` devolve os dados ou uma mensagem de erro (texto). */
 export function openForm({ title, body, list, item, make, read, render, done }) {
   openModal(title, body, `
     ${item ? '<button type="button" class="btn btn-ghost" id="vg-del">Apagar</button>' : ''}
     <button type="button" class="btn btn-primary" id="vg-save">Salvar</button>`);
+  new Set([...document.querySelectorAll('[data-fill]')].map((b) => b.dataset.fill)).forEach(paintSuggestions);
   byId('vg-save').onclick = () => {
     const data = read();
     if (typeof data === 'string') return toast(data, 'amber');

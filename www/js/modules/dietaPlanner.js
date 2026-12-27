@@ -16,7 +16,7 @@ import { DISH_CATALOG, DISH_CATEGORIES } from '../services/dishCatalog.js';
 import {
   WEEK_DAYS, PORTIONS, PORTION_PROFILES, DIET_TAGS,
   findDish, userDishes, dishNutrition, dishTags, dishBenefits, dishFlags,
-  getDay, dayMeals, dayNutrition, dayFilled, searchDishes, resolveIngredient, portionScale
+  getDay, dayMeals, dayNutrition, dayFilled, searchDishes, resolveIngredient, portionScale, swapIdeas
 } from '../services/dietModel.js';
 import { dishPhoto, dishThumb } from '../services/dishArt.js';
 import { openKitchenMode } from '../services/kitchen.js';
@@ -50,6 +50,25 @@ export function setSlot(day, slotKey, value) {
   const plan = ensurePlan();
   if (!value) delete plan[day].slots[slotKey];
   else plan[day].slots[slotKey] = value;
+}
+
+/** Muda uma refeição do plano (value nulo tira o prato) e oferece desfazer. */
+function changeSlot(day, slotKey, value, message, render) {
+  const plan = ensurePlan();
+  const before = { free: plan[day].free, entry: plan[day].slots[slotKey] };
+  plan[day].free = false;
+  setSlot(day, slotKey, value);
+  haptic('light');
+  playSfx('pop');
+  saveState();
+  closeModal();
+  render();
+  toastUndo(message, () => {
+    ensurePlan()[day].free = before.free;
+    setSlot(day, slotKey, before.entry);
+    saveState();
+    render();
+  });
 }
 
 function catOf(dish) {
@@ -133,7 +152,7 @@ function renderMealCard(item, day) {
   const summary = free ? 'Refeição livre' : dish ? esc(dish.name) : 'Escolher prato';
   return `
     <article class="diet-meal-card ${meal.done ? 'is-done' : ''}" style="--meal-color:rgb(${look.rgb});--meal-bg:rgba(${look.rgb}, 0.15)">
-      <button type="button" class="diet-meal-main" data-action="diet-slot-open" data-day="${esc(day)}" data-slot="${esc(meal.slotKey)}" data-pick="1">
+      <button type="button" class="diet-meal-main" data-action="diet-slot-open" data-day="${esc(day)}" data-slot="${esc(meal.slotKey)}">
         <span class="diet-meal-fig">
           ${dish && !free ? dishThumb(dish, 54) : `<span class="dish-thumb is-empty" style="--dt:54px" aria-hidden="true">${icon(free ? 'utensils' : 'plus', 18)}</span>`}
           <span class="diet-meal-when"><strong class="diet-meal-title">${esc(meal.name)}</strong><span class="tiny mono">${esc(meal.time || '')}</span></span>
@@ -292,7 +311,7 @@ export function renderDietWeek() {
           ${list.map((m) => renderMealRow(m, day)).join('')}
         </div>`}
 
-      ${!editMode() ? '<p class="tiny muted mt-3" style="text-align:center">Toque no lápis para alterar o plano.</p>' : `
+      ${!editMode() ? '' : `
         <button type="button" class="btn btn-sm btn-ghost mt-3" data-action="diet-autofill-open" style="width:100%">${icon('sparkles', 13)} Preencher a semana automaticamente</button>`}
     </section>
   `;
@@ -396,6 +415,8 @@ function openDishSheet(id, ctx = {}) {
   const tags = dishTags(dish);
   const benefits = dishBenefits(dish);
   const f = dishFlags(dish);
+  const inSlot = ctx.slot && mealOf(ctx.slot);
+  const ideas = inSlot ? swapIdeas(state, ctx.day, ctx.slot, { turn: new Date().getDate() }) : [];
   const stat = (v, unit, label) => `<div class="dish-stat"><b class="mono">${v}</b><span class="tiny muted">${unit ? `${unit} ` : ''}${label}</span></div>`;
 
   const body = `
@@ -414,6 +435,16 @@ function openDishSheet(id, ctx = {}) {
       <div class="dish-stats" aria-label="Nutrição ${portion !== 1 ? `para ${fmtPortion(portion)} porção` : 'por porção'}">
         ${stat(n.kcal, '', 'kcal')}${stat(n.proteinG, 'g', 'proteína')}${stat(n.carbsG, 'g', 'carbo')}${stat(n.fatG, 'g', 'gordura')}${stat(n.fiberG, 'g', 'fibras')}
       </div>
+      ${ideas.length ? `
+        <div>
+          <div class="label">Trocar por</div>
+          <div class="diet-swaps">
+            ${ideas.map((d) => `
+              <button type="button" class="diet-swap" data-action="diet-swap-to" data-day="${esc(ctx.day)}" data-slot="${esc(ctx.slot)}" data-id="${esc(d.id)}" aria-label="Trocar por ${esc(d.name)}">
+                ${dishThumb(d, 52)}<span class="diet-swap-name">${esc(d.name)}</span>
+              </button>`).join('')}
+          </div>
+        </div>` : ''}
       <div class="tiny muted" style="margin-top:-4px">${portion !== 1 ? `Para ${fmtPortion(portion)} porção` : 'Por porção'}</div>
       ${tags.length ? `<div class="dish-tags">${tags.map((t) => `<span class="dish-tag ${t === 'alcool' ? 'warn' : ''}">${esc(TAG_LABEL[t])}</span>`).join('')}</div>` : ''}
       ${benefits.length ? `
@@ -439,14 +470,13 @@ function openDishSheet(id, ctx = {}) {
         </div>` : ''}
     </div>
   `;
-  const inSlot = ctx.slot && mealOf(ctx.slot);
   const foot = `
-    ${dish.source === 'mine'
+    ${inSlot ? '' : dish.source === 'mine'
       ? `<button type="button" class="btn btn-ghost btn-sm" data-action="diet-dish-edit" data-id="${esc(dish.id)}">Editar</button>`
       : `<button type="button" class="btn btn-ghost btn-sm" data-action="diet-dish-copy" data-id="${esc(dish.id)}" title="Salvar uma cópia editável em Meus pratos">Salvar cópia</button>`}
     <button type="button" class="btn btn-ghost btn-sm" data-action="diet-dish-cook" data-id="${esc(dish.id)}">${icon('flame', 13)} Cozinhar</button>
-    ${inSlot && editMode()
-      ? `<button type="button" class="btn btn-primary btn-sm" data-action="diet-slot-swap" data-day="${esc(ctx.day)}" data-slot="${esc(ctx.slot)}">Trocar prato</button>`
+    ${inSlot
+      ? `<button type="button" class="btn btn-primary btn-sm" data-action="diet-slot-swap" data-day="${esc(ctx.day)}" data-slot="${esc(ctx.slot)}">Ver outros pratos</button>`
       : `<button type="button" class="btn btn-primary btn-sm" data-action="diet-dish-plan" data-id="${esc(dish.id)}">Adicionar à semana</button>`}
   `;
   openModal(dish.name, body, foot, { noAutoFocus: true });
@@ -753,22 +783,22 @@ const CLICK = {
     const entry = getDay(state, day).slots[slot];
     const dayFree = getDay(state, day).free;
     if (entry?.dishId && findDish(state, entry.dishId) && !dayFree) return openDishSheet(entry.dishId, { day, slot });
-    if (editMode() || (el.dataset.pick && !entry?.free && !dayFree)) return openPicker(day, slot);
-    if (entry?.free || dayFree) {
-      const meal = mealOf(slot);
-      return CLICK_FALLBACK.freeMeal?.(meal, render);
-    }
-    toast('Toque no lápis para escolher um prato.', '');
+    if (!editMode() && (entry?.free || dayFree)) return CLICK_FALLBACK.freeMeal?.(mealOf(slot), render);
+    openPicker(day, slot);
+  },
+  'diet-swap-to': (el, render) => {
+    const { day, slot, id } = el.dataset;
+    const dish = findDish(state, id);
+    if (dish) changeSlot(day, slot, { dishId: id, portion: Number(getDay(state, day).slots[slot]?.portion) || 1 }, `${mealOf(slot)?.name || 'Refeição'}: ${dish.name}`, render);
   },
   'diet-slot-swap': (el) => openPicker(el.dataset.day, el.dataset.slot),
   'diet-pick-cat': (el) => { pickCtx.cat = el.dataset.cat || ''; refreshPicker(); },
   'diet-pick': (el, render) => {
-    const prev = getDay(state, pickCtx.day).slots[pickCtx.slot];
-    setSlot(pickCtx.day, pickCtx.slot, { dishId: el.dataset.id, portion: Number(prev?.portion) || 1 });
-    saveState(); haptic('light'); playSfx('pop'); closeModal(); render();
+    const { day, slot } = pickCtx;
+    changeSlot(day, slot, { dishId: el.dataset.id, portion: Number(getDay(state, day).slots[slot]?.portion) || 1 }, `${mealOf(slot)?.name || 'Refeição'}: ${findDish(state, el.dataset.id)?.name || ''}`, render);
   },
-  'diet-pick-free': (_, render) => { setSlot(pickCtx.day, pickCtx.slot, { free: true }); saveState(); closeModal(); render(); },
-  'diet-pick-clear': (_, render) => { setSlot(pickCtx.day, pickCtx.slot, null); saveState(); closeModal(); render(); },
+  'diet-pick-free': (_, render) => changeSlot(pickCtx.day, pickCtx.slot, { free: true }, 'Refeição livre', render),
+  'diet-pick-clear': (_, render) => changeSlot(pickCtx.day, pickCtx.slot, null, 'Prato tirado do plano', render),
   'diet-portion': (el, render) => {
     const { day, slot } = el.dataset;
     const entry = getDay(state, day).slots[slot];
@@ -830,9 +860,13 @@ const CLICK = {
     if (!planCtx.days.size) return toast('Escolha pelo menos um dia.', 'amber');
     const slot = document.getElementById('diet-plan-slot')?.value || planCtx.slot;
     const plan = ensurePlan();
+    const before = [...planCtx.days].map((d) => [d, structuredClone(plan[d])]);
     planCtx.days.forEach((d) => { plan[d].free = false; setSlot(d, slot, { dishId: planCtx.id, portion: planCtx.portion }); });
     saveState(); playSfx('pop'); closeModal(); render();
-    toast(`Adicionado em ${planCtx.days.size} ${planCtx.days.size === 1 ? 'dia' : 'dias'}.`, 'emerald');
+    toastUndo(`Adicionado em ${before.length} ${before.length === 1 ? 'dia' : 'dias'}.`, () => {
+      before.forEach(([d, old]) => { ensurePlan()[d] = old; });
+      saveState(); render();
+    });
   },
 
   'diet-draft-add': () => {
@@ -878,11 +912,14 @@ const CLICK = {
   },
 
   'diet-autofill-open': () => openAutofill(),
+  'diet-open-generator': () => openAutofill(),
   'diet-autofill': (el, render) => {
     const replace = !!document.getElementById('diet-autofill-all')?.checked;
+    const before = structuredClone(ensurePlan());
     const n = autofillWeek(el.dataset.style || '', { onlyEmpty: !replace });
     saveState(); closeModal(); render();
-    toast(n ? `${n} refeições planejadas.` : 'A semana já estava completa.', n ? 'emerald' : '');
+    if (!n) return toast('A semana já estava completa.', '');
+    toastUndo(`${n} refeições planejadas.`, () => { state.diet.plan = before; saveState(); render(); });
   },
   'diet-scale': (el, render) => { state.diet.portionScale = Number(el.dataset.v) || 1; saveState(); render(); openMore(); },
   'diet-people': (el, render) => {

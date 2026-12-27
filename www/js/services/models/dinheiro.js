@@ -145,6 +145,23 @@ export function billPayments(sub) {
   }));
 }
 
+/* ---------- lembrar da última vez ---------- */
+/** Lançamentos que se repetem nos últimos 90 dias, os mais comuns primeiro, com o valor mais recente. */
+export function usualEntries(entries, type, today, max = 4) {
+  const from = addDays(today, -90);
+  const groups = new Map();
+  (entries || []).filter((e) => e.type === type && !e.parc && !e.petId && e.date >= from && e.date <= today && cents(e.amount) > 0).forEach((e) => {
+    const key = `${String(e.label || '').trim().toLowerCase()}|${e.category}`;
+    const g = groups.get(key);
+    if (!g) groups.set(key, { n: 1, last: e });
+    else { g.n += 1; if (e.date > g.last.date) g.last = e; }
+  });
+  return [...groups.values()].sort((a, b) => b.n - a.n || b.last.date.localeCompare(a.last.date)).slice(0, max).map((g) => g.last);
+}
+
+/** Forma de pagamento do último gasto anotado (os novos entram no começo da lista). */
+export const lastPay = (entries) => (entries || []).find((e) => e.type === 'saida' && e.pay)?.pay || '';
+
 /* ---------- movimento do mês ---------- */
 /** Tudo que entrou e saiu no mês, sem repetir: lançamentos, repetições, contas pagas e pagamentos de dívidas. */
 export function monthFlows(src, month) {

@@ -3,6 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { WWW } from './env.mjs';
+import { STORAGE_KEY, exampleState } from './exemplos.mjs';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -28,9 +29,14 @@ export function startServer() {
   });
 }
 
-/** Abre o app e espera a tela principal renderizar. Junta erros de JS em `errors`. */
-export async function openApp(context, url) {
+/** Abre o app com os dados de exemplo (`examples: false` = instalação nova) e espera a tela renderizar. Junta erros de JS em `errors`. */
+export async function openApp(context, url, { examples = true } = {}) {
   const page = await context.newPage();
+  if (examples) {
+    await page.addInitScript(([key, json]) => {
+      try { if (!localStorage.getItem(key) && !localStorage.getItem('hollowos_v26_state')) localStorage.setItem(key, json); } catch { /* sem armazenamento: segue limpo */ }
+    }, [STORAGE_KEY, JSON.stringify(exampleState())]);
+  }
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   // Serviço externo fora do ar não é erro do app (os testes não dependem da internet).
