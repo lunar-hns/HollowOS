@@ -29,8 +29,12 @@ import { LEVELS, suggestNow, wellnessDay } from '../services/wellness.js';
 import { isStandaloneTaskActiveToday, isStandaloneTaskDoneToday } from '../services/standaloneTasks.js';
 import { byUrgency, dayItems, moduleItemAction, moduleItems, scoreOf, urgency } from '../services/dayPlan.js';
 import { habitsOn, toggleHabit } from '../services/habits.js';
+import { AREAS, areaById, areaOf, areaStats } from '../services/areas.js';
+import { dayMeals } from '../services/dietModel.js';
+import { dishThumb } from '../services/dishArt.js';
 import { isHidden } from '../services/registry.js';
-import { careHome } from './vidaShell.js';
+import { ROUTINE_MODELS, buildRoutine, modelMinutes } from '../services/models/rotinas.js';
+import { FILL_ACTIONS, renderFillCard } from './preencher.js';
 import { openSleepModal, openHojeMealsModal, openStandaloneTaskModal, openRoutineModal, openMoodModal, openQuickActionsModal } from './rotinaModais.js';
 
 /* -------------------- HELPERS: TAREFAS AVULSAS / RECORRENTES (FORA DA ROTINA) -------------------- */
@@ -154,75 +158,6 @@ function getEligibleDynamicTasks(dayKey, today) {
   );
 }
 
-function renderCareAlertsStrip(pendingDynamic, nextProjectActions) {
-  const medsPending = pendingDynamic.filter(i => i.kind === 'med');
-  const maintPending = pendingDynamic.filter(i => i.kind === 'maint');
-  const studyPending = pendingDynamic.filter(i => i.kind === 'study' || i.kind === 'hobby');
-  const newsPending = pendingDynamic.filter(i => i.kind === 'news');
-
-  const bubbles = [];
-  if (medsPending.length) {
-    bubbles.push({
-      ico: 'heart',
-      label: 'Saúde',
-      count: medsPending.length,
-      tone: 'rose',
-      attrs: `data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="saude"`
-    });
-  }
-  if (maintPending.length) {
-    // Todos da mesma seção: abre a seção. Espalhados: abre a lista do que falta hoje.
-    const homes = [...new Set(maintPending.map((i) => careHome(state.radar.find((r) => r.id === i.refId) || {})))];
-    bubbles.push({
-      ico: 'shield',
-      label: 'Cuidados',
-      count: maintPending.length,
-      tone: 'amber',
-      attrs: homes.length === 1 ? `data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="${homes[0]}"` : 'data-action="day-left-open"'
-    });
-  }
-  if (studyPending.length) {
-    bubbles.push({
-      ico: 'book',
-      label: 'Estudo',
-      count: studyPending.length,
-      tone: 'cyan',
-      attrs: `data-action="switch-tab" data-tab="03"`
-    });
-  }
-  if (newsPending.length) {
-    bubbles.push({
-      ico: 'globe',
-      label: 'Notícias',
-      count: newsPending.length,
-      tone: 'violet',
-      attrs: `data-action="routine-sub" data-sub="noticias"`
-    });
-  }
-  if (nextProjectActions.length) {
-    bubbles.push({
-      ico: 'folder',
-      label: 'Projetos',
-      count: nextProjectActions.length,
-      tone: 'accent',
-      attrs: `data-action="switch-tab" data-tab="06"`
-    });
-  }
-
-  if (!bubbles.length) return '';
-
-  return `
-    <div class="care-alerts-strip" role="region" aria-label="Avisos pendentes">
-      ${bubbles.map(b => `
-        <button type="button" class="care-bubble tone-${b.tone}" ${b.attrs} title="${esc(b.label)} (${b.count})">
-          <span class="care-bubble-ico">${icon(b.ico, 14)}</span>
-          <span class="care-bubble-cnt">${b.count}</span>
-        </button>
-      `).join('')}
-    </div>
-  `;
-}
-
 const renderProjectActionRow = (pa) => renderSwipeRow({
   id: pa.task.id,
   surfaceAttrs: `data-action="ptask-toggle" data-pid="${esc(pa.pid)}" data-mid="${esc(pa.mid)}" data-tid="${esc(pa.task.id)}" role="button" tabindex="0"`,
@@ -268,169 +203,6 @@ const renderTrackedMediaRow = (m) => renderSwipeRow({
   }]
 });
 
-const TASKS_SHOWN = 6;
-let tasksExpanded = false;
-
-function renderOutOfRoutineRadar(today) {
-  const dayKey = todayDayPT();
-  const allDynamic = getEligibleDynamicTasks(dayKey, today);
-  const showDone = !!state.ui.showCompletedTasksToday;
-
-  // Tarefas avulsas / recorrentes
-  const activeStandalone = (state.standaloneTasks || []).filter(t => isStandaloneTaskActiveToday(t, dayKey, today));
-  const pendingStandalone = activeStandalone.filter(t => !isStandaloneTaskDoneToday(t, today));
-  const doneStandalone = activeStandalone.filter(t => isStandaloneTaskDoneToday(t, today));
-
-  const filteredPending = allDynamic.filter(it => !it.done);
-  const unroutedDone = allDynamic.filter(it => !!it.done);
-
-  // Próximas ações de projetos rastreados pelo sino (opt-in)
-  const nextProjectActions = [];
-  const doneProjectActionsToday = [];
-  (state.projects || []).filter(p => p.status === 'Ativo' && !!p.tracked).forEach(p => {
-    let addedNext = false;
-    for (const ms of (p.milestones || [])) {
-      for (const t of (ms.tasks || [])) {
-        if (!t.done && !addedNext) {
-          nextProjectActions.push({ pid: p.id, mid: ms.id, projectName: p.name, task: t });
-          addedNext = true;
-        } else if (t.done && t.completedDate === today) {
-          doneProjectActionsToday.push({ pid: p.id, mid: ms.id, projectName: p.name, task: t });
-        }
-      }
-    }
-  });
-
-  // Itens da Estante rastreados pelo sino (opt-in)
-  const trackedMedia = (state.vida?.mediaItems || []).filter(m => !!m.tracked && m.status !== 'Concluído');
-
-  // O que os módulos da Vida trazem para hoje (casa, skincare, pet, contas…)
-  const fromModules = moduleItems(today);
-  const pendingModules = fromModules.filter(i => !i.done);
-  const doneModules = fromModules.filter(i => i.done);
-
-  // Um só lugar para tudo que falta: atrasado, com horário, resto (projetos e estante por último, são convites).
-  const pendingRows = [
-    ...byUrgency([
-      ...pendingStandalone.map(t => ({ html: () => renderStandaloneTaskRow(t, false) })),
-      ...pendingModules.map(i => ({ sub: i.sub, time: i.time, late: i.late, html: () => renderModuleRow(i) })),
-      ...filteredPending.map(i => ({ time: i.kind === 'med' ? i.meta : '', html: () => renderDynamicTaskRow(i, false) }))
-    ]),
-    ...nextProjectActions.map(pa => ({ html: () => renderProjectActionRow(pa) })),
-    ...trackedMedia.map(m => ({ html: () => renderTrackedMediaRow(m) }))
-  ];
-  const foldable = pendingRows.length > TASKS_SHOWN + 1; // "Ver mais 1" ocuparia o lugar da própria linha
-  const shownRows = foldable && !tasksExpanded ? pendingRows.slice(0, TASKS_SHOWN) : pendingRows;
-
-  const totalItems = pendingStandalone.length + pendingModules.length + filteredPending.length + nextProjectActions.length + trackedMedia.length;
-  const doneCount = doneStandalone.length + doneModules.length + unroutedDone.length + doneProjectActionsToday.length;
-
-  const collapsed = !!state.ui.hojeTasksCollapsed;
-  const eyeBtn = (doneCount > 0 || showDone) ? `
-    <button
-      type="button"
-      class="btn btn-icon ${showDone ? 'btn-cyan' : ''}"
-      data-action="tasks-toggle-completed"
-      aria-pressed="${showDone}"
-      aria-label="${showDone ? 'Ocultar concluídas' : 'Ver concluídas'}"
-      title="${showDone ? 'Ocultar concluídas' : 'Ver concluídas'}"
-    >${icon(showDone ? 'eye' : 'eyeOff', 14)}</button>
-  ` : '';
-
-  const allDone = totalItems === 0;
-  const careStripHtml = renderCareAlertsStrip(filteredPending, nextProjectActions);
-
-  if (allDone && !showDone) {
-    return `
-      <section class="panel compact-module-card is-all-done" id="hoje-tasks-card">
-        <div class="compact-mod-head">
-          <div class="row flex-1" style="gap:9px;min-width:0">
-            <span class="compact-mod-ico">${icon('check', 15)}</span>
-            <strong class="small">Tarefas</strong>
-            <span class="done-pill">Concluído</span>
-          </div>
-          <div class="row" style="gap:4px;flex-shrink:0">
-            ${eyeBtn}
-            <button type="button" class="btn btn-icon" data-action="standalone-task-add" aria-label="Nova tarefa" title="Nova tarefa">${icon('plus', 15)}</button>
-          </div>
-        </div>
-      </section>
-    `;
-  }
-
-  return `
-    <section class="panel compact-module-card ${allDone ? 'is-all-done' : ''}" id="hoje-tasks-card">
-      <div class="compact-mod-head">
-        <button
-          type="button"
-          class="compact-mod-toggle flex-1"
-          data-action="compact-tasks-toggle"
-          aria-expanded="${!collapsed}"
-        >
-          <span class="compact-mod-ico">${icon('check', 15)}</span>
-          <div class="compact-mod-info">
-            <div class="row" style="gap:6px;min-width:0">
-              <strong class="small">Tarefas</strong>
-              ${allDone ? `<span class="done-pill">Concluído</span>` : ''}
-            </div>
-          </div>
-          ${!allDone ? `<span class="pending-badge">${totalItems}</span>` : ''}
-          <span class="dim compact-mod-chev" aria-hidden="true">${icon(collapsed ? 'chevronDown' : 'chevronUp', 15)}</span>
-        </button>
-        <div class="row" style="gap:4px;flex-shrink:0">
-          ${eyeBtn}
-          <button type="button" class="btn btn-icon" data-action="standalone-task-add" aria-label="Nova tarefa" title="Nova tarefa">${icon('plus', 15)}</button>
-        </div>
-      </div>
-
-      ${careStripHtml}
-
-      ${!collapsed ? `
-        <div class="mt-2">
-          ${totalItems ? `
-            <div class="list-stack">
-              ${shownRows.map(r => r.html()).join('')}
-            </div>
-            ${foldable ? `<button type="button" class="btn btn-ghost mt-2" style="width:100%" data-action="tasks-more" aria-expanded="${tasksExpanded}">${tasksExpanded ? 'Ver menos' : `Ver mais ${pendingRows.length - TASKS_SHOWN}`}</button>` : ''}
-          ` : ''}
-
-          ${showDone ? `
-            <div class="mt-3" style="padding-top:10px;border-top:1px solid var(--border-soft)">
-              <div class="notes-group-head mb-2">
-                <span>Concluídas hoje</span>
-                <span class="mono dim">${doneCount}</span>
-              </div>
-              ${doneCount ? `
-                <div class="list-stack">
-                  ${doneStandalone.map(t => renderStandaloneTaskRow(t, true)).join('')}
-                  ${doneModules.map(renderModuleRow).join('')}
-                  ${unroutedDone.map(it => renderDynamicTaskRow(it, true)).join('')}
-                  ${doneProjectActionsToday.map(pa => renderSwipeRow({
-                    id: `done_pa_${pa.task.id}`,
-                    cls: 'is-done',
-                    surfaceAttrs: `data-action="ptask-toggle" data-pid="${esc(pa.pid)}" data-mid="${esc(pa.mid)}" data-tid="${esc(pa.task.id)}" role="button" tabindex="0"`,
-                    leadingHtml: `<span class="chk on" aria-hidden="true">✓</span>`,
-                    titleHtml: esc(pa.task.text),
-                    metaHtml: `<span class="primary">Projeto</span><span class="meta-sep">·</span><span>${esc(pa.projectName)}</span>`,
-                    rightSwipe: {
-                      label: 'Reabrir',
-                      ico: 'check',
-                      tone: 'accent',
-                      action: 'ptask-toggle',
-                      attrs: { pid: pa.pid, mid: pa.mid, tid: pa.task.id }
-                    },
-                    showDesktopMore: false
-                  })).join('')}
-                </div>
-              ` : ''}
-            </div>
-          ` : ''}
-        </div>
-      ` : ''}
-    </section>
-  `;
-}
-
 /* -------------------- HELPER: CONTADOR DE TAREFAS PENDENTES (BADGE DA ABA TAREFAS) -------------------- */
 export function getPendingTasksCount() {
   const today = todayISO();
@@ -461,28 +233,7 @@ function metric({ ico, label, val, pct, color, attrs }) {
     </button>`;
 }
 
-/** Hábitos de hoje, um toque cada. */
-function renderHabitsRow(today) {
-  if (isHidden('bemestar')) return '';
-  const list = habitsOn(today);
-  const done = list.filter((h) => h.done).length;
-  return `
-    <section class="panel habit-strip" id="hoje-habits-card">
-      <div class="between" style="gap:8px">
-        <button type="button" class="habit-strip-title" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="bemestar"><span class="sec-title">Hábitos</span>${icon('chevronRight', 14)}</button>
-        ${list.length ? `<span class="${done === list.length ? 'done-pill' : 'badge'}">${done === list.length ? 'Concluído' : `${done}/${list.length}`}</span>` : ''}
-      </div>
-      <div class="habit-chips">
-        ${list.map((h) => `
-          <button type="button" class="habit-chip ${h.done ? 'on' : ''}" data-action="habit-toggle" data-id="${esc(h.id)}" aria-pressed="${h.done}">
-            <span class="habit-chip-ico">${icon(h.done ? 'check' : h.ico, 16)}</span><span>${esc(h.label)}</span>
-          </button>`).join('') || '<span class="tiny muted">Nenhum hábito para hoje.</span>'}
-      </div>
-    </section>`;
-}
-
 const LATE = 'Atrasados';
-
 /** Tudo que falta para os 100%, com um toque para resolver ou abrir. */
 function openDayLeftModal() {
   dayLeftOpen = true;
@@ -587,7 +338,7 @@ function celebrateOnce(today, score) {
 }
 
 /* -------------------- RENDER: WIDGET PRINCIPAL ESTILO GOOGLE HEALTH (HOJE) -------------------- */
-function renderTodayStrip(today) {
+function renderTodayStrip(today, items) {
   const waterBlocks = Math.max(0, Math.min(6, Number(state.tracker.waterBlocks) || 0));
   const sleepHours = Math.max(0, Number(state.tracker.sleepHours) || 0);
   const sleepGoal = Math.max(4, Math.min(12, Number(state.tracker.sleepGoal) || 8));
@@ -595,7 +346,6 @@ function renderTodayStrip(today) {
   const doneMeals = meals.filter(m => m.done).length;
   const totalMeals = meals.length;
   const workoutDone = state.tracker.workoutDoneDate === today;
-  const items = dayItems(today);
   const left = items.filter((i) => !i.done).length;
   const scoreToday = scoreOf(items);
   const streak = calcCurrentStreak();
@@ -663,7 +413,6 @@ function renderTodayStrip(today) {
       </div>
       ${renderEnergyRow(today)}
     </section>
-    ${renderNowCard(today)}
   `;
 }
 
@@ -851,129 +600,149 @@ function getRoutineShiftIcon(routineOrName = '') {
   return 'layers';
 }
 
-function renderCompactRoutineCard(today) {
-  const dayKey = todayDayPT();
-  const list = state.routines || [];
-  const sectionCollapsed = !!state.ui.hojeRoutinesCollapsed;
-  const openId = !sectionCollapsed && state.ui.hojeRoutineExpanded ? (state.ui.activeRoutineId || '') : '';
-  const openRoutine = openId ? list.find(r => r.id === openId) : null;
+/* -------------------- PAINEL DO DIA: 8 ÁREAS, UMA ABERTA POR VEZ -------------------- */
+const ROWS_SHOWN = 4;
+let rowsExpanded = false;
 
-  let drawerHtml = '';
-  if (openRoutine) {
-    const activeTodayTasks = openRoutine.tasks.filter(t => isTaskActiveToday(t, dayKey, today));
-    const visibleTasks = state.ui.lowBattery
-      ? activeTodayTasks.filter(task => task.essential)
-      : activeTodayTasks;
-    const doneCount = visibleTasks.filter(t => t.done).length;
-    const totalShown = visibleTasks.length;
-    const routineDone = openRoutine.completedDate === today || (totalShown > 0 && doneCount >= totalShown);
-
-    drawerHtml = `
-      <div class="routine-open-drawer">
-        <div class="between" style="gap:8px">
-          <div class="row" style="gap:6px;min-width:0">
-            <strong class="small trunc-1">${esc(openRoutine.name)}</strong>
-            ${routineDone
-              ? `<span class="done-pill">Concluído</span>`
-              : `<span class="badge">${doneCount}/${totalShown}</span>`}
-          </div>
-          <div class="row" style="gap:5px;flex-shrink:0">
-            <button type="button" class="btn btn-icon" data-action="routine-open-detail" data-id="${esc(openRoutine.id)}" aria-label="Configurar rotina" title="Configurar rotina">${icon('sliders', 14)}</button>
-            <button type="button" class="btn btn-xs btn-primary" data-action="session-start-routine" data-id="${esc(openRoutine.id)}">${icon('play', 11)} Iniciar</button>
-          </div>
-        </div>
-
-        <div class="list-stack">
-          ${visibleTasks.map((task, idx) => renderTaskCard(openRoutine.id, task, idx, visibleTasks.length)).join('')}
-          ${!totalShown ? `<p class="tiny muted">Nenhum item nesta rotina hoje.</p>` : ''}
-        </div>
-      </div>
-    `;
-  }
-
-  return `
-    <section class="panel routine-icons-panel" id="hoje-routine-card">
-      <div class="between" style="gap:8px">
-        <button
-          type="button"
-          class="row flex-1"
-          style="background:none;border:none;color:inherit;padding:0;cursor:pointer;gap:7px;min-width:0"
-          data-action="rotinas-section-toggle"
-          aria-expanded="${!sectionCollapsed}"
-        >
-          <span class="sec-title">Rotinas</span>
-          <span class="dim">${icon(sectionCollapsed ? 'chevronDown' : 'chevronUp', 15)}</span>
-        </button>
-
-        <div class="row" style="gap:6px;flex-shrink:0">
-          <button
-            type="button"
-            class="btn btn-xs lite-glow-btn ${state.ui.lowBattery ? 'active' : ''}"
-            data-action="toggle-low-battery"
-            aria-pressed="${!!state.ui.lowBattery}"
-            title="Modo Lite"
-          >Lite</button>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="routine-add">+ Rotina</button>
-        </div>
-      </div>
-
-      ${!sectionCollapsed ? `
-        <div class="routine-icon-strip" role="tablist" aria-label="Suas rotinas">
-          ${list.map(rt => {
-            const rTasks = rt.tasks.filter(t => isTaskActiveToday(t, dayKey, today));
-            const vis = state.ui.lowBattery ? rTasks.filter(t => t.essential) : rTasks;
-            const rTotal = vis.length;
-            const rDone = vis.filter(t => t.done).length;
-            const rPct = rTotal ? Math.round((rDone / rTotal) * 100) : (rt.completedDate === today ? 100 : 0);
-            const isDone = rt.completedDate === today || (rTotal > 0 && rDone >= rTotal);
-            const isOpen = openRoutine && openRoutine.id === rt.id;
-            const icoName = getRoutineShiftIcon(rt);
-
-            return `
-              <button
-                type="button"
-                role="tab"
-                aria-selected="${!!isOpen}"
-                class="rt-pill-card ${isOpen ? 'active' : ''} ${isDone ? 'is-done' : ''}"
-                data-action="routine-icon-tap"
-                data-id="${esc(rt.id)}"
-              >
-                <div class="rt-pill-top">
-                  <span class="rt-pill-ico">${icon(isDone ? 'check' : icoName, 18)}</span>
-                  <span class="rt-pill-cnt">${isDone ? 'Feita' : `${rDone}/${rTotal}`}</span>
-                </div>
-                <div class="rt-pill-name">${esc(rt.name)}</div>
-                <div class="rt-pill-bar"><i style="width:${rPct}%"></i></div>
-              </button>
-            `;
-          }).join('')}
-        </div>
-
-        ${drawerHtml}
-      ` : ''}
-    </section>
-  `;
+/** Área aberta: a escolhida, ou a primeira com algo pendente (rotina, depois a mais urgente). */
+function openArea(items, stats) {
+  if (areaById(state.ui.homeArea) && state.ui.homeAreaDate === todayISO()) return areaById(state.ui.homeArea);
+  if (stats.rotinas.left) return areaById('rotinas');
+  const first = byUrgency(items.filter((i) => !i.done))[0];
+  return areaById(first ? areaOf(first) : 'tarefas');
 }
 
-function renderHojeNoticiasButton() {
-  const count = (state.news?.todayBrief?.feedItems || []).length;
+const RING = 2 * Math.PI * 19;
+function renderAreaTile(area, st, active) {
+  const done = st.total > 0 && !st.left;
+  const text = done ? 'feito' : st.total ? `${st.done}/${st.total}` : 'livre';
   return `
-    <button
-      type="button"
-      class="panel compact-module-card compact-nav-card"
-      data-action="routine-sub"
-      data-sub="noticias"
-    >
-      <div class="compact-mod-head">
-        <div class="row flex-1" style="gap:9px;min-width:0">
-          <span class="compact-mod-ico">${icon('globe', 15)}</span>
-          <strong class="small">Notícias</strong>
-          ${count ? `<span class="badge">${count}</span>` : ''}
-        </div>
-        <span class="dim" aria-hidden="true">${icon('chevronRight', 15)}</span>
+    <button type="button" class="area-tile ${active ? 'active' : ''} ${done ? 'is-done' : ''} ${st.total ? '' : 'is-free'}" data-tone="${area.tone}" data-action="home-area" data-id="${area.id}" aria-pressed="${active}" aria-label="${area.label}: ${st.total ? `${st.done} de ${st.total} feitos` : 'nada para hoje'}">
+      <span class="area-ring">
+        <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"></circle>${st.pct ? `<circle class="fg" cx="22" cy="22" r="19" stroke-dasharray="${RING.toFixed(1)}" stroke-dashoffset="${(RING * (1 - st.pct / 100)).toFixed(1)}"></circle>` : ''}</svg>
+        ${icon(done ? 'check' : area.ico, 17)}
+      </span>
+      <span class="area-name">${area.label}</span>
+      <span class="area-count mono">${text}</span>
+    </button>`;
+}
+
+/** Rotina em uma linha: progresso, próximo passo e começar. Tocar no nome mostra os passos. */
+function renderRoutineRow(rt, today) {
+  const dayKey = todayDayPT();
+  const tasks = rt.tasks.filter((t) => isTaskActiveToday(t, dayKey, today) && (!state.ui.lowBattery || t.essential));
+  const n = tasks.filter((t) => t.done).length;
+  const done = rt.completedDate === today || (tasks.length > 0 && n >= tasks.length);
+  const open = state.ui.hojeRoutineExpanded && state.ui.activeRoutineId === rt.id;
+  const next = tasks.find((t) => !t.done);
+  const mins = Math.round(tasks.filter((t) => !t.done).reduce((a, t) => a + (Number(t.durationSec) || 0), 0) / 60);
+  const pct = done ? 100 : tasks.length ? Math.round((n / tasks.length) * 100) : 0;
+  const tone = { sun: 'amber', moon: 'violet', target: 'sky', dumbbell: 'rose', coffee: 'orange', book: 'sky', flame: 'orange', activity: 'rose' }[getRoutineShiftIcon(rt)] || 'emerald';
+  return `
+    <div class="rt-row ${open ? 'is-open' : ''} ${done ? 'is-done' : ''}" data-tone="${tone}">
+      <div class="rt-row-top">
+        <button type="button" class="rt-row-main" data-action="routine-icon-tap" data-id="${esc(rt.id)}" aria-expanded="${!!open}">
+          <span class="hub-tile-ico">${icon(done ? 'check' : getRoutineShiftIcon(rt), 17)}</span>
+          <span class="rt-row-txt">
+            <span class="rt-row-name"><strong class="trunc-1">${esc(rt.name)}</strong><span class="tiny mono muted">${done ? 'feita' : `${n}/${tasks.length}`}${!done && mins ? ` · ${mins} min` : ''}</span></span>
+            ${done ? '' : `<span class="tiny muted trunc-1">${next ? esc(next.title) : 'Nada para hoje'}</span>`}
+          </span>
+        </button>
+        ${open ? `<button type="button" class="btn btn-icon" data-action="routine-open-detail" data-id="${esc(rt.id)}" aria-label="Configurar rotina">${icon('sliders', 15)}</button>` : ''}
+        ${!done && tasks.length ? `<button type="button" class="rt-row-play" data-action="session-start-routine" data-id="${esc(rt.id)}" aria-label="Começar ${esc(rt.name)}">${icon('play', 15)}</button>` : ''}
       </div>
-    </button>
-  `;
+      <span class="rt-row-bar" aria-hidden="true"><i style="width:${pct}%"></i></span>
+      ${open ? `<div class="list-stack rt-row-steps">${tasks.map((t, i) => renderTaskCard(rt.id, t, i, tasks.length)).join('') || '<p class="tiny muted">Nenhum passo hoje.</p>'}</div>` : ''}
+    </div>`;
+}
+
+/** Linha simples para o que não tem cartão próprio: refeição (com a figura do prato), água, sono, treino. */
+function renderPlainRow(i) {
+  const meal = i.kind === 'meal' ? dayMeals(state, todayDayPT()).find((m) => m.meal.id === i.refId) : null;
+  return `
+    <button type="button" class="diet-pick-row home-row ${i.done ? 'is-done' : ''}" aria-pressed="${!!i.done}" ${i.attrs}>
+      ${meal?.dish && !meal.free ? dishThumb(meal.dish, 42) : `<span class="hub-tile-ico">${icon(i.ico, 15)}</span>`}
+      <span class="flex-1" style="min-width:0"><strong class="small trunc-1">${esc(meal?.dish && !meal.free ? meal.dish.name : i.title)}</strong><span class="tiny muted trunc-1">${esc(meal ? `${meal.meal.name}${meal.meal.time ? ` · ${meal.meal.time}` : ''}` : i.sub || i.group)}</span></span>
+      ${i.nav && !i.done ? `<span class="dim">${icon('chevronRight', 15)}</span>` : `<span class="chk ${i.done ? 'on' : ''}" aria-hidden="true">${i.done ? '✓' : ''}</span>`}
+    </button>`;
+}
+
+/** Convites da área (não contam no dia): próxima ação de projeto com sino e itens da estante com sino. */
+function areaInvites(area) {
+  if (area.id === 'foco') {
+    return (state.projects || []).filter((p) => p.status === 'Ativo' && p.tracked).flatMap((p) => {
+      for (const ms of p.milestones || []) {
+        const task = (ms.tasks || []).find((t) => !t.done);
+        if (task) return [renderProjectActionRow({ pid: p.id, mid: ms.id, projectName: p.name, task })];
+      }
+      return [];
+    });
+  }
+  if (area.id === 'lazer') return (state.vida?.mediaItems || []).filter((m) => m.tracked && m.status !== 'Concluído').map(renderTrackedMediaRow);
+  return [];
+}
+
+function renderDayPanel(today, items) {
+  const stats = areaStats(items);
+  const area = openArea(items, stats);
+  const mine = items.filter((i) => areaOf(i) === area.id);
+  const showDone = !!state.ui.showCompletedTasksToday;
+  const nDone = mine.filter((i) => i.done).length;
+
+  const dynamic = getEligibleDynamicTasks(todayDayPT(), today);
+  const modules = moduleItems(today);
+  const rowOf = (i) => {
+    if (i.key.startsWith('task_')) return renderStandaloneTaskRow(state.standaloneTasks.find((t) => `task_${t.id}` === i.key), i.done);
+    if (i.mod) return renderModuleRow(modules.find((m) => `${m.mod}_${m.id}` === i.key));
+    const dyn = dynamic.find((d) => d.itemKey === i.key);
+    return dyn ? renderDynamicTaskRow(dyn, i.done) : renderPlainRow(i);
+  };
+
+  let body = '';
+  let more = '';
+  if (area.id === 'rotinas') {
+    const order = byUrgency(state.routines.map((rt) => ({ rt, time: rt.completedDate === today ? '' : rt.reminderTime }))).map((x) => x.rt);
+    body = [...order.filter((r) => r.completedDate !== today), ...order.filter((r) => r.completedDate === today)].map((rt) => renderRoutineRow(rt, today)).join('');
+  } else if (area.id === 'habitos') {
+    const list = habitsOn(today);
+    body = list.length ? `<div class="habit-chips is-grid" id="hoje-habits-card">${list.map((h) => `
+      <button type="button" class="habit-chip ${h.done ? 'on' : ''}" data-action="habit-toggle" data-id="${esc(h.id)}" aria-pressed="${h.done}">
+        <span class="habit-chip-ico">${icon(h.done ? 'check' : h.ico, 18)}</span><span>${esc(h.label)}</span>
+      </button>`).join('')}</div>` : '';
+  } else {
+    const pending = [...byUrgency(mine.filter((i) => !i.done)).map(rowOf), ...areaInvites(area)];
+    const fold = pending.length > ROWS_SHOWN + 1;
+    body = (fold && !rowsExpanded ? pending.slice(0, ROWS_SHOWN) : pending).join('') + (showDone ? mine.filter((i) => i.done).map(rowOf).join('') : '');
+    if (fold) more = `<button type="button" class="btn btn-ghost" data-action="tasks-more" aria-expanded="${rowsExpanded}">${rowsExpanded ? 'Ver menos' : `Ver mais ${pending.length - ROWS_SHOWN}`}</button>`;
+  }
+  const add = {
+    rotinas: `<button type="button" class="btn btn-xs lite-glow-btn ${state.ui.lowBattery ? 'active' : ''}" data-action="toggle-low-battery" aria-pressed="${!!state.ui.lowBattery}">Lite</button><button type="button" class="btn btn-xs" data-action="routine-models">+ Rotina</button>`,
+    habitos: '<button type="button" class="btn btn-xs" data-action="habit-edit">+ Hábito</button>',
+    tarefas: '<button type="button" class="btn btn-xs" data-action="standalone-task-add">+ Tarefa</button>'
+  }[area.id] || '';
+  const eye = nDone && !['rotinas', 'habitos'].includes(area.id)
+    ? `<button type="button" class="btn btn-icon ${showDone ? 'btn-cyan' : ''}" data-action="tasks-toggle-completed" aria-pressed="${showDone}" aria-label="${showDone ? 'Esconder feitos' : 'Ver feitos'}">${icon(showDone ? 'eye' : 'eyeOff', 15)}</button>` : '';
+  const links = area.links.filter((l) => !isHidden(l.id));
+  return `
+    <section class="panel day-panel" id="hoje-tasks-card" aria-label="Seu dia por área">
+      <div class="area-grid">${AREAS.map((a) => renderAreaTile(a, stats[a.id], a.id === area.id)).join('')}</div>
+      <div class="area-body" data-tone="${area.tone}" data-area="${area.id}">
+        <div class="between" style="gap:8px"><strong class="area-title">${area.label}</strong><div class="row" style="gap:6px">${eye}${add}</div></div>
+        ${body ? `<div class="list-stack">${body}</div>${more}` : `<p class="small muted area-empty">${mine.length ? 'Tudo feito por hoje.' : 'Nada para hoje.'}</p>`}
+        ${links.length ? `<div class="area-links">${links.map((l) => `<button type="button" class="area-link" ${l.attrs}>${icon(l.ico, 13)}${l.label}</button>`).join('')}</div>` : ''}
+      </div>
+    </section>`;
+}
+
+function openRoutineModels() {
+  openModal('Nova rotina', `
+    <div class="list-stack">${ROUTINE_MODELS.map((m, i) => `
+      <button type="button" class="diet-pick-row" data-action="routine-model" data-idx="${i}">
+        <span class="hub-tile-ico">${icon(m.ico, 16)}</span>
+        <span class="flex-1" style="min-width:0"><strong class="small">${m.name}</strong><span class="tiny muted" style="display:block">${m.steps.length} passos · ${modelMinutes(m)} min · ${m.time}</span></span>
+        <span class="dim">${icon('plus', 15)}</span>
+      </button>`).join('')}</div>`,
+  '<button type="button" class="btn w-full" data-action="routine-add">Criar do zero</button>', { noAutoFocus: true });
 }
 
 function renderRoutinesSection(today) {
@@ -1387,15 +1156,38 @@ export function renderTrackerAndRoutines(view = 'hoje') {
   if (view === 'rotinas') {
     return renderRoutinesSection(today);
   }
-  return renderTodayStrip(today) + renderHabitsRow(today) + renderCompactRoutineCard(today) + renderOutOfRoutineRadar(today) + renderHojeNoticiasButton();
+  const items = dayItems(today);
+  return renderTodayStrip(today, items) + renderNowCard(today) + renderDayPanel(today, items) + renderFillCard();
 }
 
 /* -------------------- EVENTOS -------------------- */
 const findRoutine = (id) => state.routines.find(item => item.id === id);
 
 const CLICK_ACTIONS = {
+  ...FILL_ACTIONS,
   'day-left-open': () => openDayLeftModal(),
-  'tasks-more': (_, render) => { tasksExpanded = !tasksExpanded; playSfx('tap_soft'); render(); },
+  'home-area': (el, render) => {
+    const { id } = el.dataset;
+    rowsExpanded = false;
+    Object.assign(state.ui, { homeArea: id, homeAreaDate: todayISO() });
+    haptic('light');
+    playSfx('tap_soft');
+    saveState({ notify: false });
+    render();
+  },
+  'routine-models': () => openRoutineModels(),
+  'routine-model': (el, render) => {
+    const model = ROUTINE_MODELS[Number(el.dataset.idx)];
+    if (!model) return;
+    const rt = buildRoutine(model, uid);
+    state.routines.push(rt);
+    Object.assign(state.ui, { activeRoutineId: rt.id, hojeRoutineExpanded: true });
+    saveState();
+    closeModal();
+    render();
+    toastUndo(`Rotina "${rt.name}" criada.`, () => { state.routines = state.routines.filter((r) => r.id !== rt.id); saveState(); render(); });
+  },
+  'tasks-more': (_, render) => { rowsExpanded = !rowsExpanded; playSfx('tap_soft'); render(); },
   'quick-mood': () => openMoodModal(),
   'quick-edit': (_, render) => openQuickActionsModal(render),
   'habit-toggle': (el, render) => {
@@ -1403,13 +1195,6 @@ const CLICK_ACTIONS = {
     haptic('light');
     playSfx(on ? 'check' : 'uncheck');
     saveState();
-    render();
-  },
-  'compact-tasks-toggle': (_, render) => {
-    state.ui.hojeTasksCollapsed = !state.ui.hojeTasksCollapsed;
-    haptic('light');
-    playSfx('click');
-    saveState({ notify: false });
     render();
   },
   'compact-routine-toggle': (_, render) => {
@@ -1472,12 +1257,6 @@ const CLICK_ACTIONS = {
   'hoje-meals-modal': (_, render) => {
     playSfx('panel_open');
     openHojeMealsModal(render);
-  },
-  'rotinas-section-toggle': (_, render) => {
-    state.ui.hojeRoutinesCollapsed = !state.ui.hojeRoutinesCollapsed;
-    playSfx('tap_soft');
-    saveState({ notify: false });
-    render();
   },
   'routine-icon-tap': (el, render) => {
     const id = el.dataset.id;

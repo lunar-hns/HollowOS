@@ -5,38 +5,37 @@
  * episódio, pagar conta). Com o lápis, aparecem os controles para editar, mover e apagar.
  */
 import { state } from '../state.js';
-import { esc, plural, todayISO } from '../utils.js';
+import { esc, todayISO } from '../utils.js';
 import { icon } from '../icons.js';
-import { calcCurrentStreak } from './dados.js';
 import { isHidden } from '../services/registry.js';
 import { daysBetween } from '../services/lifeModel.js';
 
 /** Botões da Vida, em grupos. Módulos (docs/MODULOS.md) e telas antigas convivem na mesma grade. */
 export const VIDA_GROUPS = [
-  { label: '', tabs: [
+  { label: 'Planejar', tone: 'emerald', tabs: [
     { id: 'agenda', label: 'Agenda', ico: 'clock' },
-    { id: 'eventos', label: 'Eventos', ico: 'calendar' }
+    { id: 'eventos', label: 'Eventos', ico: 'calendar' },
+    { id: 'listas', label: 'Listas', ico: 'check' },
+    { id: 'metas', label: 'Metas', ico: 'target' }
   ] },
-  { label: 'Corpo', tabs: [
+  { label: 'Corpo', tone: 'rose', tabs: [
     { id: 'saude', label: 'Saúde', ico: 'heart' },
     { id: 'bemestar', label: 'Bem-estar', ico: 'activity' },
     { id: 'autocuidado', label: 'Autocuidado', ico: 'sparkles' }
   ] },
-  { label: 'Casa e dinheiro', tabs: [
+  { label: 'Casa e dinheiro', tone: 'violet', tabs: [
     { id: 'dinheiro', label: 'Dinheiro', ico: 'wallet' },
     { id: 'casa', label: 'Casa', ico: 'home' },
-    { id: 'listas', label: 'Listas', ico: 'check' },
+    { id: 'pet', label: 'Pet', ico: 'paw' },
     { id: 'documentos', label: 'Documentos', ico: 'folder' }
   ] },
-  { label: 'Pessoas e lazer', tabs: [
+  { label: 'Pessoas e lazer', tone: 'pink', tabs: [
     { id: 'relacoes', label: 'Relações', ico: 'users' },
-    { id: 'pet', label: 'Pet', ico: 'paw' },
     { id: 'viagens', label: 'Viagens', ico: 'plane' },
     { id: 'biblioteca', label: 'Biblioteca', ico: 'book' },
     { id: 'noticias', label: 'Notícias', ico: 'globe' }
   ] },
-  { label: 'Crescer', tabs: [
-    { id: 'metas', label: 'Metas', ico: 'target' },
+  { label: 'Você', tone: 'amber', tabs: [
     { id: 'eu', label: 'Eu', ico: 'user' },
     { id: 'carreira', label: 'Carreira', ico: 'briefcase' },
     { id: 'conquistas', label: 'Conquistas', ico: 'trophy' },
@@ -89,43 +88,69 @@ export function renderVidaHeader(sub, { pencil = true, actions = '' } = {}) {
   `;
 }
 
-/* ---------- tela inicial: botões ---------- */
+/* ---------- tela inicial da Vida ---------- */
+const LIFE_RING = 2 * Math.PI * 42;
+
+/** Widget do topo: o que a Vida tem para hoje, por grupo, e as duas informações que mais importam. */
+function renderLifeWidget(status, items) {
+  const rows = [
+    ['Hábitos', '#a3e635', items.filter((i) => i.key.startsWith('habit_'))],
+    ...VIDA_GROUPS.filter((g) => g.label !== 'Planejar' && g.label !== 'Você').map((g) => {
+      const ids = new Set(g.tabs.map((t) => t.id));
+      return [g.label === 'Casa e dinheiro' ? 'Casa' : g.label === 'Pessoas e lazer' ? 'Pessoas' : g.label, { rose: '#fb7185', violet: '#a78bfa', pink: '#f472b6' }[g.tone],
+        items.filter((i) => (i.mod ? ids.has(i.mod) : i.area === 'casa' ? g.label === 'Casa e dinheiro' : g.label === 'Corpo' && ['med', 'maint'].includes(i.kind)))];
+    })
+  ];
+  const all = rows.flatMap((r) => r[2]);
+  const done = all.filter((i) => i.done).length;
+  const pct = all.length ? Math.round((done / all.length) * 100) : 0;
+  const info = (sub, ico, tone, title, text) => (isHidden(sub) ? '' : `
+    <button type="button" class="life-info" data-tone="${tone}" data-action="vida-sub" data-sub="${sub}"><span class="hub-tile-ico">${icon(ico, 14)}</span><span><span class="tiny muted">${title}</span><strong class="trunc-1">${esc(text)}</strong></span></button>`);
+  return `
+    <div class="life-hero">
+      <div class="life-top">
+        <button type="button" class="life-ring" data-action="day-left-open" aria-label="Vida de hoje: ${done} de ${all.length} feitos">
+          <svg viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="42"></circle>${pct ? `<circle class="fg" cx="52" cy="52" r="42" stroke-dasharray="${LIFE_RING.toFixed(1)}" stroke-dashoffset="${(LIFE_RING * (1 - pct / 100)).toFixed(1)}"></circle>` : ''}</svg>
+          <span><strong>${done}<small>/${all.length}</small></strong><span class="tiny muted">${all.length && done === all.length ? 'feito' : 'hoje'}</span></span>
+        </button>
+        <div class="life-bars">
+          ${rows.map(([label, color, list]) => { const n = list.filter((i) => i.done).length; return `
+            <div class="diet-macro-row"><div class="between"><span class="diet-macro-lbl"><i style="background:${color}"></i>${label}</span><span class="tiny mono">${list.length ? `<strong>${n}</strong><span class="muted">/${list.length}</span>` : '<span class="muted">livre</span>'}</span></div>
+            <div class="diet-macro-bar"><i style="width:${list.length ? Math.round((n / list.length) * 100) : 0}%;background:${color}"></i></div></div>`; }).join('')}
+        </div>
+      </div>
+      <div class="life-infos">
+        ${info('agenda', 'clock', 'emerald', 'Próximo', status.agenda?.text || 'Semana livre')}
+        ${info('dinheiro', 'wallet', 'violet', 'Dinheiro', String(status.dinheiro?.text || 'Definir limite').replace(' para hoje', ' hoje'))}
+      </div>
+    </div>`;
+}
+
 /** `status`: { [id]: { text, badge } }. Com o lápis, tocar num botão mostra ou esconde a seção. */
-export function renderVidaHub(status = {}) {
-  const today = todayISO();
+export function renderVidaHub(status = {}, items = [], fillCard = '') {
   const mantra = (state.vida.selfKnowledge || []).find((b) => b.kind === 'mantra');
-  const streak = calcCurrentStreak();
-  const events = (state.vida.events || []).filter((e) => e.status !== 'Feito').length;
-  const news = state.news?.todayBrief?.date === today ? (state.news.todayBrief.feedItems || []).length : 0;
-  const all = {
-    eventos: { text: events ? `${events} ${events === 1 ? 'plano' : 'planos'}` : 'Planejar algo' },
-    noticias: { text: news ? `${news} de hoje` : 'Atualizar' },
-    dados: { text: streak ? plural(streak, 'dia seguido', 'dias seguidos') : 'Seu histórico' },
-    ...status
-  };
   const editing = vidaEdit();
   const tile = (t) => {
-    const st = all[t.id] || {};
+    const st = status[t.id] || {};
     const hidden = isHidden(t.id);
     return `
-      <button type="button" class="hub-tile ${editing && hidden ? 'is-off' : ''}" ${editing ? `data-action="vida-hide" data-id="${t.id}" aria-pressed="${!hidden}"` : `data-action="vida-sub" data-sub="${t.id}"`}>
-        <span class="hub-tile-ico">${icon(t.ico, 15)}</span>
-        <span class="hub-tile-body">
-          <span class="hub-tile-title">${t.label}</span>
-          ${editing ? `<span class="hub-tile-sub">${hidden ? 'Escondido' : 'Visível'}</span>` : (st.text ? `<span class="hub-tile-sub">${esc(st.text)}</span>` : '')}
-        </span>
+      <button type="button" class="hub-tile ${editing && hidden ? 'is-off' : ''}" aria-label="${t.label}${st.text ? `: ${esc(st.text)}` : ''}" ${editing ? `data-action="vida-hide" data-id="${t.id}" aria-pressed="${!hidden}"` : `data-action="vida-sub" data-sub="${t.id}"`}>
+        <span class="hub-tile-ico">${icon(t.ico, 17)}</span>
+        <span class="hub-tile-title">${t.label}</span>
         ${st.badge && !editing ? `<span class="pending-badge">${st.badge}</span>` : ''}
       </button>`;
   };
   return `
-    <section class="panel">
+    <section class="panel panel-hero life-panel">
       ${renderVidaHeader('hoje')}
-      ${editing ? '<p class="small muted mb-3">Toque para esconder o que você não usa. Nada é apagado, e o que está escondido não conta no dia.</p>' : ''}
-      ${mantra && !editing ? `<div class="mantra-banner mb-3"><div class="mantra-text">“${esc(mantra.content || '')}”</div></div>` : ''}
+      ${editing
+        ? '<p class="small muted mb-2">Toque para esconder o que não usa. Nada é apagado.</p>'
+        : renderLifeWidget(status, items) + (mantra?.content ? `<p class="life-mantra">“${esc(mantra.content)}”</p>` : '')}
       ${VIDA_GROUPS.map((g) => {
         const tabs = g.tabs.filter((t) => editing || !isHidden(t.id));
-        return tabs.length ? `${g.label ? `<div class="label mt-3">${g.label}</div>` : ''}<div class="hub-grid vida-hub">${tabs.map(tile).join('')}</div>` : '';
+        return tabs.length ? `<div class="hub-grid is-dock vida-hub ${tabs.length === 3 ? 'cols-3' : ''}" data-tone="${g.tone}" role="group" aria-label="${g.label}">${tabs.map(tile).join('')}</div>` : '';
       }).join('')}
     </section>
+    ${editing ? '' : fillCard}
   `;
 }

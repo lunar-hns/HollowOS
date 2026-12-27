@@ -44,6 +44,7 @@ function quickIds() {
 export function homeQuickActions() {
   return [
     ...quickIds().map((id) => QUICK_ACTIONS.find((a) => a.id === id)),
+    { action: 'fill-open', label: 'Preencher aos poucos', ico: 'sparkles', tone: 'violet' },
     { action: 'quick-edit', label: 'Trocar atalhos', ico: 'edit', tone: 'accent' }
   ];
 }

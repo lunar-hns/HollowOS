@@ -23,7 +23,7 @@ test('sprint: concluir tudo fecha a rotina com um único certo por item', async 
   for (let i = 0; i < n; i++) await page.click(`${OV} [data-action="session-done-next"]`);
   assert.ok((await page.textContent(OV)).includes('Tudo feito'));
   await page.click(`${OV} [data-action="session-close"]`);
-  const pill = page.locator('.rt-pill-card').first();
+  const pill = page.locator('.rt-row.is-done').first().locator('.rt-row-main');
   assert.equal(await pill.locator('svg').count(), 1);
   assert.ok(!(await pill.textContent()).includes('✓'));
   assert.deepEqual(errors, []);

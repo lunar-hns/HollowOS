@@ -56,7 +56,7 @@ function getProjectCoverStyle(project, idx = 0) {
   return PROJECT_COVER_STYLES[idx % PROJECT_COVER_STYLES.length].id;
 }
 
-function renderProjectVisualCover(project, stats, idx = 0, { isPreview = false } = {}) {
+export function renderProjectVisualCover(project, stats, idx = 0, { isPreview = false } = {}) {
   const style = getProjectCoverStyle(project, idx);
   const preset = getProjectCoverPreset(project, idx);
   const imgUrl = safeImageUrl(project?.coverImage || '');
@@ -84,6 +84,46 @@ function renderProjectVisualCover(project, stats, idx = 0, { isPreview = false }
       </div>
     </div>
   `;
+}
+
+/** Escolha de capa em um formulário (cursos): formato, cor ou foto do aparelho, com prévia ao vivo. */
+export function coverPicker(item, idx = 0) {
+  const style = getProjectCoverStyle(item, idx);
+  const preset = getProjectCoverPreset(item, idx);
+  return `
+    <div class="cover-pick" id="cvp" data-style="${style}" data-bg="${preset.id}">
+      <div class="cover-pick-prev" id="cvp-prev">${renderProjectVisualCover({ ...item, name: item?.name || 'Seu curso', coverStyle: style, coverBg: preset.id }, { pct: 40 })}</div>
+      <div class="col flex-1" style="gap:8px;min-width:0">
+        <div class="cover-pick-row">${PROJECT_COVER_STYLES.map((st) => `<button type="button" class="notes-tag-pill ${style === st.id ? 'active' : ''}" data-cvp-style="${st.id}">${st.label}</button>`).join('')}</div>
+        <div class="nb-swatch-grid">${PROJECT_COVER_BG.map((c) => `<button type="button" class="nb-swatch-btn ${preset.id === c.id ? 'active' : ''}" style="background:${c.bg}" data-cvp-bg="${c.id}" aria-label="Cor ${c.id}"></button>`).join('')}</div>
+        <div class="row" style="gap:6px"><label class="btn btn-xs btn-ghost" style="cursor:pointer">${icon('image', 12)} Foto<input type="file" accept="image/*" class="hidden" id="cvp-file"></label><button type="button" class="btn btn-xs btn-ghost" id="cvp-nophoto">Sem foto</button></div>
+      </div>
+      <input type="hidden" id="cvp-img" value="${esc(safeImageUrl(item?.coverImage || ''))}">
+    </div>`;
+}
+/** Liga a escolha de capa; devolve a função que lê { coverStyle, coverBg, coverImage }. */
+export function bindCoverPicker() {
+  const box = document.getElementById('cvp');
+  const img = document.getElementById('cvp-img');
+  const read = () => ({ coverStyle: box.dataset.style, coverBg: box.dataset.bg, coverImage: img.value });
+  const paint = () => {
+    document.getElementById('cvp-prev').innerHTML = renderProjectVisualCover({ name: document.getElementById('fcrs-n')?.value || 'Seu curso', ...read() }, { pct: 40 });
+    box.querySelectorAll('[data-cvp-style]').forEach((b) => b.classList.toggle('active', b.dataset.cvpStyle === box.dataset.style));
+    box.querySelectorAll('[data-cvp-bg]').forEach((b) => b.classList.toggle('active', b.dataset.cvpBg === box.dataset.bg));
+  };
+  box.onclick = (e) => {
+    const style = e.target.closest('[data-cvp-style]');
+    const bg = e.target.closest('[data-cvp-bg]');
+    if (style) box.dataset.style = style.dataset.cvpStyle;
+    else if (bg) { box.dataset.bg = bg.dataset.cvpBg; img.value = ''; }
+    else if (e.target.closest('#cvp-nophoto')) img.value = '';
+    else return;
+    paint();
+  };
+  document.getElementById('cvp-file').onchange = (e) => compressImageFileToDataUrl(e.target.files?.[0], 640, 0.82)
+    .then((url) => { img.value = url; paint(); }).catch(() => toast('Não consegui abrir essa foto.', 'amber'));
+  document.getElementById('fcrs-n')?.addEventListener('input', paint);
+  return read;
 }
 
 /* -------------------- CÁLCULOS DE PROJETO -------------------- */
@@ -193,15 +233,15 @@ function renderProjectsTodaySubTab() {
         </div>
 
         <div class="prj-radar-kpis">
-          <button type="button" class="prj-kpi-tile" data-action="projects-sub" data-sub="ativos">
+          <button type="button" class="prj-kpi-tile" data-tone="sky" data-action="projects-sub" data-sub="ativos">
             <span class="prj-kpi-num primary">${activeProjects.length}</span>
             <span class="prj-kpi-lbl">Ativos</span>
           </button>
-          <button type="button" class="prj-kpi-tile" data-action="projects-sub" data-sub="inbox">
+          <button type="button" class="prj-kpi-tile" data-tone="amber" data-action="projects-sub" data-sub="inbox">
             <span class="prj-kpi-num">${openInboxCount}</span>
-            <span class="prj-kpi-lbl">Inbox</span>
+            <span class="prj-kpi-lbl">Caixa</span>
           </button>
-          <button type="button" class="prj-kpi-tile" data-action="projects-sub" data-sub="ideias">
+          <button type="button" class="prj-kpi-tile" data-tone="violet" data-action="projects-sub" data-sub="ideias">
             <span class="prj-kpi-num">${ideasCount}</span>
             <span class="prj-kpi-lbl">Ideias</span>
           </button>
@@ -211,7 +251,7 @@ function renderProjectsTodaySubTab() {
       ${projectSummaries.length ? `
         <div class="prj-bars-list">
           ${projectSummaries.slice(0, 4).map(({ project, stats }) => `
-            <button type="button" class="prj-bar-item" data-action="prj-open" data-id="${esc(project.id)}">
+            <button type="button" class="prj-bar-item" style="--tone:${getProjectCoverPreset(project, allProjects.indexOf(project)).accent}" data-action="prj-open" data-id="${esc(project.id)}">
               <div class="between" style="gap:8px;width:100%">
                 <span class="small bold trunc-1">${esc(project.name)}</span>
                 <span class="tiny mono ${stats.pct >= 100 ? 'primary bold' : 'muted'}">${stats.pct}%</span>
@@ -225,27 +265,13 @@ function renderProjectsTodaySubTab() {
       `}
     </section>
 
-    <div class="hub-grid">
-      <button type="button" class="hub-tile" data-action="projects-sub" data-sub="ativos">
-        <span class="hub-tile-ico">${icon('folder', 15)}</span>
-        <span class="hub-tile-body">
-          <span class="hub-tile-title">Projetos</span>
-        </span>
-      </button>
-      <button type="button" class="hub-tile" data-action="projects-sub" data-sub="inbox">
-        <span class="hub-tile-ico">${icon('check', 15)}</span>
-        <span class="hub-tile-body">
-          <span class="hub-tile-title">Inbox</span>
-        </span>
-        ${openInboxCount > 0 ? `<span class="pending-badge">${openInboxCount}</span>` : ''}
-      </button>
-      <button type="button" class="hub-tile hub-tile-wide" data-action="projects-sub" data-sub="ideias">
-        <span class="hub-tile-ico">${icon('sparkles', 15)}</span>
-        <span class="hub-tile-body">
-          <span class="hub-tile-title">Ideias</span>
-        </span>
-        <span class="dim" style="flex-shrink:0">${icon('chevronRight', 14)}</span>
-      </button>
+    <div class="hub-grid is-dock mt-2">
+      ${[['projects-sub', 'ativos', 'folder', 'Projetos', 'sky', 0], ['projects-sub', 'inbox', 'check', 'Caixa', 'amber', openInboxCount], ['projects-sub', 'ideias', 'sparkles', 'Ideias', 'violet', 0], ['prj-config-new', '', 'plus', 'Novo', 'emerald', 0]].map(([act, sub, ico, label, tone, n]) => `
+        <button type="button" class="hub-tile" data-tone="${tone}" data-action="${act}" ${sub ? `data-sub="${sub}"` : ''}>
+          <span class="hub-tile-ico">${icon(ico, 16)}</span>
+          <span class="hub-tile-title">${label}</span>
+          ${n ? `<span class="pending-badge">${n}</span>` : ''}
+        </button>`).join('')}
     </div>
   `;
 }

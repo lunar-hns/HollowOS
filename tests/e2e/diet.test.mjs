@@ -28,10 +28,10 @@ test('instalação nova: Hoje mostra o plano padrão com calorias coerentes', as
   assert.ok(rows >= 4);
   const text = await page.textContent('.diet-meal-list');
   assert.ok(!text.includes('Escolher prato'), 'o plano padrão aparece');
-  const planned = await page.textContent('.diet-hero-stage');
-  const kcal = Number(planned.match(/Planejado hoje: (\d+)/)?.[1] || 0);
+  const planned = await page.textContent('.page-diet-panel');
+  const kcal = Number(planned.match(/Planejado: (\d+)/)?.[1] || 0);
   assert.ok(kcal > 800 && kcal < 3500, `planejado ${kcal}`);
-  for (const sub of ['cardapio', 'plan', 'prep', 'conteudos']) {
+  for (const sub of ['cardapio', 'plan', 'prep']) {
     await page.click(`.hub-tile[data-action="diet-sub"][data-sub="${sub}"]`);
     await page.click('[data-action="diet-sub"][data-sub="today"]');
   }

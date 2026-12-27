@@ -46,6 +46,7 @@ test('autocuidado: rotina, cuidado do dia na tela inicial, radar sem repetir e d
   await page.click('[data-action="autocuidado-idea"][data-n="Barba"]');
   await page.click('#vg-save');
   await openHome(page);
+  await page.click('[data-action="home-area"][data-id="corpo"]');
   const row = page.locator('.swipe-surface[data-action="day-toggle"][data-mod="autocuidado"]').first();
   await row.click();
   assert.equal((await mod(page)).cares[0].history.length, 1);

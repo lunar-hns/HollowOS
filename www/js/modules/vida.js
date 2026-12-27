@@ -8,6 +8,8 @@ import { PLACE_KINDS, searchPlaces } from '../services/places.js';
 import { countdownLabel, daysBetween, eventDate, nextYearly } from '../services/lifeModel.js';
 import { parseReminderTime } from '../services/notifications.js';
 import { renderNoticiasSection } from './noticias.js';
+import { dayItems } from '../services/dayPlan.js';
+import { renderFillCard } from './preencher.js';
 import { getModule, getModules, modulesStatus } from '../services/registry.js';
 import { BEMESTAR_ACTIONS, bemEstarStatus, renderBemEstar } from './bemestar.js';
 import { GESTAO_ACTIONS, GESTAO_RENDERERS, gestaoStatus } from './vidaGestao.js';
@@ -79,7 +81,7 @@ async function populateWeatherBox(elId, cityQuery, isoDate) {
 }
 
 function renderVidaTodaySubTab() {
-  return renderVidaHub({ ...gestaoStatus(), bemestar: bemEstarStatus(), ...modulesStatus() });
+  return renderVidaHub({ ...gestaoStatus(), bemestar: bemEstarStatus(), ...modulesStatus() }, dayItems(todayISO()), renderFillCard({ always: true }));
 }
 
 /* -------------------- EVENTOS -------------------- */

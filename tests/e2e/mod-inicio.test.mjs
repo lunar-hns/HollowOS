@@ -25,7 +25,7 @@ const settings = (page, tab) => page.evaluate(async (t) => {
 }, tab);
 const fits = (page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#modal-body *')].every((e) => !e.getClientRects().length || e.closest('.sub-tabs, .seg-scroll') || e.getBoundingClientRect().right <= innerWidth + 1));
 
-test('cartão Tarefas: 6 por urgência, "Ver mais" abre ali mesmo, item com tab leva à aba', async () => {
+test('painel do dia: 4 por urgência, "Ver mais" abre ali mesmo, item com tab leva à aba', async () => {
   const { ctx, page, errors } = await open();
   await seed(page, (state, R) => {
     state.healthGroups = []; state.radar = []; state.standaloneTasks = [];
@@ -40,15 +40,16 @@ test('cartão Tarefas: 6 por urgência, "Ver mais" abre ali mesmo, item com tab 
       toggle: (id) => { window.__done[id] = !window.__done[id]; }
     }]);
   });
+  await page.click('[data-action="home-area"][data-id="casa"]');
   const rows = page.locator('#hoje-tasks-card .swipe-row');
-  assert.equal(await rows.count(), 6);
+  assert.equal(await rows.count(), 4);
   const texts = await rows.allTextContents();
   assert.ok(texts.slice(0, 2).some((t) => t.includes('Conta com nome')) && texts.slice(0, 2).some((t) => t.includes('Revisar')), texts.join('|'));
   await page.click('[data-action="tasks-more"]');
   assert.ok(await rows.count() >= 11);
   assert.equal(await page.textContent('[data-action="tasks-more"]'), 'Ver menos');
   await page.click('[data-action="tasks-more"]');
-  assert.equal(await rows.count(), 6);
+  assert.equal(await rows.count(), 4);
 
   await rows.filter({ hasText: 'Tarefa 0' }).locator('.swipe-surface').click();
   await page.waitForFunction(() => window.__done.t0 === true);
@@ -123,11 +124,11 @@ test('atalhos do +: escolher até 4, e cada um abre algo', async () => {
     document.getElementById('app-main').appendChild(b); b.click(); b.remove();
   }, item);
   const items = () => page.evaluate(async () => (await import('./js/modules/rotinaModais.js')).homeQuickActions());
-  assert.deepEqual((await items()).map((i) => i.action), ['standalone-task-add', 'sleep-log-open', 'water-quick-inc', 'diary-add', 'quick-edit'], 'padrão igual ao de hoje');
+  assert.deepEqual((await items()).map((i) => i.action), ['standalone-task-add', 'sleep-log-open', 'water-quick-inc', 'diary-add', 'fill-open', 'quick-edit'], 'padrão');
   await tap({ action: 'quick-edit' });
   assert.ok(await fits(page));
   await page.click('[data-quick="gastei"]');
-  assert.equal((await items()).length, 5, 'cheio: não entra o quinto');
+  assert.equal((await items()).length, 6, 'cheio: não entra o quinto');
   for (const id of ['tarefa', 'sono', 'agua', 'nota']) await page.click(`[data-quick="${id}"]`);
   const modalOpen = () => page.locator('#modal-backdrop').evaluate((el) => !el.classList.contains('hidden'));
   for (const ids of [['gastei', 'recebi', 'humor', 'foco'], ['mercado', 'evento', 'peso', 'tarefa']]) {

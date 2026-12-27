@@ -593,8 +593,8 @@ function renderWorkoutHub() {
   const editMode = !!state.ui.workoutEditMode;
 
   return `
-    <section class="panel panel-hero page-mind-calm page-workout-calm">
-      <div class="between mb-3">
+    <section class="panel panel-hero page-mind-calm page-workout-calm fit-panel">
+      <div class="between mb-2">
         <div class="sec-title">Treino</div>
         <div class="row" style="gap:6px">
           ${editMode ? `<button type="button" class="btn btn-xs btn-primary" data-action="workout-group-add">+ Grupo</button>` : renderWeekGoal()}
@@ -611,7 +611,7 @@ function renderWorkoutHub() {
 
       ${!editMode ? `
         <div
-          class="workout-calm-today mb-3"
+          class="workout-calm-today mb-2"
           style="--orb-glow:${todayPal.glow};--orb-ring:${todayPal.ring};--orb-bg:${todayPal.bg}"
         >
           <div class="workout-calm-today-left">
@@ -627,7 +627,7 @@ function renderWorkoutHub() {
       ` : ''}
 
       <!-- Grade 2×2 estilo Calm: Todos os Grupos de Treinos (incluindo Alongamento) -->
-      <div class="workout-group-grid" role="region" aria-label="Grupos de treinos">
+      <div class="workout-group-grid ${groups.length > 4 ? 'cols-3' : ''}" role="region" aria-label="Grupos de treinos">
         ${groups.map(grp => {
           const isTodayGroup = !sched.isOff && sched.loc === grp.id;
           const countLbl = plural(grp.splitsCount, 'treino', 'treinos');
@@ -661,35 +661,13 @@ function renderWorkoutHub() {
         }).join('')}
       </div>
 
-      <div class="hub-grid mt-3">
-        <button type="button" class="hub-tile" data-action="workout-open-exercises">
-          <span class="hub-tile-ico">${icon('dumbbell', 15)}</span>
-          <span class="hub-tile-body">
-            <span class="hub-tile-title">Exercícios</span>
-          </span>
-          <span class="dim">${icon('chevronRight', 14)}</span>
-        </button>
-        <button type="button" class="hub-tile" data-action="workout-open-contents">
-          <span class="hub-tile-ico">${icon('link', 15)}</span>
-          <span class="hub-tile-body">
-            <span class="hub-tile-title">Conteúdos</span>
-          </span>
-          <span class="dim">${icon('chevronRight', 14)}</span>
-        </button>
-        <button type="button" class="hub-tile" data-action="workout-open-schedule">
-          <span class="hub-tile-ico">${icon('calendar', 15)}</span>
-          <span class="hub-tile-body">
-            <span class="hub-tile-title">Semana</span>
-          </span>
-          <span class="dim">${icon('chevronRight', 14)}</span>
-        </button>
-        <button type="button" class="hub-tile" data-action="workout-plans">
-          <span class="hub-tile-ico">${icon('layers', 15)}</span>
-          <span class="hub-tile-body">
-            <span class="hub-tile-title">Modelos</span>
-          </span>
-          <span class="dim">${icon('chevronRight', 14)}</span>
-        </button>
+      <div class="hub-grid is-dock mt-2">
+        ${[['workout-open-exercises', 'dumbbell', 'Exercícios', 'emerald'], ['workout-open-schedule', 'calendar', 'Semana', 'sky'],
+          ['workout-plans', 'layers', 'Modelos', 'violet'], ['workout-open-contents', 'link', 'Links', 'slate']].map(([act, ico, label, tone]) => `
+          <button type="button" class="hub-tile" data-tone="${tone}" data-action="${act}">
+            <span class="hub-tile-ico">${icon(ico, 16)}</span>
+            <span class="hub-tile-title">${label}</span>
+          </button>`).join('')}
       </div>
       ${renderEvolution()}
     </section>
@@ -1144,6 +1122,12 @@ export function hydrateTreinoView(mainEl, render) {
     clearTouch();
   }, { passive: true });
   list.addEventListener('touchcancel', clearTouch, { passive: true });
+}
+
+/** Troca o plano pelo modelo e devolve o desfazer (null se o modelo não existe). */
+export function useWorkoutPlan(id) {
+  const tpl = PLAN_TEMPLATES.find((t) => t.id === id);
+  return tpl ? applyPlan(state.workout, tpl, EXERCISE_POOL.map(resolvePoolItem), uid) : null;
 }
 
 export function renderTreino() {
@@ -1688,8 +1672,8 @@ const CLICK_ACTIONS = {
   },
   'workout-plan-apply': (el, render) => {
     const tpl = PLAN_TEMPLATES.find(t => t.id === el.dataset.id);
-    if (!tpl) return;
-    const undo = applyPlan(state.workout, tpl, EXERCISE_POOL.map(resolvePoolItem), uid);
+    const undo = useWorkoutPlan(el.dataset.id);
+    if (!undo) return;
     haptic('success');
     playSfx('complete');
     saveState();

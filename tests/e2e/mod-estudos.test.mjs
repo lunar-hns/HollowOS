@@ -53,6 +53,7 @@ test('prova: criar, dividir revisão, marcar na tela inicial, apagar e desfazer'
 
   await go('01');
   assert.equal((await item('estudos_rev')).done, false);
+  await page.click('[data-action="home-area"][data-id="foco"]');
   const row = page.locator('.swipe-surface[data-action="day-toggle"][data-mod="estudos"]').first();
   await row.click();
   assert.equal((await item('estudos_rev')).done, true);

@@ -16,6 +16,7 @@ import {
 } from '../utils.js';
 import { openModal, closeModal, confirmModal } from '../ui.js';
 import { icon } from '../icons.js';
+import { bindCoverPicker, coverPicker, renderProjectVisualCover } from './projetos.js';
 import { safeBeep } from '../services/timer.js';
 import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
@@ -423,7 +424,7 @@ function renderStudyTodaySection() {
     </section>
 
     <div class="hub-grid">
-      <button type="button" class="hub-tile hub-tile-wide" data-action="estudos-now">
+      <button type="button" class="hub-tile hub-tile-wide" data-tone="violet" data-action="estudos-now">
         <span class="hub-tile-ico">${icon('compass', 15)}</span>
         <span class="hub-tile-body">
           <span class="hub-tile-title">Como estudar agora?</span>
@@ -431,31 +432,14 @@ function renderStudyTodaySection() {
         </span>
         <span class="dim">${icon('chevronRight', 14)}</span>
       </button>
-      <button type="button" class="hub-tile" data-action="studies-sub" data-sub="cursos">
-        <span class="hub-tile-ico">${icon('book', 15)}</span>
-        <span class="hub-tile-body">
-          <span class="hub-tile-title">Cursos</span>
-        </span>
-      </button>
-      <button type="button" class="hub-tile" data-action="studies-sub" data-sub="hobbies">
-        <span class="hub-tile-ico">${icon('sparkles', 15)}</span>
-        <span class="hub-tile-body">
-          <span class="hub-tile-title">Hobbies</span>
-        </span>
-      </button>
-      <button type="button" class="hub-tile" data-action="studies-sub" data-sub="extras">
-        <span class="hub-tile-ico">${icon('check', 15)}</span>
-        <span class="hub-tile-body">
-          <span class="hub-tile-title">Revisões</span>
-        </span>
-        ${openExtrasCount > 0 ? `<span class="pending-badge">${openExtrasCount}</span>` : ''}
-      </button>
-      <button type="button" class="hub-tile" data-action="study-open-session">
-        <span class="hub-tile-ico">${icon('play', 15)}</span>
-        <span class="hub-tile-body">
-          <span class="hub-tile-title">Sessão</span>
-        </span>
-      </button>
+    </div>
+    <div class="hub-grid is-dock mt-2">
+      ${[['studies-sub', 'cursos', 'book', 'Cursos', 'sky', 0], ['studies-sub', 'extras', 'check', 'Revisões', 'amber', openExtrasCount], ['studies-sub', 'hobbies', 'music', 'Hobbies', 'pink', 0], ['study-open-session', '', 'play', 'Sessão', 'emerald', 0]].map(([act, sub, ico, label, tone, n]) => `
+        <button type="button" class="hub-tile" data-tone="${tone}" data-action="${act}" ${sub ? `data-sub="${sub}"` : ''}>
+          <span class="hub-tile-ico">${icon(ico, 16)}</span>
+          <span class="hub-tile-title">${label}</span>
+          ${n ? `<span class="pending-badge">${n}</span>` : ''}
+        </button>`).join('')}
     </div>
 
     ${renderStudyBlocks()}
@@ -639,36 +623,19 @@ function renderCoursesList() {
           <button type="button" class="btn btn-icon" data-action="studies-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
           <div class="sec-title">Cursos</div>
         </div>
-        <button type="button" class="btn btn-xs btn-primary" data-action="course-add">+ Curso</button>
       </div>
 
-      <div class="list-stack">
-        ${state.courses.map(course => {
-          const stats = getCourseStats(course);
-          return renderSwipeRow({
-            id: course.id,
-            cls: stats.completed ? 'is-done' : '',
-            surfaceAttrs: `data-action="course-open" data-id="${esc(course.id)}" role="button" tabindex="0"`,
-            titleHtml: `${esc(course.name)}${stats.completed ? ' <span class="primary">★</span>' : ''}`,
-            metaHtml: `<span>${esc(course.category || 'Curso')}</span><span class="meta-sep">·</span><span>${stats.completedLessons}/${stats.totalLessons} aulas</span><span class="meta-sep">·</span><span>${stats.masteredSubjects}/${stats.totalSubjects} matérias</span>`,
-            trailingHtml: `<span class="mono bold primary">${stats.pct}%</span><span class="dim">${icon('chevronRight', 14)}</span>`,
-            rightSwipe: {
-              label: 'Focar',
-              ico: 'play',
-              tone: 'accent',
-              action: 'study-open-session',
-              attrs: { cid: course.id }
-            },
-            leftActions: [
-              { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'course-edit', attrs: { id: course.id } },
-              { label: 'Apagar', ico: 'trash', tone: 'danger', action: 'course-del', attrs: { id: course.id } }
-            ]
-          });
-        }).join('') || `
-          <div class="empty-state-box">
-            <div class="empty-state-title">Nenhum curso</div>
-          </div>
-        `}
+      <div class="prj-shelf-grid">
+        ${state.courses.map((course, idx) => `
+          <div class="prj-card-wrap">
+            <button type="button" class="prj-card-hit" data-action="course-open" data-id="${esc(course.id)}" aria-label="Abrir curso ${esc(course.name)}">
+              ${renderProjectVisualCover(course, getCourseStats(course), idx)}
+            </button>
+          </div>`).join('')}
+        <button type="button" class="prj-add-card" data-action="course-add" aria-label="Criar novo curso">
+          <span class="nb-add-plus">${icon('plus', 24)}</span>
+          <span class="tiny mono muted">Novo</span>
+        </button>
       </div>
       ${renderWishes()}
     </section>
@@ -760,6 +727,7 @@ function openCourseModal(course, render) {
         <label class="label">Nome do Curso ou Trilha</label>
         <input class="input" id="fcrs-n" value="${esc(course ? course.name : '')}" placeholder="Ex: Curso Preparatório, Desenvolvimento Web, Japonês">
       </div>
+      ${coverPicker(course, state.courses.length)}
       <div class="grid-2">
         <div class="field">
           <label class="label">Categoria</label>
@@ -771,7 +739,7 @@ function openCourseModal(course, render) {
         </div>
       </div>
       <div class="field">
-        <label class="label">📁 Link da pasta de materiais no Google Drive</label>
+        <label class="label">Link da pasta de materiais no Google Drive</label>
         <input class="input" id="fcrs-d" value="${esc(course ? course.driveUrl : '')}" placeholder="https://drive.google.com/drive/folders/...">
       </div>
       <div class="field">
@@ -789,6 +757,7 @@ function openCourseModal(course, render) {
     `
   );
 
+  const look = bindCoverPicker();
   document.getElementById('fcrs-save').onclick = () => {
     const name = document.getElementById('fcrs-n').value.trim();
     if (!name) return toast('Informe o nome do curso.', 'amber');
@@ -799,7 +768,8 @@ function openCourseModal(course, render) {
       schedule: document.getElementById('fcrs-s').value.trim(),
       driveUrl: document.getElementById('fcrs-d').value.trim(),
       platformUrl: document.getElementById('fcrs-p').value.trim(),
-      notes: document.getElementById('fcrs-no').value.trim()
+      notes: document.getElementById('fcrs-no').value.trim(),
+      ...look()
     };
 
     if (course) {
@@ -836,7 +806,7 @@ function openSubjectModal(course, subject, render) {
         </div>
       </div>
       <div class="field">
-        <label class="label">📁 Link Drive / PDF desta matéria (opcional)</label>
+        <label class="label">Link Drive / PDF desta matéria (opcional)</label>
         <input class="input" id="fsub-d" value="${esc(subject ? subject.driveUrl : '')}" placeholder="https://drive.google.com/...">
       </div>
       <div class="field mb-0">
@@ -905,7 +875,7 @@ function openHobbyModal(hobby, render) {
       </div>
       <div class="grid-2">
         <div class="field mb-0">
-          <label class="label">📁 Pasta no Drive (opcional)</label>
+          <label class="label">Pasta no Drive (opcional)</label>
           <input class="input" id="fhb-d" value="${esc(hobby ? hobby.driveUrl : '')}" placeholder="https://drive.google.com/...">
         </div>
         <div class="field mb-0">

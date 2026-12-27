@@ -99,6 +99,7 @@ test('Hoje com cliques reais: água, remédio e seções atualizam sem recriar a
   const water0 = await page.evaluate(async () => (await import('./js/state.js')).state.tracker.waterBlocks || 0);
   await page.click('[data-action="water-quick-inc"]');
   await page.click('[data-action="water-quick-inc"]');
+  await page.click('[data-action="home-area"][data-id="corpo"]');
   const med = page.locator('.swipe-surface[data-action="med-toggle"]').first();
   const medId = await med.getAttribute('data-id');
   await med.click();

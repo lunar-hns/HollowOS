@@ -75,8 +75,8 @@ export function renderMente() {
   const editMode = !!state.ui.mindEditMode;
 
   return `
-    <section class="panel panel-hero page-mind-calm">
-      <div class="between mb-3">
+    <section class="panel panel-hero page-mind-calm fit-panel">
+      <div class="between mb-2">
         <div class="sec-title">Mente</div>
         <div class="row" style="gap:6px">
           ${editMode ? `<button type="button" class="btn btn-xs btn-primary" data-action="mind-breath-add">+ Respiração</button>` : ''}
@@ -91,8 +91,8 @@ export function renderMente() {
         </div>
       </div>
 
-      <!-- Carrossel estilo Calm: Esferas translúcidas (1ª = Meditação Livre) -->
-      <div class="calm-carousel" role="region" aria-label="Práticas de respiração e meditação">
+      <!-- Todas as práticas à vista (1ª = Meditação Livre) -->
+      <div class="calm-grid ${patterns.length + 1 > 6 ? 'cols-3' : ''}" role="region" aria-label="Práticas de respiração e meditação">
         <!-- Esfera 1: Meditação Livre -->
         <div class="calm-slide">
           <button

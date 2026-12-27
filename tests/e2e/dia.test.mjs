@@ -13,6 +13,7 @@ test('hábitos na tela inicial, lista do que falta e hábito novo', async () => 
   const { page, errors } = await openApp(ctx, server.url);
   const items = () => page.evaluate(async () => (await import('./js/services/dayPlan.js')).dayItems().filter((i) => !i.done).length);
   const before0 = await items();
+  await page.click('[data-action="home-area"][data-id="habitos"]');
   await page.locator('#hoje-habits-card .habit-chip').first().click();
   assert.equal(await items(), before0 - 1);
 

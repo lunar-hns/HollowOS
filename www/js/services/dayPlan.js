@@ -90,12 +90,14 @@ export function dayItems(today = todayISO()) {
     // Sem curso cadastrado não há estudo marcado para hoje.
     if (i.kind === 'study' && !i.done && !(state.courses || []).length) return;
     const [ico, group, nav, attrs] = DYNAMIC[i.kind];
-    out.push({ key: i.itemKey, ico, group, title: i.title, sub: i.meta, done: !!i.done, nav, attrs: attrs(i) });
+    // Cuidado de casa ou de bicho mora na área Casa.
+    const care = i.kind === 'maint' ? (state.radar || []).find((r) => r.id === i.refId)?.category : '';
+    out.push({ key: i.itemKey, area: care === 'Casa' || care === 'Pets' ? 'casa' : '', kind: i.kind, refId: i.refId, ico, group, title: i.title, sub: i.meta, done: !!i.done, nav, attrs: attrs(i) });
   });
   const water = Math.min(WATER_GOAL, Number(state.tracker.waterBlocks) || 0);
   out.push({ key: 'water', ico: 'droplet', group: 'Água e sono', title: 'Beber água', sub: `${String(water * 0.5).replace('.', ',')} de 3 L`, done: water >= WATER_GOAL, part: water / WATER_GOAL, attrs: act('water-quick-inc') });
   out.push({ key: 'sleep', ico: 'moon', group: 'Água e sono', title: 'Anotar o sono', done: Number(state.tracker.sleepHours) > 0, nav: true, attrs: act('sleep-log-open') });
   if (!isHidden('bemestar')) habitsOn(today).forEach((h) => out.push({ key: `habit_${h.id}`, ico: h.ico, group: 'Hábitos', title: h.label, done: h.done, attrs: act('habit-toggle', { id: h.id }) }));
-  moduleItems(today).forEach((i) => out.push({ key: `${i.mod}_${i.id}`, ico: i.ico, group: i.label, title: i.title, sub: i.sub, time: i.time, late: i.late, done: !!i.done, part: i.part, nav: !!i.open, attrs: moduleItemAttrs(i) }));
+  moduleItems(today).forEach((i) => out.push({ key: `${i.mod}_${i.id}`, mod: i.mod, ico: i.ico, group: i.label, title: i.title, sub: i.sub, time: i.time, late: i.late, done: !!i.done, part: i.part, nav: !!i.open, attrs: moduleItemAttrs(i) }));
   return out;
 }

@@ -55,15 +55,11 @@ test('cada cuidado aparece numa seção só, muda de seção e nunca some', asyn
   await open(page, 'saude');
   assert.ok((await text(page)).includes('Cuidado Pets'));
 
-  // Bolha da tela inicial: um lugar só abre a seção; vários abrem o que falta hoje.
-  await run(page, (s) => { s.ui.hiddenMods = []; s.radar = s.radar.filter((r) => r.id === 'r_Beleza'); });
+  // Tela inicial: cuidado de casa cai na área Casa; o de beleza, em Corpo.
+  await run(page, (s) => { s.ui.hiddenMods = []; s.radar = ['Beleza', 'Casa'].map((c) => ({ id: `z${c}`, name: `Z ${c}`, category: c, intervalDays: 1, history: [] })); });
   await open(page, '');
-  await page.tap('.care-bubble.tone-amber', { force: true });
-  assert.equal(await run(page, (s) => s.subTabs.vida), 'autocuidado');
-  await run(page, (s) => { s.radar.push({ id: 'z', name: 'Z', category: 'Casa', intervalDays: 1, history: [] }); });
-  await open(page, '');
-  await page.tap('.care-bubble.tone-amber', { force: true });
-  await page.waitForSelector('body.modal-open');
+  await page.tap('[data-action="home-area"][data-id="casa"]');
+  assert.ok((await page.textContent('.area-body')).includes('Z Casa') && !(await page.textContent('.area-body')).includes('Z Beleza'));
   assert.deepEqual(errors, []);
   await ctx.close();
 });

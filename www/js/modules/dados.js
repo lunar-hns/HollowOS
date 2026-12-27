@@ -328,8 +328,7 @@ export function renderBodyStreakWidget(kind = 'workout') {
           const isToday = idx === 6;
           return `
             <div class="body-streak-day" title="${fmtShortDate(d)}">
-              <span class="body-streak-dot ${on ? 'on' : ''} ${isToday ? 'today' : ''}">${on ? '✓' : ''}</span>
-              <span class="body-streak-lbl">${getWeekdayShort(d).slice(0, 1)}</span>
+              <span class="body-streak-dot ${on ? 'on' : ''} ${isToday ? 'today' : ''}">${getWeekdayShort(d).slice(0, 1)}</span>
             </div>
           `;
         }).join('')}

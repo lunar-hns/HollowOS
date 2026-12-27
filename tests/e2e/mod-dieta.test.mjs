@@ -21,13 +21,16 @@ test('fora do plano: anota, edita, apaga com desfazer e continua depois de reabr
   const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
   const { page, errors } = await openApp(ctx, server.url);
   await openDiet(page, 'today');
-  await page.click('#diet-off summary');
+  const all = () => page.click('[data-action="diet-off-all"]');
+  await all();
   await page.click('[data-action="diet-off-add"]');
   await page.fill('#do-t', 'Pastel na feira'); await page.click('#vg-save');
-  assert.ok((await page.textContent('#diet-off')).includes('1 hoje'));
+  assert.equal(await page.textContent('[data-action="diet-off-all"] .pending-badge'), '1');
+  await all();
   await page.click('[data-action="diet-off-edit"]');
   await page.fill('#do-t', 'Pastel e caldo de cana '.repeat(6)); await page.click('#vg-save');
   await fits(page);
+  await all();
   await page.click('[data-action="diet-off-edit"]'); await page.click('#vg-del');
   assert.equal(await st(page, (s) => s.diet.offPlan.length), 0);
   await page.click('.toast-undo-btn');
