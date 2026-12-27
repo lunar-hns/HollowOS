@@ -102,3 +102,117 @@ test('rotina pronta em um toque com desfazer; curso com capa', async () => {
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('preencher: "99.90" não vira 9990, dia 40 vira 31, plano e frase trocados têm desfazer', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 740 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  const one = async (id) => { await page.click('.fill-card-main'); await page.click(`[data-action="fill-one"][data-id="${id}"]`); };
+  const save = () => page.click('[data-action="fill-save"]');
+  await one('contas'); await page.click('.fill-chip:has-text("Luz")');
+  await page.fill('[aria-label="Valor de Luz"]', '99.90'); await page.fill('[aria-label="Dia de Luz"]', '40'); await save();
+  assert.deepEqual(await st(page, (s) => { const b = s.subs.at(-1); return [b.name, b.price, b.day]; }), ['Luz', 99.9, 31]);
+  await one('dinheiro'); await page.fill('#fl-a', 'R$ 1.200,50'); await save();
+  assert.equal(await st(page, (s) => s.vida.money.budget), 1200.5);
+  await one('rotinas'); await save();
+  assert.ok(await page.locator('.fill-step').isVisible(), 'sem escolha não conta como respondida');
+  await page.click('[data-action="fill-later"]');
+  const week = () => st(page, (s) => JSON.stringify(s.workout.weekSchedule));
+  const phrase = () => st(page, (s) => s.vida.selfKnowledge.find((x) => x.kind === 'mantra').content);
+  const [w, f] = [await week(), await phrase()];
+  await one('treino'); await page.click('.fill-chip >> nth=1'); await save();
+  assert.notEqual(await week(), w);
+  await page.locator('.toast-undo-btn').last().click();
+  assert.equal(await week(), w);
+  await one('frase'); await page.fill('#fl-a', 'Minha'); await save();
+  assert.equal(await phrase(), 'Minha');
+  await page.locator('.toast-undo-btn').last().click();
+  assert.equal(await phrase(), f);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('tela inicial: contagem na hora, área estável, feitos de projeto, outros dias, muita coisa e nada', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 740 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  const seed = (fn) => page.evaluate(async (code) => {
+    const { state } = await import('./js/state.js');
+    const { todayISO, todayDayPT } = await import('./js/utils.js');
+    new Function('s', 'today', 'day', `(${code})(s, today, day)`)(state, todayISO(), todayDayPT());
+    (await import(document.querySelector('script[type=module]').getAttribute('src'))).render();
+  }, fn.toString());
+  const area = () => page.getAttribute('.area-body', 'data-area');
+  const count = (id) => page.textContent(`.area-tile[data-id="${id}"] .area-count`);
+  const pick = (id) => page.click(`[data-action="home-area"][data-id="${id}"]`);
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  const long = 'Nome muito comprido '.repeat(8);
+
+  await seed((s, today, day) => {
+    const task = (id, extra) => ({ id, title: id, done: false, syncType: '', preTasks: [], subTasks: [], ...extra });
+    const other = day === 'Seg' ? 'Ter' : 'Seg';
+    s.routines = [
+      { id: 'r0', name: 'Vazia hoje', reminderTime: '00:01', completedDate: null, tasks: [task('x', { days: [other] })] },
+      { id: 'r1', name: 'Nome muito comprido '.repeat(8), reminderTime: '23:59', completedDate: null, tasks: [task('a', { essential: true }), task('b'), task('c')] }
+    ];
+    s.standaloneTasks = [
+      ...Array.from({ length: 40 }, (_, i) => ({ id: `t${i}`, title: `Tarefa ${i} ${'comprida '.repeat(12)}`, recurrence: 'once', done: false })),
+      { id: 'fut', title: 'Outro dia', recurrence: 'weekdays', days: [other], done: false }, { id: 'old', title: 'Passou', recurrence: 'today', onlyDate: '2020-01-02', done: false }
+    ];
+    s.projects = [{ id: 'p', name: 'P', status: 'Ativo', tracked: true, milestones: [{ id: 'm', title: 'E', tasks: [{ id: 'k1', text: 'Passo um', done: false }, { id: 'k2', text: 'Passo dois', done: false }] }] }];
+    Object.assign(s.ui, { activeRoutineId: 'r1', hojeRoutineExpanded: true, homeArea: 'lazer', homeAreaDate: '2020-01-01' });
+  });
+  assert.equal(await area(), 'rotinas', 'a escolha de ontem não vale hoje');
+  assert.ok((await page.locator('.rt-row').first().textContent()).includes(long.trim().slice(0, 30)), 'sem passos hoje vai para o fim');
+  await page.click('.swipe-surface[data-tid="a"]');
+  assert.match(await page.textContent('.rt-row.is-open .rt-row-name'), /1\/3/, 'contagem da linha acompanha o passo');
+  await page.click('[data-action="toggle-low-battery"]');
+  assert.match(await page.textContent('.rt-row.is-open'), /feita/);
+  await page.click('[data-action="toggle-low-battery"]');
+  assert.ok(await fits());
+
+  await pick('tarefas');
+  assert.equal(await count('tarefas'), '0/40');
+  assert.ok(await page.locator('#hoje-tasks-card [data-action="tasks-more"]').textContent().then((t) => t.includes('36')));
+  await page.click('#hoje-tasks-card [data-action="tasks-more"]');
+  await page.locator('[data-action="standalone-task-toggle"][data-id="t0"].swipe-surface').click();
+  assert.equal(await count('tarefas'), '1/40');
+  await page.click('[data-action="tasks-toggle-completed"]');
+  await page.locator('[data-action="standalone-task-toggle"][data-id="t0"].swipe-surface').click();
+  assert.equal(await count('tarefas'), '0/40');
+  await page.click('#hoje-other-tasks summary');
+  assert.equal(await page.locator('#hoje-other-tasks .diet-pick-row').count(), 2);
+  await page.click('#hoje-other-tasks [data-id="fut"]');
+  assert.equal(await page.inputValue('#fst-title'), 'Outro dia');
+  await page.click('[data-action="close-modal"] >> nth=0');
+  assert.ok(await fits());
+
+  await pick('foco');
+  await page.locator('[data-action="ptask-toggle"][data-tid="k1"].swipe-surface').click();
+  await page.locator('.swipe-surface[data-tid="k2"]').waitFor();
+  await page.locator('.is-done [data-tid="k1"].swipe-surface, .is-done.swipe-surface[data-tid="k1"]').first().click();
+  assert.equal(await st(page, (s) => s.projects[0].milestones[0].tasks[0].done), false, 'reabre pelo olhinho');
+
+  // Área automática: marcar o mais urgente não troca de área enquanto sobra algo nela.
+  await seed((s) => { s.routines = []; s.standaloneTasks = [{ id: 'q', title: 'q', recurrence: 'once' }]; s.ui.homeAreaDate = ''; s.healthGroups = [{ id: 'g', name: 'G', items: [{ id: 'm1', name: 'Um', timeHint: '00:00', taken: false }, { id: 'm2', name: 'Dois', timeHint: '', taken: false }] }]; });
+  assert.equal(await area(), 'corpo');
+  await page.locator('#hoje-tasks-card .swipe-surface[data-action="med-toggle"][data-id="m1"]').click();
+  assert.equal(await area(), 'corpo');
+
+  await seed((s) => { s.ui.hiddenMods = ['bemestar']; });
+  await pick('habitos');
+  assert.equal(await page.locator('.area-body .habit-chip').count(), 0, 'seção escondida não mostra hábitos');
+
+  await seed((s) => {
+    ['routines', 'standaloneTasks', 'healthGroups', 'radar', 'hobbies', 'projects', 'courses', 'subs', 'extraStudies'].forEach((k) => { s[k] = []; });
+    Object.assign(s, { mods: {} }); s.vida.habits = []; s.diet.meals = [];
+  });
+  for (const id of ['rotinas', 'habitos', 'tarefas', 'corpo', 'comida', 'foco', 'casa', 'lazer']) {
+    await pick(id); assert.equal(await area(), id); assert.ok(await fits(), id);
+  }
+  const sum = await page.evaluate(async () => {
+    const items = (await import('./js/services/dayPlan.js')).dayItems();
+    return [items.length, Object.values((await import('./js/services/areas.js')).areaStats(items)).reduce((n, x) => n + x.total, 0)];
+  });
+  assert.equal(sum[0], sum[1]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

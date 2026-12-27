@@ -11,7 +11,7 @@ import {
   toastUndo,
   dispatchAction
 } from '../utils.js';
-import { confirmModal, closeModal, openActionSheet, openModal } from '../ui.js';
+import { confirmModal, closeModal, openModal } from '../ui.js';
 import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
 import { applyTaskSync, syncLabel } from '../services/sync.js';
@@ -20,10 +20,9 @@ import { renderSwipeRow } from '../services/swipe.js';
 import {
   getWorkoutModalityLabel,
   isTaskActiveToday,
-  getTodayDynamicItems,
-  getRoutedItemsForRoutine
+  getTodayDynamicItems
 } from '../services/sessionBuilders.js';
-import { calcCurrentStreak, renderWeeklyTracker, renderStatisticsView, renderDadosSection } from './dados.js';
+import { calcCurrentStreak } from './dados.js';
 import { renderScale } from './bemestar.js';
 import { LEVELS, suggestNow, wellnessDay } from '../services/wellness.js';
 import { isStandaloneTaskActiveToday, isStandaloneTaskDoneToday } from '../services/standaloneTasks.js';
@@ -160,12 +159,13 @@ function getEligibleDynamicTasks(dayKey, today) {
 
 const renderProjectActionRow = (pa) => renderSwipeRow({
   id: pa.task.id,
+  cls: pa.task.done ? 'is-done' : '',
   surfaceAttrs: `data-action="ptask-toggle" data-pid="${esc(pa.pid)}" data-mid="${esc(pa.mid)}" data-tid="${esc(pa.task.id)}" role="button" tabindex="0"`,
-  leadingHtml: `<span class="chk" aria-hidden="true"></span>`,
+  leadingHtml: `<span class="chk ${pa.task.done ? 'on' : ''}" aria-hidden="true">${pa.task.done ? '✓' : ''}</span>`,
   titleHtml: esc(pa.task.text),
   metaHtml: `<span class="primary">Projeto</span><span class="meta-sep">·</span><span>${esc(pa.projectName)}</span>`,
   rightSwipe: {
-    label: 'Feito',
+    label: pa.task.done ? 'Reabrir' : 'Feito',
     ico: 'check',
     tone: 'accent',
     action: 'ptask-toggle',
@@ -507,59 +507,6 @@ function renderTaskCard(routineId, task, taskIdx = 0, totalTasks = 1) {
   `;
 }
 
-function renderRoutedDynamicCard(it, editMode = false) {
-  const isSessionBtn = it.kind === 'workout' || it.kind === 'study';
-  const actionName = it.kind === 'med'
-    ? 'med-toggle'
-    : it.kind === 'maint'
-      ? 'radar-toggle'
-      : it.kind === 'meal'
-        ? 'meal-toggle'
-        : it.kind === 'hobby'
-          ? 'hobby-log-min'
-          : it.action;
-
-  const attrsObj = it.kind === 'med'
-    ? { gid: it.gid, id: it.refId }
-    : it.kind === 'maint' || it.kind === 'meal'
-      ? { id: it.refId }
-      : it.kind === 'hobby'
-        ? { id: it.refId, min: '15' }
-        : {};
-
-  const attrStr = Object.entries(attrsObj)
-    .map(([k, v]) => `data-${k}="${esc(String(v))}"`)
-    .join(' ');
-
-  return renderSwipeRow({
-    id: it.itemKey,
-    cls: it.done ? 'is-done' : '',
-    surfaceAttrs: `data-action="${esc(actionName)}" ${attrStr} role="button" tabindex="0"`,
-    leadingHtml: isSessionBtn
-      ? `<span class="chk ${it.done ? 'on' : ''}" aria-hidden="true">${it.done ? '✓' : icon('play', 11)}</span>`
-      : `<span class="chk ${it.done ? 'on' : ''}" aria-hidden="true">${it.done ? '✓' : ''}</span>`,
-    titleHtml: esc(it.title),
-    metaHtml: `<span class="primary">${esc(it.tag)}</span>${it.meta ? `<span class="meta-sep">·</span><span>${esc(it.meta)}</span>` : ''}`,
-    trailingHtml: editMode
-      ? `<button type="button" class="btn btn-xs btn-ghost" data-action="route-item-open" data-key="${esc(it.itemKey)}" data-label="${esc(it.tag + ': ' + it.title)}">Mover ⇄</button>`
-      : '',
-    rightSwipe: {
-      label: isSessionBtn ? 'Iniciar' : (it.done ? 'Desfazer' : 'Feito'),
-      ico: isSessionBtn ? 'play' : 'check',
-      tone: 'accent',
-      action: actionName,
-      attrs: attrsObj
-    },
-    leftActions: [{
-      label: 'Mover',
-      ico: 'layers',
-      tone: 'neutral',
-      action: 'route-item-open',
-      attrs: { key: it.itemKey, label: `${it.tag}: ${it.title}` }
-    }]
-  });
-}
-
 function resolveShiftRoutine(today) {
   const list = state.routines || [];
   if (!list.length) return null;
@@ -604,12 +551,15 @@ function getRoutineShiftIcon(routineOrName = '') {
 const ROWS_SHOWN = 4;
 let rowsExpanded = false;
 
-/** Área aberta: a escolhida, ou a primeira com algo pendente (rotina, depois a mais urgente). */
+let autoArea = '';
+/** Área aberta: a escolhida, ou a primeira com algo pendente (rotina, depois a mais urgente). A automática só troca quando acaba. */
 function openArea(items, stats) {
   if (areaById(state.ui.homeArea) && state.ui.homeAreaDate === todayISO()) return areaById(state.ui.homeArea);
-  if (stats.rotinas.left) return areaById('rotinas');
-  const first = byUrgency(items.filter((i) => !i.done))[0];
-  return areaById(first ? areaOf(first) : 'tarefas');
+  if (!stats[autoArea]?.left) {
+    const first = byUrgency(items.filter((i) => !i.done))[0];
+    autoArea = stats.rotinas.left ? 'rotinas' : first ? areaOf(first) : 'tarefas';
+  }
+  return areaById(autoArea);
 }
 
 const RING = 2 * Math.PI * 19;
@@ -682,12 +632,32 @@ function areaInvites(area) {
   return [];
 }
 
+/** Ações de projeto com sino concluídas hoje: ficam no olhinho para reabrir. */
+const projectDoneToday = (today) => (state.projects || []).filter((p) => p.status === 'Ativo' && p.tracked)
+  .flatMap((p) => (p.milestones || []).flatMap((ms) => (ms.tasks || []).filter((t) => t.done && t.completedDate === today)
+    .map((task) => renderProjectActionRow({ pid: p.id, mid: ms.id, projectName: p.name, task }))));
+
+/** Tarefas que não são de hoje (outro dia da semana, ou "só hoje" que passou): para achar, editar e apagar. */
+function renderOtherTasks(today) {
+  const list = (state.standaloneTasks || []).filter((t) => !t.done && !isStandaloneTaskActiveToday(t, todayDayPT(), today));
+  return list.length ? `
+    <details class="vida-details" id="hoje-other-tasks">
+      <summary><span class="small muted">Outros dias</span><span class="tiny mono muted">${list.length}</span></summary>
+      <div class="list-stack">${list.map((t) => `
+        <button type="button" class="diet-pick-row" data-action="standalone-task-edit" data-id="${esc(t.id)}">
+          <span class="flex-1" style="min-width:0"><strong class="small trunc-1">${esc(t.title)}</strong><span class="tiny muted">${esc(t.recurrence === 'today' ? `Era para ${t.onlyDate.split('-').reverse().slice(0, 2).join('/')}` : standaloneRecurrenceLabel(t))}</span></span>
+          <span class="dim">${icon('edit', 15)}</span>
+        </button>`).join('')}</div>
+    </details>` : '';
+}
+
 function renderDayPanel(today, items) {
   const stats = areaStats(items);
   const area = openArea(items, stats);
   const mine = items.filter((i) => areaOf(i) === area.id);
   const showDone = !!state.ui.showCompletedTasksToday;
-  const nDone = mine.filter((i) => i.done).length;
+  const projectsDone = area.id === 'foco' ? projectDoneToday(today) : [];
+  const nDone = mine.filter((i) => i.done).length + projectsDone.length;
 
   const dynamic = getEligibleDynamicTasks(todayDayPT(), today);
   const modules = moduleItems(today);
@@ -702,9 +672,10 @@ function renderDayPanel(today, items) {
   let more = '';
   if (area.id === 'rotinas') {
     const order = byUrgency(state.routines.map((rt) => ({ rt, time: rt.completedDate === today ? '' : rt.reminderTime }))).map((x) => x.rt);
-    body = [...order.filter((r) => r.completedDate !== today), ...order.filter((r) => r.completedDate === today)].map((rt) => renderRoutineRow(rt, today)).join('');
+    const rank = (r) => (r.completedDate === today ? 2 : r.tasks.some((t) => isTaskActiveToday(t, todayDayPT(), today)) ? 0 : 1);
+    body = [0, 1, 2].flatMap((n) => order.filter((r) => rank(r) === n)).map((rt) => renderRoutineRow(rt, today)).join('');
   } else if (area.id === 'habitos') {
-    const list = habitsOn(today);
+    const list = isHidden('bemestar') ? [] : habitsOn(today);
     body = list.length ? `<div class="habit-chips is-grid" id="hoje-habits-card">${list.map((h) => `
       <button type="button" class="habit-chip ${h.done ? 'on' : ''}" data-action="habit-toggle" data-id="${esc(h.id)}" aria-pressed="${h.done}">
         <span class="habit-chip-ico">${icon(h.done ? 'check' : h.ico, 18)}</span><span>${esc(h.label)}</span>
@@ -712,12 +683,12 @@ function renderDayPanel(today, items) {
   } else {
     const pending = [...byUrgency(mine.filter((i) => !i.done)).map(rowOf), ...areaInvites(area)];
     const fold = pending.length > ROWS_SHOWN + 1;
-    body = (fold && !rowsExpanded ? pending.slice(0, ROWS_SHOWN) : pending).join('') + (showDone ? mine.filter((i) => i.done).map(rowOf).join('') : '');
+    body = (fold && !rowsExpanded ? pending.slice(0, ROWS_SHOWN) : pending).join('') + (showDone ? [...mine.filter((i) => i.done).map(rowOf), ...projectsDone].join('') : '');
     if (fold) more = `<button type="button" class="btn btn-ghost" data-action="tasks-more" aria-expanded="${rowsExpanded}">${rowsExpanded ? 'Ver menos' : `Ver mais ${pending.length - ROWS_SHOWN}`}</button>`;
   }
   const add = {
     rotinas: `<button type="button" class="btn btn-xs lite-glow-btn ${state.ui.lowBattery ? 'active' : ''}" data-action="toggle-low-battery" aria-pressed="${!!state.ui.lowBattery}">Lite</button><button type="button" class="btn btn-xs" data-action="routine-models">+ Rotina</button>`,
-    habitos: '<button type="button" class="btn btn-xs" data-action="habit-edit">+ Hábito</button>',
+    habitos: isHidden('bemestar') ? '' : '<button type="button" class="btn btn-xs" data-action="habit-edit">+ Hábito</button>',
     tarefas: '<button type="button" class="btn btn-xs" data-action="standalone-task-add">+ Tarefa</button>'
   }[area.id] || '';
   const eye = nDone && !['rotinas', 'habitos'].includes(area.id)
@@ -729,6 +700,7 @@ function renderDayPanel(today, items) {
       <div class="area-body" data-tone="${area.tone}" data-area="${area.id}">
         <div class="between" style="gap:8px"><strong class="area-title">${area.label}</strong><div class="row" style="gap:6px">${eye}${add}</div></div>
         ${body ? `<div class="list-stack">${body}</div>${more}` : `<p class="small muted area-empty">${mine.length ? 'Tudo feito por hoje.' : 'Nada para hoje.'}</p>`}
+        ${area.id === 'tarefas' ? renderOtherTasks(today) : ''}
         ${links.length ? `<div class="area-links">${links.map((l) => `<button type="button" class="area-link" ${l.attrs}>${icon(l.ico, 13)}${l.label}</button>`).join('')}</div>` : ''}
       </div>
     </section>`;
@@ -743,112 +715,6 @@ function openRoutineModels() {
         <span class="dim">${icon('plus', 15)}</span>
       </button>`).join('')}</div>`,
   '<button type="button" class="btn w-full" data-action="routine-add">Criar do zero</button>', { noAutoFocus: true });
-}
-
-function renderRoutinesSection(today) {
-  const dayKey = todayDayPT();
-  const activeRoutine = resolveShiftRoutine(today);
-  const isDone = activeRoutine && activeRoutine.completedDate === today;
-
-  const activeTodayTasks = activeRoutine
-    ? activeRoutine.tasks.filter(t => isTaskActiveToday(t, dayKey, today))
-    : [];
-  const visibleTasks = state.ui.lowBattery
-    ? activeTodayTasks.filter(task => task.essential)
-    : activeTodayTasks;
-  const routedItems = activeRoutine ? getRoutedItemsForRoutine(activeRoutine.id, dayKey, today) : [];
-
-  const totalShown = visibleTasks.length + routedItems.length;
-  const doneShown = visibleTasks.filter(t => t.done).length + routedItems.filter(r => r.done).length;
-  const pct = totalShown ? Math.round((doneShown / totalShown) * 100) : 0;
-
-  const statusText = [
-    activeRoutine?.reminderTime || '',
-    isDone ? 'Concluído' : (totalShown ? `${pct}% · ${plural(totalShown - doneShown, 'restante', 'restantes')}` : 'Vazio')
-  ].filter(Boolean).join(' · ');
-
-  return `
-    <section class="panel panel-hero page-hoje-deck" id="routines-panel">
-      <div class="between mb-2">
-        <div class="row" style="gap:8px;min-width:0">
-          <div class="sec-title">Rotinas</div>
-          <span class="badge badge-cyan" id="routine-hdr-badge">${dayKey} · ${doneShown}/${totalShown}</span>
-        </div>
-        <div class="row" style="gap:4px">
-          <button
-            type="button"
-            class="btn btn-xs ${state.ui.lowBattery ? 'btn-amber' : 'btn-ghost'}"
-            data-action="toggle-low-battery"
-            aria-pressed="${state.ui.lowBattery}"
-            title="Mostra apenas as tarefas essenciais"
-          >Lite${state.ui.lowBattery ? ' ON' : ''}</button>
-          <button type="button" class="btn btn-xs btn-cyan" data-action="routine-add">+ Rotina</button>
-        </div>
-      </div>
-
-      <!-- Seletor de Rotinas -->
-      <div class="routine-card-strip mb-3" role="tablist" aria-label="Períodos de rotina">
-        ${state.routines.map(routine => {
-          const rTasks = routine.tasks.filter(t => isTaskActiveToday(t, dayKey, today));
-          const rRouted = getRoutedItemsForRoutine(routine.id, dayKey, today);
-          const rTotal = rTasks.length + rRouted.length;
-          const rDoneCount = rTasks.filter(t => t.done).length + rRouted.filter(x => x.done).length;
-          const rPct = rTotal ? Math.round((rDoneCount / rTotal) * 100) : (routine.completedDate === today ? 100 : 0);
-          const isAct = activeRoutine && routine.id === activeRoutine.id;
-          const rDone = routine.completedDate === today || (rTotal > 0 && rDoneCount === rTotal);
-          const shiftIco = getRoutineShiftIcon(routine.name);
-
-          return `
-            <button
-              type="button"
-              role="tab"
-              aria-selected="${isAct}"
-              class="routine-card-tab ${isAct ? 'active' : ''} ${rDone ? 'completed' : ''}"
-              data-action="routine-select"
-              data-id="${esc(routine.id)}"
-            >
-              <div class="routine-card-top">
-                <span class="routine-card-ico">${icon(shiftIco, 13)}</span>
-                <span class="routine-card-count">${rDone ? 'Feita' : `${rDoneCount}/${rTotal}`}</span>
-              </div>
-              <div class="routine-card-name">${esc(routine.name)}</div>
-              <div class="routine-card-bar"><i style="width:${rPct}%"></i></div>
-            </button>
-          `;
-        }).join('')}
-      </div>
-
-      ${activeRoutine ? `
-        <div class="routine-compact-bar mb-3">
-          <div style="min-width:0;flex:1">
-            <strong class="routine-banner-title">${esc(activeRoutine.name)}</strong>
-            <div class="routine-banner-status ${isDone ? 'primary' : ''}" id="routine-banner-status">${esc(statusText)}</div>
-          </div>
-          <div class="row" style="gap:5px;flex-shrink:0">
-            <button type="button" class="btn btn-xs btn-cyan" data-action="task-add" data-rid="${esc(activeRoutine.id)}">+ Passo</button>
-            <button type="button" class="btn btn-xs btn-ghost" data-action="session-start-routine" data-id="${esc(activeRoutine.id)}" title="Executar em modo guiado">${icon('play', 11)} Guiar</button>
-            <button type="button" class="btn btn-icon" data-action="routine-menu" data-id="${esc(activeRoutine.id)}" aria-label="Mais opções do turno" title="Opções do turno">${icon('moreVert', 16)}</button>
-          </div>
-        </div>
-
-        <div class="list-stack routine-timeline">
-          ${visibleTasks.map((task, idx) => renderTaskCard(activeRoutine.id, task, idx, visibleTasks.length)).join('')}
-          ${routedItems.map(it => renderRoutedDynamicCard(it, false)).join('')}
-          ${!totalShown ? `
-            <div class="empty-state-box" style="padding:16px 12px">
-              <div class="small muted">Nenhuma etapa neste turno hoje.</div>
-              <button type="button" class="btn btn-xs btn-cyan mt-2" data-action="task-add" data-rid="${esc(activeRoutine.id)}">+ Passo</button>
-            </div>
-          ` : ''}
-        </div>
-      ` : `
-        <div class="col" style="gap:8px;align-items:flex-start">
-          <p class="small muted">Crie sua primeira rotina para começar.</p>
-          <button type="button" class="btn btn-sm btn-primary" data-action="routine-add">+ Nova Rotina</button>
-        </div>
-      `}
-    </section>
-  `;
 }
 
 /* -------------------- TELA INTERNA DA ROTINA: CONFIGURAÇÃO UNIFICADA POR DIA DA SEMANA -------------------- */
@@ -1137,14 +1003,8 @@ function renderRoutineDetailScreen(routine) {
   `;
 }
 
-export function renderTrackerAndRoutines(view = 'hoje') {
+export function renderTrackerAndRoutines() {
   const today = todayISO();
-  if (view === 'stats') {
-    return renderDadosSection();
-  }
-  if (view === 'habitos') {
-    return renderWeeklyTracker() + renderStatisticsView();
-  }
   if (state.ui.routineItemEditor) {
     return renderRoutineItemEditorScreen();
   }
@@ -1152,9 +1012,6 @@ export function renderTrackerAndRoutines(view = 'hoje') {
     const rt = state.routines.find(r => r.id === state.ui.openRoutineDetailId);
     if (rt) return renderRoutineDetailScreen(rt);
     state.ui.openRoutineDetailId = '';
-  }
-  if (view === 'rotinas') {
-    return renderRoutinesSection(today);
   }
   const items = dayItems(today);
   return renderTodayStrip(today, items) + renderNowCard(today) + renderDayPanel(today, items) + renderFillCard();
@@ -1195,20 +1052,6 @@ const CLICK_ACTIONS = {
     haptic('light');
     playSfx(on ? 'check' : 'uncheck');
     saveState();
-    render();
-  },
-  'compact-routine-toggle': (_, render) => {
-    state.ui.hojeRoutineExpanded = !state.ui.hojeRoutineExpanded;
-    haptic('light');
-    playSfx('click');
-    saveState({ notify: false });
-    render();
-  },
-  'compact-habits-toggle': (_, render) => {
-    state.ui.hojeHabitsExpanded = !state.ui.hojeHabitsExpanded;
-    haptic('light');
-    playSfx('click');
-    saveState({ notify: false });
     render();
   },
   'now-other': (_, render) => { nowSkip++; playSfx('click'); render(); },
@@ -1412,13 +1255,6 @@ const CLICK_ACTIONS = {
     render();
     toast('Item salvo na rotina!', 'emerald');
   },
-  'set-water': (el, render) => {
-    const idx = Number(el.dataset.idx);
-    state.tracker.waterBlocks = state.tracker.waterBlocks === idx ? idx - 1 : idx;
-    playSfx('water');
-    saveState();
-    render();
-  },
   'water-step': (el, render) => {
     state.tracker.waterBlocks = Math.max(0, Math.min(6, state.tracker.waterBlocks + Number(el.dataset.delta)));
     playSfx('water');
@@ -1457,34 +1293,16 @@ const CLICK_ACTIONS = {
     persistRawState();
     render();
   },
-  'toggle-low-battery': (_, render) => {
+  'toggle-low-battery': (el, render) => {
     state.ui.lowBattery = !state.ui.lowBattery;
+    // Ligar o Lite pode fechar a rotina: o botão continua debaixo do dedo.
+    if (el.closest('.area-body')) Object.assign(state.ui, { homeArea: 'rotinas', homeAreaDate: todayISO() });
     playSfx('click');
     saveState();
     render();
   },
-  'routine-menu': (el, render) => {
-    const rt = findRoutine(el.dataset.id);
-    if (!rt) return;
-    const isDone = rt.completedDate === todayISO();
-    openActionSheet({
-      title: rt.name,
-      actions: [
-        { label: isDone ? 'Iniciar rotina' : 'Marcar concluída', iconHtml: icon(isDone ? 'play' : 'check', 15), tone: 'accent', action: isDone ? 'session-start-routine' : 'routine-toggle-complete', attrs: { id: rt.id } },
-        { label: 'Configurar rotina', iconHtml: icon('sliders', 15), onClick: () => { state.ui.openRoutineDetailId = rt.id; render(); } },
-        { label: 'Adicionar item', iconHtml: icon('plus', 15), onClick: () => { routineItemDraft = null; state.ui.routineItemEditor = { rid: rt.id, tid: '' }; render(); } },
-        { label: 'Nova rotina', iconHtml: icon('plus', 15), onClick: () => openRoutineModal(null, render) }
-      ]
-    });
-  },
-  'routine-toggle-edit': (_, render) => {
-    state.ui.routineEditMode = !state.ui.routineEditMode;
-    playSfx('click');
-    render();
-  },
   'routine-open-detail': (el, render) => {
     state.ui.openRoutineDetailId = el.dataset.id || '';
-    if (!state.ui.routineDetailDay) state.ui.routineDetailDay = todayDayPT();
     haptic('light');
     playSfx('click');
     render();
@@ -1494,36 +1312,6 @@ const CLICK_ACTIONS = {
     playSfx('click');
     render();
   },
-  'routine-detail-day': (el, render) => {
-    state.ui.routineDetailDay = el.dataset.day || 'Todos';
-    playSfx('click');
-    render();
-  },
-  'task-toggle-day': (el, render) => {
-    const task = findRoutine(el.dataset.rid)?.tasks.find(item => item.id === el.dataset.tid);
-    const day = el.dataset.day;
-    if (!task || !day || !DAYS_PT.includes(day)) return;
-    task.onlyDate = '';
-    if (!Array.isArray(task.days) || task.days.length === 0) {
-      // Estava em "todos os dias" -> desativa apenas este dia
-      task.days = DAYS_PT.filter(d => d !== day);
-    } else if (task.days.includes(day)) {
-      task.days = task.days.filter(d => d !== day);
-      // Se desmarcou todos os 7 dias, mantém array vazio só se quiser desativar? Melhor manter pelo menos vazio = nenhum? Não: vazio = todos os dias; então se restou 0, reativa ou avisa!
-      if (!task.days.length) {
-        task.days = DAYS_PT.filter(d => d !== day);
-        toast('Uma tarefa precisa ter pelo menos 1 dia ativo (ou exclua-a).', 'amber');
-        return;
-      }
-    } else {
-      task.days = [...task.days, day];
-      if (task.days.length >= DAYS_PT.length) task.days = [];
-    }
-    haptic('light');
-    playSfx('click');
-    saveState();
-    render();
-  },
   'routine-select': (el, render) => {
     state.ui.activeRoutineId = el.dataset.id;
     state.ui.routineManualPickDate = todayISO();
@@ -1531,25 +1319,6 @@ const CLICK_ACTIONS = {
     playSfx('click');
     saveState();
     render();
-  },
-  'routine-toggle-complete': (el, render) => {
-    const routine = findRoutine(el.dataset.id);
-    if (!routine) return;
-
-    const today = todayISO();
-    const markDone = routine.completedDate !== today;
-    routine.completedDate = markDone ? today : null;
-    routine.tasks.forEach(task => {
-      if (isTaskActiveToday(task)) {
-        task.done = markDone;
-        applyTaskSync(task, markDone);
-      }
-    });
-
-    playSfx(markDone ? 'complete' : 'uncheck');
-    saveState();
-    render();
-    toast(markDone ? 'Rotina concluída!' : 'Rotina desmarcada.', markDone ? 'emerald' : 'amber');
   },
   'routine-add': (_, render) => openRoutineModal(null, render),
   'routine-edit': (el, render) => openRoutineModal(findRoutine(el.dataset.id), render),
@@ -1578,10 +1347,8 @@ const CLICK_ACTIONS = {
     const dayKey = todayDayPT();
     const activeTasks = routine.tasks.filter(t => isTaskActiveToday(t, dayKey, today));
     const visTasks = state.ui.lowBattery ? activeTasks.filter(t => t.essential) : activeTasks;
-    const routed = getRoutedItemsForRoutine(routine.id, dayKey, today);
-    const total = visTasks.length + routed.length;
-    const done = visTasks.filter(t => t.done).length + routed.filter(r => r.done).length;
-    const pct = total ? Math.round((done / total) * 100) : 0;
+    const total = visTasks.length;
+    const done = visTasks.filter(t => t.done).length;
 
     const wasRoutineDone = routine.completedDate === today;
     const nowRoutineDone = total > 0 && done >= total;
@@ -1596,43 +1363,7 @@ const CLICK_ACTIONS = {
     } else {
       saveState();
     }
-
-    // Atualiza apenas o elemento e contadores locais (sem re-renderizar a tela inteira via innerHTML)
-    const row = el.closest('.swipe-row') || el.closest('.task-item');
-    const chk = el.classList.contains('chk') ? el : row?.querySelector('.chk');
-    if (chk) {
-      chk.classList.toggle('on', task.done);
-      chk.textContent = task.done ? '✓' : '';
-    }
-    if (row) {
-      row.classList.toggle('done', task.done);
-      row.classList.toggle('is-done', task.done);
-    }
-
-    if (task.syncType || el.closest('#hoje-routine-card') || nowRoutineDone !== wasRoutineDone) {
-      render();
-      return;
-    }
-
-    const hdrBadge = document.getElementById('routine-hdr-badge');
-    if (hdrBadge) hdrBadge.textContent = `${dayKey} · ${done}/${total}`;
-
-    const bannerStatus = document.getElementById('routine-banner-status');
-    if (bannerStatus) {
-      const isDone = routine.completedDate === today;
-      bannerStatus.textContent = [
-        routine.reminderTime || '',
-        isDone ? 'Concluído' : `${pct}% · ${plural(total - done, 'restante', 'restantes')}`
-      ].filter(Boolean).join(' · ');
-    }
-
-    const cardTab = document.querySelector(`.routine-card-tab[data-id="${CSS.escape(routine.id)}"]`);
-    if (cardTab) {
-      const cnt = cardTab.querySelector('.routine-card-count');
-      if (cnt) cnt.textContent = (total > 0 && done === total) ? 'Feita' : `${done}/${total}`;
-      const bar = cardTab.querySelector('.routine-card-bar > i');
-      if (bar) bar.style.width = `${pct}%`;
-    }
+    render(); // linha, anel da área e % do dia mudam juntos
   },
   'task-expand': (el, render) => {
     state.ui.expandedTasks[el.dataset.tid] = !state.ui.expandedTasks[el.dataset.tid];

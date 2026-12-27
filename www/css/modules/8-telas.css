@@ -60,16 +60,14 @@
 .calm-grid .calm-orb-cta { display: none; }
 
 /* ===== figura do prato ===== */
-.dish-thumb { position: relative; flex-shrink: 0; display: inline-block; width: var(--dt); height: var(--dt); border-radius: 50%; overflow: hidden;
-  background: radial-gradient(circle, #fbfaf7 0 52%, #e9e6df 54% 66%, #f7f5f0 68%); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); }
-.dish-thumb img { position: absolute; object-fit: contain; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.28)); }
-.dish-thumb.n1 img { inset: 15%; width: 70%; height: 70%; }
-.dish-thumb.n2 img { width: 52%; height: 52%; top: 26%; left: 8%; }
-.dish-thumb.n2 img:nth-child(2) { left: 41%; }
-.dish-thumb.n3 img { width: 47%; height: 47%; top: 11%; left: 27%; }
-.dish-thumb.n3 img:nth-child(2) { top: 44%; left: 9%; }
-.dish-thumb.n3 img:nth-child(3) { top: 44%; left: 45%; }
-.dish-thumb.is-photo img { inset: 0; width: 100%; height: 100%; object-fit: cover; filter: none; }
+.dish-thumb { flex-shrink: 0; display: inline-block; width: var(--dt); height: var(--dt); border-radius: 50%; }
+.dish-thumb svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.dp-rim { fill: color-mix(in srgb, var(--surface-3) 94%, var(--text)); stroke: var(--border-default); }
+.dp-well { fill: var(--surface-3); stroke: var(--border-default); stroke-width: 0.7; }
+.dp-glass { fill: rgba(255, 255, 255, 0.08); stroke: color-mix(in srgb, var(--text) 45%, transparent); stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round; }
+.dp-hint { fill: none; stroke: color-mix(in srgb, var(--text) 38%, transparent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.dish-thumb.is-photo { overflow: hidden; }
+.dish-thumb.is-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .dish-thumb.is-empty { display: inline-grid; place-items: center; background: none; box-shadow: none; border: 1.5px dashed color-mix(in srgb, var(--meal-color, var(--accent)) 55%, transparent); color: var(--meal-color, var(--accent)); }
 
 .diet-meal-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

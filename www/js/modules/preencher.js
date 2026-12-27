@@ -16,6 +16,8 @@ import { ROUTINE_MODELS, buildRoutine, modelMinutes } from '../services/models/r
 import { CHORE_MODELS, modelChores } from '../services/models/casa.js';
 import { CARE_MODELS, SPECIES } from '../services/models/pet.js';
 import { TURN_MODELS } from '../services/models/autocuidado.js';
+import { defaultUnit } from '../services/models/biblioteca.js';
+import { parseMoney } from '../services/models/dinheiro.js';
 import { PLAN_TEMPLATES } from '../services/models/evolucao.js';
 import { AUTOFILL_STYLES, autofillWeek } from './dietaPlanner.js';
 import { byId, val } from './formKit.js';
@@ -33,7 +35,6 @@ let at = 0;
 const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 const text = (id, placeholder, attrs = '') => `<input class="input" id="${id}" placeholder="${placeholder}" ${attrs}>`;
 const when = (id, label) => `<label class="fill-date"><span class="tiny muted">${label}</span><input class="input" type="date" id="${id}"></label>`;
-const numOf = (v) => Math.max(0, Number(String(v || '').replace(/\./g, '').replace(',', '.')) || 0);
 
 const HABIT_IDEAS = [...BASE_HABITS, { label: 'Ler 5 minutos', ico: 'book' }, { label: 'Alongar', ico: 'activity' }, { label: 'Arrumar a cama', ico: 'home' }, { label: 'Caminhar', ico: 'trees' }, { label: 'Escrever 3 linhas', ico: 'notebook' }, { label: 'Dormir no horário', ico: 'moon' }];
 const BILLS = [['Aluguel', 5, 'Moradia'], ['Luz', 10, 'Moradia'], ['Água', 10, 'Moradia'], ['Internet', 15, 'Moradia'], ['Celular', 15, 'Serviços'], ['Cartão', 10, 'Cartão'], ['Streaming', 20, 'Entretenimento'], ['Academia', 5, 'Saúde']];
@@ -82,7 +83,7 @@ const STEPS = [
       return null;
     } },
   { id: 'rotinas', tone: 'amber', ico: 'sun', q: 'Quer uma rotina pronta?', hint: 'Você muda os passos depois.', picks: () => ROUTINE_MODELS.filter((m) => !state.routines.some((r) => same(r.name, m.name))).map((m) => [m.name, `${m.name} · ${modelMinutes(m)} min`, m.ico]),
-    save: (p) => { pushAll(state.routines, ROUTINE_MODELS.filter((m) => p.has(m.name)).map((m) => buildRoutine(m, uid))); return null; } },
+    save: (p) => { if (!p.size) return 'Escolha uma, ou toque em Pular.'; pushAll(state.routines, ROUTINE_MODELS.filter((m) => p.has(m.name)).map((m) => buildRoutine(m, uid))); return null; } },
   { id: 'remedios', tone: 'rose', ico: 'heart', q: 'Quais remédios ou vitaminas você toma?', hint: 'Desmarque os que não são seus.', none: 'Não tomo nada',
     picks: () => meds().map((m) => [m.id, `${m.name}${m.timeHint ? ` · ${m.timeHint}` : ''}`, 'heart']), start: () => meds().map((m) => m.id),
     extra: () => `<div class="fill-two">${text('fl-a', 'Outro (nome)', 'maxlength="60"')}<input class="input" type="time" id="fl-b" value="08:00" aria-label="Horário"></div>`,
@@ -98,14 +99,14 @@ const STEPS = [
     } },
   { id: 'treino', tone: 'rose', ico: 'dumbbell', q: 'Quantos treinos por semana?', hint: 'Escolha um plano pronto ou fique com o seu.', one: true,
     picks: () => [['', 'Manter o meu', 'check'], ...PLAN_TEMPLATES.map((t) => [t.id, `${t.name} · ${t.days.length}x`, 'dumbbell'])],
-    save: (p) => { const id = [...p][0]; if (id === undefined) return 'Escolha uma opção.'; if (id) useWorkoutPlan(id); return null; } },
+    save: (p) => { const id = [...p][0]; if (id === undefined) return 'Escolha uma opção.'; const undo = id && useWorkoutPlan(id); if (undo) toastUndo('Plano de treino trocado.', () => { undo(); saveState(); rerender(); }); return null; } },
   { id: 'dieta', tone: 'orange', ico: 'utensils', q: 'Preencher o cardápio da semana?', hint: 'Só os espaços vazios. Dá para trocar qualquer prato.', one: true,
     picks: () => AUTOFILL_STYLES.map((s) => [s.id || 'eq', s.label, 'utensils']),
     save: (p) => { const id = [...p][0]; if (!id) return 'Escolha um estilo.'; autofillWeek(id === 'eq' ? '' : id); return null; } },
   { id: 'dinheiro', tone: 'violet', ico: 'wallet', hide: 'dinheiro', q: 'Quanto pode gastar por mês?', hint: 'Contando as contas fixas. Um chute já serve.', one: true, ready: () => Number(state.vida.money?.budget) > 0,
     picks: () => [1000, 1500, 2000, 3000, 5000].map((v) => [String(v), `R$ ${v.toLocaleString('pt-BR')}`, 'wallet']), extra: () => text('fl-a', 'Outro valor', 'inputmode="decimal"'),
     save: (p) => {
-      const v = numOf(val('fl-a')) || Number([...p][0]) || 0;
+      const v = parseMoney(val('fl-a')) || Number([...p][0]) || 0;
       if (!v) return 'Escolha ou escreva um valor.';
       state.vida.money = { entries: [], ...state.vida.money, budget: v };
       return null;
@@ -115,9 +116,9 @@ const STEPS = [
     start: () => (state.subs || []).map((s) => s.id),
     extra: (p) => BILLS.map(([n, day], i) => (!p.has(`+${n}`) ? '' : `<div class="fill-bill"><span class="small">${n}</span>${text(`fl-v${i}`, 'R$', `inputmode="decimal" aria-label="Valor de ${n}"`)}<input class="input" type="number" min="1" max="31" id="fl-d${i}" value="${day}" aria-label="Dia de ${n}"></div>`)).join(''),
     save: (p) => {
-      const added = BILLS.flatMap(([name, day, category], i) => (!p.has(`+${name}`) ? [] : [{ id: uid('sb'), name, price: numOf(val(`fl-v${i}`)), day: Math.min(31, Math.max(1, Number(val(`fl-d${i}`)) || day)), category, using: true, since: todayISO() }]));
+      const added = BILLS.flatMap(([name, day, category], i) => (!p.has(`+${name}`) ? [] : [{ id: uid('sb'), name, price: parseMoney(val(`fl-v${i}`)), day: Math.min(31, Math.max(1, Number(val(`fl-d${i}`)) || day)), category, using: true, since: todayISO() }]));
       if (added.some((b) => !b.price)) return 'Falta o valor de uma conta.';
-      keepUndo('subs', 'Contas atualizadas.');
+      if ((state.subs || []).some((s) => !p.has(s.id))) keepUndo('subs', 'Contas atualizadas.');
       state.subs = [...(state.subs || []).filter((s) => p.has(s.id)), ...added];
       return null;
     } },
@@ -177,13 +178,13 @@ const STEPS = [
     save: (p) => {
       const type = [...p][0] || 'Livro';
       if (!val('fl-a')) return 'Escreva o título.';
-      lifeList('mediaItems').unshift({ id: uid('vg'), title: val('fl-a'), type, unit: { Livro: 'pág', Série: 'ep', Anime: 'ep' }[type] || '', total: 0, coverUrl: '', status: 'Consumindo', progress: 0, rating: 0, url: '', source: 'manual', notes: '' });
+      lifeList('mediaItems').unshift({ id: uid('vg'), title: val('fl-a'), type, unit: defaultUnit(type), total: 0, coverUrl: '', status: 'Consumindo', progress: 0, rating: 0, url: '', source: 'manual', notes: '' });
       return null;
     } },
   { id: 'viagens', tone: 'pink', ico: 'plane', hide: 'viagens', q: 'Para onde quer ir?', hint: 'Sem data vira sonho; com data, contagem regressiva.', ready: () => modView('viagens', { trips: [] }).trips.length > 0, extra: () => text('fl-a', 'Lugar', 'maxlength="80"') + when('fl-b', 'Ida (opcional)'),
     save: () => {
       if (!val('fl-a')) return 'Escreva o lugar.';
-      modData('viagens', { trips: [] }).trips.unshift({ id: uid('vg'), title: val('fl-a'), place: val('fl-a'), start: val('fl-b'), end: val('fl-b'), notes: '', status: val('fl-b') ? 'planejando' : 'sonho' });
+      modData('viagens', { trips: [] }).trips.unshift({ id: uid('vg'), title: val('fl-a'), place: val('fl-a'), start: val('fl-b'), end: val('fl-b'), notes: '', status: !val('fl-b') ? 'sonho' : val('fl-b') < todayISO() ? 'fui' : 'planejando' });
       return null;
     } },
   { id: 'documentos', tone: 'violet', ico: 'folder', hide: 'documentos', q: 'Qual documento vence?', hint: 'Avisamos antes. Não guarde números aqui.', one: true, ready: () => (state.vida.documents || []).length > 0, picks: () => DOCS.map((d) => [d, d, 'folder']), extra: () => when('fl-b', 'Vence em'),
@@ -193,7 +194,7 @@ const STEPS = [
       const content = val('fl-a') || [...p][0];
       if (!content) return 'Escolha ou escreva uma frase.';
       const cur = lifeList('selfKnowledge').find((b) => b.kind === 'mantra');
-      if (cur) cur.content = content; else state.vida.selfKnowledge.unshift({ id: uid('vg'), kind: 'mantra', title: 'Minha frase', content, color: '#3ee8c0', tags: [] });
+      if (cur) { const old = cur.content; cur.content = content; toastUndo('Frase trocada.', () => { cur.content = old; saveState(); rerender(); }); } else state.vida.selfKnowledge.unshift({ id: uid('vg'), kind: 'mantra', title: 'Minha frase', content, color: '#3ee8c0', tags: [] });
       return null;
     } }
 ];
