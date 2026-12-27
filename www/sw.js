@@ -181,6 +181,17 @@ function isMusic(url) {
   return url.pathname.includes('/assets/audio/music/');
 }
 
+// Tocar num aviso traz o app para a frente e abre a tela do assunto.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const go = event.notification.data?.go || null;
+  event.waitUntil(self.clients.matchAll({ type: 'window' }).then((list) => {
+    if (!list.length) return self.clients.openWindow('./');
+    if (go) list[0].postMessage({ type: 'open-from-notification', go });
+    return list[0].focus();
+  }));
+});
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;

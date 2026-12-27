@@ -262,7 +262,7 @@ function openDayLeftModal() {
           <span class="dim">${icon(i.nav ? 'chevronRight' : 'check', 15)}</span>
         </button>`).join('')}
       </div>`).join('')}`,
-  `${nLater ? `<button type="button" class="btn" data-action="tasks-later-all">${nLater === 1 ? 'Tarefa' : `${nLater} tarefas`} para amanhã</button>` : ''}<button type="button" class="btn ${nLater ? '' : 'w-full'} day-left-nav" data-nav="1" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="dados">Ver histórico</button>`, { noAutoFocus: true, preserveScroll: true, onClose: () => { dayLeftOpen = false; } });
+  `${nLater ? `<button type="button" class="btn" data-action="tasks-later-all">Adiar ${nLater === 1 ? 'tarefa' : `${nLater} tarefas`}</button>` : ''}<button type="button" class="btn ${nLater ? '' : 'w-full'} day-left-nav" data-nav="1" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="dados">Ver histórico</button>`, { noAutoFocus: true, preserveScroll: true, onClose: () => { dayLeftOpen = false; } });
   dayLeftOpen = true; // depois de abrir: redesenhar a lista também chama o onClose anterior
 }
 

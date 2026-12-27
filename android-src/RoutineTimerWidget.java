@@ -18,6 +18,9 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.RemoteViews;
 import java.lang.ref.WeakReference;
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
 import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -51,9 +54,14 @@ public class RoutineTimerWidget extends AppWidgetProvider {
 
     private static WeakReference<WebView> liveWebView = new WeakReference<>(null);
 
-    /** MainActivity registra o WebView vivo (null ao ser destruída). */
+    /** MainActivity registra o WebView vivo. */
     public static void attachWebView(WebView webView) {
         liveWebView = new WeakReference<>(webView);
+    }
+
+    /** Só solta o próprio WebView: ao recriar a tela, a nova pode nascer antes de a antiga morrer. */
+    public static void detachWebView(WebView webView) {
+        if (liveWebView.get() == webView) liveWebView = new WeakReference<>(null);
     }
 
     @Override
@@ -232,6 +240,21 @@ public class RoutineTimerWidget extends AppWidgetProvider {
             : String.format(Locale.US, "%02d:%02d", m, s);
     }
 
+    private static String isoDay(long ms) {
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(ms));
+    }
+
+    /** Primeiro instante de amanhã, no fuso do aparelho. */
+    private static long nextMidnight() {
+        Calendar c = Calendar.getInstance();
+        c.add(Calendar.DAY_OF_YEAR, 1);
+        c.set(Calendar.HOUR_OF_DAY, 0);
+        c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0);
+        c.set(Calendar.MILLISECOND, 0);
+        return c.getTimeInMillis();
+    }
+
     private static RemoteViews build(Context ctx) {
         RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.hollow_routine_widget);
 
@@ -244,15 +267,20 @@ public class RoutineTimerWidget extends AppWidgetProvider {
         v.setOnClickPendingIntent(R.id.hw_btn_toggle, actionIntent(ctx, ACTION_TOGGLE, 1));
         v.setOnClickPendingIntent(R.id.hw_btn_skip, actionIntent(ctx, ACTION_SKIP, 2));
 
-        AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
-        PendingIntent refresh = actionIntent(ctx, ACTION_REFRESH, 0);
-        if (am != null) am.cancel(refresh);
-
         JSONObject st = loadState(ctx);
         long now = System.currentTimeMillis();
         boolean enabled = st.optBoolean("enabled", true);
-        boolean fresh = now - st.optLong("savedAt", 0) < STALE_MS;
+        long staleAt = st.optLong("savedAt", 0) + STALE_MS;
+        boolean fresh = now < staleAt;
         boolean active = st.optBoolean("active", false) && fresh;
+
+        // Próxima vez que o texto muda sozinho (sem acordar o aparelho): meia-noite, sessão esquecida
+        // ou, mais abaixo, o fim da etapa. O mesmo PendingIntent substitui o alarme anterior.
+        AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+        PendingIntent refresh = actionIntent(ctx, ACTION_REFRESH, 0);
+        long nextChange = nextMidnight() + 1000;
+        if (active || (fresh && st.optBoolean("done", false))) nextChange = Math.min(nextChange, staleAt + 1000);
+        if (am != null) am.set(AlarmManager.RTC, nextChange, refresh);
 
         // Estado neutro (sem rotina, ou desligado nas configurações)
         v.setViewVisibility(R.id.hw_chrono, View.GONE);
@@ -272,13 +300,16 @@ public class RoutineTimerWidget extends AppWidgetProvider {
             return v;
         }
         if (!active) {
-            // Sem relógio vazio: mostra a próxima rotina do dia (texto vindo do app).
-            boolean done = st.optBoolean("done", false) && fresh;
-            String idle = fresh ? st.optString("idleTitle", "") : "";
-            v.setTextViewText(R.id.hw_title, idle.isEmpty() || done ? "HollowOS" : "Próxima rotina");
+            // Sem relógio vazio: mostra a próxima rotina do dia (textos vindos do app).
+            // O texto de hoje vale até a meia-noite; depois, a primeira rotina do dia novo.
+            String savedDay = st.optString("day", isoDay(st.optLong("savedAt", 0)));
+            boolean sameDay = isoDay(now).equals(savedDay);
+            boolean done = st.optBoolean("done", false) && fresh && sameDay;
+            String idle = st.optString(sameDay ? "idleTitle" : "newDayTitle", "");
+            v.setTextViewText(R.id.hw_title, idle.isEmpty() || done || "Tudo feito por hoje".equals(idle) ? "HollowOS" : "Próxima rotina");
             v.setTextViewText(R.id.hw_step, done ? "Rotina encerrada" : (idle.isEmpty() ? "Abrir minhas rotinas" : idle));
-            String sub = done || idle.isEmpty() ? "" : st.optString("idleSub", "");
-            v.setTextViewText(R.id.hw_next, sub.isEmpty() ? "Toque para abrir" : sub + " · toque para começar");
+            String sub = done || idle.isEmpty() ? "" : st.optString(sameDay ? "idleSub" : "newDaySub", "");
+            v.setTextViewText(R.id.hw_next, sub.isEmpty() ? "Toque para abrir" : sub + " · toque para abrir");
             return v;
         }
 
@@ -304,7 +335,7 @@ public class RoutineTimerWidget extends AppWidgetProvider {
             } else {
                 setStatic(v, fmt((endAt - now) / 1000), true);
             }
-            status = "Até " + new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new java.util.Date(endAt));
+            status = "Até " + new SimpleDateFormat("HH:mm", Locale.US).format(new Date(endAt));
             canToggle = true;
             // Ao zerar, redesenha mostrando "concluída" em vez de tempo negativo
             if (am != null) am.set(AlarmManager.RTC, endAt + 500, refresh);

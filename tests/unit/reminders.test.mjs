@@ -91,3 +91,29 @@ test('agenda no sistema, sem duplicar e sem tocar nas notificações de sessão'
   assert.equal(N.nativeRemindersActive(), true, 'polling em JS desligado no Android');
   assert.equal(N.getExactAlarmStatus(), 'denied');
 });
+
+test('tocar no aviso leva à tela do assunto', () => {
+  const src = structuredClone(S.state);
+  const now = new Date(2026, 5, 10, 7, 0);
+  src.notifications = { ...src.notifications, enabled: true, medsEnabled: true, routinesEnabled: true, datesEnabled: true };
+  src.routines[0].reminderTime = '09:15';
+  src.vida.people = [{ id: 'p9', name: 'Ana', birthday: '1990-06-12' }];
+  src.vida.documents = [{ id: 'dc', name: 'CNH', expires: '2026-06-13' }];
+  const plan = N.buildReminderPlan(src, now);
+  const go = (start) => plan.find((p) => p.key.startsWith(start))?.go;
+  assert.deepEqual(go(`rt_${src.routines[0].id}`), { tab: '01', routine: src.routines[0].id });
+  assert.deepEqual(go('ev_p9'), { tab: '07', sub: 'relacoes' });
+  assert.deepEqual(go('ev_dc'), { tab: '07', sub: 'documentos' });
+  assert.ok(plan.every((p) => p.go?.tab), 'todo aviso tem destino');
+});
+
+test('fim de cronômetro com o app na tela: só o som do app, sem notificação por cima', () => {
+  const before = pending.length;
+  document.visibilityState = 'visible';
+  N.fireSystemNotification('Treino', 'Descanso finalizado!');
+  assert.equal(pending.length, before);
+  document.visibilityState = 'hidden';
+  N.fireSystemNotification('Treino', 'Descanso finalizado!');
+  assert.equal(pending.length, before + 1);
+  document.visibilityState = 'visible';
+});

@@ -118,6 +118,8 @@ test('dois aparelhos ao mesmo tempo: editar durante o envio não se perde e nada
     S.state.driveAccount = { email: 'ana@example.com' };
     if (how === 'durante') {
       // a pessoa escreve enquanto a sincronização ainda está no ar
+      S.state.inbox.unshift({ id: `${i}-antes`, text: 'antes', tag: '' });
+      S.saveState();
       const going = D.smartSyncDrive(() => {});
       const real = window.fetch;
       window.fetch = async (...args) => {

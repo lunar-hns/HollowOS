@@ -84,17 +84,18 @@ if (fs.existsSync(mainActivityPath)) {
   const mainActivitySource = `package com.hollowns.hollowos;
 
 import android.Manifest;
-import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
@@ -103,13 +104,20 @@ import com.getcapacitor.PluginHandle;
 import ee.forgr.capacitor.social.login.GoogleProvider;
 import ee.forgr.capacitor.social.login.ModifiedMainActivityForSocialLoginPlugin;
 import ee.forgr.capacitor.social.login.SocialLoginPlugin;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
 public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin {
     private static final int HOLLOW_PERM_REQ_CODE = 9101;
-    private static final String PREFS_NAME = "hollowos_native_prefs";
-    private static final String KEY_INIT_PERMS = "initial_perms_requested_v1";
+
+    /** "Salvar em..." do sistema. Registrado na criação, para a resposta chegar mesmo se o Android recriar a tela. */
+    private final ActivityResultLauncher<String> saveAs =
+        registerForActivityResult(new ActivityResultContracts.CreateDocument("application/json"), this::writeExportTo);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -119,6 +127,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
             if (getBridge() != null && getBridge().getWebView() != null) {
                 WebView webView = getBridge().getWebView();
                 webView.addJavascriptInterface(new HollowPermsBridge(), "HollowAndroidPerms");
+                webView.addJavascriptInterface(new HollowFilesBridge(), "HollowFiles");
                 webView.addJavascriptInterface(new RoutineTimerWidget.JsBridge(this), "HollowWidget");
                 RoutineTimerWidget.attachWebView(webView);
             }
@@ -194,12 +203,12 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         }
     }
 
-    private void notifyWebPermissionsUpdated() {
+    private void dispatchToWeb(String event, String detail) {
         runOnUiThread(() -> {
             try {
                 if (getBridge() != null && getBridge().getWebView() != null) {
                     getBridge().getWebView().evaluateJavascript(
-                        "window.dispatchEvent(new CustomEvent('hollow-android-perms-updated'));",
+                        "window.dispatchEvent(new CustomEvent('" + event + "', { detail: '" + detail + "' }));",
                         null
                     );
                 }
@@ -207,9 +216,41 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
         });
     }
 
+    private void notifyWebPermissionsUpdated() {
+        dispatchToWeb("hollow-android-perms-updated", "");
+    }
+
+    private File exportFile() {
+        return new File(getCacheDir(), "hollow_export.json");
+    }
+
+    /** Copia o arquivo preparado para onde a pessoa escolheu (fora da thread da tela). uri nulo = desistiu. */
+    private void writeExportTo(Uri uri) {
+        if (uri == null) {
+            exportFile().delete();
+            dispatchToWeb("hollow-file-saved", "cancel");
+            return;
+        }
+        new Thread(() -> {
+            String result = "ok";
+            try (InputStream in = new FileInputStream(exportFile());
+                 OutputStream out = getContentResolver().openOutputStream(uri)) {
+                if (out == null) throw new java.io.IOException("sem destino");
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                out.flush();
+            } catch (Exception e) {
+                result = "error";
+            }
+            exportFile().delete();
+            dispatchToWeb("hollow-file-saved", result);
+        }).start();
+    }
+
     @Override
     public void onDestroy() {
-        RoutineTimerWidget.attachWebView(null);
+        if (getBridge() != null) RoutineTimerWidget.detachWebView(getBridge().getWebView());
         super.onDestroy();
     }
 
@@ -238,6 +279,43 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
 
     @Override
     public void IHaveModifiedTheMainActivityForTheUseWithSocialLoginPlugin() {}
+
+    /**
+     * O WebView ignora downloads de blob: o app manda o arquivo em pedaços (base64), que ficam no cache,
+     * e save() abre o "Salvar em...". O resultado volta no evento hollow-file-saved: ok, cancel ou error.
+     */
+    private class HollowFilesBridge {
+        @JavascriptInterface
+        public boolean begin() {
+            try (FileOutputStream out = new FileOutputStream(exportFile(), false)) {
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean append(String base64) {
+            try (FileOutputStream out = new FileOutputStream(exportFile(), true)) {
+                out.write(Base64.decode(base64, Base64.DEFAULT));
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean save(String filename) {
+            runOnUiThread(() -> {
+                try {
+                    saveAs.launch(filename);
+                } catch (Exception e) {
+                    dispatchToWeb("hollow-file-saved", "error");
+                }
+            });
+            return true;
+        }
+    }
 
     private class HollowPermsBridge {
         @JavascriptInterface

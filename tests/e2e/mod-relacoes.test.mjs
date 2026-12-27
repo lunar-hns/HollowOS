@@ -96,7 +96,7 @@ test('aniversário: parabéns na tela inicial e uma vez só na agenda, com dados
     m.toggle(m.today(todayISO())[0].id, todayISO());
   });
   await go(page, '07', 'relacoes');
-  assert.ok((await page.textContent('#app-main')).includes('Falei ✓'));
+  assert.ok((await page.textContent('#app-main')).includes('Parabéns ✓'));
   assert.deepEqual(errors, []);
   await ctx.close();
 });

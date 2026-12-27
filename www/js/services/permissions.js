@@ -735,7 +735,7 @@ const CLICK_ACTIONS = {
   },
   'perm-test-notif': async () => {
     const { fireSystemNotification } = await import('./notifications.js');
-    fireSystemNotification('HollowOS', 'Notificações funcionando perfeitamente!');
+    fireSystemNotification('HollowOS', 'Notificações funcionando perfeitamente!', { system: true });
   },
   'perm-toggle-wakelock': async (_, render) => {
     const cfg = ensurePermState();

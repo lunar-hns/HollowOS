@@ -10,6 +10,10 @@
  */
 import { logError } from './logger.js';
 import { state } from '../state.js';
+import { todayISO, plural } from '../utils.js';
+import { routineSteps } from './sessionBuilders.js';
+import { remainingSeconds } from './wellness.js';
+import { addDays } from './lifeModel.js';
 
 let snapshotProvider = null;
 let lastSent = '';
@@ -32,6 +36,17 @@ export function setWidgetSnapshotProvider(fn) {
   snapshotProvider = typeof fn === 'function' ? fn : null;
 }
 
+/** O que o widget mostra depois da meia-noite, sem o app abrir: a primeira rotina do dia seguinte, inteira. */
+function nextDayText() {
+  const iso = addDays(todayISO(), 1);
+  const dayKey = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'][new Date(`${iso}T12:00:00`).getDay()];
+  for (const r of state.routines || []) {
+    const steps = routineSteps(r, { dayKey, today: iso, lite: false });
+    if (steps.length) return { newDayTitle: r.name, newDaySub: `${plural(steps.length, 'passo', 'passos')} · cerca de ${Math.max(1, Math.round(remainingSeconds(steps) / 60))} min` };
+  }
+  return {};
+}
+
 /**
  * Reenvia o estado atual ao widget (sem custo se nada mudou).
  * force: manda mesmo igual ao último envio (o widget pode ter mudado sozinho pelos botões).
@@ -41,7 +56,7 @@ export function refreshRoutineWidget(force = false) {
   if (!b) return;
   try {
     const snap = (snapshotProvider && snapshotProvider()) || { active: false };
-    const payload = { enabled: widgetEnabled(), ...snap };
+    const payload = { enabled: widgetEnabled(), day: todayISO(), ...nextDayText(), ...snap };
     const json = JSON.stringify(payload);
     if (!force && json === lastSent) return;
     lastSent = json;

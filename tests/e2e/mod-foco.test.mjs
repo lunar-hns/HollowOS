@@ -207,7 +207,9 @@ test('caderno: voltar antes de a foto terminar não perde a página; a busca ach
   });
   await page.setInputFiles('[data-action="doc-add-photo"]', { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') });
   await page.click('[data-action="doc-back"]');
-  await page.waitForFunction(async () => (await import('./js/state.js')).state.diary[0]?.attachments.length === 1);
+  assert.equal(await st((s) => s.diary.length), 1, 'a página não é descartada como vazia');
+  for (let i = 0; i < 40 && !(await st((s) => s.diary[0].attachments.length)); i++) await page.waitForTimeout(100);
+  assert.equal(await st((s) => s.diary[0].attachments.length), 1);
   await go('05', (s) => {
     s.diary[0].date = '2026-03-05';
     s.diary.push({ id: 'r', book: s.diaryBooks[0].id, title: 'Domingo', content: `${'palavra '.repeat(30)}receita do pão da avó`, tags: [], attachments: [], links: [], date: '2026-04-02' });

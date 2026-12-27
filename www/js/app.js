@@ -9,7 +9,7 @@ import { applyThemePreferences, handleSettingsClick, handleSettingsChange, handl
 import { handleSessionClick, session, restoreActiveSessionIfAny, startCustomSession, applyPendingWidgetState } from './services/session.js';
 import { buildBodyMindSteps, buildStudySteps, getWorkoutModalityLabel } from './services/sessionBuilders.js';
 import { refreshRoutineWidget } from './services/routineWidget.js';
-import { startNotificationScheduler, scheduleNativeRemindersSoon } from './services/notifications.js';
+import { startNotificationScheduler, scheduleNativeRemindersSoon, onNotificationOpen } from './services/notifications.js';
 import { handlePermissionsClick, haptic, isNativeAndroid, requestInitialMobilePermissions, requestPhotosPermission } from './services/permissions.js';
 import { initSwipeEngine, closeAllSwipes } from './services/swipe.js';
 import { playSfx } from './services/sound.js';
@@ -1559,6 +1559,21 @@ async function handleStartupIssue() {
     });
   }
 }
+
+/** Aviso tocado: vai à tela do assunto, sem tirar a pessoa de uma sessão nem de um formulário aberto. */
+function openNotificationTarget({ tab, sub, routine }) {
+  if (!TAB_RENDERERS[tab] || session.active || kitchen.active || isModalOpen()) return;
+  resetAllSubViews();
+  state.activeTab = tab;
+  if (tab === '07' && sub) state.subTabs.vida = sub;
+  if (routine && state.routines.some((r) => r.id === routine)) Object.assign(state.ui, { activeRoutineId: routine, hojeRoutineExpanded: true, routineManualPickDate: todayISO() });
+  saveState({ notify: false });
+  render();
+}
+onNotificationOpen(openNotificationTarget);
+navigator.serviceWorker?.addEventListener?.('message', (ev) => {
+  if (ev.data?.type === 'open-from-notification') openNotificationTarget(ev.data.go);
+});
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {

@@ -1,7 +1,7 @@
 import { fmtTimer, toast } from '../utils.js';
 import { playSfx } from './sound.js';
 import { haptic, acquireWakeLock, releaseWakeLock } from './permissions.js';
-import { scheduleTimerNotification, cancelTimerNotification } from './notifications.js';
+import { scheduleTimerNotification, cancelTimerNotification, fireSystemNotification } from './notifications.js';
 
 export function safeBeep() {
   playSfx('timer_finish');
@@ -29,9 +29,7 @@ function tickRest() {
     restTimer.sec = 0;
     cancelTimerNotification(REST_NOTIF_ID);
     releaseWakeLock('rest-timer');
-    playSfx('timer_finish');
-    haptic('alarm');
-    toast('Descanso finalizado!', 'emerald');
+    fireSystemNotification('Treino', 'Descanso finalizado! Próxima série.');
   }
 }
 

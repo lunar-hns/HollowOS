@@ -26,16 +26,31 @@ export async function requestNotificationPermission(onAfter = () => {}) {
   return requestNotificationWithRationale(onAfter);
 }
 
+/* -------------------- TOCOU NO AVISO: ABRE A TELA DO ASSUNTO -------------------- */
+let openFromNotification = null;
+
+/** Tocar num aviso traz { tab, sub, routine } do que ele falava; sem destino, o app só vem para a frente. */
+export function onNotificationOpen(cb) {
+  openFromNotification = cb;
+  // O plugin guarda o toque que abriu o app fechado e entrega assim que alguém escuta.
+  getNativeLocalNotifications()?.addListener?.('localNotificationActionPerformed', (ev) => {
+    const go = ev?.notification?.extra?.go;
+    if (go) openFromNotification?.(go);
+  });
+}
+
 /**
- * Dispara notificação imediata:
- * - No Android APK (Capacitor): usa LocalNotifications nativo (funciona mesmo com tela bloqueada).
- * - Na Web / PWA: usa Notification API / Service Worker.
- * - Sempre dá feedback sonoro, tátil (haptic) e toast dentro do app.
+ * Aviso imediato. Um som só: com o app na tela, o do app (e a mensagem na tela);
+ * com o app em segundo plano, o da notificação do sistema. `system`: mostra a do sistema mesmo com o app aberto.
  */
-export function fireSystemNotification(title, body) {
-  playSfx('timer_finish');
-  haptic('alarm');
+export function fireSystemNotification(title, body, { go = null, system = false } = {}) {
+  const inApp = document.visibilityState === 'visible';
   toast(`${title}: ${body}`, 'emerald');
+  if (inApp) haptic('alarm');
+  if ((inApp && !system) || getNotificationPermission() !== 'granted') {
+    playSfx('timer_finish');
+    return;
+  }
 
   const nativeLN = getNativeLocalNotifications();
   if (nativeLN?.schedule) {
@@ -46,7 +61,8 @@ export function fireSystemNotification(title, body) {
           title,
           body,
           schedule: { at: new Date(Date.now() + 250) },
-          smallIcon: 'ic_stat_hollow'
+          smallIcon: 'ic_stat_hollow',
+          extra: { go }
         }]
       }).catch(() => {});
       return;
@@ -55,22 +71,24 @@ export function fireSystemNotification(title, body) {
 
   if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
     try {
-      new Notification(title, {
+      const n = new Notification(title, {
         body,
         icon: './icons/icon-192.png',
         badge: './icons/icon-192.png'
       });
+      n.onclick = () => { window.focus(); n.close(); if (go) openFromNotification?.(go); };
     } catch (err) {
       // Alguns navegadores mobile exigem SW para Notification()
       navigator.serviceWorker?.getRegistration?.().then(reg => {
-        reg?.showNotification?.(title, { body, icon: './icons/icon-192.png' });
+        reg?.showNotification?.(title, { body, icon: './icons/icon-192.png', data: { go } });
       }).catch(() => {});
     }
   }
 }
 
 /**
- * Agenda notificação local nativa no Android para o fim exato de um cronômetro em background.
+ * Agenda notificação local nativa no Android para o fim de um cronômetro em background.
+ * Sai pouco depois do fim: com o app vivo, ele avisa e cancela esta antes (senão tocariam dois sons).
  * No navegador web, funciona como no-op gracioso (fallback in-app permanece ativo).
  */
 export function scheduleTimerNotification(notifId, title, body, delayMs) {
@@ -84,7 +102,7 @@ export function scheduleTimerNotification(notifId, title, body, delayMs) {
         id: Number(notifId) || 9001,
         title,
         body,
-        schedule: { at: new Date(Date.now() + delayMs), allowWhileIdle: true },
+        schedule: { at: new Date(Date.now() + delayMs + 1500), allowWhileIdle: true },
         smallIcon: 'ic_stat_hollow'
       }]
     }).catch(() => {});
@@ -252,13 +270,15 @@ const timeOr = (value, fallback) => parseReminderTime(value) || parseReminderTim
 function dailyReminders(src, cfg, iso, isToday) {
   const today = todayISO();
   const out = [];
-  const add = (key, time, title, body, done = false) => { if (time && !(isToday && done)) out.push({ key, ...time, title, body }); };
+  const HOME = { tab: '01' };
+  const vida = (sub) => ({ tab: '07', sub });
+  const add = (key, time, title, body, done = false, go = HOME) => { if (time && !(isToday && done)) out.push({ key, ...time, title, body, go }); };
 
   if (cfg.routinesEnabled) {
-    (src.routines || []).forEach((rt) => add(`rt_${rt.id}`, parseReminderTime(rt.reminderTime), `Rotina: ${rt.name}`, 'Hora de iniciar sua rotina no HollowOS.', rt.completedDate === today));
+    (src.routines || []).forEach((rt) => add(`rt_${rt.id}`, parseReminderTime(rt.reminderTime), `Rotina: ${rt.name}`, 'Hora de iniciar sua rotina no HollowOS.', rt.completedDate === today, { ...HOME, routine: rt.id }));
   }
   if (cfg.medsEnabled && !isHidden('saude')) {
-    (src.healthGroups || []).forEach((g) => (g.items || []).forEach((item) => add(`med_${item.id}`, parseReminderTime(item.timeHint), `Saúde: ${item.name}`, item.dose ? `Dose: ${item.dose}` : 'Lembrete programado', !!item.taken)));
+    (src.healthGroups || []).forEach((g) => (g.items || []).forEach((item) => add(`med_${item.id}`, parseReminderTime(item.timeHint), `Saúde: ${item.name}`, item.dose ? `Dose: ${item.dose}` : 'Lembrete programado', !!item.taken, vida('saude'))));
   }
   const waterHours = Number(cfg.waterEveryHours) || 0;
   if (waterHours > 0) {
@@ -268,7 +288,7 @@ function dailyReminders(src, cfg, iso, isToday) {
   if (cfg.habitsEnabled && !isHidden('bemestar')) {
     const list = habitsOn(iso, src);
     const left = list.filter((h) => !h.done).length;
-    if (list.length) add('habits', timeOr(cfg.habitsTime, REMINDER_DEFAULTS.habitsTime), 'Hábitos', isToday ? (left === 1 ? 'Falta 1 hábito hoje.' : `Faltam ${left} hábitos hoje.`) : 'Veja os hábitos de hoje.', !left);
+    if (list.length) add('habits', timeOr(cfg.habitsTime, REMINDER_DEFAULTS.habitsTime), 'Hábitos', isToday ? (left === 1 ? 'Falta 1 hábito hoje.' : `Faltam ${left} hábitos hoje.`) : 'Veja os hábitos de hoje.', !left, vida('bemestar'));
   }
   if (cfg.datesEnabled) {
     // Tarefa com hora: no dia dela ou nos dias em que se repete.
@@ -291,8 +311,11 @@ function dateReminders(src, cfg, iso, days) {
   const v = src.vida || {};
   const mods = modulesAgenda(iso, days + 1).filter((i) => i.remind);
   // Dois módulos podem usar o mesmo id, e um item pode se repetir na semana: a chave leva a origem e a data.
-  const own = (i, prefix) => ({ ...i, id: `${prefix}_${i.id}_${i.date}` });
-  const at = (list, time) => list.map((r) => (r.key.endsWith('_d') ? { ...r, ...time } : r));
+  const own = (i, prefix) => { const id = `${prefix}_${i.id}_${i.date}`; goTo(id, i); return { ...i, id }; };
+  const goes = new Map();
+  const goTo = (key, i) => goes.set(key, i.tab ? { tab: i.tab } : { tab: '07', sub: i.sub });
+  [['eventos', v.events], ['relacoes', v.people], ['documentos', v.documents]].forEach(([sub, list]) => (list || []).forEach((i) => goTo(i.id, { sub })));
+  const at = (list, time) => list.map((r) => ({ ...r, ...(r.key.endsWith('_d') ? time : {}), go: goes.get(r.key.slice(3, -2)) || { tab: '01' } }));
   const out = [];
   if (cfg.datesEnabled) {
     const vida = {
@@ -325,7 +348,7 @@ export function buildReminderPlan(src = state, now = new Date()) {
   const push = (key, iso, r) => {
     const [y, m, d] = iso.split('-').map(Number);
     const at = new Date(y, m - 1, d, r.hour, r.minute, 0, 0);
-    if (at.getTime() > now.getTime() + 15000) plan.push({ key, at, title: r.title, body: r.body });
+    if (at.getTime() > now.getTime() + 15000) plan.push({ key, at, title: r.title, body: r.body, go: r.go });
   };
   const nowIso = isoOf(now);
   for (let d = 0; d < REMINDER_DAYS_AHEAD; d++) {
@@ -374,7 +397,7 @@ export async function syncNativeReminders({ force = false } = {}) {
     await checkNotificationPermission();
     const granted = getCachedNotificationStatus() === 'granted';
     const plan = granted ? buildReminderPlan() : [];
-    const sig = JSON.stringify(plan.map(p => [p.key, p.at.getTime(), p.title, p.body]));
+    const sig = JSON.stringify(plan.map(p => [p.key, p.at.getTime(), p.title, p.body, p.go]));
 
     const pending = (await nativeLN.getPending())?.notifications || [];
     const ours = pending.filter(n => Number(n.id) >= REMINDER_ID_BASE && Number(n.id) <= REMINDER_ID_MAX);
@@ -396,7 +419,7 @@ export async function syncNativeReminders({ force = false } = {}) {
           channelId: REMINDER_CHANNEL_ID,
           schedule: { at: p.at, allowWhileIdle: true },
           smallIcon: 'ic_stat_hollow',
-          extra: { kind: 'hollowos-reminder', key: p.key }
+          extra: { kind: 'hollowos-reminder', key: p.key, go: p.go }
         }))
       });
     }
@@ -435,7 +458,7 @@ function checkScheduledReminders() {
     const key = `${r.key}_${today}_${r.hour}:${r.minute}`;
     if (firedKeys.has(key)) return;
     firedKeys.add(key);
-    fireSystemNotification(r.title, r.body);
+    fireSystemNotification(r.title, r.body, { go: r.go });
   });
 }
 
@@ -451,6 +474,8 @@ export function startNotificationScheduler() {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') scheduleNativeRemindersSoon(800);
     });
+    // A permissão pode ser dada bem depois do pedido: os lembretes entram assim que ela chega.
+    window.addEventListener('hollow-android-perms-updated', () => scheduleNativeRemindersSoon(300, true));
     scheduleNativeRemindersSoon(1200);
   }
 }

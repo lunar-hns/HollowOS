@@ -200,7 +200,7 @@ test('dados: o toque conta o dia e a seta mostra a semana anterior; revisão sal
   await page.click('[data-action="dados-semana"][data-dir="1"]');
   assert.ok((await page.textContent('.dd-big')).includes('40%'));
   assert.ok(await page.isDisabled('[data-action="dados-semana"][data-dir="1"]'), 'para onde o histórico começa');
-  await page.click('.review-card details > summary');
+  if (new Date().getDay() !== 0) await page.click('.review-card details > summary'); // domingo já vem aberta
   await page.click('[data-fill="review-worked"][data-value="Treinar"]');
   await page.click('[data-fill="review-worked"][data-value="Dormir melhor"]');
   await page.click('[data-fill="review-focus"][data-value="Beber água"]');
@@ -235,6 +235,7 @@ test('busca na Vida: sem acento, abre a pessoa, o documento e a seção; meta co
   const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
   const { page, errors } = await openApp(ctx, server.url);
   const home = () => page.evaluate(async () => {
+    (await import('./js/ui.js')).closeModal();
     const { state } = await import('./js/state.js');
     state.activeTab = '07'; state.subTabs.vida = 'hoje';
     state.vida.people = [{ id: 'p1', name: 'Mãe <b>', relation: 'Família', birthday: '' }];
@@ -262,6 +263,32 @@ test('busca na Vida: sem acento, abre a pessoa, o documento e a seção; meta co
   assert.deepEqual(await done(), [true, true]);
   await page.locator('.toast-undo-btn').last().click();
   assert.deepEqual(await done(), [false, false]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('notícias: mostrar mais, salvar e tirar com o mesmo toque, levar a salva para os Cadernos', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  await page.evaluate(async () => {
+    const { state } = await import('./js/state.js');
+    const { todayISO } = await import('./js/utils.js');
+    const feedItems = Array.from({ length: 10 }, (_, i) => ({ category: i % 2 ? 'Mundo' : 'Geral', title: `Manchete <i>${i}</i>`, source: 'site.com', url: `https://example.com/${i}`, pubDate: new Date().toISOString(), snippet: 'Resumo' }));
+    Object.assign(state.news, { items: [], todayBrief: { date: todayISO(), fetchedAtMs: Date.now(), feedItems }, lastAutoBriefDate: todayISO(), todayEventsCache: { date: todayISO(), holidays: [], history: [] } });
+  });
+  await openVida(page, 'noticias');
+  const cards = page.locator('.page-news-editorial .nw-card');
+  assert.equal(await cards.count(), 8);
+  await page.click('[data-action="news-more"]');
+  assert.equal(await cards.count(), 10);
+  const star = page.locator('[data-action="news-pin-headline"]').nth(1);
+  const saved = () => page.evaluate(async () => (await import('./js/state.js')).state.news.items.length);
+  await star.click(); assert.equal(await saved(), 1);
+  await star.click(); assert.equal(await saved(), 0);
+  await page.locator('.toast-undo-btn').last().click(); assert.equal(await saved(), 1);
+  await page.click('[data-action="brief-edit"]');
+  await page.click('[data-action="news-save-diary"]');
+  assert.equal(await page.evaluate(async () => (await import('./js/state.js')).state.diary[0].title), 'Manchete <i>1</i>');
   assert.deepEqual(errors, []);
   await ctx.close();
 });

@@ -30,6 +30,10 @@ export const SFX_MANIFEST = {
   water_drop:    { url: './assets/audio/sfx/water_drop.mp3',    gain: 0.88, pitchVar: true,  cooldownMs: 60,  label: 'Hidratação (+500ml)' }
 };
 
+/** Um gesto, um som: salvar fecha a janela e conclui a tarefa, mas só o mais importante toca. */
+const ONE_SOUND_MS = 160;
+const SFX_RANK = { task_complete: 1, water_drop: 1, timer_start: 1, error: 2, timer_finish: 3 };
+
 export const SFX_ALIASES = {
   click: 'tap_soft',
   pop: 'tap_primary',
@@ -218,6 +222,7 @@ class AudioManager {
     this.customBuffers = new Map();  // eventId -> { buffer, name, rawBytes }
     this.loadingPromises = new Map();
     this.lastPlayedAt = new Map();   // eventId -> timestamp ms
+    this.lastSfx = null;             // último efeito: { eventId, rank, at, source, stopped }
     this.unlocked = false;
     this.initialized = false;
     this.customLoaded = false;
@@ -420,6 +425,15 @@ class AudioManager {
       if (!options.ignoreCooldown && nowMs - lastMs < cooldown) {
         return false;
       }
+      const rank = SFX_RANK[eventId] || 0;
+      const last = this.lastSfx;
+      if (!options.ignoreCooldown && last && last.eventId !== eventId && nowMs - last.at < ONE_SOUND_MS) {
+        if (rank <= last.rank) return false;
+        last.stopped = true;
+        try { last.source?.stop(); } catch (err) { logError('audioManager.js:um-som', err); }
+      }
+      const mark = { eventId, rank, at: nowMs, source: null, stopped: false };
+      this.lastSfx = mark;
       this.lastPlayedAt.set(eventId, nowMs);
 
       const ctx = this._ensureContext();
@@ -435,30 +449,30 @@ class AudioManager {
         // Ainda carregando ou decodificando — garante decodificação e dispara logo se rápido
         if (customRec?.rawBytes) {
           this._decodeCustomBuffer(eventId).then((buf) => {
-            if (buf) this._playDecodedBuffer(buf, spec, options);
+            if (buf) this._playDecodedBuffer(buf, spec, options, mark);
           });
         } else if (this.rawBytes.has(eventId)) {
           this._decodeEvent(eventId).then((buf) => {
-            if (buf) this._playDecodedBuffer(buf, spec, options);
+            if (buf) this._playDecodedBuffer(buf, spec, options, mark);
           });
         } else {
           this._fetchRaw(eventId).then(() => this._decodeEvent(eventId)).then((buf) => {
-            if (buf) this._playDecodedBuffer(buf, spec, options);
+            if (buf) this._playDecodedBuffer(buf, spec, options, mark);
           });
         }
         return true;
       }
 
-      this._playDecodedBuffer(buffer, spec, options);
+      this._playDecodedBuffer(buffer, spec, options, mark);
       return true;
     } catch (err) {
       return false;
     }
   }
 
-  _playDecodedBuffer(buffer, spec, options = {}) {
+  _playDecodedBuffer(buffer, spec, options = {}, mark = null) {
     const ctx = this.ctx;
-    if (!ctx || !buffer || !this.sfxGain) return;
+    if (!ctx || !buffer || !this.sfxGain || mark?.stopped) return;
     const source = ctx.createBufferSource();
     source.buffer = buffer;
 
@@ -478,6 +492,7 @@ class AudioManager {
     source.connect(gainNode);
     gainNode.connect(this.sfxGain);
     source.start(0);
+    if (mark) mark.source = source;
   }
 
   /* ==================== CONTROLES SEPARADOS (SFX & MÚSICA) ==================== */

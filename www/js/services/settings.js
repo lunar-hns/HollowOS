@@ -1241,7 +1241,7 @@ const CLICK_ACTIONS = {
     openSettingsModal(render);
   },
   'notif-test': () => {
-    fireSystemNotification('HollowOS', 'Notificação de teste funcionando!');
+    fireSystemNotification('HollowOS', 'Notificação de teste funcionando!', { system: true });
   },
   'notif-toggle': (el, render) => {
     const { key } = el.dataset;

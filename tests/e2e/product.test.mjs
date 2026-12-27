@@ -59,7 +59,8 @@ test('revisão semanal: compara semanas, salva e mostra o foco na semana seguint
   assert.ok(card.includes('Dormir antes da meia-noite'), 'foco da semana passada aparece');
   assert.ok(card.includes('▲'), 'mostra melhora em relação à semana anterior');
 
-  await page.click('.review-card details > summary');
+  // aos domingos o painel já vem aberto
+  if (!await page.isVisible('#review-focus')) await page.click('.review-card details > summary');
   await page.fill('#review-focus', 'Treinar 3x');
   await page.click('[data-action="review-save"]');
   const saved = await page.evaluate(async () => (await import('./js/state.js')).state.weeklyReviews.at(-1));
