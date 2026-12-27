@@ -1,4 +1,4 @@
-import { fmtTimer, toast } from '../utils.js';
+import { fmtTimer } from '../utils.js';
 import { playSfx } from './sound.js';
 import { haptic, acquireWakeLock, releaseWakeLock } from './permissions.js';
 import { scheduleTimerNotification, cancelTimerNotification, fireSystemNotification } from './notifications.js';

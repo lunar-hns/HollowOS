@@ -90,6 +90,18 @@ async function ensureToken(interactive = true) {
   return applySession(await signInWithGoogle({ hint: state.driveAccount?.email || '' }));
 }
 
+/** O que dizer à pessoa quando o Drive falha, sem termo técnico. */
+function friendlyError(err, fallback) {
+  logError('drive.js:sync', err);
+  const msg = String(err?.message || '');
+  if (/failed to fetch|networkerror|load failed/i.test(msg) || navigator.onLine === false) return 'Sem internet agora. Nada se perdeu: suas mudanças ficam aqui e vão na próxima.';
+  if (/\(401\)/.test(msg)) {
+    driveSession.accessToken = '';
+    return 'O acesso ao Google venceu. Toque em Sincronizar de novo.';
+  }
+  return msg || fallback;
+}
+
 const DRIVE_PREV_FILENAME = 'hollowos_v3_sync_prev.json';
 
 async function findDriveFileByName(token, name) {
@@ -421,7 +433,7 @@ export async function pushStateToDrive({ silent = false, interactive = true, for
     if (!silent) toast('Backup salvo no Google Drive!', 'emerald');
     return true;
   } catch (err) {
-    if (!silent) toast(err.message || 'Falha ao enviar para o Drive.', 'rose');
+    if (!silent) toast(friendlyError(err, 'Falha ao enviar para o Drive.'), 'rose');
     else driveSession.statusText = 'Falha no envio automático';
     return false;
   } finally {
@@ -456,7 +468,7 @@ export async function pullStateFromDrive(render = lastRenderFn) {
     toast('Dados restaurados do Google Drive!', 'emerald');
     return true;
   } catch (err) {
-    toast(err.message || 'Falha ao baixar do Drive.', 'rose');
+    toast(friendlyError(err, 'Falha ao baixar do Drive.'), 'rose');
     return false;
   } finally {
     driveSession.syncing = false;
@@ -535,7 +547,7 @@ export async function smartSyncDrive(render = lastRenderFn) {
     conflictToastShown = false;
     return true;
   } catch (err) {
-    toast(err.message || 'Falha na sincronização.', 'rose');
+    toast(friendlyError(err, 'Falha na sincronização.'), 'rose');
     return false;
   } finally {
     driveSession.syncing = false;

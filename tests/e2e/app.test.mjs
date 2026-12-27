@@ -172,7 +172,7 @@ test('Configurações: cópias de segurança, registro de erros e músicas offli
 
   await page.evaluate(async () => (await import('./js/services/logger.js')).logError('teste.js:1', new Error('erro de teste')));
   await openTab('sobre');
-  assert.ok((await page.textContent('#modal-box')).includes('Registro de erros (1)'));
+  assert.match(await page.textContent('#modal-box'), /Registro de erros \([1-9]/);
 
   await openTab('som');
   await page.waitForFunction(() => (document.getElementById('music-offline-status')?.textContent || '').includes(' de '));
@@ -496,5 +496,32 @@ test('no app Android, o backup passa pelo "Salvar em" do sistema, em pedaços se
     return [ok, same, chunks.length > 2, await saveFile(new Blob(['x']), 'c.json')];
   });
   assert.deepEqual(got, ['ok', true, true, 'cancel']);
+  await ctx.close();
+});
+
+test('Android: tocar no lembrete abre a rotina, e o widget sabe o que mostrar depois da meia-noite', async () => {
+  const ctx = await browser.newContext();
+  await ctx.addInitScript(() => {
+    window.__widget = [];
+    window.HollowWidget = { update: (j) => window.__widget.push(JSON.parse(j)), takePending: () => '', count: () => 1, canPin: () => false };
+    const LocalNotifications = {
+      checkPermissions: async () => ({ display: 'granted' }), requestPermissions: async () => ({ display: 'granted' }),
+      getPending: async () => ({ notifications: [] }), cancel: async () => {}, schedule: async () => {}, createChannel: async () => {},
+      addListener: (name, cb) => { if (name === 'localNotificationActionPerformed') window.__tap = cb; }
+    };
+    window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { LocalNotifications } };
+  });
+  const { page, errors } = await openApp(ctx, server.url);
+  const tap = (go) => page.evaluate((g) => window.__tap({ actionId: 'tap', notification: { extra: { go: g } } }), go);
+  const id = await page.evaluate(async () => (await import('./js/state.js')).state.routines[1].id);
+  await tap({ tab: '07', sub: 'documentos' });
+  assert.match(await page.textContent('#app-main'), /Documentos/);
+  await tap({ tab: '01', routine: id });
+  const st = await page.evaluate(async () => { const { state } = await import('./js/state.js'); return [state.activeTab, state.ui.activeRoutineId]; });
+  assert.deepEqual(st, ['01', id]);
+
+  const w = await page.evaluate(() => window.__widget.at(-1));
+  assert.ok(w.day && w.idleTitle && w.newDayTitle && /passo/.test(w.newDaySub), JSON.stringify(w));
+  assert.deepEqual(errors, []);
   await ctx.close();
 });
