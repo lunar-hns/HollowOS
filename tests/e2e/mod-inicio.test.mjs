@@ -134,7 +134,7 @@ test('atalhos do +: escolher até 4, e cada um abre algo', async () => {
   for (const ids of [['gastei', 'recebi', 'humor', 'foco'], ['mercado', 'evento', 'peso', 'tarefa']]) {
     for (const id of ids) await page.click(`[data-quick="${id}"]`);
     const list = await items();
-    assert.equal(list.length, 5);
+    assert.equal(list.length, 6);
     for (const it of list.slice(0, 4)) {
       await page.evaluate(async () => (await import('./js/ui.js')).closeModal());
       await tap(it);

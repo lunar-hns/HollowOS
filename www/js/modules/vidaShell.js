@@ -94,10 +94,10 @@ const LIFE_RING = 2 * Math.PI * 42;
 /** Widget do topo: o que a Vida tem para hoje, por grupo, e as duas informações que mais importam. */
 function renderLifeWidget(status, items) {
   const rows = [
-    ['Hábitos', '#a3e635', items.filter((i) => i.key.startsWith('habit_'))],
+    ['Hábitos', 'lime', items.filter((i) => i.key.startsWith('habit_'))],
     ...VIDA_GROUPS.filter((g) => g.label !== 'Planejar' && g.label !== 'Você').map((g) => {
       const ids = new Set(g.tabs.map((t) => t.id));
-      return [g.label === 'Casa e dinheiro' ? 'Casa' : g.label === 'Pessoas e lazer' ? 'Pessoas' : g.label, { rose: '#fb7185', violet: '#a78bfa', pink: '#f472b6' }[g.tone],
+      return [g.label === 'Casa e dinheiro' ? 'Casa' : g.label === 'Pessoas e lazer' ? 'Pessoas' : g.label, g.tone,
         items.filter((i) => (i.mod ? ids.has(i.mod) : i.area === 'casa' ? g.label === 'Casa e dinheiro' : g.label === 'Corpo' && ['med', 'maint'].includes(i.kind)))];
     })
   ];
@@ -114,9 +114,9 @@ function renderLifeWidget(status, items) {
           <span><strong>${done}<small>/${all.length}</small></strong><span class="tiny muted">${all.length && done === all.length ? 'feito' : 'hoje'}</span></span>
         </button>
         <div class="life-bars">
-          ${rows.map(([label, color, list]) => { const n = list.filter((i) => i.done).length; return `
-            <div class="diet-macro-row"><div class="between"><span class="diet-macro-lbl"><i style="background:${color}"></i>${label}</span><span class="tiny mono">${list.length ? `<strong>${n}</strong><span class="muted">/${list.length}</span>` : '<span class="muted">livre</span>'}</span></div>
-            <div class="diet-macro-bar"><i style="width:${list.length ? Math.round((n / list.length) * 100) : 0}%;background:${color}"></i></div></div>`; }).join('')}
+          ${rows.map(([label, tone, list]) => { const n = list.filter((i) => i.done).length; return `
+            <div class="diet-macro-row" data-tone="${tone}"><div class="between"><span class="diet-macro-lbl"><i></i>${label}</span><span class="tiny mono">${list.length ? `<strong>${n}</strong><span class="muted">/${list.length}</span>` : '<span class="muted">livre</span>'}</span></div>
+            <div class="diet-macro-bar"><i style="width:${list.length ? Math.round((n / list.length) * 100) : 0}%"></i></div></div>`; }).join('')}
         </div>
       </div>
       <div class="life-infos">

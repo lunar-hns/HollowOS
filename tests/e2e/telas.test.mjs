@@ -63,6 +63,25 @@ test('preencher: responder, adiar, "Não uso" esconde a seção, desfazer reméd
   await ctx.close();
 });
 
+test('cores por assunto acompanham o tema e a escolha vale na hora', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  const tone = () => page.locator('.area-tile[data-id="casa"] .area-ring').evaluate((el) => getComputedStyle(el).color);
+  const seen = [];
+  for (const [themeId, tones] of [['obsidian', 'suaves'], ['ember', 'suaves'], ['obsidian', 'vivas'], ['ember', 'vivas']]) {
+    await page.evaluate(async ([id, t]) => {
+      const { state } = await import('./js/state.js');
+      Object.assign(state.ui, { themeMode: 'manual', themeId: id, tones: t });
+      (await import('./js/services/themes.js')).applyThemePreferences();
+    }, [themeId, tones]);
+    seen.push(await tone());
+  }
+  assert.notEqual(seen[0], seen[1], 'suaves mudam com o tema');
+  assert.equal(seen[2], seen[3], 'vivas são fixas');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('rotina pronta em um toque com desfazer; curso com capa', async () => {
   const ctx = await browser.newContext({ viewport: { width: 360, height: 740 } });
   const { page, errors } = await openApp(ctx, server.url);

@@ -1,21 +1,26 @@
 /* Parte de css/modules/ — carregado por último: cores por assunto, telas que cabem sem rolar, painel do dia. */
 
 /* ===== cores por assunto ===== */
-[data-tone="emerald"] { --tone: #3ee8c0; }
-[data-tone="sky"] { --tone: #38bdf8; }
-[data-tone="violet"] { --tone: #a78bfa; }
-[data-tone="rose"] { --tone: #fb7185; }
-[data-tone="amber"] { --tone: #fbbf24; }
-[data-tone="orange"] { --tone: #fb923c; }
-[data-tone="pink"] { --tone: #f472b6; }
-[data-tone="lime"] { --tone: #a3e635; }
-[data-tone="slate"] { --tone: #94a3b8; }
+[data-tone="emerald"] { --hue: var(--accent); }
+[data-tone="sky"] { --hue: #38bdf8; }
+[data-tone="violet"] { --hue: #a78bfa; }
+[data-tone="rose"] { --hue: #fb7185; }
+[data-tone="amber"] { --hue: #fbbf24; }
+[data-tone="orange"] { --hue: #fb923c; }
+[data-tone="pink"] { --hue: #f472b6; }
+[data-tone="lime"] { --hue: #a3e635; }
+[data-tone="slate"] { --hue: #94a3b8; }
+/* A cor do assunto puxa para o destaque do tema: Suaves (padrão), Só o tema ou Vivas (Configurações > Aparência). */
+:root { --tone-share: 66%; }
+:root[data-tones="tema"] { --tone-share: 0%; }
+:root[data-tones="vivas"] { --tone-share: 100%; }
+[data-tone] { --tone: color-mix(in oklab, var(--hue) var(--tone-share), var(--accent)); }
 :root[data-mode="light"] [data-tone] { --tone-ink: color-mix(in srgb, var(--tone) 55%, #0b1220); }
 [data-tone] .hub-tile-ico {
   color: var(--tone-ink, var(--tone));
   background: color-mix(in srgb, var(--tone) 17%, transparent);
 }
-.hub-tile[data-tone], .is-dock[data-tone] .hub-tile { border-color: color-mix(in srgb, var(--tone) 24%, var(--border-subtle)); background: linear-gradient(135deg, color-mix(in srgb, var(--tone) 9%, var(--surface-2)), var(--surface-2) 70%); }
+.vida-hub[data-tone] .hub-tile { border-color: color-mix(in srgb, var(--tone) 24%, var(--border-subtle)); background: linear-gradient(135deg, color-mix(in srgb, var(--tone) 9%, var(--surface-2)), var(--surface-2) 70%); }
 
 /* ===== botões em grade de ícones ===== */
 .hub-grid.is-dock { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
@@ -158,12 +163,12 @@
 .fill-bill { display: grid; grid-template-columns: 1fr 96px 66px; gap: 8px; align-items: center; }
 
 /* ===== Vida: widget do topo ===== */
-.life-hero { padding: 11px 12px; border-radius: var(--radius-lg); border: 1px solid color-mix(in srgb, #f472b6 26%, var(--border-subtle)); background: radial-gradient(circle at 14% 30%, rgba(244, 114, 182, 0.16), transparent 58%), radial-gradient(circle at 92% 88%, rgba(167, 139, 250, 0.16), transparent 58%), var(--surface-2); }
+.life-hero { padding: 11px 12px; border-radius: var(--radius-lg); border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border-subtle)); background: radial-gradient(circle at 14% 30%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%), var(--surface-2); }
 .life-top { display: flex; align-items: center; gap: 14px; }
 .life-ring { position: relative; width: 92px; height: 92px; flex-shrink: 0; display: grid; place-items: center; background: none; border: 0; padding: 0; color: var(--text); font: inherit; cursor: pointer; }
 .life-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
 .life-ring circle { fill: none; stroke: var(--surface-3); stroke-width: 9; }
-.life-ring circle.fg { stroke: #f472b6; stroke-linecap: round; transition: stroke-dashoffset 0.4s var(--ease-out); }
+.life-ring circle.fg { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 0.4s var(--ease-out); }
 .life-ring > span { display: flex; flex-direction: column; align-items: center; line-height: 1.15; }
 .life-ring strong { font-family: var(--mono); font-size: 20px; }
 .life-ring small { font-size: 12px; color: var(--muted); }
@@ -184,7 +189,7 @@
 .prj-bar-item .prog > i { background: var(--tone, var(--accent)); }
 .prj-kpi-tile[data-tone] { border-color: color-mix(in srgb, var(--tone) 28%, var(--border-subtle)); background: color-mix(in srgb, var(--tone) 9%, var(--surface-2)); }
 .prj-kpi-tile[data-tone] .prj-kpi-num { color: var(--tone-ink, var(--tone)); }
-.prj-radar-widget { background: radial-gradient(circle at 12% 20%, rgba(56, 189, 248, 0.13), transparent 55%), radial-gradient(circle at 95% 10%, rgba(167, 139, 250, 0.11), transparent 50%), var(--panel, var(--surface-1)); }
+.prj-radar-widget { background: radial-gradient(circle at 12% 20%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 55%), var(--panel, var(--surface-1)); }
 .pomo-widget { gap: 6px; background: radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--pomo-tone, var(--accent)) 15%, transparent), transparent 62%), var(--panel, var(--surface-1)); }
 .pomo-stage { gap: 10px; }
 @media (max-width: 760px) { .pomo-ring-wrap { width: 148px; height: 148px; } }
@@ -192,3 +197,6 @@
 .cover-pick { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px; }
 .cover-pick-prev { width: 104px; flex-shrink: 0; }
 .cover-pick-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.life-bars [data-tone] .diet-macro-lbl i, .life-bars [data-tone] .diet-macro-bar i { background: var(--tone); }
+.tone-demo { display: flex; gap: 5px; justify-content: center; margin-top: 6px; }
+.tone-demo i { width: 12px; height: 12px; border-radius: 50%; background: var(--tone); }

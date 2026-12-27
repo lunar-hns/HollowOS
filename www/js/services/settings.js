@@ -350,6 +350,18 @@ function renderSettingsAparenciaTab() {
         </div>
       </div>
 
+      <!-- CORES POR ASSUNTO -->
+      <div class="settings-section col">
+        <div class="small bold">Cores por assunto</div>
+        <div class="seg-control" role="radiogroup" aria-label="Cores por assunto">
+          ${[['suaves', 'Suaves'], ['tema', 'Só o tema'], ['vivas', 'Vivas']].map(([id, label]) => {
+            const active = (state.ui.tones || 'suaves') === id;
+            return `<button type="button" class="seg-option ${active ? 'active' : ''}" data-action="ui-tones" data-id="${id}" aria-pressed="${active}"><span class="bold">${label}</span></button>`;
+          }).join('')}
+        </div>
+        <div class="tone-demo" aria-hidden="true">${['amber', 'lime', 'emerald', 'rose', 'orange', 'sky', 'violet', 'pink'].map((t) => `<i data-tone="${t}"></i>`).join('')}</div>
+      </div>
+
       <!-- SUPERFÍCIE -->
       <div class="settings-section col">
         <div class="small bold">Superfície</div>
@@ -1132,6 +1144,13 @@ const CLICK_ACTIONS = {
     saveState();
     render();
     toast('Perfil salvo!', 'emerald');
+  },
+  'ui-tones': (el, render) => {
+    state.ui.tones = el.dataset.id;
+    playSfx('click');
+    applyThemePreferences();
+    saveState();
+    openSettingsModal(render);
   },
   'theme-mode': (el, render) => {
     state.ui.themeMode = el.dataset.mode === 'auto' ? 'auto' : 'manual';
