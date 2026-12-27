@@ -668,7 +668,7 @@ function renderDayPanel(today, items) {
     return dyn ? renderDynamicTaskRow(dyn, i.done) : renderPlainRow(i);
   };
 
-  let body = '';
+  let body;
   let more = '';
   if (area.id === 'rotinas') {
     const order = byUrgency(state.routines.map((rt) => ({ rt, time: rt.completedDate === today ? '' : rt.reminderTime }))).map((x) => x.rt);

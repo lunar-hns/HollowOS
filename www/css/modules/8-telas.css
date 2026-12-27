@@ -11,7 +11,7 @@
 [data-tone="lime"] { --hue: #a3e635; }
 [data-tone="slate"] { --hue: #94a3b8; }
 /* A cor do assunto puxa para o destaque do tema: Suaves (padrão), Só o tema ou Vivas (Configurações > Aparência). */
-:root { --tone-share: 66%; }
+:root { --tone-share: 82%; }
 :root[data-tones="tema"] { --tone-share: 0%; }
 :root[data-tones="vivas"] { --tone-share: 100%; }
 [data-tone] { --tone: color-mix(in oklab, var(--hue) var(--tone-share), var(--accent)); }
