@@ -2,7 +2,7 @@ import { quietSyncDrive, setDriveRenderFn } from './services/drive.js';
 import { logError, installGlobalErrorHandlers } from './services/logger.js';
 import { state, saveState, checkRollover, getStartupIssue, resolveStartupIssue, hydrateStateMedia, pruneUnusedMedia, setScoreProvider, onStateSaved } from './state.js';
 import { saveSnapshot, listSnapshots, getSnapshot } from './services/localBackup.js';
-import { getOrderedNavGroups, getGroupForTab, NAV_GROUPS, DAYS_PT, todayISO, todayDayPT, fmtShortDate, uid, esc, plural, toast } from './utils.js';
+import { getOrderedNavGroups, getGroupForTab, NAV_GROUPS, todayISO, uid, esc, plural, toast } from './utils.js';
 import { icon } from './icons.js';
 import { openModal, closeModal, dismissModal, isModalOpen, closePickerSheet, isPickerOpen, initThemedSelects, initKeyboardFit } from './ui.js';
 import { applyThemePreferences, handleSettingsClick, handleSettingsChange, handleSettingsInput } from './services/settings.js';

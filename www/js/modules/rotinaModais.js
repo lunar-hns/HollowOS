@@ -372,26 +372,22 @@ export function openStandaloneTaskModal(task = null, render = () => {}) {
 
 export function openRoutineModal(routine, render) {
   openModal(
-    routine ? 'Editar Rotina' : 'Nova Rotina',
+    routine ? 'Editar rotina' : 'Nova rotina',
     `
       <div class="field">
-        <label class="label">Nome</label>
-        <input class="input" id="fr-nm" value="${esc(routine ? routine.name : '')}" placeholder="Ex: Manhã, Skincare, Pós-Trabalho">
+        <input class="input" id="fr-nm" maxlength="60" enterkeyhint="done" value="${esc(routine ? routine.name : '')}" placeholder="Nome. Ex: Depois do trabalho" aria-label="Nome da rotina">
       </div>
-      <div class="field mb-0">
-        <label class="label">Horário de notificação (opcional)</label>
-        <input class="input" type="time" id="fr-time" value="${esc(routine ? (routine.reminderTime || '') : '')}">
-      </div>
+      <label class="task-time"><span class="small muted">Lembrete (opcional)</span><input class="input" type="time" id="fr-time" value="${esc(routine ? (routine.reminderTime || '') : '')}"></label>
     `,
     `
-      <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
-      <button type="button" class="btn btn-primary" id="fr-save">Salvar</button>
+      <button type="button" class="btn btn-primary" id="fr-save">${routine ? 'Salvar' : 'Criar'}</button>
     `
   );
 
+  document.getElementById('fr-nm').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) document.getElementById('fr-save').click(); };
   document.getElementById('fr-save').onclick = () => {
     const name = document.getElementById('fr-nm').value.trim();
-    if (!name) return;
+    if (!name) { toast('Escreva um nome.', 'amber'); return; }
     const reminderTime = document.getElementById('fr-time').value.trim();
 
     if (routine) {
@@ -400,11 +396,13 @@ export function openRoutineModal(routine, render) {
     } else {
       const id = uid('rt');
       state.routines.push({ id, name, reminderTime, completedDate: null, tasks: [] });
-      state.ui.activeRoutineId = id;
+      // Já abre na tela dos passos: rotina vazia não serve para nada.
+      Object.assign(state.ui, { activeRoutineId: id, openRoutineDetailId: id });
     }
 
     saveState();
     closeModal();
     render();
+    if (!routine) document.getElementById('rt-quick')?.focus();
   };
 }

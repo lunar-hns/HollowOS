@@ -88,3 +88,65 @@ test('hoje: energia baixa oferece o Lite e o cartão Agora troca de sugestão', 
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+/** Rotina de três passos com pausa entre eles; abre o app na hora pedida. */
+async function withRoutine(at) {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
+  await ctx.clock.install({ time: new Date(at) });
+  const { page, errors } = await openApp(ctx, server.url);
+  const get = (fn) => page.evaluate(async (code) => new Function('s', `return (${code})(s)`)((await import('./js/state.js')).state), fn.toString());
+  await page.evaluate(async () => {
+    const { state } = await import('./js/state.js');
+    const step = (id) => ({ id, title: `Passo ${id}`, durationSec: 60, done: false, syncType: '', preTasks: [], subTasks: [] });
+    state.routines = [{ id: 'n', name: 'Noite', breakSec: 30, completedDate: null, tasks: [step('a'), step('b'), step('c')] }];
+    state.healthGroups = []; state.diet.meals = []; state.tracker.waterBlocks = 6;
+    (await import(document.querySelector('script[type=module]').getAttribute('src'))).render();
+  });
+  return { ctx, page, errors, get, launch: () => page.evaluate(async () => (await import('./js/services/session.js')).launchRoutineSession('n')) };
+}
+const next = (page) => page.click(`${OV} [data-action="session-done-next"]`);
+
+test('sprint: retomar não pede de novo a pausa de um passo feito', async () => {
+  const { ctx, page, errors, launch } = await withRoutine('2026-06-10T21:00:00');
+  await launch();
+  await next(page); await next(page); await next(page); // a, pausa, b
+  await page.click(`${OV} [data-action="session-close"]`);
+  await launch();
+  assert.equal(await page.textContent(`${OV} .zen-title`), 'Passo c');
+  await next(page);
+  assert.ok((await page.textContent(OV)).includes('Tudo feito'));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('sprint: rotina da noite que passa da meia-noite não marca o dia seguinte', async () => {
+  const { ctx, page, errors, get, launch } = await withRoutine('2026-06-10T23:55:00');
+  await launch();
+  await next(page); await next(page);
+  await page.clock.setFixedTime(new Date('2026-06-11T00:10:00'));
+  await page.evaluate(async () => (await import('./js/state.js')).checkRollover());
+  for (let i = 0; i < 3; i++) await next(page);
+  assert.ok((await page.textContent(OV)).includes('Tudo feito'));
+  assert.deepEqual(await get((s) => [s.lastDate, s.routines[0].completedDate, s.routines[0].tasks.filter((t) => t.done).length]), ['2026-06-11', null, 0]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('agora: "Só 5 min" de uma tarefa começa sozinho, não conta como estudo e pergunta se acabou', async () => {
+  const { ctx, page, errors, get } = await withRoutine('2026-06-10T10:00:00');
+  await page.evaluate(async () => {
+    const { state } = await import('./js/state.js');
+    state.routines = []; state.standaloneTasks = [{ id: 'x', title: 'Lavar a louça', recurrence: 'once', done: false }];
+    (await import(document.querySelector('script[type=module]').getAttribute('src'))).render();
+  });
+  await page.click('.now-card [data-action="session-start-task-focus"]');
+  assert.equal(await page.textContent('#sess-timer-status'), 'EM FOCO');
+  await next(page);
+  await page.click('[data-action="session-task-more"]');
+  await next(page);
+  await page.click('[data-action="session-task-done"]');
+  assert.deepEqual(await get((s) => [s.standaloneTasks[0].completedDate, !!s.tracker.history['2026-06-10']?.study]), ['2026-06-10', false]);
+  assert.equal(await page.locator('.now-card').count(), 0);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

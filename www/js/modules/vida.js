@@ -5,7 +5,7 @@ import { icon } from '../icons.js';
 import { haptic } from '../services/permissions.js';
 import { renderSwipeRow } from '../services/swipe.js';
 import { PLACE_KINDS, searchPlaces } from '../services/places.js';
-import { countdownLabel, daysBetween, eventDate, nextYearly } from '../services/lifeModel.js';
+import { addDays, countdownLabel, daysBetween, eventDate, nextYearly } from '../services/lifeModel.js';
 import { parseReminderTime } from '../services/notifications.js';
 import { renderNoticiasSection } from './noticias.js';
 import { dayItems } from '../services/dayPlan.js';
@@ -14,12 +14,15 @@ import { getModule, getModules, modulesStatus } from '../services/registry.js';
 import { BEMESTAR_ACTIONS, bemEstarStatus, renderBemEstar } from './bemestar.js';
 import { GESTAO_ACTIONS, GESTAO_RENDERERS, gestaoStatus } from './vidaGestao.js';
 import { fetchWeatherForDate } from '../services/weather.js';
-import { renderDadosSection } from './dados.js';
+import { DADOS_ACTIONS, renderDadosSection } from './dados.js';
+import { suggest } from './formKit.js';
+import { isHidden } from '../services/registry.js';
 import { playSfx } from '../services/sound.js';
 import { renderVidaHeader, renderVidaHub, vidaSub, vidaEdit, editOnly } from './vidaShell.js';
 
 const EVENT_OCCASIONS = ['Encontro', 'Amigos', 'Família', 'Aniversário', 'Presente', 'Viagem', 'Compromisso', 'Outro'];
-const EVENT_TYPES = ['Passeio', 'Jantar', 'Presente', 'Viagem', 'Surpresa', 'Evento'];
+/** O tipo antigo (Passeio, Viagem…) sai da ocasião: não se pergunta duas vezes. */
+const EVENT_TYPE_OF = { Encontro: 'Passeio', Presente: 'Presente', Viagem: 'Viagem' };
 const EVENT_STATUSES = ['Ideia', 'Planejando', 'Confirmado', 'Feito'];
 
 const DEFAULT_CHECKLIST = [
@@ -60,7 +63,7 @@ async function populateWeatherBox(elId, cityQuery, isoDate) {
     if (!currentBox) return;
 
     if (wx.status !== 'ok') {
-      currentBox.innerHTML = `<div class="tiny muted">🌤️ ${esc(wx.message)}</div>`;
+      currentBox.innerHTML = `<div class="tiny muted">${esc(wx.message)}</div>`;
       return;
     }
 
@@ -117,8 +120,10 @@ function renderEventRow(ev) {
 function renderEventosSubTab() {
   const today = todayISO();
   const all = state.vida.events || [];
+  // Viagem tem página própria; aqui só se ela estiver escondida (sai uma cópia do mesmo plano).
+  const models = EVENT_MODELS.filter((m) => m.id !== 'viagem' || isHidden('viagens'));
   const cats = ['Todos', ...EVENT_OCCASIONS.filter((o) => all.some((e) => e.occasion === o || e.type === o))];
-  const filter = cats.includes(state.ui.eventFilter) ? state.ui.eventFilter : 'Todos';
+  const filter = all.length > 6 && cats.includes(state.ui.eventFilter) ? state.ui.eventFilter : 'Todos';
   const events = all.filter((ev) => filter === 'Todos' || ev.occasion === filter || ev.type === filter);
   const when = (e) => eventDate(e, today);
   const open = events.filter((e) => e.status !== 'Feito');
@@ -133,22 +138,19 @@ function renderEventosSubTab() {
 
   return `
     <section class="panel">
-      ${renderVidaHeader('eventos')}
+      ${renderVidaHeader('eventos', { pencil: vidaEdit() })}
 
-      <div class="hub-grid mb-3">
-        ${EVENT_MODELS.map((m) => `
-          <button type="button" class="hub-tile" data-action="ev-add" data-model="${m.id}">
-            <span class="hub-tile-ico">${icon(m.ico, 15)}</span>
-            <span class="hub-tile-body"><span class="hub-tile-title">+ ${m.label}</span></span>
+      <div class="hub-grid is-dock mb-3">
+        ${models.map((m) => `
+          <button type="button" class="hub-tile" data-action="ev-add" data-model="${m.id}" aria-label="Novo: ${m.label}">
+            <span class="hub-tile-ico">${icon(m.ico, 17)}</span><span class="hub-tile-title">+ ${m.label}</span>
           </button>`).join('')}
-        <button type="button" class="hub-tile hub-tile-wide" data-action="ev-discover">
-          <span class="hub-tile-ico">${icon('mapPin', 15)}</span>
-          <span class="hub-tile-body"><span class="hub-tile-title">Achar lugares perto</span><span class="hub-tile-sub">${esc(state.userCity || 'Defina a sua cidade')}</span></span>
-          <span class="dim">${icon('chevronRight', 14)}</span>
+        <button type="button" class="hub-tile" data-action="ev-discover" aria-label="Achar lugares perto">
+          <span class="hub-tile-ico">${icon('mapPin', 17)}</span><span class="hub-tile-title">Lugares</span>
         </button>
       </div>
 
-      ${cats.length > 2 ? `
+      ${cats.length > 2 && all.length > 6 ? `
         <div class="notes-tags-strip mb-3">
           ${cats.map((cat) => `<button type="button" class="notes-tag-pill ${filter === cat ? 'active' : ''}" data-action="ev-filter" data-cat="${cat}" aria-pressed="${filter === cat}">${cat}</button>`).join('')}
         </div>` : ''}
@@ -162,8 +164,7 @@ function renderEventosSubTab() {
         </details>` : ''}
       ${!events.length ? `
         <div class="empty-state-box">
-          <div class="empty-state-title">Nenhum plano</div>
-          <div class="tiny muted">Use os botões acima para criar o primeiro.</div>
+          <div class="empty-state-title">Nenhum plano ainda</div>
         </div>` : ''}
     </section>
   `;
@@ -177,7 +178,7 @@ export function renderVida(render = () => {}) {
   if (sub === 'noticias') return renderNoticiasSection(render, { action: 'vida-sub' });
   if (sub === 'bemestar') return renderBemEstar();
   if (GESTAO_RENDERERS[sub]) return GESTAO_RENDERERS[sub]();
-  if (sub === 'dados') return `<section class="panel">${renderVidaHeader('dados', { pencil: false })}</section>${renderDadosSection()}`;
+  if (sub === 'dados') return renderDadosSection();
   if (sub === 'eventos') return renderEventosSubTab();
   return renderVidaTodaySubTab();
 }
@@ -317,6 +318,28 @@ function completeEvent(ev, render) {
   });
 }
 
+/** Hoje, amanhã e o próximo sábado, sem repetir o dia. */
+function quickDays() {
+  const today = todayISO();
+  const toSaturday = (6 - new Date(`${today}T12:00:00`).getDay() + 7) % 7;
+  return [[today, 'Hoje'], [addDays(today, 1), 'Amanhã'], ...(toSaturday > 1 ? [[addDays(today, toSaturday), 'Sábado']] : []), [addDays(today, 7), 'Em 7 dias']];
+}
+
+function removeEvent(ev, render) {
+  const list = state.vida.events;
+  const idx = list.indexOf(ev);
+  if (idx < 0) return;
+  list.splice(idx, 1);
+  haptic('warning');
+  saveState();
+  render();
+  toastUndo(`"${ev.title}" removido`, () => {
+    state.vida.events.splice(Math.min(idx, state.vida.events.length), 0, ev);
+    saveState();
+    render();
+  });
+}
+
 /** `ev` = evento salvo (edição) ou null; `preset` preenche um evento novo. */
 function openEventFormModal(ev, render, preset = null) {
   const cur = ev || preset || {};
@@ -326,41 +349,45 @@ function openEventFormModal(ev, render, preset = null) {
   openModal(
     ev ? 'Editar plano' : 'Novo plano',
     `
-      <div class="field"><label class="label">Título</label><input class="input" id="fev-t" value="${esc(cur.title || '')}" placeholder="Ex: Jantar, Aniversário da Ana"></div>
-      <div class="grid-2">
-        <div class="field"><label class="label">Data</label><input class="input" type="date" id="fev-d" value="${esc(cur.date || '')}"></div>
-        <div class="field"><label class="label">Horário</label><input class="input" type="time" id="fev-hr" value="${timeValue}"></div>
+      <div class="field"><label class="label" for="fev-t">O que é</label><input class="input" id="fev-t" value="${esc(cur.title || '')}" placeholder="Ex: jantar, consulta, show"></div>
+      <div class="field"><label class="label" for="fev-d">Dia (opcional)</label><input class="input" type="date" id="fev-d" value="${esc(cur.date || '')}">
+        ${ev ? '' : suggest('fev-d', quickDays(), { value: cur.date || '' })}</div>
+      <div class="grid-2 fev-two">
+        <div class="field"><label class="label" for="fev-hr">Hora (opcional)</label><input class="input" type="time" id="fev-hr" value="${timeValue}"></div>
+        <div class="field"><label class="label" for="fev-pl">Lugar (opcional)</label><input class="input" id="fev-pl" value="${esc(cur.placeName || '')}"></div>
       </div>
-      <div class="card mb-3" id="fev-wx-preview"><div class="tiny muted">Escolha a data para ver a previsão do tempo.</div></div>
-      <div class="grid-2">
-        <div class="field"><label class="label">Ocasião</label><select class="select" id="fev-o">${EVENT_OCCASIONS.map(o => `<option ${cur.occasion === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
-        <div class="field"><label class="label">Status</label><select class="select" id="fev-st">${EVENT_STATUSES.map(s => `<option ${(cur.status || 'Planejando') === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+      <div class="card mb-3" id="fev-wx-preview" ${cur.date ? '' : 'hidden'}></div>
+      <details class="vida-details" id="fev-more">
+        <summary><span class="small">Mais opções</span></summary>
+        <div class="mt-2">
+      <div class="grid-2 fev-two">
+        <div class="field"><label class="label" for="fev-o">Ocasião</label><select class="select" id="fev-o">${EVENT_OCCASIONS.map(o => `<option ${cur.occasion === o ? 'selected' : ''}>${o}</option>`).join('')}</select></div>
+        <div class="field"><label class="label" for="fev-st">Situação</label><select class="select" id="fev-st">${EVENT_STATUSES.map(s => `<option ${(cur.status || 'Planejando') === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+        <div class="field"><label class="label" for="fev-rp">Repetir</label><select class="select" id="fev-rp"><option value="">Não repete</option><option value="ano" ${cur.repeat === 'ano' ? 'selected' : ''}>Todo ano</option></select></div>
+        <div class="field"><label class="label" for="fev-rm">Lembrete</label><select class="select" id="fev-rm"><option value="1">Véspera e no dia</option><option value="0" ${cur.remind === false ? 'selected' : ''}>Sem lembrete</option></select></div>
+        <div class="field"><label class="label" for="fev-ad">Endereço</label><input class="input" id="fev-ad" value="${esc(cur.address || '')}"></div>
+        <div class="field"><label class="label" for="fev-b">Orçamento (R$)</label><input class="input" type="number" min="0" inputmode="decimal" id="fev-b" value="${esc(cur.budget || '')}"></div>
       </div>
-      <div class="grid-2">
-        <div class="field"><label class="label">Repetir</label><select class="select" id="fev-rp"><option value="">Não repete</option><option value="ano" ${cur.repeat === 'ano' ? 'selected' : ''}>Todo ano</option></select></div>
-        <div class="field"><label class="label">Lembrete</label><select class="select" id="fev-rm"><option value="1">Véspera e no dia</option><option value="0" ${cur.remind === false ? 'selected' : ''}>Sem lembrete</option></select></div>
-      </div>
-      <div class="grid-2">
-        <div class="field"><label class="label">Local</label><input class="input" id="fev-pl" value="${esc(cur.placeName || '')}" placeholder="Nome do lugar"></div>
-        <div class="field"><label class="label">Endereço / Bairro</label><input class="input" id="fev-ad" value="${esc(cur.address || '')}"></div>
-      </div>
-      <div class="grid-2">
-        <div class="field"><label class="label">Tipo</label><select class="select" id="fev-ty">${EVENT_TYPES.map(x => `<option ${cur.type === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
-        <div class="field"><label class="label">Orçamento (R$)</label><input class="input" type="number" min="0" id="fev-b" value="${esc(cur.budget || '')}" placeholder="0"></div>
-      </div>
-      <div class="field"><label class="label">Notas</label><textarea class="textarea" id="fev-no">${esc(cur.notes || '')}</textarea></div>
-      <div class="field"><label class="label">Checklist (um passo por linha)</label><textarea class="textarea" id="fev-ck">${esc((cur.checklist || []).map(c => c.text ?? c).join('\n'))}</textarea></div>
+      <div class="field"><label class="label" for="fev-no">Notas</label><textarea class="textarea" id="fev-no">${esc(cur.notes || '')}</textarea></div>
+      <div class="field"><label class="label" for="fev-ck">Checklist, um por linha</label><textarea class="textarea" id="fev-ck">${esc((cur.checklist || []).map(c => c.text ?? c).join('\n'))}</textarea></div>
       ${renderPhotoField('fev')}
+        </div>
+      </details>
     `,
     `
-      <button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
+      ${ev ? '<button type="button" class="btn btn-ghost" id="fev-del">Apagar</button>' : ''}
       <button type="button" class="btn btn-primary" id="fev-save">Salvar</button>
     `
   );
 
   bindPhotoField('fev', imageUrl, (url) => { imageUrl = url; });
   const dateInp = document.getElementById('fev-d');
-  const checkFormWeather = () => populateWeatherBox('fev-wx-preview', state.userCity || document.getElementById('fev-ad')?.value.trim() || '', dateInp.value);
+  const checkFormWeather = () => {
+    document.getElementById('fev-wx-preview').hidden = !dateInp.value;
+    if (dateInp.value) populateWeatherBox('fev-wx-preview', state.userCity || document.getElementById('fev-ad')?.value.trim() || '', dateInp.value);
+  };
+  const del = document.getElementById('fev-del');
+  if (del) del.onclick = () => { closeModal(); removeEvent(ev, render); };
   dateInp.addEventListener('change', checkFormWeather);
   if (dateInp.value) checkFormWeather();
 
@@ -381,7 +408,7 @@ function openEventFormModal(ev, render, preset = null) {
     const payload = {
       title,
       occasion: document.getElementById('fev-o').value,
-      type: document.getElementById('fev-ty').value,
+      type: ev?.type && document.getElementById('fev-o').value === ev.occasion ? ev.type : (EVENT_TYPE_OF[document.getElementById('fev-o').value] || 'Evento'),
       status: document.getElementById('fev-st').value,
       date: dateInp.value,
       time: document.getElementById('fev-hr').value,
@@ -586,6 +613,7 @@ export function openImpulseModal(render = () => {}) {
 const CLICK_ACTIONS = {
   ...GESTAO_ACTIONS,
   ...BEMESTAR_ACTIONS,
+  ...DADOS_ACTIONS,
   'vida-sub': (el, render) => {
     state.subTabs.vida = el.dataset.sub;
     state.ui.openListId = '';
@@ -634,17 +662,8 @@ const CLICK_ACTIONS = {
   'ev-add': (el, render) => openEventFormModal(null, render, EVENT_MODELS.find((m) => m.id === el?.dataset?.model) || null),
   'ev-edit': (el, render) => openEventFormModal(state.vida.events.find(x => x.id === el.dataset.id), render),
   'ev-del': (el, render) => {
-    const idx = state.vida.events.findIndex(x => x.id === el.dataset.id);
-    if (idx < 0) return;
-    const [removed] = state.vida.events.splice(idx, 1);
-    haptic('warning');
-    saveState();
-    render();
-    toastUndo(`"${removed.title}" removido`, () => {
-      state.vida.events.splice(Math.min(idx, state.vida.events.length), 0, removed);
-      saveState();
-      render();
-    });
+    const ev = state.vida.events.find((x) => x.id === el.dataset.id);
+    if (ev) removeEvent(ev, render);
   },
   'ev-discover': (_, render) => openDiscoverModal(render),
   'open-impulse-modal': (_, render) => openImpulseModal(render),

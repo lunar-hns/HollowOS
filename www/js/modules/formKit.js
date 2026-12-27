@@ -24,11 +24,13 @@ export const select = (id, options, current) => `<select class="select" id="${id
 /**
  * Sugestões tocáveis para o campo `id`: 'texto' ou [valor, 'rótulo'].
  * `add: true` soma uma linha à caixa de texto; sem ele, o toque troca o valor (tocar de novo limpa).
+ * `value`: o que já está no campo, para formulários fora de `openForm`.
  */
-export const suggest = (id, options, { add = false } = {}) => `
+export const suggest = (id, options, { add = false, value: current = '' } = {}) => `
   <div class="fk-sug" role="group" aria-label="Sugestões">${options.map((o) => {
     const [value, label] = Array.isArray(o) ? o : [o, o];
-    return `<button type="button" class="fk-chip" data-fill="${id}" data-value="${esc(value)}" ${add ? 'data-add="1"' : ''}>${esc(label)}</button>`;
+    const on = add ? String(current).split('\n').includes(value) : !!current && current === value;
+    return `<button type="button" class="fk-chip ${on ? 'on' : ''}" aria-pressed="${on}" data-fill="${id}" data-value="${esc(value)}" ${add ? 'data-add="1"' : ''}>${esc(label)}</button>`;
   }).join('')}</div>`;
 
 /** Linha única para o que ainda está vazio. `open` = id de um bloco com a classe `fk-off`; `action` = data-action. */

@@ -69,7 +69,7 @@ test('remédio: criar com estoque, tomar aqui e na tela inicial, virar o dia, ed
 
 test('cuidado com intervalo e água: criar, marcar e desmarcar sem o lápis', async () => {
   const { ctx, page, errors } = await start();
-  await page.click('[data-action="radar-add"]');
+  await page.click('#sd-mais > summary'); await page.click('[data-action="radar-add"]');
   await page.fill('#frd-nm', 'Trocar filtro'); await page.fill('#frd-int', '30'); await page.click('#vg-save');
   const id = await get(page, (s) => s.radar.at(-1).id);
   await page.click(`.sd-check[data-id="${id}"]`);
@@ -87,9 +87,9 @@ test('cuidado com intervalo e água: criar, marcar e desmarcar sem o lápis', as
 test('consulta de hoje aparece na tela inicial e marca; apagar com desfazer', async () => {
   const { ctx, page, errors } = await start();
   const today = await page.evaluate(async () => (await import('./js/utils.js')).todayISO());
-  await page.click('#sd-consultas > summary');
+  await page.click('#sd-mais > summary');
   await page.click('.btn[data-action="saude-consult"]');
-  await page.fill('#sd-name', 'Dentista'); await page.fill('#sd-date', today); await page.fill('#sd-time', '15:30'); await page.fill('#sd-q', 'Primeira\nSegunda');
+  await page.click('[data-action="form-fill"]:has-text("Dentista")'); await page.click('#modal-body summary'); await page.fill('#sd-date', today); await page.fill('#sd-time', '15:30'); await page.fill('#sd-q', 'Primeira\nSegunda');
   await page.click('#vg-save');
   assert.match(await page.textContent('#sd-consultas'), /hoje · Dentista[\s\S]*2 perguntas/);
   await go(page, '01');
@@ -113,7 +113,7 @@ test('consulta de hoje aparece na tela inicial e marca; apagar com desfazer', as
 
 test('medidas, exame com foto, vacina, ciclo e emergência', async () => {
   const { ctx, page, errors } = await start();
-  await page.evaluate(() => document.querySelectorAll('.sd-block').forEach((d) => { d.open = true; }));
+  await page.evaluate(() => document.querySelectorAll('#sd-records details').forEach((d) => { d.open = true; }));
   const measure = async (date, kg, cm) => {
     await page.click('.btn[data-action="saude-measure"]');
     await page.fill('#sd-date', date); await page.fill('#sd-weightKg', kg); if (cm) await page.fill('#sd-heightCm', cm);
@@ -143,7 +143,7 @@ test('medidas, exame com foto, vacina, ciclo e emergência', async () => {
   assert.match(await page.textContent('#sd-vacinas'), /01\/01 · Gripe/);
 
   assert.equal(await page.locator('#sd-ciclo').count(), 0);
-  await page.click('.sd-quiet');
+  await page.click('[data-action="saude-cycle-switch"]');
   await page.click('#sd-ciclo > summary');
   await page.click('[data-action="saude-cycle-today"]');
   assert.match(await page.textContent('#sd-ciclo'), /dia 1[\s\S]*Terminou hoje/);

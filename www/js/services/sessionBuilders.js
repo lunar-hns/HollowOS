@@ -322,6 +322,14 @@ export function isTaskActiveToday(task, dayKey = todayDayPT(), isoDate = todayIS
   return true;
 }
 
+/** Passos da rotina que valem hoje. No Lite ficam os essenciais; sem nenhum marcado, só o primeiro. */
+export function routineSteps(routine, { dayKey = todayDayPT(), today = todayISO(), lite = !!state.ui.lowBattery } = {}) {
+  const all = (routine?.tasks || []).filter((t) => isTaskActiveToday(t, dayKey, today));
+  if (!lite) return all;
+  const essential = all.filter((t) => t.essential);
+  return essential.length ? essential : all.slice(0, 1);
+}
+
 /** Verifica se algum item (workout, study, hobby:id, med:id, meal:id, maint:id) está atribuído a uma rotina hoje. */
 export function resolveItemRoutineAssignment(itemKey, dayKey = todayDayPT(), isoDate = todayISO()) {
   const routing = state.routineRouting || { rules: [], todayOverrides: { date: '', map: {} } };

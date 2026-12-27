@@ -16,7 +16,7 @@ import {
   STATUS, TYPES, UNIT_IDS, defaultUnit, forecast, inProgress, isOneShot, loanAgenda, mergeImport, percent, pickQuote,
   progressText, readingToday, setProgress, setStatus, splitLoans, statusLabel, stepLabel, stepOf, unitName, yearCount
 } from '../../services/models/biblioteca.js';
-import { addBtn, byId, field, input, num, openForm, val } from '../formKit.js';
+import { addBtn, adds, byId, field, input, num, openForm, suggest, val } from '../formKit.js';
 import { renderVidaHeader } from '../vidaShell.js';
 
 const DEFAULTS = { quotes: [], loans: [], goals: {}, favs: [], pagesPerDay: 0, readDone: '' };
@@ -24,6 +24,8 @@ const TYPE_ICO = { Livro: 'book', Mangá: 'book', Filme: 'play', Série: 'layers
 const NOW_MAX = 4;
 const PAGE = 24;
 const FAV_MAX = 4;
+/** Até aqui a estante cabe numa olhada: filtro só atrapalha. */
+const FILTER_FROM = 6;
 
 /** Só da tela (não vale salvar): quantos itens da estante estão à mostra, citação escolhida, último tipo buscado. */
 const view = { shown: PAGE, quote: 0, searchType: 'Livro' };
@@ -96,18 +98,18 @@ const block = (title, sum, body) => `
 function renderShelf(all) {
   const typeN = (t) => all.filter((i) => i.type === t).length;
   const types = TYPES.filter(typeN);
-  const type = types.includes(state.ui.shelfTypeFilter) ? state.ui.shelfTypeFilter : 'Todos';
+  const type = all.length > FILTER_FROM && types.includes(state.ui.shelfTypeFilter) ? state.ui.shelfTypeFilter : 'Todos';
   const ofType = all.filter((i) => type === 'Todos' || i.type === type);
   const statusN = (s) => ofType.filter((i) => i.status === s).length;
   const states = STATUS.filter((s) => statusN(s.id));
-  const status = states.some((s) => s.id === state.ui.shelfStatusFilter) ? state.ui.shelfStatusFilter : 'Todos';
+  const status = all.length > FILTER_FROM && states.some((s) => s.id === state.ui.shelfStatusFilter) ? state.ui.shelfStatusFilter : 'Todos';
   const list = ofType.filter((i) => status === 'Todos' || i.status === status);
   return `
     <div class="label mt-3">Estante</div>
-    ${types.length > 1 ? `<div class="notes-tags-strip mb-2" role="group" aria-label="Tipo">
+    ${types.length > 1 && all.length > FILTER_FROM ? `<div class="notes-tags-strip mb-2" role="group" aria-label="Tipo">
       ${chip('type', 'Todos', 'Tudo', all.length, type === 'Todos')}${types.map((t) => chip('type', t, t, typeN(t), type === t)).join('')}
     </div>` : ''}
-    ${states.length > 1 ? `<div class="notes-tags-strip mb-3" role="group" aria-label="Estado">
+    ${states.length > 1 && all.length > FILTER_FROM ? `<div class="notes-tags-strip mb-3" role="group" aria-label="Estado">
       ${chip('status', 'Todos', 'Qualquer estado', null, status === 'Todos')}${states.map((s) => chip('status', s.id, s.label, statusN(s.id), status === s.id)).join('')}
     </div>` : ''}
     <div class="bib-grid">${list.slice(0, view.shown).map(poster).join('')}</div>
@@ -126,19 +128,21 @@ function renderGoals(all, data) {
         ${target ? `<div class="prog"><i style="width:${Math.min(100, Math.round((count[type] / target) * 100))}%"></i></div>` : ''}
       </div>`;
   };
+  if (!goal.Livro && !goal.Filme && !data.pagesPerDay) return '';
   const part = (type, one, many) => (goal[type] ? `${count[type]} de ${goal[type]} ${many}` : count[type] ? plural(count[type], one, many) : '');
-  const sum = part('Livro', 'livro', 'livros') || part('Filme', 'filme', 'filmes') || 'Definir';
+  const sum = part('Livro', 'livro', 'livros') || part('Filme', 'filme', 'filmes') || 'Em aberto';
   return block('Meta do ano', sum, `
     ${line('Livro', `Livros em ${year}`)}${line('Filme', `Filmes em ${year}`)}
     ${data.pagesPerDay ? `<div class="between"><span class="small">Ler por dia</span><span class="tiny mono muted">${plural(data.pagesPerDay, 'página', 'páginas')}</span></div>` : ''}
     ${count.undated ? `<span class="tiny muted">${count.undated === 1 ? '1 terminado sem data não conta' : `${count.undated} terminados sem data não contam`}. A data fica dentro do item.</span>` : ''}
-    <button type="button" class="btn btn-sm btn-ghost bib-wide" data-action="bib-goal">${goal.Livro || goal.Filme || data.pagesPerDay ? 'Mudar metas' : 'Definir metas'}</button>`);
+    <button type="button" class="btn btn-sm btn-ghost bib-wide" data-action="bib-goal">Mudar metas</button>`);
 }
 
 function renderQuotes(data) {
+  if (!data.quotes.length) return '';
   const q = pickQuote(data.quotes, todayISO(), view.quote);
   const from = (x) => esc([x.book, x.page ? `p. ${x.page}` : ''].filter(Boolean).join(' · '));
-  return block('Citações', data.quotes.length ? String(data.quotes.length) : 'Nenhuma', `
+  return block('Citações', String(data.quotes.length), `
     ${q ? `
       <blockquote class="card bib-quote">
         <p>${esc(q.text)}</p>
@@ -157,6 +161,7 @@ function renderQuotes(data) {
 }
 
 function renderLoans(data) {
+  if (!data.loans.length) return '';
   const today = todayISO();
   const { open, back } = splitLoans(data.loans);
   const late = open.filter((l) => l.due && l.due < today).length;
@@ -181,9 +186,9 @@ function renderLoans(data) {
 
 function renderFavs(all, data) {
   const favs = data.favs.map((id) => all.find((i) => i.id === id)).filter(Boolean);
-  return block('Favoritos', favs.length ? `${favs.length} de ${FAV_MAX}` : 'Escolher', favs.length
-    ? `<div class="bib-favs">${favs.map((i) => `<button type="button" class="bib-fav" data-action="bib-open" data-id="${esc(i.id)}" aria-label="${esc(i.title)}">${cover(i, 'is-lg')}<span class="tiny trunc-1">${esc(i.title)}</span></button>`).join('')}</div>`
-    : '<span class="tiny muted">Abra um item da estante e toque em Favorito.</span>');
+  if (!favs.length) return '';
+  return block('Favoritos', `${favs.length} de ${FAV_MAX}`,
+    `<div class="bib-favs">${favs.map((i) => `<button type="button" class="bib-fav" data-action="bib-open" data-id="${esc(i.id)}" aria-label="${esc(i.title)}">${cover(i, 'is-lg')}<span class="tiny trunc-1">${esc(i.title)}</span></button>`).join('')}</div>`);
 }
 
 function renderReading(all, data) {
@@ -203,6 +208,8 @@ function renderPage() {
   const all = items();
   const data = read();
   const now = inProgress(all);
+  const goal = data.goals?.[todayISO().slice(0, 4)] || {};
+  const hasGoal = !!(goal.Livro || goal.Filme || data.pagesPerDay);
   const actions = `<button type="button" class="btn btn-icon" data-action="bib-import" aria-label="Importar do Letterboxd, Goodreads, AniList ou MyAnimeList" title="Importar">${icon('refresh', 15)}</button>${addBtn('bib-add', 'Adicionar')}`;
   return `
     <section class="panel">
@@ -214,6 +221,11 @@ function renderPage() {
         ${now.length > NOW_MAX ? `<details class="vida-details mt-2"><summary><span class="tiny muted">Mais em andamento</span><span class="tiny muted">${now.length - NOW_MAX}</span></summary><div class="col" style="gap:8px">${now.slice(NOW_MAX).map(nowRow).join('')}</div></details>` : ''}` : ''}
       ${all.length ? renderShelf(all) : '<div class="empty-state-box"><div class="empty-state-title">Estante vazia</div><button type="button" class="btn btn-sm btn-primary mt-2" data-action="bib-add">+ Adicionar</button></div>'}
       <div class="mt-3">${renderGoals(all, data)}${renderQuotes(data)}${renderLoans(data)}${renderFavs(all, data)}</div>
+      ${adds([
+    ...(hasGoal ? [] : [{ label: 'Meta de leitura', action: 'bib-goal' }]),
+    ...(data.quotes.length ? [] : [{ label: 'Citação', action: 'bib-quote' }]),
+    ...(data.loans.length ? [] : [{ label: 'Empréstimo', action: 'bib-loan' }])
+  ])}
     </section>`;
 }
 
@@ -351,12 +363,14 @@ function openQuoteForm(item, render, start = {}) {
 }
 
 function openLoanForm(item, render) {
+  // Quem já está em Relações ou já pegou algo não precisa ser digitado de novo.
+  const friends = [...new Set([...read().loans.map((l) => l.who), ...(state.vida.people || []).map((p) => p.name)])].filter((x) => x && x !== 'alguém').slice(0, 6);
   openForm({
     title: item ? 'Editar empréstimo' : 'Novo empréstimo',
     body: `
       ${field('Empréstimo', pick('bib-ld', [['out', 'Emprestei para alguém'], ['in', 'Peguei emprestado']], item?.dir || 'out'))}
       ${field('O quê', input('bib-lt', item?.title, 'list="bib-titles" autocomplete="off" maxlength="120"') + titles())}
-      ${field('Pessoa', input('bib-lw', item?.who, 'maxlength="60"'))}
+      ${field('Pessoa', input('bib-lw', item?.who, 'maxlength="60"') + (item || !friends.length ? '' : suggest('bib-lw', friends)))}
       <div class="bib-cols">
         ${field('Desde', input('bib-ls', item?.date || todayISO(), 'type="date"'), true)}
         ${field('Devolver até (opcional)', input('bib-le', item?.due, 'type="date"'), true)}
@@ -376,8 +390,8 @@ function openGoalForm(render) {
   const n = (id, value) => input(id, value || '', 'type="number" min="0" inputmode="numeric" placeholder="Sem meta"');
   openModal('Metas', `
     <div class="bib-cols">${field(`Livros em ${year}`, n('bib-gl', goal.Livro))}${field(`Filmes em ${year}`, n('bib-gf', goal.Filme))}</div>
-    ${field('Ler por dia, em páginas (vai para a tela inicial)', n('bib-gp', data.pagesPerDay), true)}`,
-  '<button type="button" class="btn btn-primary" id="bib-gsave">Salvar</button>');
+    ${field('Ler por dia, em páginas (vai para a tela inicial)', n('bib-gp', data.pagesPerDay) + suggest('bib-gp', ['5', '10', '20', '30']), true)}`,
+  '<button type="button" class="btn btn-primary" id="bib-gsave">Salvar</button>', { noAutoFocus: true });
   byId('bib-gsave').onclick = () => {
     const d = edit();
     d.goals[year] = { Livro: Math.round(num('bib-gl')), Filme: Math.round(num('bib-gf')) };

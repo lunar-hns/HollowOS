@@ -164,13 +164,16 @@ function todoBlock(t, today) {
   const docs = expiringDocs(t, state.vida.documents, today);
   const left = list.filter((i) => !i.done).length;
   const stage = tripStage(t, today);
+  // Sugestões só no começo do planejamento: na véspera atrapalham.
+  const early = !['fui', 'sonho'].includes(stage) && (!t.start || daysBetween(today, t.start) > 7);
+  const dream = stage === 'sonho' && !list.length;
   const ideas = TODO_IDEAS.filter((x) => !list.some((i) => i.title === x));
   return block(`vj-todo-${t.id}`, 'Falta resolver', left ? plural(left, 'item', 'itens') : list.length ? 'Tudo certo' : '', `
     ${docs.map((d) => `<button type="button" class="vj-note" data-action="vida-sub" data-sub="documentos">${esc(d.name)} vence em ${fmtShortDate(d.expires)}, antes da volta</button>`).join('')}
     ${list.length ? `<div>${[...list].sort((a, b) => !!a.done - !!b.done).map((i) => checkRow({ item: i, attrs: `data-kind="todo" data-id="${esc(i.id)}"`, toggle: 'viagens-check', edit: 'viagens-todo' })).join('')}</div>` : ''}
     ${quickAdd('viagens-quick', 'todo', 'Ex: comprar passagem')}
-    ${stage !== 'fui' && list.length < 4 && ideas.length ? `<div class="fk-sug" role="group" aria-label="Sugestões">${ideas.map((x) => `<button type="button" class="fk-chip" data-action="viagens-idea" data-title="${esc(x)}">+ ${x}</button>`).join('')}</div>` : ''}`,
-  stage !== 'fui' && (left > 0 || !list.length || docs.length > 0));
+    ${early && list.length < 4 && ideas.length ? `<div class="fk-sug" role="group" aria-label="Sugestões">${ideas.map((x) => `<button type="button" class="fk-chip" data-action="viagens-idea" data-title="${esc(x)}">+ ${x}</button>`).join('')}</div>` : ''}`,
+  !dream && stage !== 'fui' && (left > 0 || !list.length || docs.length > 0), dream);
 }
 
 function planBlock(t, today, open) {
@@ -188,7 +191,7 @@ function planBlock(t, today, open) {
         ${d.bookings.map((b) => `<button type="button" class="vj-booked" data-action="viagens-book" data-id="${esc(b.id)}">${icon('calendar', 13)}<span class="small flex-1">${esc(b.title)}</span><span class="tiny muted">${esc(b.time || '')}</span></button>`).join('')}
         ${d.items.map((i) => planRow(i)).join('')}
       </div>`).join('') || (t.start ? '' : '<p class="tiny muted">Coloque a data da viagem para montar os dias.</p>')}
-    ${allDays ? '' : t.start ? `<button type="button" class="btn btn-sm" data-action="viagens-plan" data-date="${today > t.start && today <= tripEnd(t) ? today : t.start}">+ Plano</button>` : '<button type="button" class="btn btn-sm" data-action="viagens-edit">Definir as datas</button>'}`, open);
+    ${allDays ? '' : t.start ? `<button type="button" class="btn btn-sm" data-action="viagens-plan" data-date="${today > t.start && today <= tripEnd(t) ? today : t.start}">+ Plano</button>` : '<button type="button" class="btn btn-sm" data-action="viagens-edit">Definir as datas</button>'}`, open, !t.start && !days.length);
 }
 
 function packBlock(t, open) {
@@ -291,6 +294,8 @@ function renderTrip(t) {
       ${moneyBlock(t)}
       ${wishBlock(t)}
       ${adds([
+    ...(t.start ? [] : [{ label: 'Datas', action: 'viagens-edit' }]),
+    ...(stage === 'sonho' && !t.todo?.length ? [{ label: 'O que resolver', open: `vj-todo-${t.id}` }] : []),
     ...(t.pack?.length || packNow ? [] : [{ label: 'Mala', open: `vj-pack-${t.id}` }]),
     ...(t.bookings?.length ? [] : [{ label: 'Reserva', action: 'viagens-book' }]),
     ...(budget.planned || budget.spent ? [] : [{ label: 'Gastos', open: `vj-money-${t.id}` }]),

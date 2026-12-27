@@ -7,7 +7,7 @@ import { playSfx } from '../../services/sound.js';
 import { addDays, countdownLabel, daysBetween } from '../../services/lifeModel.js';
 import { modData, modView } from '../../services/registry.js';
 import { MEASURES, appointments, average, bmi, buildHealthAgenda, careInfo, cycleStats, dialNumber, lastDays, latest, linePoints, nextVaccines, series, sortMeasures, splitByDate } from '../../services/models/saude.js';
-import { renderSaudeSection, renderTrackerSection } from '../saude.js';
+import { fillChips, moreAdd, renderSaudeSection, renderTrackerSection } from '../saude.js';
 import { byId, field, input, num, openForm, select, val } from '../formKit.js';
 import { caresOf, lateCares, renderVidaHeader } from '../vidaShell.js';
 
@@ -18,6 +18,11 @@ const measures = () => state.diet.bioimpedance || []; // a mesma lista que a Die
 
 const dec = (n) => String(n).replace('.', ',');
 const withUnit = (n, unit) => `${dec(n)}${unit === '%' ? '%' : unit ? ` ${unit}` : ''}`;
+const VISITS = ['Clínico geral', 'Dentista', 'Oftalmologista', 'Dermatologista', 'Psicólogo', 'Psiquiatra'];
+const EXAMS = ['Exame de sangue', 'Exame de urina', 'Raio X', 'Ultrassom', 'Eletrocardiograma'];
+const VACCINES = ['Gripe', 'Covid', 'Tétano', 'Hepatite B', 'Febre amarela'];
+/** Nomes prontos em um toque; os que a pessoa já usou vêm antes. */
+const nameChips = (used, names) => fillChips([...new Set([...used.map((x) => x.name), ...names])].slice(0, 8).map((n) => [n, { 'sd-name': n }]));
 const area = (id, value = '', attrs = '') => `<textarea class="textarea" id="${id}" ${attrs}>${esc(value || '')}</textarea>`;
 const date = (id, value) => input(id, value, 'type="date"');
 const small = (action, label) => `<button type="button" class="btn btn-sm btn-ghost" data-action="${action}">+ ${label}</button>`;
@@ -65,11 +70,12 @@ function bars(days, key, unit, label) {
 function renderWaterSleep(today) {
   const days = lastDays(state.tracker, today);
   const { water, sleep } = days.at(-1);
+  const charts = bars(days, 'water', 'L', 'Água') + bars(days, 'sleep', 'h', 'Sono');
+  const avg = [['water', 'L'], ['sleep', 'h de sono']].map(([key, unit]) => [average(days.map((d) => d[key])), unit]).filter(([n]) => n).map(([n, unit]) => `${dec(n)} ${unit}`);
   return `
     <section class="panel" id="sd-water">
       <div class="sec-title mb-3">Água e sono</div>
-      <div class="col" style="gap:14px">
-        <div class="col" style="gap:8px">
+      <div class="col" style="gap:10px">
           <div class="between">
             <span class="small"><b class="mono">${dec(water)}</b> de 3 L</span>
             <span class="row" style="gap:6px">
@@ -77,16 +83,16 @@ function renderWaterSleep(today) {
               <button type="button" class="btn sd-step" data-action="water-step" data-delta="1" aria-label="Somar 500 ml de água" ${water >= 3 ? 'disabled' : ''}>+ 500 ml</button>
             </span>
           </div>
-          ${bars(days, 'water', 'L', 'Água')}
-        </div>
-        <div class="col" style="gap:8px">
           <div class="between">
             <span class="small">${sleep ? `<b class="mono">${dec(sleep)}</b> h de sono` : 'Sono de hoje'}</span>
             <button type="button" class="btn sd-step" data-action="sleep-log-open">${sleep ? 'Mudar' : 'Anotar'}</button>
           </div>
-          ${bars(days, 'sleep', 'h', 'Sono')}
-        </div>
       </div>
+      ${charts ? `
+        <details class="vida-details mt-2" id="sd-14">
+          <summary><span class="label mb-0">14 dias</span><span class="tiny muted trunc-1 sd-block-sum">${avg.length ? `média ${avg.join(' e ')}` : ''}</span></summary>
+          <div class="col mt-2" style="gap:14px">${charts}</div>
+        </details>` : ''}
     </section>`;
 }
 
@@ -108,12 +114,13 @@ function lineChart(points, m) {
 
 function renderMeasures() {
   const list = measures();
+  if (!list.length) return '';
   const charted = MEASURES.filter((m) => series(list, m.key).length > 1 && m.key !== 'heightCm');
   const cur = charted.find((m) => m.key === state.ui.saudeMeasure) || charted[0];
   const imc = bmi(list);
   const last = [...list].sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const main = ['weightKg', 'waistCm'].map((key) => ({ m: MEASURES.find((x) => x.key === key), p: latest(list, key) })).find((x) => x.p);
-  const sum = main ? `${withUnit(main.p.v, main.m.unit)} · ${fmtShortDate(main.p.iso)}` : list.length ? fmtShortDate(last[0].date) : 'nenhuma';
+  const sum = main ? `${withUnit(main.p.v, main.m.unit)} · ${fmtShortDate(main.p.iso)}` : fmtShortDate(last[0].date);
   return block('medidas', 'Medidas', sum, `
     ${charted.length > 1 ? `<div class="notes-tags-strip">${charted.map((m) => `<button type="button" class="notes-tag-pill ${m === cur ? 'active' : ''}" data-action="saude-measure-pick" data-key="${m.key}" aria-pressed="${m === cur}">${m.label}</button>`).join('')}</div>` : ''}
     ${cur ? lineChart(series(list, cur.key), cur) : ''}
@@ -133,11 +140,11 @@ function openMeasureForm(item, render) {
   openForm({
     title: item ? 'Editar medida' : 'Nova medida',
     body: `
-      <div class="grid-2">${field('Data', date('sd-date', item?.date || todayISO()))}${f('weightKg')}</div>
-      <div class="grid-2">${f('waistCm')}${f('heightCm')}</div>
+      <div class="din-2">${field('Data', date('sd-date', item?.date || todayISO()))}${f('weightKg')}</div>
+      <div class="din-2">${f('waistCm')}${f('heightCm')}</div>
       <details class="vida-details" ${item && MEASURES.slice(3).some((m) => Number(item[m.key]) > 0) ? 'open' : ''}>
         <summary><span class="small">Mais medidas (opcional)</span></summary>
-        <div class="grid-2">${f('hipCm')}${f('armCm')}${f('thighCm')}${f('bodyFatPct', 'Gordura (%)')}${f('muscleKg')}${f('waterPct')}${f('visceralFat')}${f('bmr')}</div>
+        <div class="din-2">${f('hipCm')}${f('armCm')}${f('thighCm')}${f('bodyFatPct', 'Gordura (%)')}${f('muscleKg')}${f('waterPct')}${f('visceralFat')}${f('bmr')}</div>
       </details>
       ${field('Observação (opcional)', input('sd-note', item?.note), true)}`,
     list, item: item && named(item, `Medida de ${fmtShortDate(item.date)}`), make: {},
@@ -155,6 +162,7 @@ const named = (item, label) => Object.defineProperty(item, 'label', { value: lab
 
 /* ==================== CONSULTAS E EXAMES ==================== */
 function renderConsults(d, today) {
+  if (!d.consults.length) return '';
   const { next, past } = splitByDate(d.consults, today);
   const soon = appointments({ consults: d.consults }).filter((a) => !a.done && a.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
   const count = (c) => String(c.questions || '').split('\n').filter((x) => x.trim()).length;
@@ -163,7 +171,7 @@ function renderConsults(d, today) {
     !c.done && count(c) ? plural(count(c), 'pergunta', 'perguntas') : '',
     c.said ? 'com anotações' : '', c.back && c.back >= today && !c.backDone ? `retorno ${fmtShortDate(c.back)}` : ''
   ]), c.date ? when(c.date, today, c.time) : 'sem data');
-  return block('consultas', 'Consultas', soon ? `${countdownLabel(daysBetween(today, soon.date))} · ${esc(soon.name)}` : d.consults.length ? plural(d.consults.length, 'registro', 'registros') : 'nenhuma', `
+  return block('consultas', 'Consultas', soon ? `${countdownLabel(daysBetween(today, soon.date))} · ${esc(soon.name)}` : plural(d.consults.length, 'registro', 'registros'), `
     ${listOf('consultas', [...next, ...past].map(item))}
     <div>${small('saude-consult', 'Consulta')}</div>`);
 }
@@ -173,11 +181,15 @@ function openConsultForm(item, render) {
     title: item ? 'Editar consulta' : 'Nova consulta',
     body: `
       ${field('Com quem ou especialidade', input('sd-name', item?.name, 'placeholder="Ex: Dentista"'))}
-      <div class="grid-2">${field('Data (opcional)', date('sd-date', item?.date))}${field('Hora (opcional)', input('sd-time', item?.time, 'type="time"'))}</div>
-      ${field('Local (opcional)', input('sd-place', item?.place))}
-      ${field('Perguntas para levar (opcional)', area('sd-q', item?.questions, 'placeholder="Uma por linha"'))}
-      ${field('O que foi dito (opcional)', area('sd-said', item?.said))}
-      ${field('Retorno (opcional)', date('sd-back', item?.back), true)}`,
+      ${item ? '' : nameChips(data().consults, VISITS)}
+      <div class="din-2">${field('Data (opcional)', date('sd-date', item?.date))}${field('Hora (opcional)', input('sd-time', item?.time, 'type="time"'))}</div>
+      <details class="vida-details" ${item ? 'open' : ''}>
+        <summary><span class="label mb-0">Detalhes</span><span class="tiny muted trunc-1">local, perguntas, retorno</span></summary>
+        ${field('Local (opcional)', input('sd-place', item?.place))}
+        ${field('Perguntas para levar (opcional)', area('sd-q', item?.questions, 'placeholder="Uma por linha"'))}
+        ${field('O que foi dito (opcional)', area('sd-said', item?.said))}
+        ${field('Retorno (opcional)', date('sd-back', item?.back), true)}
+      </details>`,
     list: data().consults, item, make: { done: false }, render,
     read: () => {
       if (!val('sd-name')) return 'Diga com quem é a consulta.';
@@ -191,6 +203,7 @@ function openConsultForm(item, render) {
 }
 
 function renderExams(d, today) {
+  if (!d.exams.length) return '';
   const { next, past, coming } = splitByDate(d.exams, today);
   const soon = coming.find((e) => !e.done && !e.result);
   const waiting = d.exams.filter((e) => !e.result && !e.photo && (e.done || (e.date && e.date < today))).length;
@@ -198,7 +211,7 @@ function renderExams(d, today) {
     e.result ? esc(e.result.length > 90 ? `${e.result.slice(0, 90)}…` : e.result) : e.photo ? 'resultado em foto' : e.done || (e.date && e.date < today) ? 'falta anotar o resultado' : esc(e.place || ''),
     e.result && e.photo ? 'com foto' : ''
   ]), e.date ? (e.date >= today ? when(e.date, today, e.time) : fmtShortDate(e.date)) : 'sem data');
-  return block('exames', 'Exames', soon ? `${countdownLabel(daysBetween(today, soon.date))} · ${esc(soon.name)}` : waiting ? `${waiting} sem resultado` : d.exams.length ? plural(d.exams.length, 'registro', 'registros') : 'nenhum', `
+  return block('exames', 'Exames', soon ? `${countdownLabel(daysBetween(today, soon.date))} · ${esc(soon.name)}` : waiting ? `${waiting} sem resultado` : plural(d.exams.length, 'registro', 'registros'), `
     ${listOf('exames', [...next, ...past].map(item))}
     <div>${small('saude-exam', 'Exame')}</div>`);
 }
@@ -210,9 +223,13 @@ function openExamForm(item, render) {
     title: item ? 'Editar exame' : 'Novo exame',
     body: `
       ${field('Exame', input('sd-name', item?.name, 'placeholder="Ex: Hemograma"'))}
-      <div class="grid-2">${field('Data (opcional)', date('sd-date', item?.date))}${field('Hora (opcional)', input('sd-time', item?.time, 'type="time"'))}</div>
-      ${field('Local (opcional)', input('sd-place', item?.place))}
-      ${field('Resultado (opcional)', area('sd-res', item?.result))}
+      ${item ? '' : nameChips(data().exams, EXAMS)}
+      <div class="din-2">${field('Data (opcional)', date('sd-date', item?.date))}${field('Hora (opcional)', input('sd-time', item?.time, 'type="time"'))}</div>
+      <details class="vida-details" ${item ? 'open' : ''}>
+        <summary><span class="label mb-0">Detalhes</span><span class="tiny muted trunc-1">local, resultado</span></summary>
+        ${field('Local (opcional)', input('sd-place', item?.place))}
+        ${field('Resultado (opcional)', area('sd-res', item?.result), true)}
+      </details>
       <div class="field mb-0"><span class="label">Foto (opcional)</span>
         <div id="sd-photo-box">${preview(item?.photo)}</div>
         <label class="btn btn-sm btn-ghost mt-2 sd-file">${icon('camera', 14)} Escolher foto<input type="file" accept="image/*" id="sd-photo"></label>
@@ -251,10 +268,11 @@ function openExamForm(item, render) {
 
 /* ==================== VACINAS ==================== */
 function renderVaccines(d, today) {
+  if (!d.vaccines.length) return '';
   const next = nextVaccines(d.vaccines);
   const list = [...d.vaccines].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   const label = (iso) => (iso < today ? `era ${fmtShortDate(iso)}` : fmtShortDate(iso));
-  return block('vacinas', 'Vacinas', next[0] ? `${label(next[0].next)} · ${esc(next[0].name)}` : list.length ? plural(list.length, 'registro', 'registros') : 'nenhuma', `
+  return block('vacinas', 'Vacinas', next[0] ? `${label(next[0].next)} · ${esc(next[0].name)}` : plural(list.length, 'registro', 'registros'), `
     ${listOf('vacinas', list.map((v) => row('saude-vaccine', v.id, v.name, dots([esc(v.dose || ''), v.date ? fmtFullDateBR(v.date) : '', next.includes(v) ? `próxima: ${label(v.next)}` : '']))))}
     <div>${small('saude-vaccine', 'Vacina')}</div>`);
 }
@@ -264,7 +282,8 @@ function openVaccineForm(item, render) {
     title: item ? 'Editar vacina' : 'Nova vacina',
     body: `
       ${field('Vacina', input('sd-name', item?.name, 'placeholder="Ex: Gripe"'))}
-      <div class="grid-2">${field('Dose (opcional)', input('sd-dose', item?.dose, 'placeholder="Ex: 2ª dose"'))}${field('Tomei em (opcional)', date('sd-date', item?.date))}</div>
+      ${item ? '' : nameChips(data().vaccines, VACCINES)}
+      <div class="din-2">${field('Dose (opcional)', input('sd-dose', item?.dose, 'placeholder="Ex: 2ª dose"'))}${field('Tomei em (opcional)', date('sd-date', item?.date))}</div>
       ${field('Próxima (opcional)', date('sd-next', item?.next), true)}`,
     list: data().vaccines, item, make: {}, render,
     read: () => (val('sd-name') ? { name: val('sd-name'), dose: val('sd-dose'), date: val('sd-date'), next: val('sd-next') } : 'Diga qual é a vacina.')
@@ -295,7 +314,7 @@ function openCycleForm(item, render) {
   openForm({
     title: item ? 'Editar registro' : 'Novo registro',
     body: `
-      <div class="grid-2">${field('Início', date('sd-start', item?.start || todayISO()))}${field('Fim (opcional)', date('sd-end', item?.end))}</div>
+      <div class="din-2">${field('Início', date('sd-start', item?.start || todayISO()))}${field('Fim (opcional)', date('sd-end', item?.end))}</div>
       ${field('Sintomas (opcional)', area('sd-sym', item?.symptoms), true)}`,
     list: data().cycles, item: item && named(item, `Registro de ${fmtShortDate(item.start)}`), make: {}, render,
     read: () => {
@@ -315,11 +334,11 @@ function renderEmergency(d) {
   const e = d.emergency || {};
   const tel = dialNumber(e.phone);
   const line = (label, text) => (text ? `<div><span class="label mb-0">${label}</span><span class="small sd-wrap">${esc(text)}</span></div>` : '');
-  const filled = e.blood || e.allergies || e.info || e.contact || tel;
-  return block('emergencia', 'Emergência', filled ? dots([esc(e.blood || ''), e.allergies ? 'alergias' : '', esc(e.contact || '')]) || 'preenchido' : 'preencher', `
-    ${filled ? `<div class="card col" style="gap:8px">${line('Tipo sanguíneo', e.blood)}${line('Alergias', e.allergies)}${line('Outras informações', e.info)}${line('Contato', dots([e.contact, e.phone]))}</div>` : ''}
+  if (!(e.blood || e.allergies || e.info || e.contact || tel)) return '';
+  return block('emergencia', 'Emergência', dots([esc(e.blood || ''), e.allergies ? 'alergias' : '', esc(e.contact || '')]) || 'preenchido', `
+    <div class="card col" style="gap:8px">${line('Tipo sanguíneo', e.blood)}${line('Alergias', e.allergies)}${line('Outras informações', e.info)}${line('Contato', dots([e.contact, e.phone]))}</div>
     ${tel ? `<a class="btn btn-cyan" href="tel:${tel}">Ligar para ${esc(e.contact || e.phone)}</a>` : ''}
-    <div><button type="button" class="btn btn-sm btn-ghost" data-action="saude-emergency">${filled ? 'Editar' : 'Preencher'}</button></div>`);
+    <div><button type="button" class="btn btn-sm btn-ghost" data-action="saude-emergency">Editar</button></div>`);
 }
 
 function openEmergencyForm(render) {
@@ -331,7 +350,7 @@ function openEmergencyForm(render) {
       ${field('Tipo sanguíneo', select('sd-blood', BLOOD, e.blood))}
       ${field('Alergias (opcional)', area('sd-all', e.allergies))}
       ${field('Outras informações (opcional)', area('sd-info', e.info))}
-      <div class="grid-2">${field('Contato (opcional)', input('sd-contact', e.contact, 'placeholder="Nome"'), true)}${field('Telefone', input('sd-phone', e.phone, 'type="tel" inputmode="tel" autocomplete="off"'), true)}</div>`,
+      <div class="din-2">${field('Contato (opcional)', input('sd-contact', e.contact, 'placeholder="Nome"'), true)}${field('Telefone', input('sd-phone', e.phone, 'type="tel" inputmode="tel" autocomplete="off"'), true)}</div>`,
     list: holder, render,
     read: () => {
       if (val('sd-phone') && !dialNumber(val('sd-phone'))) return 'Confira o telefone.';
@@ -356,18 +375,19 @@ export const saudeModule = {
   render: () => {
     const today = todayISO();
     const d = view();
+    const cares = renderTrackerSection();
+    const blocks = [
+      ['radar-add', 'Cuidado', cares], ['saude-measure', 'Medida', renderMeasures()], ['saude-consult', 'Consulta', renderConsults(d, today)],
+      ['saude-exam', 'Exame', renderExams(d, today)], ['saude-vaccine', 'Vacina', renderVaccines(d, today)],
+      ['saude-emergency', 'Dados de emergência', renderEmergency(d)], ['saude-cycle-switch', 'Ciclo menstrual', renderCycle(d, today)]
+    ];
     return `
       ${renderSaudeSection(renderVidaHeader('saude', { pencil: false }))}
       ${renderWaterSleep(today)}
-      ${renderTrackerSection()}
+      ${cares}
       <section class="panel" id="sd-records">
-        ${renderMeasures()}
-        ${renderConsults(d, today)}
-        ${renderExams(d, today)}
-        ${renderVaccines(d, today)}
-        ${renderCycle(d, today)}
-        ${renderEmergency(d)}
-        ${d.cycleOn ? '' : '<button type="button" class="sd-quiet" data-action="saude-cycle-switch">Acompanhar ciclo menstrual</button>'}
+        ${blocks.slice(1).map(([, , html]) => html).join('')}
+        ${moreAdd('sd-mais', blocks.filter(([, , html]) => !html).map(([action, name]) => [action, name]))}
       </section>`;
   },
 

@@ -10,7 +10,7 @@ import {
   petSpending, repeatHealth, sortWeights, stepCare, weightPoints
 } from '../../services/models/pet.js';
 import { byId, empty, field, input, num, openForm, select, val } from '../formKit.js';
-import { openRadarForm } from '../saude.js';
+import { fillChips, moreAdd, openRadarForm } from '../saude.js';
 import { caresOf, lateCares, renderVidaHeader } from '../vidaShell.js';
 import { appendTo, checkBtn, daysField, feedback, readDays, renderCareRow, toggleRadar } from './autocuidado.js';
 
@@ -100,7 +100,7 @@ function renderHealth(p, today) {
   const list = (l) => `<div class="list-stack">${l.map((h) => row('pet-health-edit', h.id, esc(healthTitle(h)), fmtFullDateBR(h.date))).join('')}</div>`;
   return {
     top: near.length ? `<div class="label">Saúde</div><div class="list-stack mb-3">${near.map(nextRow).join('')}</div>` : '',
-    block: details('health', 'Saúde', pending.length ? `${esc(healthTitle(pending[0].rec))} ${when(pending[0].date)}` : past.length ? 'nada marcado' : '', `
+    block: !p.health.length ? '' : details('health', 'Saúde', pending.length ? `${esc(healthTitle(pending[0].rec))} ${when(pending[0].date)}` : 'nada marcado', `
       ${pending.length > near.length ? `<div class="list-stack">${pending.filter((x) => !near.includes(x)).map(nextRow).join('')}</div>` : ''}
       ${past.length ? `<div class="label mb-0 mt-2">Já feitos</div>${list(past.slice(0, 6))}` : ''}
       ${past.length > 6 ? `<details class="vida-details"><summary><span class="tiny muted">Mais antigos</span><span class="tiny muted ac-sum">${past.length - 6}</span></summary>${list(past.slice(6))}</details>` : ''}
@@ -110,6 +110,7 @@ function renderHealth(p, today) {
 
 function renderWeight(p) {
   const list = sortWeights(p);
+  if (!list.length) return '';
   const last = list[list.length - 1];
   const W = 300;
   const H = 96;
@@ -123,7 +124,7 @@ function renderWeight(p) {
       </svg>
       <div class="between tiny muted"><span>${fmtFullDateBR(list[0].date)} · ${kg(list[0].kg)}</span><span>${fmtFullDateBR(last.date)} · ${kg(last.kg)}</span></div>`;
   }
-  return details('weight', 'Peso', last ? `${kg(last.kg)} em ${fmtShortDate(last.date)}` : '', `
+  return details('weight', 'Peso', `${kg(last.kg)} em ${fmtShortDate(last.date)}`, `
     ${chart}
     <div class="list-stack">${[...list].reverse().slice(0, 6).map((x) => row('pet-weight-edit', x.id, kg(x.kg), fmtFullDateBR(x.date))).join('')}</div>
     ${ghost('pet-weight-add', 'Peso')}`);
@@ -131,6 +132,7 @@ function renderWeight(p) {
 
 function renderSpending(p, only, today) {
   const s = petSpending(state.vida.money?.entries, p.id, only, today);
+  if (!s.list.length) return '';
   return details('money', 'Gastos', s.month ? `${money(s.month)} no mês` : s.year ? `${money(s.year)} no ano` : '', `
     ${s.year ? `<div class="between small"><span>Neste mês <b class="mono">${money(s.month)}</b></span><span>No ano <b class="mono">${money(s.year)}</b></span></div>` : ''}
     <div class="list-stack">${s.list.slice(0, 6).map((e) => row('pet-money-edit', e.id, esc(e.label || 'Gasto'), fmtFullDateBR(e.date), `<span class="small mono">${money(e.amount)}</span>`)).join('')}</div>
@@ -142,6 +144,7 @@ function renderSpending(p, only, today) {
 
 function renderDiary(p) {
   const list = [...p.diary].sort((a, b) => b.date.localeCompare(a.date));
+  if (!list.length) return '';
   const card = (x) => {
     const src = safeImageUrl(x.photo);
     return `
@@ -151,7 +154,7 @@ function renderDiary(p) {
         ${x.text ? `<span class="small pet-text">${esc(x.text)}</span>` : ''}
       </button>`;
   };
-  return details('diary', 'Diário', list.length || '', `
+  return details('diary', 'Diário', list.length, `
     ${list.slice(0, 5).map(card).join('')}
     ${list.length > 5 ? `<details class="vida-details"><summary><span class="tiny muted">Mais antigos</span><span class="tiny muted ac-sum">${list.length - 5}</span></summary><div class="col">${list.slice(5).map(card).join('')}</div></details>` : ''}
     ${ghost('pet-diary-add', 'Registro')}`);
@@ -160,10 +163,11 @@ function renderDiary(p) {
 function renderSheet(p) {
   const phone = String(p.vetPhone || '').replace(/[^\d+]/g, '');
   const rows = [['Raça', p.breed], ['Nascimento', p.birth ? fmtFullDateBR(p.birth) : ''], ['Castração', p.neutered], ['Temperamento', p.temper], ['Veterinário', p.vet], ['Telefone', p.vetPhone]].filter(([, v]) => v);
+  if (!rows.some(([k]) => k !== 'Nascimento')) return '';
   return details('sheet', 'Ficha', esc(p.breed || ''), `
-    ${rows.length ? `<dl class="pet-sheet">${rows.map(([k, v]) => `<dt class="tiny muted">${k}</dt><dd class="small">${esc(v)}</dd>`).join('')}</dl>` : ''}
+    <dl class="pet-sheet">${rows.map(([k, v]) => `<dt class="tiny muted">${k}</dt><dd class="small">${esc(v)}</dd>`).join('')}</dl>
     <div class="row-wrap">
-      <button type="button" class="btn btn-sm btn-ghost" data-action="pet-sheet-edit">${rows.length ? 'Editar ficha' : 'Preencher ficha'}</button>
+      <button type="button" class="btn btn-sm btn-ghost" data-action="pet-sheet-edit">Editar ficha</button>
       ${phone ? `<a class="btn btn-sm btn-ghost" href="tel:${esc(phone)}">Ligar para o veterinário</a>` : ''}
     </div>`);
 }
@@ -190,6 +194,10 @@ function render() {
   }
   const weight = sortWeights(p).pop();
   const health = renderHealth(p, today);
+  const blocks = [
+    ['pet-health-add', 'Vacina, remédio ou consulta', health.block], ['pet-weight-add', 'Peso', renderWeight(p)],
+    ['pet-money-add', 'Gasto', renderSpending(p, all.length === 1, today)], ['pet-diary-add', 'Diário', renderDiary(p)], ['pet-sheet-edit', 'Ficha', renderSheet(p)]
+  ];
   return `
     <section class="panel">
       ${renderVidaHeader(ID, { pencil: false, actions: '<button type="button" class="btn btn-sm btn-ghost" data-action="pet-add">+ Pet</button>' })}
@@ -210,12 +218,9 @@ function render() {
       ${health.top}
       ${renderToday(p, today)}
       ${shared.due}
-      ${health.block}
-      ${renderWeight(p)}
-      ${renderSpending(p, all.length === 1, today)}
-      ${renderDiary(p)}
-      ${renderSheet(p)}
+      ${blocks.map(([, , html]) => html).join('')}
       ${shared.next}
+      ${moreAdd('pet-mais', blocks.filter(([, , html]) => !html).map(([action, name]) => [action, name]))}
     </section>`;
 }
 
@@ -267,6 +272,7 @@ function openCareForm(p, item, render) {
     title: item ? 'Editar cuidado' : `Cuidado de ${p.name}`,
     body: `
       ${field('Cuidado', input('pet-n', item?.name, 'maxlength="60" placeholder="Ex: Remédio do coração"'))}
+      ${item ? '' : fillChips([...(CARE_MODELS[p.species] || CARE_MODELS.Outro), ['Remédio', 1], ['Escovar os dentes', 1], ['Escovar o pelo', 1]].filter(([n]) => !p.cares.some((c) => c.name === n)).map(([n, times]) => [n, { 'pet-n': n, 'pet-t': String(times) }]))}
       ${field('Quantas vezes por dia', select('pet-t', ['1', '2', '3', '4'], String(item?.times || 1)))}
       ${daysField(item?.days)}`,
     list: item ? p.cares : appendTo(p.cares), item, make: {}, render,
@@ -296,7 +302,7 @@ function openWeightForm(p, item, render) {
   openForm({
     title: item ? 'Editar peso' : `Peso de ${p.name}`,
     body: `
-      ${field('Peso (kg)', input('pet-k', item?.kg || '', 'type="number" step="0.01" min="0" inputmode="decimal"'))}
+      ${field('Peso (kg)', input('pet-k', item?.kg || '', `type="number" step="0.01" min="0" inputmode="decimal" placeholder="${sortWeights(p).pop()?.kg || ''}"`))}
       ${field('Data', input('pet-d', item?.date || todayISO(), 'type="date"'), true)}`,
     list: p.weights, item, make: {}, render,
     read: () => (num('pet-k') ? { kg: num('pet-k'), date: val('pet-d') || todayISO(), label: kg(num('pet-k')) } : 'Informe o peso.')
@@ -308,8 +314,9 @@ function openMoneyForm(p, item, render) {
     title: item ? 'Editar gasto' : `Gasto com ${p.name}`,
     body: `
       ${field('Valor (R$)', input('pet-a', item?.amount || '', 'type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"'))}
-      ${field('Data', input('pet-d', item?.date || todayISO(), 'type="date"'))}
-      ${field('Descrição (opcional)', input('pet-l', item?.label, 'maxlength="80" placeholder="Ex: Ração"'), true)}`,
+      ${field('Descrição (opcional)', input('pet-l', item?.label, 'maxlength="80" placeholder="Ex: Ração"'))}
+      ${item ? '' : fillChips(['Ração', 'Veterinário', 'Remédio', 'Banho e tosa', 'Brinquedo'].map((n) => [n, { 'pet-l': n }]))}
+      ${field('Data', input('pet-d', item?.date || todayISO(), 'type="date"'), true)}`,
     list: moneyEntries(), item, make: { type: 'saida', category: 'Pets', petId: p.id }, render,
     read: () => (num('pet-a') ? { amount: num('pet-a'), date: val('pet-d') || todayISO(), label: val('pet-l') || `Gasto com ${p.name}` } : 'Informe o valor.')
   });

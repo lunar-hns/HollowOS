@@ -8,12 +8,13 @@ import {
   esc,
   todayISO,
   isoDaysAgo,
-  diffDaysFromToday,
   fmtShortDate,
   fmtMinutesHours
 } from '../utils.js';
 import { dayItems, scoreOf } from '../services/dayPlan.js';
+import { playSfx } from '../services/sound.js';
 import { renderWeeklyReviewCard } from './revisao.js';
+import { renderVidaHeader } from './vidaShell.js';
 /* -------------------- HELPER: SCORE DE CONSISTÊNCIA DIÁRIO -------------------- */
 export function calcDayScore(dateIso) {
   const h = state.tracker.history?.[dateIso];
@@ -69,12 +70,10 @@ export function renderTrackerRow(label, last7, getCell) {
 
   return `<tr><td>${label}</td>${cells}</tr>`;
 }
-export function renderWeeklyTracker({ embedded = false } = {}) {
+export function renderWeeklyTracker() {
   const totalMeds = state.healthGroups.reduce((sum, g) => sum + g.items.length, 0);
   const last7 = Array.from({ length: 7 }, (_, i) => isoDaysAgo(6 - i));
   const scores = last7.map(calcDayScore);
-  const avgScore = Math.round(scores.reduce((a, b) => a + b, 0) / 7);
-  const streak = calcCurrentStreak();
 
   const tableHtml = `
       <div style="overflow-x:auto">
@@ -129,7 +128,7 @@ export function renderWeeklyTracker({ embedded = false } = {}) {
               aria: h.study ? 'feito' : 'não feito'
             }))}
             <tr>
-              <td class="primary bold">Score</td>
+              <td class="primary bold">Dia</td>
               ${scores.map(sc => `
                 <td>
                   <div class="tracker-score-pill ${sc >= 70 ? 'hi' : (sc >= 35 ? 'mid' : '')}">${sc}%</div>
@@ -141,157 +140,94 @@ export function renderWeeklyTracker({ embedded = false } = {}) {
       </div>
   `;
 
-  if (embedded) return tableHtml;
-
-  return `
-    <section class="panel panel-hero">
-      <div class="between mb-3" style="flex-wrap:wrap;gap:8px">
-        <div class="sec-title">Hábitos</div>
-        <div class="row" style="gap:6px">
-          <span class="badge badge-cyan">${avgScore}%</span>
-          <span class="badge">${streak}d</span>
-        </div>
-      </div>
-      ${tableHtml}
-    </section>
-  `;
+  return tableHtml;
 }
-/* -------------------- RENDER: ESTATÍSTICAS COMPLETAS NO INÍCIO -------------------- */
-export function renderStatisticsView() {
-  const last14 = Array.from({ length: 14 }, (_, i) => isoDaysAgo(13 - i));
-  const last30 = Array.from({ length: 30 }, (_, i) => isoDaysAgo(29 - i));
-  const scores14 = last14.map(d => ({ date: d, day: getWeekdayShort(d), score: calcDayScore(d) }));
-  const avg7 = Math.round(scores14.slice(-7).reduce((s, x) => s + x.score, 0) / 7);
-  const avg30 = Math.round(last30.reduce((s, d) => s + calcDayScore(d), 0) / 30);
+/* -------------------- RENDER: HISTÓRICO -------------------- */
+/** Dia aberto no gráfico; só da tela. */
+let openDay = '';
+
+/** O dia em palavras: só o que foi registrado. */
+export function daySummary(h = {}) {
+  const liters = (Number(h.water) || 0) * 0.5;
+  return [
+    liters ? `água ${String(liters).replace('.', ',')} L` : '',
+    Number(h.sleep) ? `sono ${String(h.sleep).replace('.', ',')} h` : '',
+    h.workout ? 'treino' : '',
+    h.study ? 'estudo' : '',
+    Number(h.meals) ? `${h.meals} ${Number(h.meals) === 1 ? 'refeição' : 'refeições'}` : '',
+    Number(h.routines) ? `${h.routines} ${Number(h.routines) === 1 ? 'rotina' : 'rotinas'}` : ''
+  ].filter(Boolean).join(', ');
+}
+
+const mean = (list) => Math.round(list.reduce((n, x) => n + x, 0) / (list.length || 1));
+
+export function renderHistory() {
+  const days = Array.from({ length: 14 }, (_, i) => isoDaysAgo(13 - i)).map((date) => ({ date, day: getWeekdayShort(date), score: calcDayScore(date) }));
+  const now = mean(days.slice(7).map((d) => d.score));
+  const before = mean(days.slice(0, 7).map((d) => d.score));
   const streak = calcCurrentStreak();
-
-  const workouts30 = last30.filter(d => state.tracker.history?.[d]?.workout).length;
-  const studyDays30 = last30.filter(d => state.tracker.history?.[d]?.study).length;
-
-  // Cursos & Hobbies
-  let totalLessons = 0, doneLessons = 0, masteredSubs = 0;
-  (state.courses || []).forEach(c => (c.subjects || []).forEach(s => {
-    const t = Number(s.totalLessons) || 0;
-    const d = Math.min(t, Number(s.completedLessons) || 0);
-    totalLessons += t; doneLessons += d;
-    if (t > 0 && d >= t) masteredSubs++;
-  }));
-  const hobbyMinTotal = (state.hobbies || []).reduce((s, h) => s + (Number(h.totalMinutes) || 0), 0);
-
-  // Cadernos & Humor (30 dias)
-  const moodCounts = { Inspirado: 0, Bem: 0, Neutro: 0, Cansado: 0, Ansioso: 0 };
-  const moodColors = { Inspirado: 'var(--primary)', Bem: '#58d68d', Neutro: 'var(--muted)', Cansado: 'var(--warn)', Ansioso: 'var(--danger)' };
-  const diary30 = (state.diary || []).filter(e => last30.includes(e.date));
-  diary30.forEach(e => { if (moodCounts[e.mood] !== undefined) moodCounts[e.mood]++; });
-  const maxMood = Math.max(1, ...Object.values(moodCounts));
-
-  // Projetos & Manutenção
-  const activeProjects = (state.projects || []).filter(p => p.status === 'Ativo');
-  let pTasksTotal = 0, pTasksDone = 0;
-  activeProjects.forEach(p => (p.milestones || []).forEach(m => (m.tasks || []).forEach(t => {
-    pTasksTotal++; if (t.done) pTasksDone++;
-  })));
-  const pPct = pTasksTotal ? Math.round((pTasksDone / pTasksTotal) * 100) : 0;
-  const today = todayISO();
-  const maintOk = (state.radar || []).filter(r => {
-    const last = r.history?.length ? r.history[r.history.length - 1] : null;
-    return last === today || diffDaysFromToday(last) < r.intervalDays;
-  }).length;
-  const maintTotal = (state.radar || []).length;
-
+  const sel = days.find((d) => d.date === openDay) || days[13];
+  const text = daySummary(state.tracker.history?.[sel.date]);
   return `
-    <section class="panel panel-hero">
-      <div class="between mb-3">
-        <div class="sec-title">Últimos 30 dias</div>
-        <span class="badge badge-cyan">🔥 ${streak} ${streak === 1 ? 'dia' : 'dias'}</span>
-      </div>
-
-      <div class="vida-care-sum mb-3">
-        <div class="card col" style="gap:4px">
-          <span class="tiny mono muted">MÉDIA 7D</span>
-          <strong class="mono primary" style="font-size:22px">${avg7}%</strong>
-          <span class="tiny dim">30d: ${avg30}%</span>
-        </div>
-        <div class="card col" style="gap:4px">
-          <span class="tiny mono muted">TREINOS (30D)</span>
-          <strong class="mono" style="font-size:22px">${workouts30}</strong>
-        </div>
-        <div class="card col" style="gap:4px">
-          <span class="tiny mono muted">ESTUDOS (30D)</span>
-          <strong class="mono" style="font-size:22px">${studyDays30}</strong>
-        </div>
-      </div>
-
-      <!-- GRÁFICO DE BARRAS DOS ÚLTIMOS 14 DIAS -->
-      <div class="card col" style="gap:10px">
-        <span class="tiny mono bold muted">CONSISTÊNCIA (14 DIAS)</span>
-        <div class="stat-bars">
-          ${scores14.map((item, idx) => `
-            <div class="stat-bar-col" title="${fmtShortDate(item.date)} (${item.day}): ${item.score}%">
-              <div class="stat-bar-track">
-                <div class="stat-bar-fill ${item.score >= 70 ? 'hi' : (item.score >= 35 ? 'mid' : '')}" style="height:${Math.max(4, item.score)}%"></div>
-              </div>
-              <span class="tiny mono ${idx === 13 ? 'primary bold' : 'dim'}" style="font-size:9px">${item.day.slice(0, 1)}</span>
-            </div>
-          `).join('')}
-        </div>
-      </div>
-    </section>
-
-    <div class="grid-2">
-      <section class="panel">
-        <div class="sec-title mb-2">Estudos, Hobbies & Projetos</div>
-        <div class="col" style="gap:8px">
-          <div class="card col" style="gap:5px">
-            <div class="between">
-              <span class="small bold">Cursos & Aulas</span>
-              <span class="tiny mono primary">${doneLessons}/${totalLessons}</span>
-            </div>
-            <div class="prog"><i style="width:${totalLessons ? Math.round((doneLessons / totalLessons) * 100) : 0}%"></i></div>
-            <span class="tiny dim">${masteredSubs} dominadas · ${fmtMinutesHours(hobbyMinTotal)} hobbies</span>
-          </div>
-
-          <div class="card col" style="gap:5px">
-            <div class="between">
-              <span class="small bold">Projetos (${activeProjects.length})</span>
-              <span class="tiny mono primary">${pPct}%</span>
-            </div>
-            <div class="prog"><i style="width:${pPct}%"></i></div>
-            <span class="tiny dim">${pTasksDone}/${pTasksTotal} etapas</span>
-          </div>
-
-          <div class="card between">
-            <div class="small bold">Manutenção</div>
-            <span class="badge ${maintOk === maintTotal ? 'badge-emerald' : 'badge-amber'}">${maintOk}/${maintTotal}</span>
-          </div>
-        </div>
-      </section>
-
-      <section class="panel">
-        <div class="sec-title mb-2">Humor (${diary30.length})</div>
-        <div class="col" style="gap:8px">
-          ${Object.entries(moodCounts).map(([mood, count]) => `
-            <div class="col" style="gap:3px">
-              <div class="between tiny">
-                <span>${mood}</span>
-                <span class="mono muted">${count}</span>
-              </div>
-              <div class="prog" style="height:6px;border-radius:3px">
-                <i style="width:${Math.round((count / maxMood) * 100)}%;background:${moodColors[mood]}"></i>
-              </div>
-            </div>
-          `).join('')}
-        </div>
-      </section>
+    <div class="between dd-top">
+      <span><strong class="dd-big mono">${now}%</strong> <span class="small muted">em média nos últimos 7 dias</span></span>
+      ${before ? `<span class="tiny muted">antes ${before}%</span>` : ''}
     </div>
-  `;
+    <div class="dd-bars" role="group" aria-label="Últimos 14 dias">
+      ${days.map((d) => `
+        <button type="button" data-action="dados-dia" data-date="${d.date}" class="${d === sel ? 'on' : ''}" aria-pressed="${d === sel}" aria-label="${d.day}, ${fmtShortDate(d.date)}: ${d.score}%">
+          <span><i style="height:${Math.max(3, d.score)}%"></i></span><b>${d.day.slice(0, 1)}</b>
+        </button>`).join('')}
+    </div>
+    <div class="dd-day" aria-live="polite">
+      <strong class="small">${sel.date === todayISO() ? 'Hoje' : `${sel.day}, ${fmtShortDate(sel.date)}`} · ${sel.score}%</strong>
+      <span class="tiny muted">${text || 'Nada anotado'}</span>
+    </div>
+    ${streak > 1 ? `<div class="tiny muted mt-2">${streak} dias seguidos de cuidado</div>` : ''}`;
 }
-export function last7Sum(dates, fn) {
-  return dates.reduce((acc, d) => acc + fn(state.tracker.history?.[d] || {}), 0);
+
+/** O que não é do dia a dia: cursos, projetos e humor dos Cadernos, só quando existem. */
+function renderMore() {
+  const rows = [];
+  const bar = (label, value, pct) => `
+    <div class="col" style="gap:5px"><div class="between"><span class="small">${label}</span><span class="tiny mono muted">${value}</span></div><div class="prog"><i style="width:${pct}%"></i></div></div>`;
+  const subjects = (state.courses || []).flatMap((c) => c.subjects || []);
+  const total = subjects.reduce((n, x) => n + (Number(x.totalLessons) || 0), 0);
+  const done = subjects.reduce((n, x) => n + Math.min(Number(x.totalLessons) || 0, Number(x.completedLessons) || 0), 0);
+  if (total) rows.push(bar('Aulas', `${done} de ${total}`, Math.round((done / total) * 100)));
+  const tasks = (state.projects || []).filter((p) => p.status === 'Ativo').flatMap((p) => (p.milestones || []).flatMap((m) => m.tasks || []));
+  const ready = tasks.filter((t) => t.done).length;
+  if (tasks.length) rows.push(bar('Etapas de projetos', `${ready} de ${tasks.length}`, Math.round((ready / tasks.length) * 100)));
+  const hobby = (state.hobbies || []).reduce((n, h) => n + (Number(h.totalMinutes) || 0), 0);
+  if (hobby) rows.push(`<div class="between"><span class="small">Tempo de hobbies</span><span class="tiny mono muted">${fmtMinutesHours(hobby)}</span></div>`);
+  const from = isoDaysAgo(29);
+  const moods = {};
+  (state.diary || []).filter((e) => e.date >= from && e.mood).forEach((e) => { moods[e.mood] = (moods[e.mood] || 0) + 1; });
+  const list = Object.entries(moods).sort((x, y) => y[1] - x[1]);
+  if (list.length) rows.push(`<div class="between" style="gap:12px;align-items:flex-start"><span class="small">Humor nos Cadernos</span><span class="tiny muted" style="text-align:right">${list.map(([m, n]) => `${esc(m)} ${n}`).join(' · ')}</span></div>`);
+  if (!rows.length) return '';
+  return `<details class="vida-details" id="dados-mais"><summary><span class="label mb-0">Estudos e projetos</span></summary><div class="col mt-2 mb-3" style="gap:14px">${rows.join('')}</div></details>`;
 }
+
 export function renderDadosSection() {
-  return renderWeeklyReviewCard() + renderStatisticsView() + renderWeeklyTracker();
+  return `
+    <section class="panel">
+      ${renderVidaHeader('dados', { pencil: false })}
+      ${renderHistory()}
+    </section>
+    ${renderWeeklyReviewCard()}
+    <section class="panel">
+      <details class="vida-details" id="dados-tabela">
+        <summary><span class="label mb-0">Semana por hábito</span><span class="tiny muted">toque para corrigir</span></summary>
+        <div class="mt-2 mb-3">${renderWeeklyTracker()}</div>
+      </details>
+      ${renderMore()}
+    </section>`;
 }
+
+export const DADOS_ACTIONS = {
+  'dados-dia': (el, render) => { openDay = el.dataset.date; playSfx('click'); render(); }
+};
 export function renderBodyStreakWidget(kind = 'workout') {
   const last7 = Array.from({ length: 7 }, (_, i) => isoDaysAgo(6 - i));
   const checkDay = (dateIso) => {

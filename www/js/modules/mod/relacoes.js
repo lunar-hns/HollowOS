@@ -45,7 +45,7 @@ function dateLabel(p, d, today) {
 function personRow({ p, date }, today) {
   const pending = (p.pending || []).filter((i) => !i.done).length;
   const next = date ? null : personDates(p, today)[0];
-  const meta = [esc(p.relation || ''), next ? `${esc(next.label.toLowerCase())} ${countdownLabel(next.days)}` : '', pending ? plural(pending, 'combinado', 'combinados') : ''].filter(Boolean).join(' · ');
+  const meta = [p.relation === p.name ? '' : esc(p.relation || ''), next ? `${esc(next.label.toLowerCase())} ${countdownLabel(next.days)}` : '', pending ? plural(pending, 'combinado', 'combinados') : ''].filter(Boolean).join(' · ');
   return `
     <article class="card rel-person">
       <button type="button" class="vj-main" data-action="relacoes-open" data-id="${esc(p.id)}">
@@ -166,10 +166,10 @@ function renderPerson(p) {
             <span class="flex-1 small">${esc(d.label)}</span>
             <span class="tiny mono muted">${fmtShortDate(d.date)} · ${countdownLabel(d.days)}</span>
           </button>`).join('')}</div>` : ''}
-        <button type="button" class="btn btn-sm" data-action="relacoes-date">+ Data</button>`, dates.length > 0, !dates.length)}
+        <button type="button" class="btn btn-sm" data-action="relacoes-date">+ Data</button>`, dates.length > 0 && dates[0].days <= 14, !dates.length)}
       ${block(`rel-mom-${id}`, 'Momentos', moments.length ? String(moments.length) : '', `
         ${moments.map((x) => momentRow(x, false)).join('')}
-        <button type="button" class="btn btn-sm" data-action="relacoes-moment">+ Momento</button>`, moments.length > 0, !moments.length)}
+        <button type="button" class="btn btn-sm" data-action="relacoes-moment">+ Momento</button>`, false, !moments.length)}
       ${adds([
     ...(pending.length ? [] : [{ label: 'Combinado', open: `rel-pend-${p.id}` }]),
     ...(gifts.length ? [] : [{ label: 'Ideia de presente', open: `rel-gift-${p.id}` }]),

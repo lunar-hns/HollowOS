@@ -4,7 +4,7 @@
  */
 import { state } from '../state.js';
 import { esc, todayDayPT, todayISO } from '../utils.js';
-import { getTodayDynamicItems, isTaskActiveToday } from './sessionBuilders.js';
+import { getTodayDynamicItems, routineSteps } from './sessionBuilders.js';
 import { isStandaloneTaskActiveToday, isStandaloneTaskDoneToday, taskWhen } from './standaloneTasks.js';
 import { habitsOn } from './habits.js';
 import { getModule, isHidden, modulesToday } from './registry.js';
@@ -76,7 +76,7 @@ export function dayItems(today = todayISO()) {
   const out = [];
 
   (state.routines || []).forEach((rt) => {
-    const tasks = (rt.tasks || []).filter((t) => isTaskActiveToday(t, dayKey, today) && (!lite || t.essential));
+    const tasks = routineSteps(rt, { dayKey, today, lite });
     if (!tasks.length) return;
     const n = tasks.filter((t) => t.done).length;
     out.push({ key: `rt_${rt.id}`, ico: 'play', group: 'Rotinas', title: rt.name, sub: `${n}/${tasks.length}`, done: rt.completedDate === today || n === tasks.length, part: n / tasks.length, nav: true, attrs: act('session-start-routine', { id: rt.id }) });

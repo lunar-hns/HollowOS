@@ -275,3 +275,78 @@ test('dados corrompidos: guarda cópia, avisa e volta a salvar', async () => {
   assert.ok(!raw.includes('quebrado'), 'voltou a salvar normalmente');
   await ctx.close();
 });
+
+test('instalação nova: abre limpa, com o convite para preencher, e todas as abas funcionam', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url, { examples: false });
+  const text = await page.locator('#app-main').innerText();
+  assert.match(text, /Preencher aos poucos/);
+  assert.doesNotMatch(text, /Remédio diário|atrasad|Plataforma de Cursos|CNH/);
+  assert.equal(await page.evaluate(async () => (await import('./js/services/dayPlan.js')).dayItems().some((i) => /med|maint|workout|study|hobby/.test(i.kind || ''))), false);
+  for (const tab of ['02', '03', '04', '05', '06', '07', '08']) {
+    await page.evaluate(async (t) => { const S = await import('./js/state.js'); S.state.activeTab = t; (await import(document.querySelector('script[type=module]').getAttribute('src'))).render(); }, tab);
+    assert.ok(!(await page.locator('#app-main').innerText()).includes('não deu para ler'), `aba ${tab}`);
+  }
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('fechar sem querer (tocar fora, arrastar) devolve o que estava escrito; Cancelar não pergunta', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 800 }, hasTouch: true, isMobile: true });
+  const { page, errors } = await openApp(ctx, server.url);
+  const closed = () => page.locator('#modal-backdrop').evaluate((el) => el.classList.contains('hidden'));
+  const open = async () => {
+    await page.click('#app-fab');
+    await page.click('[data-fab-item][data-action="standalone-task-add"]');
+    await page.waitForTimeout(350);
+  };
+  const back = page.locator('.toast-undo-btn', { hasText: 'Voltar a escrever' });
+
+  await open();
+  await page.mouse.click(190, 20);
+  assert.equal(await closed(), true);
+  assert.equal(await back.count(), 0, 'nada escrito: fecha quieto');
+
+  await open();
+  const field = page.locator('#modal-body input[type="text"], #modal-body input:not([type]), #modal-body textarea').first();
+  await field.fill('Ligar para a Bia');
+  // arrasta pela alça
+  const box = await page.locator('.sheet-handle').boundingBox();
+  const cdp = await ctx.newCDPSession(page);
+  const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y === null ? [] : [{ x: box.x + 10, y }] });
+  await touch('touchStart', box.y); for (const d of [40, 90, 160]) await touch('touchMove', box.y + d);
+  await touch('touchEnd', null);
+  await page.waitForFunction(() => document.getElementById('modal-backdrop').classList.contains('hidden'));
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#modal-box').isVisible(), false, 'a folha sai da tela');
+  await back.click();
+  assert.equal(await closed(), false);
+  assert.equal(await field.inputValue(), 'Ligar para a Bia');
+  await page.click('.modal-foot .btn-primary');
+  assert.equal(await page.evaluate(async () => (await import('./js/state.js')).state.standaloneTasks.some((t) => t.title === 'Ligar para a Bia')), true, 'a janela devolvida ainda salva');
+
+  await open();
+  await field.fill('outra');
+  await page.click('[data-action="close-modal"] >> nth=0');
+  assert.equal(await back.count(), 0, 'fechar pelo X é de propósito');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('Voltar do sistema: fecha a janela, volta à Hoje, avisa e sai no segundo toque', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
+  const { page } = await openApp(ctx, server.url);
+  const tab = () => page.evaluate(async () => (await import('./js/state.js')).state.activeTab);
+  await page.click('.mob-tab[data-group="vida"]');
+  await page.click('#top-actions-bar [data-action="open-drive-modal"]');
+  await page.evaluate(() => history.back());
+  await page.waitForFunction(() => document.getElementById('modal-backdrop').classList.contains('hidden'));
+  assert.equal(await tab(), '07');
+  await page.evaluate(() => history.back());
+  await page.waitForFunction(async () => (await import('./js/state.js')).state.activeTab === '01');
+  await page.evaluate(() => history.back());
+  await page.waitForSelector('.toast:has-text("Voltar de novo")');
+  assert.equal(await page.evaluate(() => history.state?.hollowBackGuard || false), false, 'o próximo Voltar sai');
+  await page.waitForFunction(() => history.state?.hollowBackGuard === true, null, { timeout: 4000 });
+  await ctx.close();
+});

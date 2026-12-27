@@ -39,7 +39,7 @@ test('biblioteca: criar, avançar, leitura do dia na tela inicial, empréstimo e
   await page.keyboard.press('Escape');
 
   // meta e leitura diária
-  await page.locator('.bib-block summary').first().click();
+  assert.equal(await page.locator('.bib-block').count(), 0, 'nada vazio ocupa a página');
   await page.click('[data-action="bib-goal"]');
   await page.fill('#bib-gl', '12');
   await page.fill('#bib-gp', '10');
@@ -84,19 +84,18 @@ test('biblioteca: criar, avançar, leitura do dia na tela inicial, empréstimo e
 
   // empréstimo vai para a agenda
   await go(page, '07', 'biblioteca');
-  await page.locator('.bib-block summary').nth(2).click();
-  await page.click('.btn[data-action="bib-loan"]');
+  await page.click('.fk-chip[data-action="bib-loan"]');
   await page.fill('#bib-lt', 'Duna'); await page.fill('#bib-lw', 'Ana');
   await page.fill('#bib-le', await page.evaluate(() => new Date().toLocaleDateString('sv')));
   await page.click('#vg-save');
   const agenda = () => page.evaluate(async () => { const R = await import('./js/services/registry.js'); const U = await import('./js/utils.js'); return R.modulesAgenda(U.todayISO()).filter((a) => a.kind === 'biblioteca').map((a) => a.title); });
   assert.deepEqual(await agenda(), ['Pegar Duna de volta com Ana']);
+  await page.locator('.bib-block summary', { hasText: 'Emprestados' }).click();
   await page.click('[data-action="bib-loan-back"]');
   assert.deepEqual(await agenda(), []);
 
   // citação
-  await page.locator('.bib-block summary').nth(1).click();
-  await page.click('.btn[data-action="bib-quote"]');
+  await page.click('.fk-chip[data-action="bib-quote"]');
   await page.fill('#bib-qt', '<b>Um trecho</b>');
   await page.click('#vg-save');
   assert.ok((await page.textContent('.bib-quote')).includes('<b>Um trecho</b>'));

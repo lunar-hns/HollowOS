@@ -55,7 +55,7 @@ export function renderAgenda() {
       <button type="button" class="diet-pick-row" data-action="${i.kind === 'evento' ? 'ev-open' : i.tab ? 'switch-tab' : 'vida-sub'}" ${i.tab ? `data-tab="${esc(i.tab)}"` : ''} data-sub="${i.sub}" data-id="${esc(i.id)}">
         <span class="hub-tile-ico" aria-hidden="true">${icon(m.ico, 15)}</span>
         <span class="flex-1" style="min-width:0">
-          <span class="small bold" style="display:block;overflow-wrap:anywhere">${esc(i.title)}</span>
+          <span class="small bold vg-ag">${esc(i.title)}</span>
           <span class="tiny muted">${m.label} · ${fmtShortDate(i.date)}${i.time ? ` às ${esc(i.time)}` : ''}${i.amount ? ` · ${money(i.amount)}` : ''}</span>
         </span>
         <span class="tiny mono ${late ? 'amber' : 'muted'}">${countdownLabel(daysBetween(today, i.date))}</span>
@@ -380,8 +380,11 @@ export function gestaoStatus() {
   const items = col('lists').reduce((n, l) => n + l.items.filter((i) => !i.done).length, 0);
   const docs = col('documents').filter((d) => d.expires && daysBetween(today, d.expires) <= 30).length;
   const agenda = buildAgenda(state, today, 7, modulesAgenda(today, 7));
+  // O que vem pela frente antes do que ficou para trás: o atraso já aparece no número do botão.
+  const next = agenda.find((a) => a.date >= today) || agenda[0];
+  const when = next ? countdownLabel(daysBetween(today, next.date)) : '';
   return {
-    agenda: { text: agenda.length ? `${agenda[0].title} · ${countdownLabel(daysBetween(today, agenda[0].date))}` : 'Semana livre', badge: agenda.filter((a) => a.date <= today).length },
+    agenda: { title: next?.title || '', when, late: !!next && next.date < today, text: next ? `${next.title} · ${when}` : 'Semana livre', badge: agenda.filter((a) => a.date <= today).length },
     metas: { text: goals ? `${goals} em aberto` : 'Criar meta' },
     listas: { text: items ? `${items} ${items === 1 ? 'item' : 'itens'} a fazer` : 'Desejos, afazeres…' },
     documentos: { text: docs ? 'Vencendo' : 'Validade e garantia', badge: docs }

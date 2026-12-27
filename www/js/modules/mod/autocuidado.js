@@ -16,7 +16,7 @@ import {
   productExpires, skinSummary, sortCares, toggleCare, turnProgress, withLast
 } from '../../services/models/autocuidado.js';
 import { field, input, num, openForm, select, val } from '../formKit.js';
-import { openRadarForm } from '../saude.js';
+import { fillChips, moreAdd, openRadarForm } from '../saude.js';
 import { caresOf, lateCares, renderVidaHeader } from '../vidaShell.js';
 
 const ID = 'autocuidado';
@@ -26,11 +26,12 @@ const data = () => modData(ID, DEFAULTS);
 
 const TURNS = { manha: { label: 'Manhã', of: 'da manhã', ico: 'sun' }, noite: { label: 'Noite', of: 'da noite', ico: 'moon' } };
 const SKIN = ['Bem', 'Seca', 'Oleosa', 'Irritada'];
+const STEP_IDEAS = ['Escovar os dentes', 'Lavar o rosto', 'Hidratante', 'Protetor solar', 'Fio dental', 'Creme nas mãos', 'Protetor labial', 'Banho'];
+const HAIR_EVERY = [2, 7, 14, 30];
 const IDEAS = [['Unhas', 10], ['Barba', 3], ['Sobrancelha', 20], ['Depilação', 25], ['Corte de cabelo', 40]];
 const WASH = HAIR[0];
 
 const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-const isHair = (c) => c.kind === 'cabelo' || (!c.kind && /cabelo/.test(norm(c.name)) && !/cort/.test(norm(c.name)));
 const isWash = (c) => /lavar.*cabelo/.test(norm(c.name));
 const allCares = () => [...view().cares, ...caresOf(ID)];
 
@@ -49,7 +50,7 @@ export const readDays = () => {
 /** Itens novos entram no fim da lista (o openForm insere no começo). */
 export const appendTo = (list, after) => ({ unshift: (x) => { list.push(x); after?.(x); } });
 
-export function renderCareRow(c, today, prefix, name = c.name) {
+export function renderCareRow(c, today, prefix) {
   const s = careState(c, today);
   const last = lastDone(c);
   const every = Number(c.every ?? c.intervalDays) || 1;
@@ -57,7 +58,7 @@ export function renderCareRow(c, today, prefix, name = c.name) {
   return `
     <div class="card ac-row">
       <button type="button" class="habit-row-main" data-action="${prefix}-care-edit" data-id="${esc(c.id)}" aria-label="Editar ${esc(c.name)}">
-        <span style="min-width:0"><span class="small bold ac-name">${esc(name)}</span><span class="tiny muted">${esc(how)}${last ? ` · última ${fmtShortDate(last)}` : ''}</span></span>
+        <span style="min-width:0"><span class="small bold ac-name">${esc(c.name)}</span><span class="tiny muted">${esc(how)}${last ? ` · última ${fmtShortDate(last)}` : ''}</span></span>
       </button>
       <span class="tiny mono ac-when ${s.due ? 'primary' : 'muted'}">${s.done ? 'feito' : s.due ? 'hoje' : countdownLabel(s.left)}</span>
       ${checkBtn(`data-action="${prefix}-care" data-id="${esc(c.id)}"`, s.done, `${c.name} feito hoje`)}
@@ -125,12 +126,13 @@ function renderSkin(d, today) {
 }
 
 function renderProducts(d, today) {
+  if (!d.products.length) return '';
   const list = d.products.map((p) => ({ p, exp: productExpires(p) })).sort((a, b) => (a.exp || '9').localeCompare(b.exp || '9'));
   const soon = list.filter((x) => x.exp && daysBetween(today, x.exp) <= 30).length;
   const low = list.filter((x) => x.p.low).length;
-  const sum = [soon ? `${soon} para trocar` : '', low ? `${low} acabando` : ''].filter(Boolean).join(' · ') || (list.length || '');
+  const sum = [soon ? `${soon} para trocar` : '', low ? `${low} acabando` : ''].filter(Boolean).join(' · ') || list.length;
   return `
-    <details class="vida-details mt-3" id="ac-products">
+    <details class="vida-details mt-2" id="ac-products">
       <summary><span class="label mb-0">Produtos</span><span class="tiny muted ac-sum">${sum}</span></summary>
       <div class="list-stack mt-2 mb-2">
         ${list.map(({ p, exp }) => {
@@ -153,8 +155,11 @@ function render() {
   const d = view();
   const now = currentTurn(new Date().getHours());
   const cares = sortCares(allCares(), today);
-  const hair = cares.filter(isHair);
-  const other = cares.filter((c) => !isHair(c));
+  const near = caresToday(cares, today);
+  // Lista curta fica toda à vista; na comprida, o que não é de hoje espera fechado.
+  const later = cares.length > 4 ? cares.filter((c) => !near.includes(c)) : [];
+  const shown = cares.filter((c) => !later.includes(c));
+  const rows = (l) => `<div class="list-stack">${l.map((c) => renderCareRow(c, today, ID)).join('')}</div>`;
   const hasOwnHair = d.cares.some((c) => c.kind === 'cabelo');
   return `
     <section class="panel">
@@ -165,13 +170,15 @@ function render() {
       </div>
       ${d.steps.length ? renderSkin(d, today) : ''}
 
-      <div class="between mb-2"><div class="label mb-0">Cabelo</div><button type="button" class="btn btn-sm btn-ghost" data-action="autocuidado-hair-add">+ Cabelo</button></div>
-      <div class="list-stack">${hair.map((c) => renderCareRow(c, today, ID, c.name.replace(/ o cabelo$/, ''))).join('')}</div>
-      ${hasOwnHair ? '' : '<button type="button" class="btn btn-sm btn-ghost mt-2" data-action="autocuidado-hair-model">Montar cronograma pronto</button>'}
-
-      <div class="between mb-2 mt-3"><div class="label mb-0">Outros cuidados</div><button type="button" class="btn btn-sm btn-ghost" data-action="autocuidado-care-add">+ Cuidado</button></div>
-      <div class="list-stack">${other.map((c) => renderCareRow(c, today, ID)).join('') || '<p class="tiny muted">Unhas, barba, corte: o que volta de tempos em tempos.</p>'}</div>
+      <div class="between mb-2"><div class="label mb-0">Cabelo e cuidados</div><button type="button" class="btn btn-sm btn-ghost" data-action="autocuidado-care-add">+ Cuidado</button></div>
+      ${shown.length ? rows(shown) : `<p class="small muted">${later.length ? 'Nada para hoje.' : 'O que volta de tempos em tempos.'}</p>`}
+      ${later.length ? `
+        <details class="vida-details mt-2" id="ac-later">
+          <summary><span class="label mb-0">Próximos</span><span class="tiny muted ac-sum">${esc(later[0].name)} ${countdownLabel(careState(later[0], today).left)}</span></summary>
+          ${rows(later)}
+        </details>` : ''}
       ${renderProducts(d, today)}
+      ${moreAdd('ac-mais', [!hasOwnHair && ['autocuidado-hair-model', 'Cronograma do cabelo'], !d.products.length && ['autocuidado-prod-add', 'Produto']].filter(Boolean))}
     </section>`;
 }
 
@@ -186,6 +193,7 @@ function openStepForm(item, turn, render) {
       ${field('Passo', input('ac-n', item?.name, 'maxlength="60" placeholder="Ex: Protetor solar"'))}
       ${item ? field('Quando', select('ac-t', ['Manhã', 'Noite'], TURNS[item.turn].label)) : ''}
       ${count > 1 ? field('Ordem', select('ac-p', Array.from({ length: count }, (_, i) => `${i + 1}º`), `${pos}º`)) : ''}
+      ${item ? '' : fillChips(STEP_IDEAS.filter((n) => !d.steps.some((s) => s.turn === turn && s.name === n)).map((n) => [n, { 'ac-n': n }]))}
       ${daysField(item?.days)}`,
     list: item ? d.steps : appendTo(d.steps), item, make: { turn }, render,
     read: () => {
@@ -208,17 +216,18 @@ function openCareForm(item, kind, render) {
     title: item ? 'Editar cuidado' : hair ? 'Cuidado do cabelo' : 'Novo cuidado',
     body: `
       ${hair ? field('Cuidado', select('ac-n', HAIR, item?.name)) : field('Cuidado', input('ac-n', item?.name, 'maxlength="60" placeholder="Ex: Cortar as unhas"'))}
-      ${item || hair ? '' : `<div class="row-wrap mb-3">${IDEAS.map(([n, e]) => `<button type="button" class="btn btn-sm btn-ghost" data-action="autocuidado-idea" data-n="${n}" data-e="${e}">${n}</button>`).join('')}</div>`}
+      ${item || hair ? '' : fillChips([...IDEAS, ...HAIR.map((n, i) => [n, HAIR_EVERY[i]])].filter(([n]) => !allCares().some((c) => norm(c.name) === norm(n) || (n === WASH && isWash(c)))).map(([n, every]) => [n, { 'ac-n': n, 'ac-e': every }]))}
       ${field('A cada quantos dias', input('ac-e', item?.every || 7, 'type="number" min="1" inputmode="numeric"'))}
       ${daysField(item?.days, 'Ou em dias da semana (opcional)')}
       ${field('Última vez (opcional)', input('ac-l', item ? lastDone(item) : '', `type="date" max="${todayISO()}"`), true)}`,
-    list: item ? d.cares : appendTo(d.cares), item, make: { kind }, render,
+    list: item ? d.cares : appendTo(d.cares), item, render,
+    make: {},
     read: () => {
       const name = val('ac-n');
       if (!name) return 'Dê um nome para o cuidado.';
       const twin = allCares().some((c) => c.id !== item?.id && (norm(c.name) === norm(name) || (name === WASH && isWash(c))));
       if (twin) return 'Esse cuidado já está na lista.';
-      return { name, every: Math.max(1, Math.round(num('ac-e'))), days: [...document.querySelectorAll('#modal-body .habit-days input:checked')].map((x) => x.value), history: withLast(item?.history, val('ac-l')) };
+      return { name, kind: hair || HAIR.includes(name) ? 'cabelo' : kind, every: Math.max(1, Math.round(num('ac-e'))), days: [...document.querySelectorAll('#modal-body .habit-days input:checked')].map((x) => x.value), history: withLast(item?.history, val('ac-l')) };
     }
   });
 }
@@ -262,8 +271,8 @@ function addSteps(turn, render) {
 function addHairPlan(render) {
   const d = data();
   const today = todayISO();
-  const plan = [[2, 0], [7, 2], [14, 9], [30, 16]];
-  const made = HAIR.map((name, i) => ({ id: uid('ac'), kind: 'cabelo', name, every: plan[i][0], days: [], history: [], start: addDays(today, plan[i][1]) }))
+  const starts = [0, 2, 9, 16];
+  const made = HAIR.map((name, i) => ({ id: uid('ac'), kind: 'cabelo', name, every: HAIR_EVERY[i], days: [], history: [], start: addDays(today, starts[i]) }))
     .filter((c) => c.name !== WASH || !allCares().some(isWash));
   d.cares.push(...made);
   feedback(true, render);
@@ -342,12 +351,7 @@ export const autocuidadoModule = {
       if (old) openRadarForm(old, render);
     },
     'autocuidado-care-add': (_, render) => openCareForm(null, 'avulso', render),
-    'autocuidado-hair-add': (_, render) => openCareForm(null, 'cabelo', render),
     'autocuidado-hair-model': (_, render) => addHairPlan(render),
-    'autocuidado-idea': (el) => {
-      document.getElementById('ac-n').value = el.dataset.n;
-      document.getElementById('ac-e').value = el.dataset.e;
-    },
     'autocuidado-prod-add': (_, render) => openProductForm(null, render),
     'autocuidado-prod-edit': (el, render) => { const p = data().products.find((x) => x.id === el.dataset.id); if (p) openProductForm(p, render); },
     'autocuidado-low': (el, render) => {

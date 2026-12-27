@@ -11,7 +11,7 @@ import {
   toastUndo,
   dispatchAction
 } from '../utils.js';
-import { confirmModal, closeModal, openModal } from '../ui.js';
+import { closeModal, openModal } from '../ui.js';
 import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
 import { applyTaskSync, syncLabel } from '../services/sync.js';
@@ -20,6 +20,7 @@ import { renderSwipeRow } from '../services/swipe.js';
 import {
   getWorkoutModalityLabel,
   isTaskActiveToday,
+  routineSteps,
   getTodayDynamicItems
 } from '../services/sessionBuilders.js';
 import { calcCurrentStreak } from './dados.js';
@@ -33,7 +34,7 @@ import { AREAS, areaById, areaOf, areaStats } from '../services/areas.js';
 import { dayMeals } from '../services/dietModel.js';
 import { dishThumb } from '../services/dishArt.js';
 import { isHidden } from '../services/registry.js';
-import { ROUTINE_MODELS, buildRoutine, modelMinutes } from '../services/models/rotinas.js';
+import { ROUTINE_MODELS, buildRoutine, modelMinutes, parseStep, stepIdeas } from '../services/models/rotinas.js';
 import { FILL_ACTIONS, renderFillCard } from './preencher.js';
 import { openSleepModal, openHojeMealsModal, openStandaloneTaskModal, openRoutineModal, openMoodModal, openQuickActionsModal } from './rotinaModais.js';
 
@@ -284,12 +285,23 @@ function renderEnergyRow(today) {
 
 let nowSkip = 0;
 
+/** Rotina para sugerir agora: só com passo aberto, e a da manhã não volta à tarde (a não ser que a pessoa a tenha aberto). */
+function routineForNow(today) {
+  const open = (r) => r.completedDate !== today && routineSteps(r).some((t) => !t.done);
+  const picked = state.ui.routineManualPickDate === today ? state.routines.find((r) => r.id === state.ui.activeRoutineId) : null;
+  if (picked && open(picked)) return picked;
+  const hour = new Date().getHours();
+  const shift = hour >= 5 && hour < 12 ? /manh|acord/i : (hour >= 12 && hour < 18 ? /tarde|foco|trabalh/i : /noite|dormir/i);
+  const list = state.routines.filter(open);
+  return list.find((r) => shift.test(r.name)) || list.find((r) => hour < 12 || !/manh|acord/i.test(r.name)) || null;
+}
+
 /** Uma coisa por vez: evita ter que escolher no meio da lista. */
 function renderNowCard(today) {
   const dayKey = todayDayPT();
-  const rt = resolveShiftRoutine(today);
-  const open = rt && rt.completedDate !== today
-    ? rt.tasks.filter((t) => isTaskActiveToday(t, dayKey, today) && !t.done && (!state.ui.lowBattery || t.essential))
+  const rt = routineForNow(today);
+  const open = rt
+    ? routineSteps(rt).filter((t) => !t.done)
     : [];
   const tasks = (state.standaloneTasks || []).filter((t) => isStandaloneTaskActiveToday(t, dayKey, today) && !isStandaloneTaskDoneToday(t, today));
   const d = new Date();
@@ -462,9 +474,9 @@ function renderTaskCard(routineId, task, taskIdx = 0, totalTasks = 1) {
   // Progressive Disclosure: máx. [Checkbox] + [Título + 1 meta] + [1 ação principal OU botão ⋮ discreto]
   const trailParts = [];
   if (nestedRoutine) {
-    trailParts.push(`<button type="button" class="btn btn-xs btn-cyan" style="padding:2px 8px;min-height:26px" data-action="routine-select" data-id="${esc(nestedRoutine.id)}">Abrir</button>`);
+    trailParts.push(`<button type="button" class="btn btn-xs btn-cyan" data-action="routine-select" data-id="${esc(nestedRoutine.id)}">Abrir</button>`);
   } else if (childCount > 0) {
-    trailParts.push(`<button type="button" class="btn btn-xs btn-ghost" style="padding:2px 8px;min-height:26px" data-action="task-expand" data-tid="${esc(task.id)}">${expanded ? 'Ocultar' : plural(childCount, 'passo', 'passos')}</button>`);
+    trailParts.push(`<button type="button" class="btn btn-xs btn-ghost" data-action="task-expand" data-tid="${esc(task.id)}">${expanded ? 'Ocultar' : plural(childCount, 'passo', 'passos')}</button>`);
   }
 
   const leftActions = [
@@ -503,24 +515,6 @@ function renderTaskCard(routineId, task, taskIdx = 0, totalTasks = 1) {
       </div>
     </div>
   `;
-}
-
-function resolveShiftRoutine(today) {
-  const list = state.routines || [];
-  if (!list.length) return null;
-  // Se o usuário escolheu manualmente hoje, respeita a escolha
-  if (state.ui.routineManualPickDate === today && state.ui.activeRoutineId) {
-    const manual = list.find(r => r.id === state.ui.activeRoutineId);
-    if (manual) return manual;
-  }
-  const hour = new Date().getHours();
-  const preferredRegex = hour >= 5 && hour < 12
-    ? /manh|acordar/i
-    : (hour >= 12 && hour < 18 ? /tarde|foco|trabalho/i : /noite|dormir/i);
-  const byShift = list.find(r => preferredRegex.test(r.name) && r.completedDate !== today);
-  if (byShift) return byShift;
-  const firstPending = list.find(r => r.completedDate !== today);
-  return firstPending || list.find(r => r.id === state.ui.activeRoutineId) || list[0];
 }
 
 const ROUTINE_ICONS = ['sun', 'moon', 'target', 'dumbbell', 'coffee', 'book', 'flame', 'sparkles', 'activity', 'layers'];
@@ -577,8 +571,7 @@ function renderAreaTile(area, st, active) {
 
 /** Rotina em uma linha: progresso, próximo passo e começar. Tocar no nome mostra os passos. */
 function renderRoutineRow(rt, today) {
-  const dayKey = todayDayPT();
-  const tasks = rt.tasks.filter((t) => isTaskActiveToday(t, dayKey, today) && (!state.ui.lowBattery || t.essential));
+  const tasks = routineSteps(rt);
   const n = tasks.filter((t) => t.done).length;
   const done = rt.completedDate === today || (tasks.length > 0 && n >= tasks.length);
   const open = state.ui.hojeRoutineExpanded && state.ui.activeRoutineId === rt.id;
@@ -747,6 +740,8 @@ function ensureRoutineItemDraft() {
     rid: ed.rid,
     tid: existing?.id || '',
     title: existing?.title || '',
+    onlyDate: existing?.onlyDate || '',
+    linkLabel: '',
     durationMin: existing?.durationSec ? Math.round(existing.durationSec / 60) : 0,
     essential: !!existing?.essential,
     allDays: !Array.isArray(existing?.days) || existing.days.length === 0,
@@ -758,6 +753,10 @@ function ensureRoutineItemDraft() {
     workoutByDay: { ...(existing?.workoutByDay || {}) },
     syncTargetId: existing?.syncTargetId || ''
   };
+  // Vínculos criados por outro caminho (água, estudos, sub-rotina…) continuam valendo depois de editar.
+  if (existing?.syncType && !['workout_item', 'health', 'meal'].includes(existing.syncType)) {
+    Object.assign(routineItemDraft, { kind: 'link', linkLabel: syncLabel(existing) || 'Já ligado' });
+  }
   return routineItemDraft;
 }
 
@@ -766,7 +765,7 @@ function syncRoutineItemDraftInputs() {
   const t = document.getElementById('ri-title');
   if (t) routineItemDraft.title = t.value;
   const d = document.getElementById('ri-dur');
-  if (d) routineItemDraft.durationMin = Math.max(0, Number(d.value) || 0);
+  if (d?.value) routineItemDraft.durationMin = Math.max(0, Math.min(240, Math.round(Number(d.value)) || 0));
   const st = document.getElementById('ri-sync-target');
   if (st) routineItemDraft.syncTargetId = st.value || '';
   document.querySelectorAll('.ri-wday-sel').forEach(sel => {
@@ -780,132 +779,70 @@ function renderRoutineItemEditorScreen() {
   if (!draft) return '';
   const rt = findRoutine(draft.rid);
   const activeDays = draft.allDays ? DAYS_PT : draft.days;
+  const kinds = [['normal', 'Comum'], ['workout', 'Treino'], ['health', 'Remédio'], ['meal', 'Refeição'], ...(draft.linkLabel ? [['link', draft.linkLabel]] : [])];
+  const minutes = [...new Set([0, 1, 2, 5, 10, 15, 30, draft.durationMin])].sort((x, y) => x - y);
 
   return `
-    <section class="panel panel-hero">
-      <div class="between mb-3" style="gap:8px">
-        <div class="row" style="gap:8px;min-width:0">
-          <button type="button" class="btn btn-icon" data-action="routine-item-cancel" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title trunc-1">${draft.tid ? 'Editar Item' : 'Adicionar Item'}${rt ? ` · ${esc(rt.name)}` : ''}</div>
-        </div>
-        <button type="button" class="btn btn-sm btn-primary" data-action="routine-item-save">Salvar</button>
+    <section class="panel panel-hero" data-tone="amber">
+      <div class="row mb-3" style="gap:8px;flex-wrap:nowrap">
+        <button type="button" class="btn btn-icon" data-action="routine-item-cancel" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+        <div class="sec-title trunc-1">${draft.tid ? 'Editar passo' : 'Novo passo'}${rt ? ` · ${esc(rt.name)}` : ''}</div>
       </div>
 
-      <div class="col" style="gap:14px">
-        <div class="field mb-0">
-          <label class="label">Nome do item</label>
-          <input class="input" id="ri-title" value="${esc(draft.title)}" placeholder="Ex: Tomar água, Meditar, Treino do dia...">
-        </div>
+      <div class="col" style="gap:16px">
+        <input class="input" id="ri-title" maxlength="120" value="${esc(draft.title)}" placeholder="Ex: Tomar água" aria-label="Nome do passo">
 
-        <div class="grid-2">
-          <div class="field mb-0">
-            <label class="label">Duração (min)</label>
-            <input class="input" type="number" min="0" max="240" id="ri-dur" value="${esc(draft.durationMin)}" placeholder="0 = sem timer">
-          </div>
-          <div class="field mb-0">
-            <label class="label">Modo Lite</label>
-            <button
-              type="button"
-              class="btn ${draft.essential ? 'btn-amber' : 'btn-ghost'}"
-              style="width:100%;justify-content:center"
-              data-action="ri-toggle-essential"
-            >${draft.essential ? 'Essencial (Lite ON)' : 'Opcional'}</button>
+        <div>
+          <span class="label">Duração</span>
+          <div class="fill-chips step-min">
+            ${minutes.map((m) => `<button type="button" class="fill-chip ${draft.durationMin === m ? 'on' : ''}" data-action="ri-min" data-min="${m}" aria-pressed="${draft.durationMin === m}">${m ? `${m} min` : 'Livre'}</button>`).join('')}
+            <input class="input" type="number" inputmode="numeric" min="0" max="240" id="ri-dur" value="" placeholder="Outro" aria-label="Outra duração em minutos">
           </div>
         </div>
 
-        <div class="col" style="gap:8px">
-          <div class="between">
-            <label class="label mb-0">Repetição na semana</label>
-            <button type="button" class="btn btn-xs ${draft.allDays ? 'btn-cyan' : 'btn-ghost'}" data-action="ri-toggle-alldays">
-              ${draft.allDays ? 'Todos os dias ✓' : 'Dias específicos'}
-            </button>
+        <div>
+          <span class="label">Dias</span>
+          <div class="task-days">
+            ${DAYS_PT.map((d) => { const on = activeDays.includes(d); return `<button type="button" class="task-day ${on ? 'on' : ''}" data-action="ri-toggle-day" data-day="${d}" aria-pressed="${on}">${d}</button>`; }).join('')}
           </div>
-          ${!draft.allDays ? `
-            <div class="row-wrap" style="gap:6px">
-              ${DAYS_PT.map(d => {
-                const on = draft.days.includes(d);
-                return `<button type="button" class="notes-tag-pill ${on ? 'active' : ''}" data-action="ri-toggle-day" data-day="${d}">${d}</button>`;
-              }).join('')}
+        </div>
+
+        <button type="button" class="diet-pick-row" data-action="ri-toggle-essential" aria-pressed="${draft.essential}">
+          <span class="flex-1" style="min-width:0"><strong class="small">Essencial</strong><span class="tiny muted" style="display:block">Fica também no modo Lite</span></span>
+          <span class="chk ${draft.essential ? 'on' : ''}" aria-hidden="true">${draft.essential ? '✓' : ''}</span>
+        </button>
+
+        <details class="vida-details" id="ri-more" ${draft.kind === 'normal' ? '' : 'open'}>
+          <summary><span class="small muted">Ligar a outra parte do app</span><span class="tiny muted">${esc(kinds.find(([k]) => k === draft.kind)?.[1] || '')}</span></summary>
+          <div class="col" style="gap:10px">
+            <div class="fill-chips">
+              ${kinds.map(([k, lbl]) => `<button type="button" class="fill-chip ${draft.kind === k ? 'on' : ''}" data-action="ri-pick-kind" data-kind="${k}" aria-pressed="${draft.kind === k}">${esc(lbl)}</button>`).join('')}
             </div>
-          ` : ''}
-        </div>
-
-        <div class="col" style="gap:8px">
-          <label class="label mb-0">Tipo de atividade</label>
-          <div class="notes-tags-strip">
-            ${[
-              ['normal', 'Normal'],
-              ['workout', 'Treino'],
-              ['health', 'Saúde'],
-              ['meal', 'Refeição']
-            ].map(([k, lbl]) => `
-              <button type="button" class="notes-tag-pill ${draft.kind === k ? 'active' : ''}" data-action="ri-pick-kind" data-kind="${k}">${lbl}</button>
-            `).join('')}
-          </div>
-        </div>
-
-        ${draft.kind === 'workout' ? `
-          <div class="card col" style="gap:10px">
-            <label class="label mb-0">Como escolher o treino?</label>
-            <div class="grid-2" style="gap:8px">
-              <button
-                type="button"
-                class="btn ${draft.workoutMode === 'pick' ? 'btn-primary' : 'btn-ghost'}"
-                style="justify-content:center"
-                data-action="ri-workout-mode"
-                data-mode="pick"
-              >Escolher na hora</button>
-              <button
-                type="button"
-                class="btn ${draft.workoutMode === 'fixed' ? 'btn-primary' : 'btn-ghost'}"
-                style="justify-content:center"
-                data-action="ri-workout-mode"
-                data-mode="fixed"
-              >Treino fixo por dia</button>
-            </div>
-
-            ${draft.workoutMode === 'fixed' ? `
-              <div class="col" style="gap:8px">
-                ${activeDays.map(day => `
-                  <div class="between" style="gap:8px">
-                    <span class="small bold" style="min-width:38px">${day}</span>
-                    <select class="select flex-1 ri-wday-sel" data-day="${day}">
-                      ${buildAllWorkoutSelectOptions(draft.workoutByDay[day] || '')}
-                    </select>
-                  </div>
-                `).join('')}
+            ${draft.kind === 'workout' ? `
+              <div class="fill-chips">
+                ${[['pick', 'Escolher na hora'], ['fixed', 'Fixo por dia']].map(([k, lbl]) => `<button type="button" class="fill-chip ${draft.workoutMode === k ? 'on' : ''}" data-action="ri-workout-mode" data-mode="${k}" aria-pressed="${draft.workoutMode === k}">${lbl}</button>`).join('')}
               </div>
-            ` : ''}
+              ${draft.workoutMode === 'fixed' ? activeDays.map((day) => `
+                <div class="between" style="gap:8px">
+                  <span class="small bold" style="min-width:38px">${day}</span>
+                  <select class="select flex-1 ri-wday-sel" data-day="${day}" aria-label="Treino de ${day}">${buildAllWorkoutSelectOptions(draft.workoutByDay[day] || '')}</select>
+                </div>`).join('') : ''}` : ''}
+            ${draft.kind === 'health' ? `
+              <select class="select" id="ri-sync-target" aria-label="Qual remédio">
+                <option value="">Escolha o remédio</option>
+                ${(state.healthGroups || []).flatMap((g) => (g.items || []).map((it) => `<option value="${esc(it.id)}" ${draft.syncTargetId === it.id ? 'selected' : ''}>${esc(it.name)}${it.timeHint ? ` · ${esc(it.timeHint)}` : ''}</option>`)).join('')}
+              </select>` : ''}
+            ${draft.kind === 'meal' ? `
+              <select class="select" id="ri-sync-target" aria-label="Qual refeição">
+                <option value="">Escolha a refeição</option>
+                ${(state.diet?.meals || []).map((m) => `<option value="${esc(m.id)}" ${draft.syncTargetId === m.id ? 'selected' : ''}>${esc(m.name)}${m.time ? ` · ${esc(m.time)}` : ''}</option>`).join('')}
+              </select>` : ''}
           </div>
-        ` : ''}
+        </details>
 
-        ${draft.kind === 'health' ? `
-          <div class="field mb-0">
-            <label class="label">Vincular cuidado / medicação</label>
-            <select class="select" id="ri-sync-target">
-              <option value="">Nenhum vínculo específico</option>
-              ${(state.healthGroups || []).flatMap(g => (g.items || []).map(it =>
-                `<option value="${esc(it.id)}" ${draft.syncTargetId === it.id ? 'selected' : ''}>${esc(g.title)} · ${esc(it.name)}</option>`
-              )).join('')}
-            </select>
-          </div>
-        ` : ''}
-
-        ${draft.kind === 'meal' ? `
-          <div class="field mb-0">
-            <label class="label">Vincular refeição</label>
-            <select class="select" id="ri-sync-target">
-              <option value="">Nenhuma refeição específica</option>
-              ${(state.diet?.meals || []).map(m =>
-                `<option value="${esc(m.id)}" ${draft.syncTargetId === m.id ? 'selected' : ''}>${esc(m.name)} (${esc(m.time || '')})</option>`
-              ).join('')}
-            </select>
-          </div>
-        ` : ''}
-
-        <div class="row mt-2" style="gap:8px">
-          <button type="button" class="btn btn-ghost flex-1" data-action="routine-item-cancel">Cancelar</button>
-          <button type="button" class="btn btn-primary flex-1" data-action="routine-item-save">Salvar item</button>
+        <div class="row" style="gap:8px;flex-wrap:nowrap">
+          ${draft.tid ? `<button type="button" class="btn btn-ghost" data-action="routine-item-del" data-rid="${esc(draft.rid)}" data-tid="${esc(draft.tid)}">Apagar</button>` : ''}
+          <button type="button" class="btn btn-primary flex-1" data-action="routine-item-save">Salvar</button>
         </div>
       </div>
     </section>
@@ -915,70 +852,29 @@ function renderRoutineItemEditorScreen() {
 function renderRoutineDetailScreen(routine) {
   const curIco = getRoutineShiftIcon(routine);
   const curBreak = Number(routine.breakSec) || 0;
+  const mins = Math.round(routine.tasks.reduce((n, t) => n + (Number(t.durationSec) || 0), 0) / 60);
+  const ideas = stepIdeas(routine.name, routine.tasks.map((t) => t.title));
 
   return `
-    <section class="panel panel-hero">
-      <div class="between mb-3" style="gap:8px">
-        <div class="row" style="gap:8px;min-width:0">
-          <button type="button" class="btn btn-icon" data-action="routine-close-detail" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title trunc-1">${esc(routine.name)}</div>
-        </div>
-        <button type="button" class="btn btn-sm btn-primary" data-action="session-start-routine" data-id="${esc(routine.id)}">${icon('play', 12)} Iniciar</button>
+    <section class="panel" data-tone="amber">
+      <div class="between mb-3" style="gap:8px;flex-wrap:nowrap">
+        <button type="button" class="btn btn-icon" data-action="routine-close-detail" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+        <input class="input rt-name" id="rcfg-name" data-rid="${esc(routine.id)}" maxlength="60" value="${esc(routine.name)}" aria-label="Nome da rotina">
+        ${routine.tasks.length ? `<button type="button" class="btn btn-sm btn-primary" data-action="session-start-routine" data-id="${esc(routine.id)}">${icon('play', 12)} Iniciar</button>` : ''}
       </div>
 
-      <div class="col" style="gap:12px">
-        <div class="grid-2">
-          <div class="field mb-0">
-            <label class="label">Nome</label>
-            <input class="input" id="rcfg-name" value="${esc(routine.name)}" placeholder="Ex: Manhã, Noite">
-          </div>
-          <div class="field mb-0">
-            <label class="label">Lembrete</label>
-            <input class="input" type="time" id="rcfg-time" value="${esc(routine.reminderTime || '')}">
-          </div>
-        </div>
-
-        <div class="col" style="gap:6px">
-          <label class="label mb-0">Ícone</label>
-          <div class="icon-picker-grid">
-            ${ROUTINE_ICONS.map(ic => `
-              <button type="button" class="icon-pick-btn ${curIco === ic ? 'active' : ''}" data-action="routine-set-icon" data-id="${esc(routine.id)}" data-ico="${ic}" aria-label="${ic}">${icon(ic, 18)}</button>
-            `).join('')}
-          </div>
-        </div>
-
-        <div class="col" style="gap:6px">
-          <label class="label mb-0">Pausa entre passos (no timer)</label>
-          <div class="notes-tags-strip">
-            ${ROUTINE_BREAK_PRESETS.map(p => `
-              <button type="button" class="notes-tag-pill ${curBreak === p.sec ? 'active' : ''}" data-action="routine-set-break" data-id="${esc(routine.id)}" data-sec="${p.sec}">${p.label}</button>
-            `).join('')}
-          </div>
-        </div>
-
-        <div class="between" style="gap:8px">
-          <button type="button" class="btn btn-sm btn-primary" data-action="routine-cfg-save" data-id="${esc(routine.id)}">Salvar configurações</button>
-          <button type="button" class="btn btn-xs btn-rose" data-action="routine-del" data-id="${esc(routine.id)}">Excluir rotina</button>
-        </div>
+      <div class="rt-quick">
+        <input class="input" id="rt-quick" data-rid="${esc(routine.id)}" maxlength="120" autocomplete="off" enterkeyhint="done" placeholder="Novo passo. Ex: café 10 min" aria-label="Novo passo">
+        <button type="button" class="btn btn-icon btn-primary" data-action="routine-quick-add" aria-label="Adicionar passo">${icon('plus', 16)}</button>
       </div>
-    </section>
+      ${ideas.length ? `<div class="rt-ideas">${ideas.map(([title, min]) => `<button type="button" class="area-link" data-action="routine-idea" data-id="${esc(routine.id)}" data-title="${esc(title)}" data-min="${min}">${icon('plus', 12)}${esc(title)}</button>`).join('')}</div>` : ''}
 
-    <section class="panel">
-      <div class="between mb-3" style="gap:8px">
-        <div class="sec-title">Itens (${routine.tasks.length})</div>
-        <button type="button" class="btn btn-xs btn-primary" data-action="routine-item-new" data-rid="${esc(routine.id)}">+ Adicionar item</button>
-      </div>
-
+      ${routine.tasks.length ? `<div class="tiny muted mb-2">${plural(routine.tasks.length, 'passo', 'passos')}${mins ? ` · ${mins} min` : ''}</div>` : ''}
       <div class="list-stack">
         ${routine.tasks.map((task, idx) => {
-          const dayInfo = task.onlyDate
-            ? 'Só hoje'
-            : (Array.isArray(task.days) && task.days.length ? task.days.join('/') : 'Diária');
-          const dur = fmtDurationShort(task.durationSec);
-          const kindTag = task.syncType === 'workout_item'
-            ? (task.workoutMode === 'fixed' ? 'Treino fixo' : 'Treino')
-            : '';
-          const meta = [kindTag, dayInfo, dur, task.essential ? 'Lite' : ''].filter(Boolean).join(' · ');
+          const dayInfo = task.onlyDate ? 'Só hoje' : (Array.isArray(task.days) && task.days.length ? task.days.join('/') : '');
+          const kindTag = task.syncType === 'workout_item' ? (task.workoutMode === 'fixed' ? 'Treino fixo' : 'Treino') : syncLabel(task);
+          const meta = [fmtDurationShort(task.durationSec), dayInfo, kindTag, task.essential ? 'Lite' : ''].filter(Boolean).join(' · ');
           const leftActions = [
             { label: 'Editar', ico: 'edit', tone: 'neutral', action: 'routine-item-edit', attrs: { rid: routine.id, tid: task.id } },
             ...(idx > 0 ? [{ label: 'Subir', ico: 'chevronLeft', tone: 'neutral', action: 'task-move', attrs: { rid: routine.id, tid: task.id, dir: '-1' } }] : []),
@@ -993,14 +889,64 @@ function renderRoutineDetailScreen(routine) {
             showMoreAlways: true,
             leftActions
           });
-        }).join('') || `
-          <div class="empty-state-box">
-            <div class="empty-state-title">Sem itens nesta rotina</div>
-          </div>
-        `}
+        }).join('')}
       </div>
     </section>
+
+    <section class="panel" data-tone="amber">
+      <label class="task-time mb-2"><span class="small">Lembrete</span><input class="input" type="time" id="rcfg-time" data-rid="${esc(routine.id)}" value="${esc(routine.reminderTime || '')}"></label>
+      <details class="vida-details" id="rt-look">
+        <summary><span class="small muted">Ícone e pausa</span><span class="tiny muted">${ROUTINE_BREAK_PRESETS.find((p) => p.sec === curBreak)?.label || ''}</span></summary>
+        <div class="col" style="gap:12px">
+          <div class="icon-picker-grid">
+            ${ROUTINE_ICONS.map((ic) => `
+              <button type="button" class="icon-pick-btn ${curIco === ic ? 'active' : ''}" data-action="routine-set-icon" data-id="${esc(routine.id)}" data-ico="${ic}" aria-label="Ícone ${ROUTINE_ICONS.indexOf(ic) + 1}" aria-pressed="${curIco === ic}">${icon(ic, 18)}</button>
+            `).join('')}
+          </div>
+          <div><span class="label">Pausa entre os passos</span>
+          <div class="fill-chips">
+            ${ROUTINE_BREAK_PRESETS.map((p) => `<button type="button" class="fill-chip ${curBreak === p.sec ? 'on' : ''}" data-action="routine-set-break" data-id="${esc(routine.id)}" data-sec="${p.sec}" aria-pressed="${curBreak === p.sec}">${p.label}</button>`).join('')}
+          </div></div>
+        </div>
+      </details>
+      <button type="button" class="btn btn-ghost w-full mt-2" data-action="routine-del" data-id="${esc(routine.id)}">Apagar rotina</button>
+    </section>
   `;
+}
+
+/** Nome e lembrete da rotina guardam sozinhos: não há botão de salvar nesta tela. */
+function keepRoutineFields() {
+  const name = document.getElementById('rcfg-name');
+  const rt = name && findRoutine(name.dataset.rid);
+  if (!rt) return;
+  const time = document.getElementById('rcfg-time')?.value || '';
+  const text = name.value.trim() || rt.name;
+  if (text === rt.name && time === (rt.reminderTime || '')) return;
+  Object.assign(rt, { name: text, reminderTime: time });
+  saveState();
+}
+
+/** Cria um passo; "café 10 min" já vem com a duração. */
+function addRoutineStep(rid, text, min = 0) {
+  const rt = findRoutine(rid);
+  const step = parseStep(text);
+  if (!rt || !step.title) return false;
+  rt.tasks.push({ id: uid('t'), title: step.title, durationSec: (min || step.min) * 60, essential: false, done: false, days: [], onlyDate: '', syncType: '', syncTargetId: '', preTasks: [], subTasks: [] });
+  if (rt.completedDate) rt.completedDate = null;
+  haptic('light');
+  playSfx('pop');
+  saveState();
+  return true;
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('change', (e) => { if (e.target.id === 'rcfg-name' || e.target.id === 'rcfg-time') keepRoutineFields(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    if (e.target.id === 'rt-quick') { e.preventDefault(); document.querySelector('[data-action="routine-quick-add"]')?.click(); }
+    if (e.target.id === 'rcfg-name') e.target.blur();
+    if (e.target.id === 'ri-title') document.querySelector('[data-action="routine-item-save"]')?.click();
+  });
 }
 
 export function renderTrackerAndRoutines() {
@@ -1144,24 +1090,16 @@ const CLICK_ACTIONS = {
     saveState();
     render();
   },
-  'routine-cfg-save': (el, render) => {
-    const rt = findRoutine(el.dataset.id);
-    if (!rt) return;
-    const name = document.getElementById('rcfg-name')?.value.trim();
-    if (!name) return toast('Informe o nome da rotina.', 'amber');
-    rt.name = name;
-    rt.reminderTime = document.getElementById('rcfg-time')?.value || '';
-    playSfx('task_complete');
-    haptic('success');
-    saveState();
+  'routine-quick-add': (_, render) => {
+    const box = document.getElementById('rt-quick');
+    if (!box) return;
+    if (!addRoutineStep(box.dataset.rid, box.value)) { box.focus(); return; }
+    box.value = '';
     render();
-    toast('Rotina salva!', 'emerald');
+    document.getElementById('rt-quick')?.focus({ preventScroll: true });
   },
-  'routine-item-new': (el, render) => {
-    routineItemDraft = null;
-    state.ui.routineItemEditor = { rid: el.dataset.rid, tid: '' };
-    playSfx('panel_open');
-    render();
+  'routine-idea': (el, render) => {
+    if (addRoutineStep(el.dataset.id, el.dataset.title, Number(el.dataset.min) || 0)) render();
   },
   'routine-item-edit': (el, render) => {
     routineItemDraft = null;
@@ -1183,12 +1121,13 @@ const CLICK_ACTIONS = {
     playSfx(draft.essential ? 'toggle_on' : 'toggle_off');
     render();
   },
-  'ri-toggle-alldays': (_, render) => {
+  'ri-min': (el, render) => {
     const draft = ensureRoutineItemDraft();
     if (!draft) return;
     syncRoutineItemDraftInputs();
-    draft.allDays = !draft.allDays;
-    if (!draft.allDays && !draft.days.length) draft.days = [todayDayPT()];
+    draft.durationMin = Number(el.dataset.min) || 0;
+    const other = document.getElementById('ri-dur');
+    if (other) other.value = '';
     playSfx('tap_soft');
     render();
   },
@@ -1198,13 +1137,17 @@ const CLICK_ACTIONS = {
     syncRoutineItemDraftInputs();
     const d = el.dataset.day;
     if (!d) return;
-    if (draft.days.includes(d)) {
-      if (draft.days.length > 1) draft.days = draft.days.filter(x => x !== d);
-    } else {
-      draft.days.push(d);
-    }
+    const cur = draft.allDays ? DAYS_PT : draft.days;
+    const days = DAYS_PT.filter((x) => (x === d ? !cur.includes(x) : cur.includes(x)));
+    if (!days.length) return toast('Deixe pelo menos um dia.', 'amber');
+    Object.assign(draft, { days, allDays: days.length === 7, onlyDate: '' });
     playSfx('tap_soft');
     render();
+  },
+  'routine-item-del': (el, render) => {
+    routineItemDraft = null;
+    state.ui.routineItemEditor = null;
+    CLICK_ACTIONS['task-del'](el, render);
   },
   'ri-pick-kind': (el, render) => {
     const draft = ensureRoutineItemDraft();
@@ -1229,18 +1172,19 @@ const CLICK_ACTIONS = {
     const rt = findRoutine(draft.rid);
     if (!rt) return;
     const title = draft.title.trim() || (draft.kind === 'workout' ? 'Treino do dia' : '');
-    if (!title) return toast('Informe o nome do item.', 'amber');
+    if (!title) return toast('Escreva o nome do passo.', 'amber');
 
+    const linked = draft.kind === 'link' ? rt.tasks.find(t => t.id === draft.tid) : null;
     const payload = {
       title,
       durationSec: Math.max(0, Number(draft.durationMin) || 0) * 60,
       essential: !!draft.essential,
       days: draft.allDays ? [] : [...draft.days],
-      onlyDate: '',
-      syncType: draft.kind === 'workout'
+      onlyDate: draft.onlyDate,
+      syncType: linked ? linked.syncType : draft.kind === 'workout'
         ? 'workout_item'
         : (draft.kind === 'health' ? 'health' : (draft.kind === 'meal' ? 'meal' : '')),
-      syncTargetId: (draft.kind === 'health' || draft.kind === 'meal') ? (draft.syncTargetId || '') : '',
+      syncTargetId: linked ? linked.syncTargetId || '' : (draft.kind === 'health' || draft.kind === 'meal') ? (draft.syncTargetId || '') : '',
       workoutMode: draft.kind === 'workout' ? draft.workoutMode : '',
       workoutByDay: draft.kind === 'workout' && draft.workoutMode === 'fixed' ? { ...draft.workoutByDay } : {}
     };
@@ -1264,7 +1208,7 @@ const CLICK_ACTIONS = {
     haptic('success');
     saveState();
     render();
-    toast('Item salvo na rotina!', 'emerald');
+    toast('Passo salvo.', 'emerald');
   },
   'water-step': (el, render) => {
     state.tracker.waterBlocks = Math.max(0, Math.min(6, state.tracker.waterBlocks + Number(el.dataset.delta)));
@@ -1319,6 +1263,7 @@ const CLICK_ACTIONS = {
     render();
   },
   'routine-close-detail': (_, render) => {
+    keepRoutineFields();
     state.ui.openRoutineDetailId = '';
     playSfx('click');
     render();
@@ -1334,14 +1279,16 @@ const CLICK_ACTIONS = {
   'routine-add': (_, render) => openRoutineModal(null, render),
   'routine-edit': (el, render) => openRoutineModal(findRoutine(el.dataset.id), render),
   'routine-del': (el, render) => {
-    confirmModal('Excluir Rotina', 'Deseja excluir esta rotina e suas tarefas?', () => {
-      state.routines = state.routines.filter(item => item.id !== el.dataset.id);
-      if (state.ui.activeRoutineId === el.dataset.id) {
-        state.ui.activeRoutineId = state.routines[0]?.id || '';
-      }
-      if (state.ui.openRoutineDetailId === el.dataset.id) {
-        state.ui.openRoutineDetailId = '';
-      }
+    const idx = state.routines.findIndex((r) => r.id === el.dataset.id);
+    if (idx < 0) return;
+    const [removed] = state.routines.splice(idx, 1);
+    if (state.ui.activeRoutineId === removed.id) state.ui.activeRoutineId = state.routines[0]?.id || '';
+    if (state.ui.openRoutineDetailId === removed.id) state.ui.openRoutineDetailId = '';
+    haptic('warning');
+    saveState();
+    render();
+    toastUndo(`Rotina "${removed.name}" apagada.`, () => {
+      state.routines.splice(Math.min(idx, state.routines.length), 0, removed);
       saveState();
       render();
     });
@@ -1355,9 +1302,7 @@ const CLICK_ACTIONS = {
     haptic(task.done ? 'success' : 'light');
     playSfx(task.done ? 'check' : 'uncheck');
     const today = todayISO();
-    const dayKey = todayDayPT();
-    const activeTasks = routine.tasks.filter(t => isTaskActiveToday(t, dayKey, today));
-    const visTasks = state.ui.lowBattery ? activeTasks.filter(t => t.essential) : activeTasks;
+    const visTasks = routineSteps(routine);
     const total = visTasks.length;
     const done = visTasks.filter(t => t.done).length;
 
@@ -1400,11 +1345,10 @@ const CLICK_ACTIONS = {
     const [removed] = routine.tasks.splice(idx, 1);
     saveState();
     render();
-    toastUndo(`Tarefa "${removed.title}" removida.`, () => {
+    toastUndo(`Passo "${removed.title}" apagado.`, () => {
       routine.tasks.splice(Math.min(idx, routine.tasks.length), 0, removed);
       saveState();
       render();
-      toast('Tarefa restaurada!', 'emerald');
     });
   },
   'task-move': (el, render) => {

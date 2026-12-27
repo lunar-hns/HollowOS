@@ -18,3 +18,20 @@ export function buildRoutine(model, makeId) {
     }))
   };
 }
+
+/** "Café 10 min" -> { title: 'Café', min: 10 }; sem tempo no texto, min = 0. */
+export function parseStep(text) {
+  const raw = String(text || '').replace(/\s+/g, ' ').trim();
+  const m = /^(.*?)[\s,(-]+(\d{1,3})\s*(min(?:utos?)?|m|h|horas?)\)?$/i.exec(raw);
+  const min = m ? Number(m[2]) * (/^h/i.test(m[3]) ? 60 : 1) : 0;
+  return m && min > 0 && min <= 240 ? { title: m[1].trim(), min } : { title: raw, min: 0 };
+}
+
+/** Passos prontos que combinam com o nome da rotina e ainda não estão nela: [nome, minutos]. */
+export function stepIdeas(name, existing = [], max = 5) {
+  const kinds = [/manh|acord/i, /sair/i, /trab|foco|estud/i, /volt|tarde/i, /arrum|casa|limp/i, /noit|dorm/i];
+  const at = kinds.findIndex((re) => re.test(name));
+  const have = new Set(existing.map((t) => String(t).trim().toLowerCase()));
+  const steps = at >= 0 ? ROUTINE_MODELS[at].steps : ROUTINE_MODELS.map((m) => m.steps[0]);
+  return steps.filter(([t]) => !have.has(t.toLowerCase())).slice(0, max).map(([t, min]) => [t, min]);
+}

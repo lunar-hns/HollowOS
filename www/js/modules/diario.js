@@ -156,7 +156,7 @@ function htmlToPlainText(html = '') {
   if (!html) return '';
   if (typeof DOMParser === 'undefined') return String(html).replace(/<[^>]+>/g, ' ').trim();
   // Cada bloco vira uma linha: sem isso o fim de um parágrafo gruda no começo do outro.
-  const doc = new DOMParser().parseFromString(`<div>${html.replace(/<br[^>]*>|<\/(p|div|li|h[1-3]|blockquote)>/gi, ' $&')}</div>`, 'text/html');
+  const doc = new DOMParser().parseFromString(`<div>${html.replace(/<br[^>]*>|<\/?(p|div|li|h[1-3]|blockquote)[^>]*>/gi, ' $&')}</div>`, 'text/html');
   return (doc.body.textContent || '').replace(/\s+/g, ' ').trim();
 }
 
@@ -233,18 +233,18 @@ function renderNotebookCoverHtml(book, idx = 0, { preview = false } = {}) {
   `;
 }
 
-/** Embaixo da estante: as últimas páginas ou, buscando, o que foi achado em todos os cadernos. */
+/** Acima da estante: a última página, para continuar, ou, buscando, o que foi achado em todos os cadernos. */
 function renderShelfPages() {
   const query = (state.ui.diaryFind || '').trim();
   const all = (state.diary || []).filter((e) => state.diaryBooks.some((b) => b.id === e.book));
   const list = (query ? all.filter((e) => matchesSearch(e, query)) : [...all]).sort(byRecent);
   if (query && !list.length) return '<p class="small muted mt-3" role="status">Nada encontrado.</p>';
   if (!list.length) return '';
-  const rows = list.slice(0, query ? 30 : 3).map((e) => {
+  const rows = list.slice(0, query ? 30 : 1).map((e) => {
     const idx = state.diaryBooks.findIndex((b) => b.id === e.book);
     return renderBookPageRow(e, getBookCoverPreset(state.diaryBooks[idx], idx).accent, state.diaryBooks[idx].name);
   }).join('');
-  return `<div class="label" role="status">${query ? `${list.length} ${list.length === 1 ? 'página' : 'páginas'}` : 'Últimas páginas'}</div><div class="list-stack">${rows}</div>`;
+  return `${query ? `<div class="label" role="status">${list.length} ${list.length === 1 ? 'página' : 'páginas'}</div>` : ''}<div class="list-stack">${rows}</div>`;
 }
 
 /* ==================== VIEW 1: ESTANTE DE CADERNOS (2 EM 2 + ARRASTAR + CADERNO TRACEJADO +) ==================== */
@@ -255,11 +255,12 @@ function renderBooksShelfView() {
         <div class="sec-title">Cadernos</div>
         <button type="button" class="btn btn-sm btn-primary" data-action="diary-new-page">${icon('edit', 14)} Escrever</button>
       </div>
-      <div class="notes-search-wrap mb-3">
+      <div class="notes-search-wrap foco-find">
         <span class="notes-search-ico" aria-hidden="true">${icon('search', 14)}</span>
         <input class="input notes-search-inp" id="diary-find" type="search" autocomplete="off" enterkeyhint="search" placeholder="Achar uma página" aria-label="Achar uma página" value="${esc(state.ui.diaryFind || '')}" data-action="diary-find">
       </div>
 
+      <div id="diary-shelf-out">${renderShelfPages()}</div>
       <div class="nb-shelf-grid ${(state.ui.diaryFind || '').trim() ? 'hidden' : ''}" id="nb-shelf-grid">
         ${state.diaryBooks.map((book, idx) => `
           <div
@@ -289,7 +290,6 @@ function renderBooksShelfView() {
           <span class="nb-add-plus" aria-hidden="true">${icon('plus', 22)}</span>
         </button>
       </div>
-      <div id="diary-shelf-out">${renderShelfPages()}</div>
     </section>
   `;
 }
@@ -525,12 +525,14 @@ function renderDocumentEditorView() {
   if (!entry) return renderOpenedBookView();
   const bodyHtml = entry.contentHtml != null ? sanitizeRichHtml(entry.contentHtml) : plainTextToHtml(entry.content || '');
   const rec = isRecordingAudio();
+  // Título automático não aparece no campo: continua acompanhando a primeira linha.
+  const title = entry.title && entry.title !== autoTitleFrom(bodyHtml) ? entry.title : '';
 
   return `
     <section class="panel doc-page" id="doc-editor-page" data-entry-id="${esc(entry.id)}">
       <div class="doc-topbar">
         <div class="row" style="gap:6px;min-width:0">
-          <button type="button" class="btn btn-icon" data-action="doc-back" aria-label="Voltar ao caderno">${icon('chevronLeft', 18)}</button>
+          <button type="button" class="btn btn-icon" data-action="doc-back" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
           <span class="doc-save-state" id="doc-save-state">Salvo</span>
         </div>
         <div class="row" style="gap:5px;flex-shrink:0">
@@ -587,7 +589,7 @@ function renderDocumentEditorView() {
         <input
           class="doc-title-input"
           id="doc-title"
-          value="${esc(entry.title || '')}"
+          value="${esc(title)}"
           placeholder="Título (opcional)" aria-label="Título"
           data-action="doc-title-input"
         >
@@ -1004,6 +1006,7 @@ function createAndOpenPage(bookId, preset = null, render = () => {}) {
 
   state.diary = state.diary || [];
   state.diary.unshift(newEntry);
+  state.ui.diaryBack = getDiaryView() === 'shelf' ? 'shelf' : 'book';
   state.activeTab = '05';
   state.ui.openDiaryBookId = targetBook;
   state.ui.openDiaryEntryId = id;
@@ -1174,7 +1177,7 @@ function deleteEntryWithUndo(entryId, render, returnToBook = false) {
   const [removed] = state.diary.splice(idx, 1);
   if (returnToBook) {
     state.ui.openDiaryEntryId = '';
-    state.ui.diaryView = 'book';
+    state.ui.diaryView = state.ui.diaryBack === 'shelf' ? 'shelf' : 'book';
   }
   haptic('warning');
   playSfx('tap_soft');
@@ -1348,6 +1351,7 @@ const CLICK_ACTIONS = {
   'diary-open-page': (el, render) => {
     const entry = (state.diary || []).find(e => e.id === el.dataset.id);
     if (!entry) return;
+    state.ui.diaryBack = getDiaryView() === 'shelf' ? 'shelf' : 'book';
     state.ui.openDiaryBookId = entry.book || state.ui.openDiaryBookId;
     state.ui.openDiaryEntryId = entry.id;
     state.ui.diaryView = 'editor';
@@ -1363,12 +1367,12 @@ const CLICK_ACTIONS = {
     syncCurrentDocFromDom(true);
     // Se a página acabou de ser criada e ficou 100% vazia, descarta sem poluir o caderno
     const entry = getActiveEditorEntry();
-    if (entry && !recording && !entry.title.replace('Sem título', '').trim() && !entry.content && !(entry.attachments || []).length && !(entry.links || []).length) {
+    if (entry && !recording && !(entry.title || '').replace('Sem título', '').trim() && !entry.content && !(entry.attachments || []).length && !(entry.links || []).length) {
       state.diary = state.diary.filter(e => e.id !== entry.id);
       saveState({ notify: false });
     }
     state.ui.openDiaryEntryId = '';
-    state.ui.diaryView = 'book';
+    state.ui.diaryView = state.ui.diaryBack === 'shelf' ? 'shelf' : 'book';
     playSfx('tap_soft');
     render();
   },

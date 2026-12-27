@@ -110,13 +110,14 @@ export function renderTrackerSection() {
   const rows = caresOf('saude')
     .map((entry) => ({ entry, info: careInfo(entry, today) }))
     .sort((a, b) => a.info.left - b.info.left);
+  if (!rows.length) return '';
   const now = rows.filter(({ info }) => info.done || info.left <= 1);
   const later = rows.filter((r) => !now.includes(r));
   const list = (l) => `<div class="list-stack">${l.map(({ entry, info }) => careRow(entry, info)).join('')}</div>`;
   return `
     <section class="panel" id="sd-care">
-      <div class="between ${rows.length ? 'mb-3' : ''}"><div class="sec-title">Cuidados</div><button type="button" class="btn btn-sm btn-ghost" data-action="radar-add">+ Cuidado</button></div>
-      ${now.length ? list(now) : rows.length ? '<p class="small muted">Tudo em dia.</p>' : ''}
+      <div class="between mb-3"><div class="sec-title">Cuidados</div><button type="button" class="btn btn-sm btn-ghost" data-action="radar-add">+ Cuidado</button></div>
+      ${now.length ? list(now) : '<p class="small muted">Tudo em dia.</p>'}
       ${later.length ? `
         <details class="vida-details mt-2" id="sd-care-later">
           <summary><span class="label mb-0">Em dia</span><span class="tiny muted sd-block-sum">${later.length} · próximo ${countdownLabel(later[0].info.left)}</span></summary>
@@ -171,10 +172,11 @@ function openHealthItemForm(group, item, render) {
     title: item ? 'Editar remédio ou vitamina' : 'Novo remédio ou vitamina',
     body: `
       ${field('Nome', input('fm-nm', item?.name))}
-      <div class="grid-2">
+      <div class="din-2">
         ${field('Dose (opcional)', input('fm-ds', item?.dose, 'placeholder="Como está na receita"'))}
         ${field('Hora do lembrete', input('fm-hr', item?.timeHint, 'placeholder="08:00 (opcional)"'))}
       </div>
+      ${item ? '' : fillChips(['07:00', '08:00', '12:00', '20:00', '22:00'].map((h) => [h, { 'fm-hr': h }]))}
       <div class="field"><label class="label" for="fm-gr">Grupo</label>
         <select class="select" id="fm-gr">
           ${groups.map((g) => `<option value="${esc(g.id)}" ${g === group ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}
@@ -182,7 +184,7 @@ function openHealthItemForm(group, item, render) {
         </select>
         <input class="input mt-2 ${groups.length ? 'hidden' : ''}" id="fm-gn" placeholder="Nome do grupo. Ex: Manhã" aria-label="Nome do novo grupo">
       </div>
-      <div class="grid-2">
+      <div class="din-2">
         ${field('Tenho em casa', input('fm-st', stock ? stock.left : '', 'type="number" min="0" step="any" inputmode="decimal" placeholder="Opcional"'))}
         ${field('Baixa por vez', input('fm-pr', item?.stock?.per ?? '', 'type="number" min="0" step="any" inputmode="decimal" placeholder="1"'))}
       </div>
@@ -219,7 +221,7 @@ export function openRadarForm(entry, render) {
     title: entry ? 'Editar cuidado' : 'Novo cuidado',
     body: `
       ${field('O que fazer', input('frd-nm', entry?.name, 'maxlength="60" placeholder="Ex: Trocar o lençol"'))}
-      <div class="grid-2">
+      <div class="din-2">
         ${field('A cada quantos dias', input('frd-int', entry?.intervalDays || 7, 'type="number" min="1" inputmode="numeric"'))}
         ${field('Fica em', select('frd-cat', CARE_PLACES.map(([label]) => label), home))}
       </div>

@@ -43,7 +43,7 @@ test('autocuidado: rotina, cuidado do dia na tela inicial, radar sem repetir e d
 
   // Cuidado novo a partir de uma ideia: vale hoje e marca direto na tela inicial.
   await page.click('[data-action="autocuidado-care-add"]');
-  await page.click('[data-action="autocuidado-idea"][data-n="Barba"]');
+  await page.click('[data-action="form-fill"]:has-text("Barba")');
   await page.click('#vg-save');
   await openHome(page);
   await page.click('[data-action="home-area"][data-id="corpo"]');
@@ -55,7 +55,7 @@ test('autocuidado: rotina, cuidado do dia na tela inicial, radar sem repetir e d
 
   // O "Lavar cabelo" antigo não ganha um gêmeo no cronograma.
   await go(page, '07', 'autocuidado');
-  await page.click('[data-action="autocuidado-hair-model"]');
+  await page.click('#ac-mais > summary'); await page.click('[data-action="autocuidado-hair-model"]');
   assert.deepEqual((await mod(page)).cares.filter((c) => c.kind === 'cabelo').map((c) => c.name), ['Hidratar o cabelo', 'Nutrir o cabelo', 'Reconstruir o cabelo']);
   await page.click('[data-action="autocuidado-care"][data-id="rad_cabelo"]');
   assert.deepEqual((await day(page)).filter(([k]) => k === 'maint:rad_cabelo').map((x) => x[2]), [true]);

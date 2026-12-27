@@ -136,7 +136,7 @@ function openChoreForm(item, render) {
     body: `
       ${field('Tarefa', input('cs-t', item?.title, 'maxlength="60" placeholder="Ex: Varrer a sala"'))}
       ${item ? '' : fillChips(choreIdeas(d))}
-      <div class="grid-2">
+      <div class="din-2">
         ${field('Repete', select('cs-f', Object.values(FREQS), FREQS[item?.freq] || FREQS.cada))}
         ${field('Leva', select('cs-m', minutes, `${Number(item?.min) || 5} min`))}
       </div>
@@ -212,7 +212,7 @@ function openItemForm(item, render) {
     title: 'Editar item',
     body: `
       ${field('Item', input('cs-t', item.title, 'maxlength="60"'))}
-      <div class="grid-2">
+      <div class="din-2">
         ${field('Onde fica', select('cs-p', PLACES, item.place))}
         ${field('Quanto tem', select('cs-l', Object.values(LEVELS), LEVELS[item.level]))}
       </div>
@@ -263,7 +263,7 @@ function openMaintForm(item, render) {
     body: `
       ${field('O que', input('cs-t', item?.title, 'maxlength="60" placeholder="Ex: Trocar filtro de água"'))}
       ${item ? '' : fillChips(ideas.map(([title, months]) => [title, { 'cs-t': title, 'cs-n': months, 'cs-u': 'meses' }]))}
-      <div class="grid-2">
+      <div class="din-2">
         ${field('A cada', input('cs-n', item?.every || 6, 'type="number" min="1" max="999" inputmode="numeric"'))}
         ${field('Período', select('cs-u', ['meses', 'dias'], item?.unit))}
       </div>
@@ -294,7 +294,7 @@ function openWarrantyForm(item, render) {
     title: item ? 'Editar garantia' : 'Nova garantia ou manual',
     body: `
       ${field('Produto', input('cs-t', item?.name, 'maxlength="60" placeholder="Ex: Garantia da geladeira"'))}
-      <div class="grid-2">
+      <div class="din-2">
         ${field('Vence em (opcional)', input('cs-d', item?.expires, 'type="date"'))}
         ${field('Onde está (opcional)', input('cs-p', item?.place, 'maxlength="60" placeholder="Ex: gaveta"'))}
       </div>
@@ -352,11 +352,11 @@ function openBillForm(item, render) {
   openForm({
     title: item ? 'Editar conta do mês' : 'Conta do mês',
     body: `
-      <div class="grid-2">
+      <div class="din-2">
         ${field('Conta', select('cs-k', BILL_KINDS, item?.kind || next))}
         ${field('Mês', input('cs-mo', item?.month || month, 'type="month"'))}
       </div>
-      <div class="grid-2">
+      <div class="din-2">
         ${field('Valor (R$)', input('cs-v', item?.value || '', 'type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"'), true)}
         ${field('Medidor (opcional)', input('cs-rd', item?.reading || '', 'type="number" step="any" min="0" inputmode="decimal" placeholder="Número lido"'), true)}
       </div>`,
@@ -442,7 +442,7 @@ function openLetgoForm(item, render) {
     title: item ? 'Editar desapego' : 'Novo desapego',
     body: `
       ${field('Item', input('cs-t', item?.title, 'maxlength="60" placeholder="Ex: Cadeira antiga"'))}
-      <div class="grid-2">
+      <div class="din-2">
         ${field('Destino', select('cs-ds', DESTINY, item?.dest), true)}
         ${field('Preço (opcional)', input('cs-v', item?.price || '', 'type="number" step="0.01" min="0" inputmode="decimal"'), true)}
       </div>`,

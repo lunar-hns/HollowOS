@@ -6,11 +6,12 @@
 import { state, saveState } from '../state.js';
 import { esc, todayISO, isoDaysAgo, fmtShortDate, toast, dispatchAction } from '../utils.js';
 import { playSfx } from '../services/sound.js';
+import { suggest } from './formKit.js';
 
 const PROMPTS = [
-  { id: 'worked', label: 'O que funcionou?', placeholder: 'Ex.: fazer a rotina da manhã antes do celular' },
-  { id: 'blocked', label: 'O que atrapalhou?', placeholder: 'Ex.: dormi tarde na quarta e quinta' },
-  { id: 'focus', label: 'Um foco para a próxima semana', placeholder: 'Ex.: treinar 3x, mesmo que curto' }
+  { id: 'worked', label: 'O que funcionou?', ideas: ['Dormir melhor', 'Rotina da manhã', 'Treinar', 'Estar com alguém', 'Começar pequeno'] },
+  { id: 'blocked', label: 'O que atrapalhou?', ideas: ['Sono ruim', 'Celular', 'Cansaço', 'Muita coisa junta', 'Imprevisto'] },
+  { id: 'focus', label: 'Um foco para a próxima semana', one: true, ideas: ['Dormir no horário', 'Treinar 3 vezes', 'Menos tela à noite', 'Uma coisa por vez', 'Beber água'] }
 ];
 
 /** Segunda-feira (ISO) da semana que contém a data. */
@@ -57,7 +58,7 @@ function delta(curr, prev, { decimals = 0, suffix = '' } = {}) {
   const diff = curr - prev;
   if (Math.abs(diff) < (decimals ? 0.05 : 0.5)) return '<span class="review-delta same" aria-label="igual à semana anterior">=</span>';
   const up = diff > 0;
-  const txt = `${up ? '+' : '−'}${Math.abs(diff).toFixed(decimals)}${suffix}`;
+  const txt = `${up ? '+' : '−'}${Math.abs(diff).toFixed(decimals).replace('.', ',')}${suffix}`;
   return `<span class="review-delta ${up ? 'up' : 'down'}" aria-label="${up ? 'mais' : 'menos'} que a semana anterior">${up ? '▲' : '▼'} ${txt}</span>`;
 }
 
@@ -73,20 +74,20 @@ export function renderWeeklyReviewCard() {
   const last = getReviews().filter((r) => r.week < weekKey && String(r.focus || '').trim()).sort((a, b) => (a.week < b.week ? 1 : -1))[0];
 
   const rows = [
-    { label: 'Rotinas concluídas', value: String(now.routines), d: delta(now.routines, prev.routines) },
-    { label: 'Treinos', value: `${now.workouts}/7`, d: delta(now.workouts, prev.workouts) },
-    { label: 'Dias de estudo', value: `${now.studyDays}/7`, d: delta(now.studyDays, prev.studyDays) },
-    { label: 'Água por dia', value: `${now.waterLitersAvg.toFixed(1)} L`, d: delta(now.waterLitersAvg, prev.waterLitersAvg, { decimals: 1, suffix: ' L' }) },
-    { label: 'Sono médio', value: now.sleepAvg ? `${now.sleepAvg.toFixed(1)} h` : '—', d: now.sleepAvg && prev.sleepAvg ? delta(now.sleepAvg, prev.sleepAvg, { decimals: 1, suffix: ' h' }) : '' },
+    { label: 'Rotinas feitas', value: String(now.routines), d: delta(now.routines, prev.routines) },
+    { label: 'Treinos', value: `${now.workouts} ${now.workouts === 1 ? 'dia' : 'dias'}`, d: delta(now.workouts, prev.workouts) },
+    { label: 'Estudos', value: `${now.studyDays} ${now.studyDays === 1 ? 'dia' : 'dias'}`, d: delta(now.studyDays, prev.studyDays) },
+    { label: 'Água por dia', value: `${now.waterLitersAvg.toFixed(1).replace('.', ',')} L`, d: delta(now.waterLitersAvg, prev.waterLitersAvg, { decimals: 1, suffix: ' L' }) },
+    { label: 'Sono médio', value: now.sleepAvg ? `${now.sleepAvg.toFixed(1).replace('.', ',')} h` : '—', d: now.sleepAvg && prev.sleepAvg ? delta(now.sleepAvg, prev.sleepAvg, { decimals: 1, suffix: ' h' }) : '' },
     { label: 'Medicação em dia', value: now.medsPct == null ? '—' : `${now.medsPct}%`, d: delta(now.medsPct, prev.medsPct, { suffix: ' pts' }) }
-  ];
+  ].filter((r) => parseFloat(r.value) || r.d.includes('review-delta down')); // sem registro nas duas semanas, sem quadro
 
   return `
     <section class="card col review-card" aria-labelledby="review-title">
       <div class="between">
         <div>
           <h3 class="small bold" id="review-title" style="margin:0">Revisão da semana</h3>
-          <div class="tiny muted">${esc(fmtShortDate(now.days[0]))} – ${esc(fmtShortDate(now.days[6]))} · comparado aos 7 dias anteriores</div>
+          <div class="tiny muted">${esc(fmtShortDate(now.days[0]))} a ${esc(fmtShortDate(now.days[6]))}, ao lado dos 7 dias anteriores</div>
         </div>
         ${current.savedAt ? '<span class="badge badge-cyan">Salva</span>' : ''}
       </div>
@@ -97,7 +98,7 @@ export function renderWeeklyReviewCard() {
           <div class="small">${esc(last.focus)}</div>
         </div>` : ''}
 
-      ${now.loggedDays === 0 ? '<div class="tiny muted">Ainda não há dias registrados nesta semana. Use o app por alguns dias e volte aqui.</div>' : `
+      ${now.loggedDays === 0 ? '<div class="tiny muted">Ainda sem dias registrados nesta semana.</div>' : `
         <dl class="review-metrics">
           ${rows.map((r) => `
             <div class="review-metric">
@@ -109,13 +110,14 @@ export function renderWeeklyReviewCard() {
       `}
 
       <details class="vida-details">
-        <summary><span class="small">${current.savedAt ? 'Sua revisão desta semana' : 'Escrever a revisão da semana'}</span><span class="tiny muted">3 perguntas</span></summary>
-      <div class="col mt-2" style="gap:8px">
+        <summary><span class="small">${current.savedAt ? 'Sua revisão desta semana' : 'Fechar a semana'}</span><span class="tiny muted">3 toques</span></summary>
+      <div class="col mt-2" style="gap:16px">
         ${PROMPTS.map((p) => `
-          <label class="field" style="margin:0">
-            <span class="label">${esc(p.label)}</span>
-            <textarea class="input" id="review-${p.id}" rows="2" placeholder="${esc(p.placeholder)}">${esc(current[p.id] || '')}</textarea>
-          </label>`).join('')}
+          <div class="field" style="margin:0">
+            <label class="label" for="review-${p.id}">${esc(p.label)}</label>
+            ${suggest(`review-${p.id}`, p.ideas, { add: !p.one, value: current[p.id] || '' })}
+            <textarea class="input rv-text" id="review-${p.id}" rows="1" placeholder="Ou escreva">${esc(current[p.id] || '')}</textarea>
+          </div>`).join('')}
         <div class="row" style="justify-content:flex-end">
           <button type="button" class="btn btn-sm btn-primary" data-action="review-save">${current.savedAt ? 'Atualizar revisão' : 'Salvar revisão'}</button>
         </div>
@@ -130,7 +132,7 @@ const CLICK_ACTIONS = {
     const week = weekKeyFor(todayISO());
     const values = Object.fromEntries(PROMPTS.map((p) => [p.id, String(document.getElementById(`review-${p.id}`)?.value || '').trim().slice(0, 1000)]));
     if (!Object.values(values).some(Boolean)) {
-      toast('Escreva pelo menos uma resposta.', 'amber');
+      toast('Toque em pelo menos uma resposta.', 'amber');
       return;
     }
     const metrics = computeWeekMetrics(state.tracker.history, 0);

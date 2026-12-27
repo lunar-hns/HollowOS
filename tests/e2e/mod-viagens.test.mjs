@@ -32,10 +32,13 @@ test('viagem: criar, mala, reserva, gasto sem duplicar, roteiro de hoje e apagar
   await page.waitForFunction(() => document.activeElement?.id === 'qa-todo');
   assert.equal(await st(page, (s) => s.mods.viagens.trips[0].todo.length), 1);
 
+  const start = await plus(page, 1);
+  await page.evaluate(async (d) => { (await import('./js/state.js')).state.mods.viagens.trips[0].start = d; }, ''); await go(page, '07', 'viagens');
   await page.click('[data-action="viagens-idea"] >> nth=1');
   assert.equal(await st(page, (s) => s.mods.viagens.trips[0].todo.length), 2, 'sugestão entra num toque');
   await page.locator('.toast-undo-btn').last().click();
   assert.equal(await st(page, (s) => s.mods.viagens.trips[0].todo.length), 1);
+  await page.evaluate(async (d) => { (await import('./js/state.js')).state.mods.viagens.trips[0].start = d; }, start); await go(page, '07', 'viagens');
 
   await open(page, 'Mala');
   await page.click('[data-action="viagens-pack-model"][data-id="praia"]');

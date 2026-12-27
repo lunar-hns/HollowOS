@@ -20,7 +20,7 @@ import {
   buildBodyMindSteps,
   getTodayScheduledStudy,
   buildStudySteps,
-  isTaskActiveToday
+  routineSteps
 } from './sessionBuilders.js';
 import { remainingSeconds } from './wellness.js';
 import { exerciseLoadLabel, repeatLastLoad } from './models/evolucao.js';
@@ -98,9 +98,9 @@ function clearPersistedSession() {
 /** Sem sessão aberta, o widget mostra a próxima rotina do dia em vez de um relógio vazio. */
 function idleWidgetText() {
   const today = todayISO();
-  const next = (state.routines || []).find((r) => r.completedDate !== today && r.tasks.some((t) => isTaskActiveToday(t) && !t.done));
+  const next = (state.routines || []).find((r) => r.completedDate !== today && routineSteps(r).some((t) => !t.done));
   if (!next) return { idleTitle: 'Tudo feito por hoje', idleSub: 'Bom descanso' };
-  const left = next.tasks.filter((t) => isTaskActiveToday(t) && !t.done);
+  const left = routineSteps(next).filter((t) => !t.done);
   const min = Math.max(1, Math.round(remainingSeconds(left) / 60));
   return { idleTitle: next.name, idleSub: `${left.length} ${left.length === 1 ? 'passo' : 'passos'} · cerca de ${min} min` };
 }
@@ -358,7 +358,8 @@ function bindImmersionListeners() {
   overlay.addEventListener('pointerdown', onWake, { passive: true });
   overlay.addEventListener('mousemove', onWake, { passive: true });
   overlay.addEventListener('click', (e) => {
-    if (Date.now() < suppressImmersionClickUntil) {
+    // "Concluir" fica à vista no descanso da tela: um toque só já vale.
+    if (Date.now() < suppressImmersionClickUntil && !e.target.closest('.zen-done-btn')) {
       e.preventDefault();
       e.stopPropagation();
     }
@@ -577,6 +578,10 @@ function tickSessionNow() {
         loadSessionStep(session.idx + 1);
         return;
       }
+    } else if (step.kind === 'task-focus') {
+      if (session.alertEnabled) fireSystemNotification('Tempo cumprido', step.title);
+      markStep('done');
+      finishSession();
     } else if (session.alertEnabled) {
       fireSystemNotification(session.title || 'HollowOS', `Etapa concluída: ${step.title}`);
     } else {
@@ -710,9 +715,7 @@ function flattenRoutineSteps(routineId, visited = new Set(), prefix = '') {
   const routine = state.routines.find(item => item.id === routineId);
   if (!routine) return [];
 
-  const todayTasks = routine.tasks.filter(t => isTaskActiveToday(t));
-  const essentialOnly = state.ui.lowBattery ? todayTasks.filter(task => task.essential) : todayTasks;
-  const list = essentialOnly.length ? essentialOnly : todayTasks;
+  const list = routineSteps(routine);
   const breakSec = Math.max(0, Number(routine.breakSec) || 0);
   const dayKey = todayDayPT();
   const out = [];
@@ -876,8 +879,11 @@ export function launchRoutineSession(routineId) {
 
   // Retoma de onde parou: o que já foi marcado hoje não volta a ser pedido.
   const doneToday = (st) => !!(state.routines.find(r => r.id === st.routineId)?.tasks.find(t => t.id === (st.parentTaskId || st.id))?.done);
-  const firstOpen = steps.findIndex(st => !doneToday(st));
-  if (firstOpen > 0 || (firstOpen === 0 && steps.some(doneToday))) steps.forEach(st => { if (doneToday(st)) st.result = 'done'; });
+  // Tudo já feito: recomeça do primeiro, sem nada marcado.
+  if (!steps.every(st => st.kind === 'break' || doneToday(st))) steps.forEach(st => { if (doneToday(st)) st.result = 'done'; });
+  // Pausa ao lado de um passo já feito não volta a ser pedida.
+  steps.forEach((st, i) => { if (st.kind === 'break' && (steps[i - 1]?.result === 'done' || steps[i + 1]?.result === 'done')) st.result = 'done'; });
+  const firstOpen = steps.findIndex(st => st.result !== 'done');
 
   startCustomSession({
     mode: 'routine',
@@ -910,8 +916,14 @@ export function launchPrepSession() {
 /** Anota o que aconteceu com o passo atual: 'done' (feito) ou 'skip' (pulado). */
 function markStep(result) {
   const step = session.steps[session.idx];
-  if (step && step.result !== 'done') step.result = result;
+  // Pular a pausa é seguir em frente, não é deixar algo para depois.
+  if (step && step.result !== 'done') step.result = step.kind === 'break' ? 'done' : result;
 }
+
+/** Dia em que a sessão começou: quem termina depois da meia-noite não marca o dia novo. */
+const isoOf = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const sessionDay = () => isoOf(session.startedAt || Date.now());
+const crossedMidnight = () => sessionDay() !== todayISO();
 
 const stepsDone = () => session.steps.filter(s => s.result === 'done').length;
 
@@ -926,17 +938,26 @@ function finishSession() {
   clearPersistedSession();
   releaseWakeLock('session');
   session.finished = true;
-  const today = todayISO();
+  const today = sessionDay();
+  const late = crossedMidnight();
 
-  if (session.mode === 'routine') {
+  if (session.mode === 'routine' && !late) {
     const routine = state.routines.find(item => item.id === session.refId);
     // Só conta como concluída se nada foi pulado.
-    if (routine && stepsDone() === session.steps.length) routine.completedDate = today;
+    if (routine && stepsDone() === session.steps.length) {
+      routine.completedDate = today;
+      // Rotina dentro da rotina: os passos dela fecharam, então o item que a chama também.
+      routineSteps(routine).filter(t => t.syncType === 'subroutine' && !t.done).forEach(t => { t.done = true; applyTaskSync(t, true); });
+    }
   }
   const didKind = (kind) => session.steps.some(s => s.kind === kind && s.result === 'done');
   if (didKind('exercise') || (session.mode === 'workout' && !session.steps.some(s => s.kind === 'exercise') && stepsDone())) {
-    state.tracker.workoutDoneDate = today;
-    state.tracker.workoutAutoDate = null;
+    if (late) {
+      if (state.tracker.history[today]) state.tracker.history[today].workout = true;
+    } else {
+      state.tracker.workoutDoneDate = today;
+      state.tracker.workoutAutoDate = null;
+    }
   }
   if (didKind('study-focus')) {
     state.tracker.history[today] = state.tracker.history[today] || {
@@ -1003,7 +1024,25 @@ function getSessionRealItem(step) {
 }
 
 /* -------------------- RENDERIZAÇÃO ZEN CLEAN -------------------- */
+/** Fim do "só 5 min": começar já valeu; a pessoa diz se acabou ou se quer mais um pouco. */
+function renderTaskFinished() {
+  const task = (state.standaloneTasks || []).find(t => t.id === session.refId);
+  const min = Math.max(1, Math.round((Date.now() - (session.startedAt || Date.now())) / 60000));
+  return `
+    <div class="zen-stage" style="margin:auto">
+      <div class="zen-finish-ico" aria-hidden="true">${icon('check', 34)}</div>
+      <h2 class="zen-title">Você começou</h2>
+      <p class="small muted">${esc(task?.title || session.steps[0]?.title || '')} · ${min} min</p>
+      <div class="col mt-2 zen-finish-acts">
+        ${task ? '<button type="button" class="btn btn-primary" data-action="session-task-done">Terminei a tarefa</button>' : ''}
+        <button type="button" class="btn" data-action="session-task-more">Mais 5 min</button>
+        <button type="button" class="btn btn-ghost" data-action="session-close">Continuo depois</button>
+      </div>
+    </div>`;
+}
+
 function renderFinishedScreen() {
+  if (session.mode === 'task') return renderTaskFinished();
   const studyStep = session.steps.find(s => s.kind === 'study-focus' && s.courseId && s.subjectId);
   const restartBtn = session.mode === 'routine'
     ? `<button type="button" class="btn btn-sm btn-ghost" data-action="session-unmark-restart">Refazer</button>`
@@ -1033,7 +1072,7 @@ function renderFinishedScreen() {
           </button>
         ` : ''}
         ${left ? '<button type="button" class="btn btn-ghost" data-action="session-do-left">Fazer o que faltou</button>' : ''}
-        <button type="button" class="btn btn-primary" data-action="session-close">Voltar ao HollowOS</button>
+        <button type="button" class="btn btn-primary" data-action="session-close">Voltar</button>
         ${left ? '' : restartBtn}
       </div>
     </div>
@@ -1062,7 +1101,7 @@ function renderChecklistSection(pre, sub) {
   return `
     <div id="sess-checklist-wrap" class="session-check mt-2" style="width:100%;max-width:520px;text-align:left">
       <button type="button" class="between" style="width:100%;background:none;border:none;cursor:pointer;padding:0" data-action="session-toggle-checklist">
-        <span class="mono tiny muted">SUBTAREFAS (${doneCount}/${total})</span>
+        <span class="small muted">Passos pequenos <span id="sess-check-count">${doneCount}/${total}</span></span>
         <span class="tiny muted">${session.checklistOpen ? '▲' : '▼'}</span>
       </button>
       <div id="sess-checklist-rows" class="${session.checklistOpen ? 'col mt-2' : 'hidden'}" style="gap:6px">
@@ -1110,8 +1149,8 @@ function renderStepSpecificBody(step) {
     const platHref = safeHref(step.platformUrl);
     return (driveHref || platHref) ? `
       <div class="row-wrap" style="justify-content:center">
-        ${driveHref ? `<a class="btn btn-xs btn-cyan" href="${esc(driveHref)}" target="_blank" rel="noopener noreferrer">📁 Materiais no Drive ↗</a>` : ''}
-        ${platHref ? `<a class="btn btn-xs btn-ghost" href="${esc(platHref)}" target="_blank" rel="noopener noreferrer">Abrir Aula ↗</a>` : ''}
+        ${driveHref ? `<a class="btn btn-xs btn-cyan" href="${esc(driveHref)}" target="_blank" rel="noopener noreferrer">Materiais no Drive</a>` : ''}
+        ${platHref ? `<a class="btn btn-xs btn-ghost" href="${esc(platHref)}" target="_blank" rel="noopener noreferrer">Abrir aula</a>` : ''}
       </div>
     ` : '';
   }
@@ -1335,7 +1374,7 @@ export function renderSessionOverlay() {
           <span class="small flex-1" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(nextStep.title)}</span>
           ${nextStep.durationSec ? `<span class="tiny mono muted">${fmtTimer(nextStep.durationSec)}</span>` : ''}
         </button>
-      ` : `<div class="tiny mono dim" style="letter-spacing:0.08em">ÚLTIMO PASSO</div>`}
+      ` : (session.steps.length > 1 ? '<div class="tiny mono dim" style="letter-spacing:0.08em">ÚLTIMO PASSO</div>' : '')}
 
       <div class="zen-eta tiny muted" id="sess-eta">${esc(etaText())}</div>
 
@@ -1370,7 +1409,7 @@ export function renderSessionOverlay() {
       `}
 
       <div class="zen-cta-row">
-        <button type="button" class="btn btn-ghost zen-nav-btn" data-action="session-prev" ${session.idx === 0 ? 'disabled' : ''} aria-label="Passo anterior">${icon('chevronLeft', 18)}</button>
+        ${session.steps.length > 1 ? `<button type="button" class="btn btn-ghost zen-nav-btn" data-action="session-prev" ${session.idx === 0 ? 'disabled' : ''} aria-label="Passo anterior">${icon('chevronLeft', 18)}</button>` : ''}
         <button type="button" class="btn btn-ghost zen-skip-btn" data-action="session-stuck">Travei</button>
         <button type="button" class="btn btn-primary zen-done-btn" data-action="session-done-next">
           ${icon('check', 16)}
@@ -1396,7 +1435,7 @@ function openStuckModal() {
     <div class="col" style="gap:8px">
       <p class="small muted">${esc(step.title)}</p>
       ${canTime ? option('session-two-min', 'clock', 'Fazer só 2 minutos', 'Começar é a parte mais difícil') : ''}
-      ${option('session-later', 'refresh', 'Deixar para o fim', 'Vai para o fim da fila de hoje')}
+      ${nextOpenIndex(session.idx) < session.steps.length ? option('session-later', 'refresh', 'Deixar para o fim', 'Vai para o fim da fila de hoje') : ''}
       ${option('session-skip', 'chevronRight', 'Pular hoje', 'Sem culpa: segue para o próximo')}
       ${canSplit ? `
         <div class="card col" style="gap:8px">
@@ -1447,6 +1486,16 @@ const CLICK_ACTIONS = {
     closeModal();
     const title = el.dataset.title || 'Bloco de Foco';
     const min = Math.max(5, Number(el.dataset.min) || 25);
+    if ((state.standaloneTasks || []).some(t => t.id === el.dataset.id)) {
+      startCustomSession({
+        mode: 'task',
+        refId: el.dataset.id,
+        title: 'Tarefa',
+        steps: [{ id: el.dataset.id, kind: 'task-focus', title, subtitle: `Só ${min} minutos. Depois você decide.`, durationSec: min * 60 }]
+      });
+      if (!session.running) startSessionTimer();
+      return;
+    }
     startCustomSession({
       mode: 'study',
       refId: el.dataset.id || 'task',
@@ -1518,7 +1567,7 @@ const CLICK_ACTIONS = {
     state.ui.autoTimer = !state.ui.autoTimer;
     saveState();
     const btn = document.getElementById('sess-auto-btn');
-    if (btn) btn.textContent = `Auto-timer: ${state.ui.autoTimer ? 'ON' : 'OFF'}`;
+    if (btn) btn.textContent = `Auto: ${state.ui.autoTimer ? 'ON' : 'OFF'}`;
   },
   'session-toggle-alert': () => {
     session.alertEnabled = !session.alertEnabled;
@@ -1596,6 +1645,9 @@ const CLICK_ACTIONS = {
     }
     const span = el.querySelector('.small');
     if (span) span.classList.toggle('strike', item.done);
+    const all = [...(realItem.preTasks || []), ...(realItem.subTasks || [])];
+    const count = document.getElementById('sess-check-count');
+    if (count) count.textContent = `${all.filter(x => x.done).length}/${all.length}`;
   },
   'session-prev': () => {
     if (session.idx > 0) loadSessionStep(session.idx - 1);
@@ -1633,6 +1685,20 @@ const CLICK_ACTIONS = {
     closeModal();
     renderSessionOverlay();
   },
+  'session-task-done': (_, render) => {
+    const task = (state.standaloneTasks || []).find(t => t.id === session.refId);
+    if (task) Object.assign(task, { done: true, completedDate: todayISO() });
+    saveState();
+    CLICK_ACTIONS['session-close'](null, render);
+    toast('Tarefa feita.', 'emerald');
+  },
+  'session-task-more': () => {
+    session.steps.forEach(s => { delete s.result; s.durationSec = 300; });
+    session.finished = false;
+    acquireWakeLock('session');
+    loadSessionStep(0);
+    if (!session.running) startSessionTimer();
+  },
   'session-do-left': () => {
     session.steps = session.steps.filter(s => s.result !== 'done');
     session.steps.forEach(s => { delete s.result; });
@@ -1647,7 +1713,7 @@ const CLICK_ACTIONS = {
     markStep('done');
     // Treino ou estudo dentro da rotina vira vários passos: a tarefa só fecha quando todos foram feitos.
     const taskClosed = !curStep?.parentTaskId || session.steps.every(s => s.parentTaskId !== curStep.parentTaskId || s.result === 'done');
-    if (realItem && taskClosed) {
+    if (realItem && taskClosed && !(session.mode === 'routine' && crossedMidnight())) {
       realItem.done = true;
       if (session.mode === 'routine') applyTaskSync(realItem, true);
     }

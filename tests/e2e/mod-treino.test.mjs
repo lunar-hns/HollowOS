@@ -122,7 +122,6 @@ test('treino de hoje do modelo aparece na lista do dia com o nome do plano e fec
   await page.locator('[data-action="ex-check-today"]').first().click();
   assert.equal((await item()).done, false);
   // Quem tocou em "Concluir" decidiu: mexer nos exercícios não desfaz.
-  await page.click('[data-action="rest-stop"]');
   await page.click('[data-action="workout-toggle-today"]');
   await page.locator('[data-action="ex-check-today"]').first().click();
   await page.locator('[data-action="ex-check-today"]').first().click();

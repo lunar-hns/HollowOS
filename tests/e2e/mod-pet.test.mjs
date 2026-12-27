@@ -55,7 +55,7 @@ test('pet: cadastro com foto, cuidado na tela inicial, saúde, gasto e desfazer'
 
   // Vacina com próxima em um toque vai para a agenda.
   await go(page, '07', 'pet');
-  await page.click('#pet-health > summary');
+  await page.click('#pet-mais > summary');
   await page.click('[data-action="pet-health-add"]');
   await page.click('[data-action="pet-next"][data-m="1"]');
   await page.click('#vg-save');
@@ -63,13 +63,11 @@ test('pet: cadastro com foto, cuidado na tela inicial, saúde, gasto e desfazer'
   assert.deepEqual(agenda, ['Vacina de Mia']);
 
   // Gasto mora em Dinheiro, com a categoria Pets.
-  await page.click('#pet-money > summary');
   await page.click('[data-action="pet-money-add"]');
   await page.fill('#pet-a', '50'); await page.click('#vg-save');
   const e = await page.evaluate(async () => (await import('./js/state.js')).state.vida.money.entries[0]);
   assert.deepEqual([e.amount, e.category, e.petId, e.type], [50, 'Pets', mia.id, 'saida']);
 
-  await page.click('#pet-sheet > summary');
   await page.click('[data-action="pet-sheet-edit"]');
   await page.fill('#pet-r', 'Siamês'); await page.click('#vg-save');
   assert.deepEqual([(await pets(page))[1].breed, (await pets(page))[1].id], ['Siamês', mia.id]);
