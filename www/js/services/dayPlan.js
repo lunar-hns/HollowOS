@@ -9,7 +9,31 @@ import { isStandaloneTaskActiveToday, isStandaloneTaskDoneToday, taskWhen } from
 import { habitsOn } from './habits.js';
 import { getModule, isHidden, modulesToday } from './registry.js';
 
-export const WATER_GOAL = 6; // copos de 500 ml
+export const WATER_GOAL = 6; // legado: 6 copos de 500 ml = 3,0 L
+export const DEFAULT_WATER_GOAL_ML = 3000;
+
+/** Leitura única de hidratação (compatível com waterMl novo e waterBlocks legado). */
+export function waterProgress(tracker = state.tracker) {
+  const rawGoal = Number(tracker?.waterGoalMl);
+  const goalMl = Number.isFinite(rawGoal) && rawGoal >= 500 ? Math.min(8000, rawGoal) : DEFAULT_WATER_GOAL_ML;
+  const hasMl = tracker && tracker.waterMl !== undefined && tracker.waterMl !== null && tracker.waterMl !== '';
+  const blocks = Math.max(0, Number(tracker?.waterBlocks) || 0);
+  // Se código legado alterou waterBlocks direto (ex.: testes ou sync antigo), respeita se divergir de waterMl
+  let ml = hasMl ? Math.max(0, Number(tracker.waterMl) || 0) : blocks * 500;
+  if (hasMl && blocks !== Math.floor(ml / 500)) ml = blocks * 500;
+  const pct = goalMl > 0 ? Math.min(100, Math.round((ml / goalMl) * 100)) : 0;
+  const fmtL = (v) => (v / 1000).toFixed(v % 1000 === 0 ? 1 : v % 500 === 0 ? 1 : 2).replace('.', ',');
+  return { ml, goalMl, pct, done: ml >= goalMl, part: Math.min(1, ml / goalMl), label: `${fmtL(ml)} de ${fmtL(goalMl)} L` };
+}
+
+/** Soma/subtrai água em ml mantendo waterBlocks sincronizado. */
+export function addWaterMl(deltaMl, tracker = state.tracker) {
+  const cur = waterProgress(tracker);
+  const nextMl = Math.max(0, Math.min(Math.max(cur.goalMl * 2, 6000), cur.ml + (Number(deltaMl) || 0)));
+  tracker.waterMl = nextMl;
+  tracker.waterBlocks = Math.floor(nextMl / 500);
+  return waterProgress(tracker);
+}
 
 /** % do dia: média simples dos itens contáveis; `part` (0 a 1) vale para itens parciais, como a água. */
 export function scoreOf(items) {
@@ -85,6 +109,12 @@ function linkedDayKeyOf(task) {
   if (task.syncType === 'meal' && task.syncTargetId) return `meal:${task.syncTargetId}`;
   if (task.syncType === 'radar' && task.syncTargetId) return `maint:${task.syncTargetId}`;
   if (task.syncType === 'habit' && task.syncTargetId) return `habit_${task.syncTargetId}`;
+  if (task.syncType === 'autocuidado_turn' && task.syncTargetId) return `autocuidado_${task.syncTargetId}`;
+  if (task.syncType === 'autocuidado_step' && task.syncTargetId) {
+    if (task.syncTurn === 'noite' || String(task.syncTargetId).endsWith('@noite')) return 'autocuidado_noite';
+    return 'autocuidado_manha';
+  }
+  if (task.syncType === 'autocuidado_care' && task.syncTargetId) return 'autocuidado_cuidados';
   if (task.syncType === 'sleep') return 'sleep';
   if (task.syncType === 'workout_item' || task.syncType === 'session_body_mind') return 'workout';
   if (task.syncType === 'session_study') return 'study';
@@ -111,11 +141,11 @@ export function collectNonRoutineDayItems(today = todayISO(), dayKey = todayDayP
     const care = i.kind === 'maint' ? (state.radar || []).find((r) => r.id === i.refId)?.category : '';
     out.push({ key: i.itemKey, sourceKind: i.kind, gid: i.gid || '', area: care === 'Casa' || care === 'Pets' ? 'casa' : '', pets: care === 'Pets', kind: i.kind, refId: i.refId, ico, group, title: i.title, sub: i.meta, done: !!i.done, nav, attrs: attrs(i) });
   });
-  const water = Math.min(WATER_GOAL, Number(state.tracker.waterBlocks) || 0);
-  out.push({ key: 'water', sourceKind: 'water', ico: 'droplet', group: 'Água e sono', title: 'Beber água', sub: `${String(water * 0.5).replace('.', ',')} de 3 L`, done: water >= WATER_GOAL, part: water / WATER_GOAL, attrs: act('water-quick-inc') });
+  const water = waterProgress(state.tracker);
+  out.push({ key: 'water', sourceKind: 'water', ico: 'droplet', group: 'Água e sono', title: 'Beber água', sub: water.label, done: water.done, part: water.part, attrs: act('water-quick-inc') });
   out.push({ key: 'sleep', sourceKind: 'sleep', ico: 'moon', group: 'Água e sono', title: 'Anotar o sono', done: Number(state.tracker.sleepHours) > 0, nav: true, attrs: act('sleep-log-open') });
   if (!isHidden('bemestar')) habitsOn(today).forEach((h) => out.push({ key: `habit_${h.id}`, sourceKind: 'habit', refId: h.id, ico: h.ico, group: 'Hábitos', title: h.label, done: h.done, attrs: act('habit-toggle', { id: h.id }) }));
-  moduleItems(today).forEach((i) => out.push({ key: `${i.mod}_${i.id}`, sourceKind: 'mod', mod: i.mod, modId: i.id, open: !!i.open, tab: i.tab || '', ico: i.ico, group: i.label, title: i.title, sub: i.sub, time: i.time, late: i.late, done: !!i.done, part: i.part, nav: !!i.open, attrs: moduleItemAttrs(i) }));
+  moduleItems(today).forEach((i) => out.push({ key: `${i.mod}_${i.id}`, sourceKind: 'mod', mod: i.mod, modId: i.id, open: !!i.open, tab: i.tab || '', ico: i.ico, group: i.label, title: i.title, sub: i.sub, time: i.time, shift: i.shift || '', late: i.late, done: !!i.done, part: i.part, nav: !!i.open, attrs: moduleItemAttrs(i) }));
   return applyLite && state.ui.lowBattery ? out.filter(inLite) : out;
 }
 

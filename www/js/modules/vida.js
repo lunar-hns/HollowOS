@@ -18,6 +18,7 @@ import { DADOS_ACTIONS, renderDadosSection } from './dados.js';
 import { suggest } from './formKit.js';
 import { isHidden } from '../services/registry.js';
 import { playSfx } from '../services/sound.js';
+import { reflectAutocuidadoToRoutines } from '../services/sync.js';
 import { renderVidaHeader, renderVidaHub, vidaSub, vidaEdit, editOnly, VIDA_TABS, VIDA_WORDS } from './vidaShell.js';
 
 const EVENT_OCCASIONS = ['Encontro', 'Amigos', 'Família', 'Aniversário', 'Presente', 'Viagem', 'Compromisso', 'Outro'];
@@ -751,7 +752,9 @@ const CLICK_ACTIONS = {
   'day-toggle': (el, render) => {
     const mod = getModule(el.dataset.mod);
     if (!mod?.toggle) return;
-    mod.toggle(el.dataset.id, todayISO());
+    const today = todayISO();
+    mod.toggle(el.dataset.id, today);
+    if (el.dataset.mod === 'autocuidado') reflectAutocuidadoToRoutines(today);
     haptic('light');
     playSfx('check');
     saveState();

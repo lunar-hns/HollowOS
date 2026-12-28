@@ -14,7 +14,7 @@ import {
 import { closeModal, openModal } from '../ui.js';
 import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
-import { applyTaskSync, syncLabel } from '../services/sync.js';
+import { applyTaskSync, isAutocuidadoTargetDone, syncLabel } from '../services/sync.js';
 import { icon } from '../icons.js';
 import { renderSwipeRow } from '../services/swipe.js';
 import {
@@ -29,7 +29,7 @@ import { renderScale } from './bemestar.js';
 import { suggestNow } from '../services/wellness.js';
 import { getPendingCheckins, skipCheckin, reopenCheckins, WEEK_RHYTHMS, MOOD_LABELS } from '../services/checkins.js';
 import { isStandaloneTaskActiveToday, isStandaloneTaskDoneToday, taskWhen } from '../services/standaloneTasks.js';
-import { byUrgency, dayItems, minutesOf, moduleItemAction, moduleItems, scoreOf, urgency } from '../services/dayPlan.js';
+import { addWaterMl, byUrgency, dayItems, minutesOf, moduleItemAction, moduleItems, scoreOf, urgency } from '../services/dayPlan.js';
 import { addDays } from '../services/lifeModel.js';
 import { habitsOn, toggleHabit } from '../services/habits.js';
 import { areaById, areaOf, areaStats } from '../services/areas.js';
@@ -37,7 +37,8 @@ import { dayMeals } from '../services/dietModel.js';
 import { dishThumb } from '../services/dishArt.js';
 import { isHidden } from '../services/registry.js';
 import { ROUTINE_MODELS, LIVE_ROUTINE_MODEL, buildRoutine, modelMinutes, parseStep, stepIdeas, beautyIdeasForRoutine, routineShiftOf } from '../services/models/rotinas.js';
-import { AUTO_SLOT_PRESETS, collectSlotPendingItems, describeSlotConfig } from '../services/lifeActions.js';
+import { AUTO_SLOT_PRESETS, collectSlotPendingItems, describeSlotConfig, matchesShift } from '../services/lifeActions.js';
+import { currentTurn, shiftMatches, TURN_LABELS } from '../services/models/autocuidado.js';
 import { FILL_ACTIONS, renderFillCard } from './preencher.js';
 import { openSleepModal, openHojeMealsModal, openStandaloneTaskModal, openRoutineModal, openMoodModal, openQuickActionsModal } from './rotinaModais.js';
 
@@ -227,13 +228,30 @@ const deferrable = (today) => (state.standaloneTasks || []).filter((t) => !['dai
   && isStandaloneTaskActiveToday(t, todayDayPT(), today) && !isStandaloneTaskDoneToday(t, today));
 
 const LATE = 'Passou da hora';
-/** Tudo que falta para os 100%, com um toque para resolver ou abrir. */
+const PENDING_SHIFTS = [
+  ['now', 'Turno atual'],
+  ['manha', 'Manhã'],
+  ['noite', 'Noite'],
+  ['all', 'Tudo']
+];
+
+/** Tudo que falta para os 100%, respeitando estritamente o turno selecionado no modo Pendências. */
 function openDayLeftModal() {
   const today = todayISO();
+  const now = new Date();
   const items = dayItems(today);
-  const left = byUrgency(items.filter((i) => !i.done));
+  const rawFilter = state.ui.pendingShiftFilter || 'now';
+  const shiftFilter = PENDING_SHIFTS.some(([k]) => k === rawFilter) ? rawFilter : 'now';
+  const activeShift = shiftFilter === 'now' ? currentTurn(now.getHours()) : shiftFilter;
+  const allLeft = byUrgency(items.filter((i) => !i.done), now);
+  const left = shiftFilter === 'all'
+    ? allLeft
+    : shiftFilter === 'now'
+      ? allLeft.filter((i) => !i.shift || shiftMatches(i.shift, activeShift) !== false)
+      : allLeft.filter((i) => matchesShift(i, activeShift, true, now));
+  const hiddenByShift = allLeft.length - left.length;
   const nLater = deferrable(today).length;
-  const late = left.filter((i) => urgency(i).late);
+  const late = left.filter((i) => urgency(i, now).late);
   const rest = left.filter((i) => !late.includes(i));
   // Grupos na ordem de sempre (rotinas, tarefas, remédios…); dentro de cada um, o que tem hora vem antes.
   const names = [...new Set(items.map((i) => i.group))].filter((g) => rest.some((i) => i.group === g));
@@ -242,8 +260,18 @@ function openDayLeftModal() {
     const text = [name === LATE ? i.group : '', i.sub].filter(Boolean).join(' · ');
     return text ? `<span class="tiny muted">${esc(text)}</span>` : '';
   };
-  openModal(`Hoje: ${scoreOf(items)}%`, `
-    ${left.length ? `<p class="small muted mb-3">${left.length === 1 ? 'Falta 1 item' : `Faltam ${left.length} itens`} para fechar o dia.</p>` : '<p class="small mb-3">Tudo de hoje está feito.</p>'}
+  const shiftName = activeShift === 'manha' ? 'da manhã' : (activeShift === 'noite' ? 'da noite' : 'de hoje');
+  openModal(`Pendências · ${scoreOf(items)}%`, `
+    <div class="fill-chips mb-3" role="tablist" aria-label="Filtrar pendências por turno">
+      ${PENDING_SHIFTS.map(([id, lbl]) => {
+        const active = shiftFilter === id;
+        const caption = id === 'now' ? `${lbl} (${currentTurn(now.getHours()) === 'manha' ? 'Manhã' : 'Noite'})` : lbl;
+        return `<button type="button" role="tab" aria-selected="${active}" class="fill-chip ${active ? 'on' : ''}" data-action="pending-shift-set" data-shift="${id}">${esc(caption)}</button>`;
+      }).join('')}
+    </div>
+    ${left.length
+      ? `<p class="small muted mb-3">${left.length === 1 ? 'Falta 1 item' : `Faltam ${left.length} itens`} ${shiftFilter === 'all' ? 'para fechar o dia' : shiftName}.${hiddenByShift > 0 ? ` (${hiddenByShift} de outro turno)` : ''}</p>`
+      : `<p class="small mb-3">${allLeft.length ? `Nada pendente ${shiftName}.` : 'Tudo de hoje está feito.'}</p>`}
     ${groups.map(([name, list]) => `
       <div class="day-left-group ${name === LATE ? 'is-late' : ''}"><span>${esc(name)}</span><span>${list.length}</span></div>
       <div class="list-stack">
@@ -500,12 +528,18 @@ function renderTodayStrip(today, items) {
           ${barIds.map((id) => {
             const a = areaById(id);
             const st = stats[id] || { total: 0, done: 0, pct: 0 };
-            const targetArea = id === 'comida' ? 'corpo' : id;
+            const barAttrs = id === 'corpo'
+              ? 'data-action="switch-tab" data-tab="09"'
+              : id === 'comida'
+                ? 'data-action="switch-tab" data-tab="02"'
+                : id === 'foco'
+                  ? 'data-action="switch-tab" data-tab="03"'
+                  : `data-action="home-area" data-id="${id === 'habitos' ? 'tarefas' : id}"`;
             return `
-              <button type="button" class="orb-bar-item" data-tone="${a.tone}" data-action="home-area" data-id="${targetArea}">
+              <button type="button" class="orb-bar-item" data-tone="${a.tone}" ${barAttrs}>
                 <div class="between">
                   <span class="orb-bar-lbl"><i aria-hidden="true"></i>${esc(a.label)}</span>
-                  <span class="tiny mono">${st.total ? `<strong>${st.done}</strong><span class="muted">/${st.total}</span>` : '<span class="muted">livre</span>'}</span>
+                  <span class="tiny mono">${st.total ? `<strong>${st.done}</strong><span class="muted">/${st.total}</span>` : '<span class="dim">—</span>'}</span>
                 </div>
                 <div class="orb-bar-track"><i style="width:${st.pct}%"></i></div>
               </button>`;
@@ -537,49 +571,46 @@ function getRoutineShiftIcon(routineOrName = '') {
   return 'layers';
 }
 
-/* -------------------- PAINEL DO DIA: MENUS AGRUPADOS SIMÉTRICOS (ESSENCIAL + VIDA) -------------------- */
+/* -------------------- PAINEL DO DIA: HOME MINIMALISTA (HUB DE ACESSO + CONTEXTO ATUAL) -------------------- */
 const ROWS_SHOWN = 4;
 let rowsExpanded = false;
-const HOME_AREA_IDS = new Set(['habitos', 'tarefas', 'corpo', 'foco', 'casa', 'lazer']);
+const HOME_INLINE_AREAS = new Set(['tarefas', 'casa', 'lazer']);
 
 let autoArea = '';
-/** Área aberta na Home (Rotinas agora vive no mini-player guiado do rodapé). */
+/** Área contextual aberta na Home (páginas dedicadas como Corpo, Treino, Dieta, Mente e Foco abrem direto). */
 function openArea(items, stats) {
-  const saved = state.ui.homeArea === 'comida' ? 'corpo' : state.ui.homeArea;
-  if (saved && HOME_AREA_IDS.has(saved) && state.ui.homeAreaDate === todayISO()) return areaById(saved);
-  if (!autoArea || !HOME_AREA_IDS.has(autoArea) || !stats[autoArea]?.left) {
-    const first = byUrgency(items.filter((i) => !i.done && areaOf(i) !== 'rotinas'))[0];
-    const picked = first ? (areaOf(first) === 'comida' ? 'corpo' : areaOf(first)) : 'tarefas';
-    autoArea = HOME_AREA_IDS.has(picked) ? picked : 'tarefas';
+  const raw = state.ui.homeArea === 'habitos' ? 'tarefas' : state.ui.homeArea;
+  if (raw && HOME_INLINE_AREAS.has(raw) && state.ui.homeAreaDate === todayISO()) return areaById(raw);
+  if (!autoArea || !HOME_INLINE_AREAS.has(autoArea) || !stats[autoArea]?.left) {
+    const first = byUrgency(items.filter((i) => !i.done && HOME_INLINE_AREAS.has(areaOf(i))))[0];
+    const picked = first ? areaOf(first) : 'tarefas';
+    autoArea = HOME_INLINE_AREAS.has(picked) ? picked : 'tarefas';
   }
   return areaById(autoArea);
 }
 
 const RING = 2 * Math.PI * 19;
-function renderAreaTile(area, st, active, labelOverride = '') {
-  const done = st.total > 0 && !st.left;
-  const text = done ? 'feito' : st.total ? `${st.done}/${st.total}` : 'livre';
-  const label = labelOverride || area.label;
+/** Botão circular minimalista da Home: ícone + rótulo; marcador discreto só quando há pendência ativa. */
+function renderHomeSessionTile({ label, ico, tone, pending = 0, pct = 0, active = false, attrs = '', pressed = null }) {
+  const hasPending = pending > 0;
+  const ringPct = hasPending && pct > 0 ? pct : 0;
+  const badge = hasPending ? `<span class="area-badge mono" aria-hidden="true">${pending > 9 ? '9+' : pending}</span>` : '';
+  const pressedAttr = pressed !== null ? `aria-pressed="${!!pressed}"` : '';
   return `
-    <button type="button" class="area-tile ${active ? 'active' : ''} ${done ? 'is-done' : ''} ${st.total ? '' : 'is-free'}" data-tone="${area.tone}" data-action="home-area" data-id="${area.id}" aria-pressed="${active}" aria-label="${label}: ${st.total ? `${st.done} de ${st.total} feitos` : 'nada para hoje'}">
+    <button
+      type="button"
+      class="area-tile ${active ? 'active' : ''} ${hasPending ? 'has-pending' : ''}"
+      data-tone="${tone}"
+      ${attrs}
+      ${pressedAttr}
+      aria-label="${esc(label)}${hasPending ? `: ${pending === 1 ? '1 pendência' : `${pending} pendências`}` : ''}"
+    >
       <span class="area-ring">
-        <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"></circle>${st.pct ? `<circle class="fg" cx="22" cy="22" r="19" stroke-dasharray="${RING.toFixed(1)}" stroke-dashoffset="${(RING * (1 - st.pct / 100)).toFixed(1)}"></circle>` : ''}</svg>
-        ${icon(done ? 'check' : area.ico, 17)}
-      </span>
-      <span class="area-name">${label}</span>
-      <span class="area-count mono">${text}</span>
-    </button>`;
-}
-
-function renderShortcutCircle({ label, ico, tone, sub, attrs }) {
-  return `
-    <button type="button" class="area-tile is-shortcut" data-tone="${tone}" ${attrs} aria-label="${esc(label)}${sub ? `: ${esc(sub)}` : ''}">
-      <span class="area-ring">
-        <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"></circle></svg>
+        <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"></circle>${ringPct ? `<circle class="fg" cx="22" cy="22" r="19" stroke-dasharray="${RING.toFixed(1)}" stroke-dashoffset="${(RING * (1 - ringPct / 100)).toFixed(1)}"></circle>` : ''}</svg>
         ${icon(ico, 17)}
+        ${badge}
       </span>
       <span class="area-name">${esc(label)}</span>
-      <span class="area-count mono">${esc(sub || 'abrir')}</span>
     </button>`;
 }
 
@@ -609,11 +640,6 @@ function areaInvites(area) {
   return [];
 }
 
-/** Ações de projeto com sino concluídas hoje: ficam no olhinho para reabrir. */
-const projectDoneToday = (today) => (state.projects || []).filter((p) => p.status === 'Ativo' && p.tracked)
-  .flatMap((p) => (p.milestones || []).flatMap((ms) => (ms.tasks || []).filter((t) => t.done && t.completedDate === today)
-    .map((task) => renderProjectActionRow({ pid: p.id, mid: ms.id, projectName: p.name, task }))));
-
 /** Tarefas que não são de hoje (outro dia, ou com dia que passou há mais de uma semana): para achar, editar e apagar. */
 function renderOtherTasks(today) {
   const order = (t) => t.onlyDate || '9';
@@ -631,23 +657,38 @@ function renderOtherTasks(today) {
 }
 
 function renderDayPanel(today, items) {
+  const now = new Date();
+  const activeShift = currentTurn(now.getHours());
   const stats = areaStats(items);
-  // Corpo unifica físico + comida no anel da Home (zero duplicação com a tela Corpo)
-  const corpoMerged = {
-    total: (stats.corpo?.total || 0) + (stats.comida?.total || 0),
-    done: (stats.corpo?.done || 0) + (stats.comida?.done || 0),
-    left: (stats.corpo?.left || 0) + (stats.comida?.left || 0),
-    sum: (stats.corpo?.sum || 0) + (stats.comida?.sum || 0)
-  };
-  corpoMerged.pct = corpoMerged.total ? Math.round((corpoMerged.sum / corpoMerged.total) * 100) : 0;
+
+  // Contadores condicionais por sessão (respeitando turno atual em autocuidado/corpo)
+  const corpoItems = items.filter((i) => areaOf(i) === 'corpo' && i.kind !== 'workout' && matchesShift(i, activeShift, true, now));
+  const corpoPending = corpoItems.filter((i) => !i.done).length;
+  const corpoPct = corpoItems.length ? Math.round(((corpoItems.length - corpoPending) / corpoItems.length) * 100) : 0;
+
+  const workoutItems = items.filter((i) => i.kind === 'workout');
+  const treinoPending = workoutItems.filter((i) => !i.done).length;
+
+  const dietaPending = stats.comida?.left || 0;
+  const dietaPct = stats.comida?.pct || 0;
+
+  const focoPending = stats.foco?.left || 0;
+  const focoPct = stats.foco?.pct || 0;
+
+  const tarefasPending = (stats.tarefas?.left || 0) + (stats.habitos?.left || 0);
+  const tarefasTotal = (stats.tarefas?.total || 0) + (stats.habitos?.total || 0);
+  const tarefasPct = tarefasTotal ? Math.round((((stats.tarefas?.sum || 0) + (stats.habitos?.sum || 0)) / tarefasTotal) * 100) : 0;
+
+  const casaPending = stats.casa?.left || 0;
+  const casaPct = stats.casa?.pct || 0;
+
+  const pessoasPending = stats.lazer?.left || 0;
+  const pessoasPct = stats.lazer?.pct || 0;
 
   const area = openArea(items, stats);
-  const mine = area.id === 'corpo'
-    ? items.filter((i) => areaOf(i) === 'corpo' || areaOf(i) === 'comida')
-    : items.filter((i) => areaOf(i) === area.id);
+  const mine = items.filter((i) => areaOf(i) === area.id && matchesShift(i, activeShift, true, now));
   const showDone = !!state.ui.showCompletedTasksToday;
-  const projectsDone = area.id === 'foco' ? projectDoneToday(today) : [];
-  const nDone = mine.filter((i) => i.done).length + projectsDone.length;
+  const nDone = mine.filter((i) => i.done).length;
 
   const dynamic = getEligibleDynamicTasks(todayDayPT(), today);
   const modules = moduleItems(today);
@@ -658,67 +699,58 @@ function renderDayPanel(today, items) {
     return dyn ? renderDynamicTaskRow(dyn, i.done) : renderPlainRow(i);
   };
 
-  let body;
-  let more = '';
-  if (area.id === 'habitos') {
-    const list = isHidden('bemestar') ? [] : habitsOn(today);
-    body = list.length ? `<div class="habit-chips is-grid" id="hoje-habits-card">${list.map((h) => `
-      <button type="button" class="habit-chip ${h.done ? 'on' : ''}" data-action="habit-toggle" data-id="${esc(h.id)}" aria-pressed="${h.done}">
-        <span class="habit-chip-ico">${icon(h.done ? 'check' : h.ico, 18)}</span><span>${esc(h.label)}</span>
-      </button>`).join('')}</div>${state.ui.lowBattery ? '<p class="tiny muted">Hoje hábito é extra: só conta o que você marcar.</p>' : ''}` : '';
-  } else {
-    const pending = [...byUrgency(mine.filter((i) => !i.done)).map(rowOf), ...areaInvites(area)];
-    const fold = pending.length > ROWS_SHOWN + 1;
-    body = (fold && !rowsExpanded ? pending.slice(0, ROWS_SHOWN) : pending).join('') + (showDone ? [...mine.filter((i) => i.done).map(rowOf), ...projectsDone].join('') : '');
-    if (fold) more = `<button type="button" class="btn btn-ghost" data-action="tasks-more" aria-expanded="${rowsExpanded}">${rowsExpanded ? 'Ver menos' : `Ver mais ${pending.length - ROWS_SHOWN}`}</button>`;
-  }
+  const pendingRows = [...byUrgency(mine.filter((i) => !i.done), now).map(rowOf), ...areaInvites(area)];
+  const fold = pendingRows.length > ROWS_SHOWN + 1;
+  const body = (fold && !rowsExpanded ? pendingRows.slice(0, ROWS_SHOWN) : pendingRows).join('')
+    + (showDone ? mine.filter((i) => i.done).map(rowOf).join('') : '');
+  const more = fold ? `<button type="button" class="btn btn-ghost" data-action="tasks-more" aria-expanded="${rowsExpanded}">${rowsExpanded ? 'Ver menos' : `Ver mais ${pendingRows.length - ROWS_SHOWN}`}</button>` : '';
 
-  const add = {
-    habitos: isHidden('bemestar') ? '' : '<button type="button" class="btn btn-xs" data-action="habit-edit">+ Hábito</button>',
-    tarefas: '<button type="button" class="btn btn-xs" data-action="standalone-task-add">+ Tarefa</button>',
-    corpo: '<button type="button" class="btn btn-xs btn-primary" data-action="switch-tab" data-tab="09">Abrir Corpo</button>'
-  }[area.id] || '';
-  const eye = nDone && area.id !== 'habitos'
+  const habitsList = area.id === 'tarefas' && !isHidden('bemestar') ? habitsOn(today) : [];
+  const habitsHtml = habitsList.length ? `
+    <div class="habit-chips is-grid" id="hoje-habits-card">
+      ${habitsList.map((h) => `
+        <button type="button" class="habit-chip ${h.done ? 'on' : ''}" data-action="habit-toggle" data-id="${esc(h.id)}" aria-pressed="${h.done}">
+          <span class="habit-chip-ico">${icon(h.done ? 'check' : h.ico, 18)}</span><span>${esc(h.label)}</span>
+        </button>`).join('')}
+    </div>` : '';
+
+  const add = area.id === 'tarefas'
+    ? `${!isHidden('bemestar') ? '<button type="button" class="btn btn-xs btn-ghost" data-action="habit-edit">Hábitos</button>' : ''}<button type="button" class="btn btn-xs" data-action="standalone-task-add">+ Tarefa</button>`
+    : '';
+  const eye = nDone
     ? `<button type="button" class="btn btn-icon ${showDone ? 'btn-cyan' : ''}" data-action="tasks-toggle-completed" aria-pressed="${showDone}" aria-label="${showDone ? 'Esconder feitos' : 'Ver feitos'}">${icon(showDone ? 'eye' : 'eyeOff', 15)}</button>` : '';
 
-  // Links simétricos por área (Corpo mostra suas 4 abas internas limpas)
-  const links = area.id === 'corpo'
-    ? [
-        { id: 'tab09', label: 'Geral', ico: 'activity', attrs: 'data-action="switch-tab" data-tab="09"' },
-        { id: 'tab02', label: 'Dieta', ico: 'utensils', attrs: 'data-action="switch-tab" data-tab="02"' },
-        { id: 'tab04', label: 'Treino', ico: 'dumbbell', attrs: 'data-action="switch-tab" data-tab="04"' },
-        { id: 'tab10', label: 'Cuidados', ico: 'sparkles', attrs: 'data-action="switch-tab" data-tab="10"' }
-      ]
-    : area.links.filter((l) => !isHidden(l.id));
-
-  const areaTitle = area.id === 'lazer' ? 'Pessoas & Lazer' : area.label;
-  const booksCount = (state.diaryBooks || []).length;
+  // Links limpos dos módulos sem precisar de botão "Vida+"
+  const extraLinks = area.id === 'tarefas'
+    ? [...area.links, { id: 'bemestar', label: 'Bem-estar', ico: 'activity', attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="bemestar"' }]
+    : area.id === 'lazer'
+      ? [
+          ...area.links,
+          { id: 'carreira', label: 'Carreira', ico: 'briefcase', attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="carreira"' },
+          { id: 'conquistas', label: 'Conquistas', ico: 'trophy', attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="conquistas"' },
+          { id: 'dados', label: 'Dados', ico: 'layers', attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="dados"' }
+        ]
+      : area.links;
+  const links = extraLinks.filter((l) => !isHidden(l.id));
+  const areaTitle = area.id === 'lazer' ? 'Pessoas' : area.label;
 
   return `
-    <section class="panel day-panel" id="hoje-tasks-card" aria-label="Seu dia por área">
-      <div class="home-menu-group">
-        <div class="home-menu-label">Essencial</div>
-        <div class="area-grid" role="group" aria-label="Essencial">
-          ${renderAreaTile(areaById('habitos'), stats.habitos, area.id === 'habitos')}
-          ${renderAreaTile(areaById('tarefas'), stats.tarefas, area.id === 'tarefas')}
-          ${renderAreaTile(areaById('corpo'), corpoMerged, area.id === 'corpo')}
-          ${renderAreaTile(areaById('foco'), stats.foco, area.id === 'foco')}
-        </div>
-      </div>
-
-      <div class="home-menu-group">
-        <div class="home-menu-label">Vida</div>
-        <div class="area-grid" role="group" aria-label="Vida">
-          ${renderAreaTile(areaById('casa'), stats.casa, area.id === 'casa')}
-          ${renderAreaTile(areaById('lazer'), stats.lazer, area.id === 'lazer', 'Pessoas')}
-          ${renderShortcutCircle({ label: 'Cadernos', ico: 'notebook', tone: 'amber', sub: booksCount ? `${booksCount}` : 'notas', attrs: 'data-action="switch-tab" data-tab="05"' })}
-          ${renderShortcutCircle({ label: 'Vida+', ico: 'compass', tone: 'emerald', sub: 'todos', attrs: 'data-action="switch-tab" data-tab="07"' })}
-        </div>
+    <section class="panel day-panel" id="hoje-tasks-card" aria-label="Sessões e contexto de hoje">
+      <div class="area-grid" role="group" aria-label="Sessões">
+        ${renderHomeSessionTile({ label: 'Corpo', ico: 'heart', tone: 'rose', pending: corpoPending, pct: corpoPct, attrs: 'data-action="switch-tab" data-tab="09"' })}
+        ${renderHomeSessionTile({ label: 'Treino', ico: 'dumbbell', tone: 'amber', pending: treinoPending, attrs: 'data-action="switch-tab" data-tab="04"' })}
+        ${renderHomeSessionTile({ label: 'Dieta', ico: 'utensils', tone: 'orange', pending: dietaPending, pct: dietaPct, attrs: 'data-action="switch-tab" data-tab="02"' })}
+        ${renderHomeSessionTile({ label: 'Mente', ico: 'compass', tone: 'sky', attrs: 'data-action="switch-tab" data-tab="08"' })}
+        ${renderHomeSessionTile({ label: 'Foco', ico: 'target', tone: 'sky', pending: focoPending, pct: focoPct, attrs: 'data-action="switch-tab" data-tab="03"' })}
+        ${renderHomeSessionTile({ label: 'Tarefas', ico: 'check', tone: 'emerald', pending: tarefasPending, pct: tarefasPct, active: area.id === 'tarefas', pressed: area.id === 'tarefas', attrs: 'data-action="home-area" data-id="tarefas"' })}
+        ${renderHomeSessionTile({ label: 'Casa', ico: 'home', tone: 'violet', pending: casaPending, pct: casaPct, active: area.id === 'casa', pressed: area.id === 'casa', attrs: 'data-action="home-area" data-id="casa"' })}
+        ${renderHomeSessionTile({ label: 'Pessoas', ico: 'users', tone: 'pink', pending: pessoasPending, pct: pessoasPct, active: area.id === 'lazer', pressed: area.id === 'lazer', attrs: 'data-action="home-area" data-id="lazer"' })}
       </div>
 
       <div class="area-body" data-tone="${area.tone}" data-area="${area.id}">
         <div class="between" style="gap:8px"><strong class="area-title">${esc(areaTitle)}</strong><div class="row" style="gap:6px">${eye}${add}</div></div>
-        ${body ? `<div class="list-stack">${body}</div>${more}` : `<p class="small muted area-empty">${mine.length ? 'Tudo feito por hoje.' : state.ui.lowBattery ? 'Hoje pode ficar para depois.' : 'Nada pendente por aqui.'}</p>`}
+        ${habitsHtml}
+        ${body ? `<div class="list-stack">${body}</div>${more}` : (!habitsHtml ? `<p class="small muted area-empty">${mine.length ? 'Tudo feito por hoje.' : state.ui.lowBattery ? 'Hoje pode ficar para depois.' : 'Nada pendente por aqui.'}</p>` : '')}
         ${area.id === 'tarefas' ? renderOtherTasks(today) : ''}
         ${links.length ? `<div class="area-links ${links.length === 4 ? 'is-sym-4' : links.length === 3 ? 'is-sym-3' : ''}">${links.map((l) => `<button type="button" class="area-link" ${l.attrs}>${icon(l.ico, 13)}<span>${esc(l.label)}</span></button>`).join('')}</div>` : ''}
       </div>
@@ -767,6 +799,7 @@ let routineItemDraft = null;
 const STEP_KINDS = [
   ['normal', 'Comum', ''],
   ['auto_slot', 'Pendências do dia', 'Pendências do dia'],
+  ['autocuidado', 'Autocuidado', 'Autocuidado'],
   ['water', 'Água (+500ml)', 'Beber água'],
   ['health', 'Remédio', 'Tomar remédio'],
   ['meal', 'Refeição', 'Fazer refeição'],
@@ -789,7 +822,45 @@ const SLOT_AREA_IDS = ['corpo', 'comida', 'tarefas', 'foco', 'casa', 'lazer', 'h
 function syncTypeToDraftKind(syncType) {
   if (!syncType) return 'normal';
   if (syncType === 'workout_item') return 'workout';
+  if (syncType === 'autocuidado_step' || syncType === 'autocuidado_care' || syncType === 'autocuidado_turn') return 'autocuidado';
   return KIND_IDS.has(syncType) ? syncType : 'link';
+}
+
+function existingAutocuidadoTargetValue(existing) {
+  if (!existing) return '';
+  if (existing.syncType === 'autocuidado_turn') return `turn::${existing.syncTargetId || 'manha'}`;
+  if (existing.syncType === 'autocuidado_step') return `step::${existing.syncTargetId || ''}`;
+  if (existing.syncType === 'autocuidado_care') return `care::${existing.syncTargetId || ''}`;
+  return '';
+}
+
+function buildAutocuidadoTargetOptions(selected = '') {
+  const ac = state.mods?.autocuidado || {};
+  const steps = Array.isArray(ac.steps) ? ac.steps : [];
+  const cares = Array.isArray(ac.cares) ? ac.cares : [];
+  const opts = [
+    `<option value="">Escolha o item de autocuidado</option>`,
+    `<option value="turn::manha" ${selected === 'turn::manha' ? 'selected' : ''}>Bloco: Autocuidado da Manhã</option>`,
+    `<option value="turn::noite" ${selected === 'turn::noite' ? 'selected' : ''}>Bloco: Autocuidado da Noite</option>`
+  ];
+  steps.forEach((s) => {
+    if (s.turn === 'ambos') {
+      const mVal = `step::${s.id}@manha`;
+      const nVal = `step::${s.id}@noite`;
+      opts.push(`<option value="${esc(mVal)}" ${selected === mVal ? 'selected' : ''}>Passo (Manhã): ${esc(s.name)}</option>`);
+      opts.push(`<option value="${esc(nVal)}" ${selected === nVal ? 'selected' : ''}>Passo (Noite): ${esc(s.name)}</option>`);
+    } else {
+      const valStr = `step::${s.id}`;
+      const tLbl = TURN_LABELS[s.turn] || 'Manhã';
+      opts.push(`<option value="${esc(valStr)}" ${selected === valStr ? 'selected' : ''}>Passo (${esc(tLbl)}): ${esc(s.name)}</option>`);
+    }
+  });
+  cares.forEach((c) => {
+    const valStr = `care::${c.id}`;
+    const tLbl = c.turn && c.turn !== 'qualquer' ? ` · ${TURN_LABELS[c.turn] || c.turn}` : '';
+    opts.push(`<option value="${esc(valStr)}" ${selected === valStr ? 'selected' : ''}>Cuidado: ${esc(c.name)}${esc(tLbl)}</option>`);
+  });
+  return opts.join('');
 }
 
 function ensureRoutineItemDraft() {
@@ -815,7 +886,7 @@ function ensureRoutineItemDraft() {
     kind,
     workoutMode: existing?.workoutMode || 'pick', // 'pick' (Escolher na hora) | 'fixed' (Treino fixo por dia)
     workoutByDay: { ...(existing?.workoutByDay || {}) },
-    syncTargetId: existing?.syncTargetId || '',
+    syncTargetId: kind === 'autocuidado' ? existingAutocuidadoTargetValue(existing) : (existing?.syncTargetId || ''),
     slotConfig: {
       areas: Array.isArray(slot.areas) ? [...slot.areas] : [],
       shift: slot.shift || 'any',
@@ -931,6 +1002,11 @@ function renderRoutineItemEditorScreen() {
                   <span class="small bold" style="min-width:38px">${day}</span>
                   <select class="select flex-1 ri-wday-sel" data-day="${day}" aria-label="Treino de ${day}">${buildAllWorkoutSelectOptions(draft.workoutByDay[day] || '')}</select>
                 </div>`).join('') : ''}` : ''}
+
+            ${draft.kind === 'autocuidado' ? `
+              <select class="select" id="ri-sync-target" aria-label="Qual item de autocuidado">
+                ${buildAutocuidadoTargetOptions(draft.syncTargetId)}
+              </select>` : ''}
 
             ${draft.kind === 'health' ? `
               <select class="select" id="ri-sync-target" aria-label="Qual remédio">
@@ -1411,6 +1487,13 @@ const findRoutine = (id) => state.routines.find(item => item.id === id);
 const CLICK_ACTIONS = {
   ...FILL_ACTIONS,
   'day-left-open': () => openDayLeftModal(),
+  'pending-shift-set': (el) => {
+    state.ui.pendingShiftFilter = el.dataset.shift || 'now';
+    haptic('light');
+    playSfx('tap_soft');
+    saveState({ notify: false });
+    openDayLeftModal();
+  },
   'orb-toggle-bars': (_, render) => {
     state.ui.orbBarsOpen = !state.ui.orbBarsOpen;
     haptic('light');
@@ -1778,9 +1861,28 @@ const CLICK_ACTIONS = {
 
     const linked = draft.kind === 'link' ? rt.tasks.find(t => t.id === draft.tid) : null;
     const targetKinds = new Set(['health', 'meal', 'habit', 'project_sprint', 'subroutine']);
-    const syncType = linked
+    let syncType = linked
       ? linked.syncType
       : (draft.kind === 'normal' ? '' : (draft.kind === 'workout' ? 'workout_item' : draft.kind));
+    let syncTargetId = linked ? (linked.syncTargetId || '') : (targetKinds.has(draft.kind) ? (draft.syncTargetId || '') : '');
+    let syncTurn = '';
+    if (draft.kind === 'autocuidado') {
+      const raw = String(draft.syncTargetId || '');
+      if (raw.startsWith('turn::')) {
+        syncType = 'autocuidado_turn';
+        syncTargetId = raw.slice(6) === 'noite' ? 'noite' : 'manha';
+      } else if (raw.startsWith('step::')) {
+        syncType = 'autocuidado_step';
+        syncTargetId = raw.slice(6);
+        const at = syncTargetId.lastIndexOf('@');
+        if (at > 0) syncTurn = syncTargetId.slice(at + 1);
+      } else if (raw.startsWith('care::')) {
+        syncType = 'autocuidado_care';
+        syncTargetId = raw.slice(6);
+      } else {
+        return toast('Escolha qual item de autocuidado vincular.', 'amber');
+      }
+    }
     const payload = {
       title,
       durationSec: Math.max(0, Number(draft.durationMin) || 0) * 60,
@@ -1788,10 +1890,15 @@ const CLICK_ACTIONS = {
       days: draft.allDays ? [] : [...draft.days],
       onlyDate: draft.onlyDate,
       syncType,
-      syncTargetId: linked ? (linked.syncTargetId || '') : (targetKinds.has(draft.kind) ? (draft.syncTargetId || '') : ''),
+      syncTargetId,
+      syncTurn,
       workoutMode: draft.kind === 'workout' ? draft.workoutMode : '',
       workoutByDay: draft.kind === 'workout' && draft.workoutMode === 'fixed' ? { ...draft.workoutByDay } : {}
     };
+    const isAcSync = syncType === 'autocuidado_step' || syncType === 'autocuidado_care' || syncType === 'autocuidado_turn';
+    if (isAcSync) {
+      payload.done = isAutocuidadoTargetDone(syncType, syncTargetId, syncTurn, todayISO());
+    }
     if (draft.kind === 'auto_slot') {
       payload.slotConfig = {
         areas: [...(draft.slotConfig.areas || [])],
@@ -1811,8 +1918,8 @@ const CLICK_ACTIONS = {
     } else {
       rt.tasks.push({
         id: uid('t'),
-        ...payload,
         done: false,
+        ...payload,
         preTasks: [],
         subTasks: []
       });
@@ -1828,7 +1935,7 @@ const CLICK_ACTIONS = {
     toast('Passo salvo.', 'emerald');
   },
   'water-step': (el, render) => {
-    state.tracker.waterBlocks = Math.max(0, Math.min(6, state.tracker.waterBlocks + Number(el.dataset.delta)));
+    addWaterMl((Number(el.dataset.delta) || 0) * 500, state.tracker);
     playSfx('water');
     saveState();
     render();
@@ -1846,9 +1953,13 @@ const CLICK_ACTIONS = {
         state.tracker.workoutDoneDate = entry[field] ? date : null;
       }
     } else if (field === 'water') {
-      entry.water = (entry.water || 0) >= 6 ? 0 : (entry.water || 0) + 3;
-      if (entry.water > 6) entry.water = 6;
-      if (date === todayISO()) state.tracker.waterBlocks = entry.water;
+      const goalBlocks = Math.max(1, Math.round((Number(state.tracker.waterGoalMl) || 3000) / 500));
+      entry.water = (entry.water || 0) >= goalBlocks ? 0 : Math.min(goalBlocks, (entry.water || 0) + 3);
+      entry.waterMl = entry.water * 500;
+      if (date === todayISO()) {
+        state.tracker.waterMl = entry.waterMl;
+        state.tracker.waterBlocks = entry.water;
+      }
     } else if (field === 'sleep') {
       const prev = Number(entry.sleep) || 0;
       entry.sleep = prev >= 8 ? 0 : (prev >= 6 ? 8 : 6);

@@ -6,14 +6,14 @@ const vida = (sub, label, ico) => ({ id: sub, label, ico, attrs: `data-action="g
 const tab = (id, label, ico) => ({ id: `tab${id}`, label, ico, attrs: `data-action="switch-tab" data-tab="${id}"` });
 
 export const AREAS = [
-  { id: 'rotinas', label: 'Rotinas', ico: 'sun', tone: 'amber', links: [tab('05', 'Cadernos', 'notebook')] },
+  { id: 'rotinas', label: 'Rotinas', ico: 'sun', tone: 'amber', links: [] },
   { id: 'habitos', label: 'Hábitos', ico: 'sparkles', tone: 'lime', links: [vida('bemestar', 'Bem-estar', 'activity'), vida('conquistas', 'Conquistas', 'trophy'), vida('dados', 'Dados', 'layers')] },
-  { id: 'tarefas', label: 'Tarefas', ico: 'check', tone: 'emerald', links: [vida('agenda', 'Agenda', 'clock'), vida('eventos', 'Eventos', 'calendar'), vida('listas', 'Listas', 'check')] },
-  { id: 'corpo', label: 'Corpo', ico: 'heart', tone: 'rose', links: [tab('09', 'Geral', 'activity'), vida('saude', 'Saúde', 'heart'), tab('04', 'Treino', 'dumbbell'), vida('autocuidado', 'Autocuidado', 'sparkles'), tab('08', 'Mente', 'compass')] },
+  { id: 'tarefas', label: 'Tarefas', ico: 'check', tone: 'emerald', links: [vida('agenda', 'Agenda', 'clock'), vida('eventos', 'Eventos', 'calendar'), vida('listas', 'Listas', 'check'), vida('metas', 'Metas', 'target')] },
+  { id: 'corpo', label: 'Corpo', ico: 'heart', tone: 'rose', links: [tab('09', 'Corpo', 'heart'), vida('saude', 'Saúde', 'heart'), tab('04', 'Treino', 'dumbbell'), vida('autocuidado', 'Autocuidado', 'sparkles'), tab('08', 'Mente', 'compass')] },
   { id: 'comida', label: 'Comida', ico: 'utensils', tone: 'orange', links: [tab('02', 'Dieta', 'utensils')] },
-  { id: 'foco', label: 'Foco', ico: 'target', tone: 'sky', links: [tab('03', 'Estudos', 'book'), tab('06', 'Projetos', 'folder'), vida('metas', 'Metas', 'target'), vida('carreira', 'Carreira', 'briefcase')] },
+  { id: 'foco', label: 'Foco', ico: 'target', tone: 'sky', links: [tab('03', 'Estudos', 'book'), tab('06', 'Projetos', 'folder'), tab('05', 'Cadernos', 'notebook'), vida('carreira', 'Carreira', 'briefcase')] },
   { id: 'casa', label: 'Casa', ico: 'home', tone: 'violet', links: [vida('casa', 'Casa', 'home'), vida('dinheiro', 'Dinheiro', 'wallet'), vida('pet', 'Pet', 'paw'), vida('documentos', 'Documentos', 'folder')] },
-  { id: 'lazer', label: 'Lazer', ico: 'users', tone: 'pink', links: [vida('relacoes', 'Relações', 'users'), vida('viagens', 'Viagens', 'plane'), vida('biblioteca', 'Biblioteca', 'book'), vida('noticias', 'Notícias', 'globe'), vida('eu', 'Eu', 'user')] }
+  { id: 'lazer', label: 'Pessoas', ico: 'users', tone: 'pink', links: [vida('relacoes', 'Relações', 'users'), vida('viagens', 'Viagens', 'plane'), vida('biblioteca', 'Biblioteca', 'book'), vida('noticias', 'Notícias', 'globe'), vida('eu', 'Eu', 'user')] }
 ];
 export const areaById = (id) => AREAS.find((a) => a.id === id) || null;
 

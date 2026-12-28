@@ -98,24 +98,22 @@ test('Hoje com cliques reais: check-in, remédio e seções atualizam sem recria
   await page.evaluate(() => { document.getElementById('app-main').firstElementChild.__marca = true; });
   await page.click('.orb-btn');
   await page.click('.checkin-slot [data-action="wl-set"][data-field="energy"][data-v="4"]');
-  await page.click('[data-action="home-area"][data-id="corpo"]');
-  const med = page.locator('.swipe-surface[data-action="med-toggle"]').first();
-  const medId = await med.getAttribute('data-id');
-  await med.click();
-  if (!(await page.locator('.swipe-surface[data-action="radar-toggle"]').count())) await page.click('[data-action="tasks-more"]');
-  await page.locator('.swipe-surface[data-action="radar-toggle"]').first().dispatchEvent('click');
+  await page.click('[data-action="home-area"][data-id="tarefas"]');
+  const habit = page.locator('#hoje-habits-card .habit-chip').first();
+  const habitId = await habit.getAttribute('data-id');
+  await habit.click();
   const r = await page.evaluate(async (id) => {
     const S = await import('./js/state.js');
     const today = (await import('./js/utils.js')).todayISO();
-    const taken = S.state.healthGroups.flatMap((g) => g.items).find((i) => i.id === id);
+    const w = S.state.vida.wellness?.[today] || {};
     return {
-      energy: S.state.vida.wellness?.[today]?.energy || 0,
-      medTaken: taken?.taken === true,
+      energy: w.energy || 0,
+      habitDone: Array.isArray(w.habits) && w.habits.includes(id),
       kept: document.getElementById('app-main').firstElementChild.__marca === true
     };
-  }, medId);
+  }, habitId);
   assert.equal(r.energy, 4, 'energia registrada');
-  assert.equal(r.medTaken, true, 'remédio marcado');
+  assert.equal(r.habitDone, true, 'hábito marcado');
   assert.equal(r.kept, true, 'a tela não foi recriada');
   assert.deepEqual(errors, []);
   await ctx.close();

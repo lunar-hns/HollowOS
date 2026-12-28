@@ -41,15 +41,14 @@ test('autocuidado: rotina, cuidado do dia na tela inicial, radar sem repetir e d
   await page.click('#vg-save');
   assert.equal((await mod(page)).steps[2].name, first);
 
-  // Cuidado novo a partir de uma ideia: vale hoje e marca direto na tela inicial.
+  // Cuidado novo a partir de uma ideia: vale hoje e marca direto pelas Pendências da tela inicial.
   await page.click('[data-action="autocuidado-care-add"]');
   await page.click('[data-action="form-fill"]:has-text("Barba")');
   await page.click('#vg-save');
   await openHome(page);
-  await page.click('[data-action="home-area"][data-id="corpo"]');
-  const row = page.locator('.swipe-surface[data-action="day-toggle"][data-mod="autocuidado"]').first();
-  if (!(await row.count())) await page.click('[data-action="tasks-more"]');
-  await row.click();
+  await page.click('[data-action="day-left-open"]');
+  await page.locator('.day-left-row[data-action="day-toggle"][data-mod="autocuidado"]').first().click();
+  await page.click('.modal-head [data-action="close-modal"]');
   assert.equal((await mod(page)).cares[0].history.length, 1);
   assert.ok((await day(page)).some(([k, , done]) => k === 'autocuidado_cuidados' && done));
 

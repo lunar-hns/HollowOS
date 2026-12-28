@@ -1,7 +1,7 @@
 import { logError } from './logger.js';
 import { addDays, buildAgenda, buildDateReminders } from './lifeModel.js';
 import { isHidden, modulesAgenda } from './registry.js';
-import { WATER_GOAL, dayItems } from './dayPlan.js';
+import { waterProgress, dayItems } from './dayPlan.js';
 import { habitsOn } from './habits.js';
 import { isStandaloneTaskDoneToday } from './standaloneTasks.js';
 import { state, onStateSaved } from '../state.js';
@@ -282,8 +282,8 @@ function dailyReminders(src, cfg, iso, isToday) {
   }
   const waterHours = Number(cfg.waterEveryHours) || 0;
   if (waterHours > 0) {
-    const done = (Number(src.tracker?.waterBlocks) || 0) >= WATER_GOAL;
-    for (let hour = 8; hour <= 22; hour += waterHours) add(`water_${hour}`, { hour, minute: 0 }, 'Hidratação', 'Hora de mais 500ml de água!', done);
+    const done = waterProgress(src.tracker).done;
+    for (let hour = 8; hour <= 22; hour += waterHours) add(`water_${hour}`, { hour, minute: 0 }, 'Hidratação', 'Hora de beber água!', done);
   }
   if (cfg.habitsEnabled && !isHidden('bemestar')) {
     const list = habitsOn(iso, src);

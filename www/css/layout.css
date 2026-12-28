@@ -13,14 +13,17 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  isolation: isolate;
+  overflow: hidden;
 }
 
 .brand {
   display: flex;
   align-items: center;
   gap: 9px;
+  flex: 1 1 auto;
   min-width: 0;
-  flex-shrink: 0;
+  overflow: hidden;
 }
 
 .brand-mark {

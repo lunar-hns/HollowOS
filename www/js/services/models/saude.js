@@ -43,9 +43,15 @@ export function lastDays(tracker, today, n = 14) {
     const iso = addDays(today, i - n + 1);
     const h = tracker?.history?.[iso] || {};
     const live = iso === today;
+    const rawMl = live ? tracker?.waterMl : h.waterMl;
+    const rawBlocks = Number(live ? tracker?.waterBlocks : h.water) || 0;
+    const hasMl = rawMl !== undefined && rawMl !== null && rawMl !== '';
+    let ml = hasMl ? Math.max(0, Number(rawMl) || 0) : rawBlocks * 500;
+    if (live && hasMl && Math.floor(rawBlocks) !== Math.floor(ml / 500)) ml = rawBlocks * 500;
+    const waterL = round(ml / 1000, 2);
     return {
       iso,
-      water: (Number(live ? tracker?.waterBlocks : h.water) || 0) * 0.5,
+      water: waterL,
       sleep: Number(live ? tracker?.sleepHours : h.sleep) || 0
     };
   });

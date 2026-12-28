@@ -12,7 +12,7 @@ export const NAV_ITEMS = [
   { id: '07', label: 'Vida', short: 'Vida', ico: 'compass' }
 ];
 
-/* Navegação ergonômica agrupada em 5 abas principais (máx. 2 toques p/ qualquer tela) */
+/* Navegação direta por domínios independentes: Corpo, Treino, Dieta e Mente separados; Cadernos + Projetos unificados em Foco */
 export const NAV_GROUPS = [
   {
     id: 'hoje',
@@ -26,14 +26,33 @@ export const NAV_GROUPS = [
     id: 'corpo',
     label: 'Corpo',
     short: 'Corpo',
-    ico: 'activity',
+    ico: 'heart',
     defaultTab: '09',
-    tabs: [
-      { id: '09', label: 'Geral' },
-      { id: '02', label: 'Dieta' },
-      { id: '04', label: 'Treino' },
-      { id: '10', label: 'Cuidados' }
-    ]
+    tabs: [{ id: '09', label: 'Corpo' }]
+  },
+  {
+    id: 'treino',
+    label: 'Treino',
+    short: 'Treino',
+    ico: 'dumbbell',
+    defaultTab: '04',
+    tabs: [{ id: '04', label: 'Treino' }]
+  },
+  {
+    id: 'dieta',
+    label: 'Dieta',
+    short: 'Dieta',
+    ico: 'utensils',
+    defaultTab: '02',
+    tabs: [{ id: '02', label: 'Dieta' }]
+  },
+  {
+    id: 'mente',
+    label: 'Mente',
+    short: 'Mente',
+    ico: 'compass',
+    defaultTab: '08',
+    tabs: [{ id: '08', label: 'Mente' }]
   },
   {
     id: 'foco',
@@ -43,29 +62,14 @@ export const NAV_GROUPS = [
     defaultTab: '03',
     tabs: [
       { id: '03', label: 'Estudos' },
-      { id: '06', label: 'Projetos' }
+      { id: '06', label: 'Projetos' },
+      { id: '05', label: 'Cadernos' }
     ]
-  },
-  {
-    id: 'cadernos',
-    label: 'Cadernos',
-    short: 'Cadernos',
-    ico: 'notebook',
-    defaultTab: '05',
-    tabs: [{ id: '05', label: 'Cadernos' }]
-  },
-  {
-    id: 'vida',
-    label: 'Vida',
-    short: 'Vida',
-    ico: 'compass',
-    defaultTab: '07',
-    tabs: [{ id: '07', label: 'Vida' }]
   }
 ];
 
 export function getGroupForTab(tabId) {
-  if (tabId === '08') return NAV_GROUPS.find(g => g.id === 'corpo') || NAV_GROUPS[0];
+  if (tabId === '10') return NAV_GROUPS.find(g => g.id === 'corpo') || NAV_GROUPS[0];
   return NAV_GROUPS.find(g => g.tabs.some(t => t.id === tabId)) || NAV_GROUPS[0];
 }
 

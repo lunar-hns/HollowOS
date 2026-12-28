@@ -57,14 +57,15 @@ export function createDefaultState() {
     ui: {
       navMode: 'hub', // 'hub' (tudo pela Hoje) | 'tabs' (barra inferior clássica)
       navOrder: ['01', '02', '03', '04', '05', '06', '07'],
-      navGroupOrder: ['hoje', 'corpo', 'foco', 'cadernos', 'vida'],
-      groupLastTab: { corpo: '09', foco: '03' },
+      navGroupOrder: ['hoje', 'corpo', 'treino', 'dieta', 'mente', 'foco'],
+      groupLastTab: { foco: '03' },
       routineEditMode: false,
       routineScreenOpen: false,
       orbBarsOpen: false,
       checkinDismissed: {},
       checkinReopenDate: '',
       corpoCuidadosSub: 'autocuidado',
+      pendingShiftFilter: 'now',
       showCompletedTasksToday: false,
       shopRange: 'week',
       themeId: 'dark-default',
@@ -150,6 +151,8 @@ export function createDefaultState() {
 
     /* -------------------- TRACKER DIÁRIO & HISTÓRICO -------------------- */
     tracker: {
+      waterMl: 0,
+      waterGoalMl: 3000,
       waterBlocks: 0,
       sleepHours: 0,
       sleepGoal: 8,

@@ -197,6 +197,26 @@ function cleanMods(node) {
   return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, cleanMods(v)]));
 }
 
+const VALID_STEP_TURNS = new Set(['manha', 'dia', 'noite', 'ambos']);
+const VALID_CARE_TURNS = new Set(['qualquer', 'manha', 'dia', 'noite', 'ambos']);
+
+/** Migração segura de Autocuidado: preserva dados antigos e garante turno explícito. */
+function normalizeAutocuidadoMod(mods) {
+  if (!mods?.autocuidado || typeof mods.autocuidado !== 'object') return mods;
+  const ac = mods.autocuidado;
+  if (Array.isArray(ac.steps)) {
+    ac.steps = ac.steps.map((s) => (s && typeof s === 'object'
+      ? { ...s, turn: VALID_STEP_TURNS.has(s.turn) ? s.turn : 'manha' }
+      : s));
+  }
+  if (Array.isArray(ac.cares)) {
+    ac.cares = ac.cares.map((c) => (c && typeof c === 'object'
+      ? { ...c, turn: VALID_CARE_TURNS.has(c.turn) ? c.turn : 'qualquer' }
+      : c));
+  }
+  return mods;
+}
+
 export function normalizeState(parsed) {
   const defaults = createDefaultState();
   if (!parsed || typeof parsed !== 'object') return defaults;
@@ -366,6 +386,9 @@ export function normalizeState(parsed) {
   return {
     ...defaults,
     ...migrated,
+    activeTab: migrated.activeTab === '10'
+      ? (migrated.ui?.corpoCuidadosSub === 'mente' ? '08' : (migrated.ui?.corpoCuidadosSub === 'autocuidado' || migrated.ui?.corpoCuidadosSub === 'saude' ? '07' : '09'))
+      : (migrated.activeTab || defaults.activeTab),
     version: '6.0',
     // Estados antigos não tinham dataUpdatedAt: usa updatedAt para não parecer "aparelho vazio" no sync.
     dataUpdatedAt: String(migrated.dataUpdatedAt || migrated.updatedAt || ''),
@@ -448,13 +471,25 @@ export function normalizeState(parsed) {
       },
       expandedTasks: migrated.ui?.expandedTasks || {}
     },
-    tracker: {
-      ...defaults.tracker,
-      ...(migrated.tracker || {}),
-      sleepHours: Math.max(0, Math.min(24, Number(migrated.tracker?.sleepHours) || 0)),
-      sleepGoal: Math.max(4, Math.min(12, Number(migrated.tracker?.sleepGoal) || 8)),
-      history: migrated.tracker?.history || {}
-    },
+    tracker: (() => {
+      const rawGoal = Number(migrated.tracker?.waterGoalMl);
+      const waterGoalMl = Number.isFinite(rawGoal) && rawGoal >= 500
+        ? Math.min(8000, Math.round(rawGoal / 50) * 50)
+        : 3000;
+      const hasMl = migrated.tracker && migrated.tracker.waterMl !== undefined && migrated.tracker.waterMl !== null && migrated.tracker.waterMl !== '';
+      const rawMl = hasMl ? Number(migrated.tracker.waterMl) : (Number(migrated.tracker?.waterBlocks) || 0) * 500;
+      const waterMl = Math.max(0, Math.min(12000, Math.round((Number.isFinite(rawMl) ? rawMl : 0) / 50) * 50));
+      return {
+        ...defaults.tracker,
+        ...(migrated.tracker || {}),
+        waterMl,
+        waterGoalMl,
+        waterBlocks: Math.floor(waterMl / 500),
+        sleepHours: Math.max(0, Math.min(24, Number(migrated.tracker?.sleepHours) || 0)),
+        sleepGoal: Math.max(4, Math.min(12, Number(migrated.tracker?.sleepGoal) || 8)),
+        history: migrated.tracker?.history || {}
+      };
+    })(),
     news: {
       ...defaults.news,
       ...(migrated.news || {}),
@@ -507,7 +542,9 @@ export function normalizeState(parsed) {
     inbox: Array.isArray(migrated.inbox) ? migrated.inbox : defaults.inbox,
     standaloneTasks: Array.isArray(migrated.standaloneTasks) ? migrated.standaloneTasks : [],
     ideaBank: Array.isArray(migrated.ideaBank) ? migrated.ideaBank : defaults.ideaBank,
-    mods: migrated.mods && typeof migrated.mods === 'object' && !Array.isArray(migrated.mods) ? cleanMods(migrated.mods) : {},
+    mods: migrated.mods && typeof migrated.mods === 'object' && !Array.isArray(migrated.mods)
+      ? normalizeAutocuidadoMod(cleanMods(migrated.mods))
+      : {},
     vida: {
       ...defaults.vida,
       ...(migrated.vida || {}),
@@ -897,8 +934,13 @@ export function snapshotToday() {
     (state.lastDate === today && state.extraStudies.some(extra => extra.done)) ||
     state.hobbies.some(hb => (hb.practiceDates || []).includes(today));
 
+  const curWaterMl = state.tracker.waterMl != null
+    ? Math.max(0, Number(state.tracker.waterMl) || 0)
+    : (Number(state.tracker.waterBlocks) || 0) * 500;
+  state.tracker.waterBlocks = Math.floor(curWaterMl / 500);
   state.tracker.history[today] = {
-    water: state.tracker.waterBlocks,
+    water: Number((curWaterMl / 500).toFixed(2)),
+    waterMl: curWaterMl,
     sleep: Math.max(0, Number(state.tracker.sleepHours) || 0),
     routines: doneRoutines,
     meds: doneMeds,
@@ -1033,6 +1075,7 @@ export function checkRollover() {
 
   const prevDate = state.lastDate;
   state.lastDate = today;
+  state.tracker.waterMl = 0;
   state.tracker.waterBlocks = 0;
   state.tracker.sleepHours = 0;
   state.ui.lowBattery = false; // o Lite vale só no dia

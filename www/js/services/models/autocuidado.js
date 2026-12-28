@@ -5,10 +5,22 @@ const WEEK = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const isIso = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 
 export const HAIR = ['Lavar o cabelo', 'Hidratar o cabelo', 'Nutrir o cabelo', 'Reconstruir o cabelo'];
+export const STEP_TURNS = ['manha', 'dia', 'noite', 'ambos'];
+export const CARE_TURNS = ['qualquer', 'manha', 'dia', 'noite', 'ambos'];
+export const TURN_LABELS = {
+  qualquer: 'Qualquer hora',
+  manha: 'Manhã',
+  dia: 'Dia',
+  noite: 'Noite',
+  ambos: 'Manhã e Noite'
+};
 export const TURN_MODELS = {
   manha: ['Lavar o rosto', 'Hidratante', 'Protetor solar'],
   noite: ['Lavar o rosto', 'Hidratante', 'Protetor labial']
 };
+
+export const normalizeStepTurn = (turn) => (STEP_TURNS.includes(turn) ? turn : 'manha');
+export const normalizeCareTurn = (turn) => (CARE_TURNS.includes(turn) ? turn : 'qualquer');
 
 export const weekdayOf = (iso) => WEEK[new Date(`${iso}T12:00:00`).getDay()];
 export const activeOn = (item, iso) => !item.days?.length || item.days.includes(weekdayOf(iso));
@@ -16,11 +28,55 @@ export const activeOn = (item, iso) => !item.days?.length || item.days.includes(
 /** Das 4h às 15h é manhã; o resto do dia já olha para a noite. */
 export const currentTurn = (hour) => (hour >= 4 && hour < 15 ? 'manha' : 'noite');
 
+/** Indica se um passo pertence ao bloco visual de Manhã/Dia ou Noite. */
+export function stepAppliesToTurn(step, turn) {
+  const t = normalizeStepTurn(step?.turn);
+  if (turn === 'noite') return t === 'noite' || t === 'ambos';
+  return t === 'manha' || t === 'dia' || t === 'ambos';
+}
+
+/** Chave de marcação no log diário: passos de "ambos" têm check independente por turno. */
+export function stepLogKey(step, turn = '') {
+  if (normalizeStepTurn(step?.turn) === 'ambos' && (turn === 'manha' || turn === 'noite')) {
+    return `${step.id}@${turn}`;
+  }
+  return String(step?.id || '');
+}
+
+/** Verifica se o passo já foi marcado hoje (respeitando turno quando `turn === 'ambos'`). */
+export function isStepDone(step, marked, turn = '') {
+  const set = marked instanceof Set ? marked : new Set(marked || []);
+  if (!step) return false;
+  if (normalizeStepTurn(step.turn) === 'ambos') {
+    if (turn === 'manha' || turn === 'noite') {
+      return set.has(`${step.id}@${turn}`) || set.has(step.id);
+    }
+    return set.has(`${step.id}@manha`) && set.has(`${step.id}@noite`);
+  }
+  return set.has(step.id);
+}
+
+/**
+ * Filtro estrito por turno:
+ * - Retorna `true` se compatível, `false` se pertence a outro turno, ou `null` se o item não declarou turno.
+ */
+export function shiftMatches(itemShift, targetShift) {
+  if (!targetShift || targetShift === 'any' || targetShift === 'all') return true;
+  const s = String(itemShift || '').trim().toLowerCase();
+  if (!s || s === 'any' || s === 'qualquer') return null;
+  if (s === 'ambos') return true;
+  if (targetShift === 'manha') return s === 'manha' || s === 'dia';
+  if (targetShift === 'tarde') return s === 'tarde' || s === 'dia';
+  if (targetShift === 'dia') return s === 'manha' || s === 'dia' || s === 'tarde';
+  if (targetShift === 'noite') return s === 'noite';
+  return false;
+}
+
 /** Passos do turno que valem no dia: { list, done, total }. */
 export function turnProgress(steps, log, turn, iso) {
-  const list = (steps || []).filter((s) => s.turn === turn && activeOn(s, iso));
+  const list = (steps || []).filter((s) => stepAppliesToTurn(s, turn) && activeOn(s, iso));
   const marked = new Set(log?.[iso] || []);
-  return { list, done: list.filter((s) => marked.has(s.id)).length, total: list.length };
+  return { list, done: list.filter((s) => isStepDone(s, marked, turn)).length, total: list.length };
 }
 
 /** Leva o passo para a posição `pos` (1 = primeiro) dentro do turno dele, sem mexer no outro turno. */

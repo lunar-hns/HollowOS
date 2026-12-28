@@ -146,7 +146,7 @@ test('tela inicial: contagem na hora, área estável, feitos de projeto, outros 
     (await import(document.querySelector('script[type=module]').getAttribute('src'))).render();
   }, fn.toString());
   const area = () => page.getAttribute('.area-body', 'data-area');
-  const count = (id) => page.textContent(`.area-tile[data-id="${id}"] .area-count`);
+  const badge = (id) => page.locator(`.area-tile[data-id="${id}"] .area-badge`);
   const pick = (id) => page.click(`[data-action="home-area"][data-id="${id}"]`);
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   const long = 'Nome muito comprido '.repeat(8);
@@ -165,7 +165,7 @@ test('tela inicial: contagem na hora, área estável, feitos de projeto, outros 
     s.projects = [{ id: 'p', name: 'P', status: 'Ativo', tracked: true, milestones: [{ id: 'm', title: 'E', tasks: [{ id: 'k1', text: 'Passo um', done: false }, { id: 'k2', text: 'Passo dois', done: false }] }] }];
     Object.assign(s.ui, { activeRoutineId: 'r1', hojeRoutineExpanded: true, homeArea: 'lazer', homeAreaDate: '2020-01-01' });
   });
-  assert.equal(await area(), 'corpo', 'a escolha de ontem não vale hoje');
+  assert.equal(await area(), 'tarefas', 'a escolha de ontem não vale hoje');
   await page.click('#routine-dock [data-action="routine-screen-open"]');
   assert.ok((await page.locator('.rt-active-name').textContent()).includes(long.trim().slice(0, 30)), 'rotina ativa visível sem quebrar largura');
   await page.click('.rt-step-clean[data-tid="a"]');
@@ -177,14 +177,12 @@ test('tela inicial: contagem na hora, área estável, feitos de projeto, outros 
   await page.click('[data-action="routine-screen-close"]');
 
   await pick('tarefas');
-  assert.equal(await count('tarefas'), '0/40');
+  assert.equal(await badge('tarefas').textContent(), '9+');
   assert.ok(await page.locator('#hoje-tasks-card [data-action="tasks-more"]').textContent().then((t) => t.includes('36')));
   await page.click('#hoje-tasks-card [data-action="tasks-more"]');
   await page.locator('[data-action="standalone-task-toggle"][data-id="t0"].swipe-surface').click();
-  assert.equal(await count('tarefas'), '1/40');
   await page.click('[data-action="tasks-toggle-completed"]');
   await page.locator('[data-action="standalone-task-toggle"][data-id="t0"].swipe-surface').click();
-  assert.equal(await count('tarefas'), '0/40');
   await page.click('#hoje-other-tasks summary');
   assert.equal(await page.locator('#hoje-other-tasks .diet-pick-row').count(), 2);
   await page.click('#hoje-other-tasks [data-id="fut"]');
@@ -192,28 +190,22 @@ test('tela inicial: contagem na hora, área estável, feitos de projeto, outros 
   await page.click('[data-action="close-modal"] >> nth=0');
   assert.ok(await fits());
 
-  await pick('foco');
-  await page.locator('[data-action="ptask-toggle"][data-tid="k1"].swipe-surface').click();
-  await page.locator('.swipe-surface[data-tid="k2"]').waitFor();
-  await page.locator('.is-done [data-tid="k1"].swipe-surface, .is-done.swipe-surface[data-tid="k1"]').first().click();
-  assert.equal(await st(page, (s) => s.projects[0].milestones[0].tasks[0].done), false, 'reabre pelo olhinho');
-
   // Área automática: marcar o mais urgente não troca de área enquanto sobra algo nela.
-  await seed((s) => { s.routines = []; s.standaloneTasks = [{ id: 'q', title: 'q', recurrence: 'once' }]; s.ui.homeAreaDate = ''; s.healthGroups = [{ id: 'g', name: 'G', items: [{ id: 'm1', name: 'Um', timeHint: '00:00', taken: false }, { id: 'm2', name: 'Dois', timeHint: '', taken: false }] }]; });
-  assert.equal(await area(), 'corpo');
-  await page.locator('#hoje-tasks-card .swipe-surface[data-action="med-toggle"][data-id="m1"]').click();
-  assert.equal(await area(), 'corpo');
+  await seed((s) => { s.routines = []; s.standaloneTasks = [{ id: 'q1', title: 'Um', recurrence: 'once', time: '00:00', done: false }, { id: 'q2', title: 'Dois', recurrence: 'once', time: '', done: false }]; s.ui.homeAreaDate = ''; });
+  assert.equal(await area(), 'tarefas');
+  await page.locator('#hoje-tasks-card .swipe-surface[data-action="standalone-task-toggle"][data-id="q1"]').click();
+  assert.equal(await area(), 'tarefas');
 
   await seed((s) => { s.ui.hiddenMods = ['bemestar']; });
-  await pick('habitos');
+  await pick('tarefas');
   assert.equal(await page.locator('.area-body .habit-chip').count(), 0, 'seção escondida não mostra hábitos');
 
   await seed((s) => {
     ['routines', 'standaloneTasks', 'healthGroups', 'radar', 'hobbies', 'projects', 'courses', 'subs', 'extraStudies'].forEach((k) => { s[k] = []; });
     Object.assign(s, { mods: {} }); s.vida.habits = []; s.diet.meals = [];
   });
-  for (const id of ['habitos', 'tarefas', 'corpo', 'foco', 'casa', 'lazer']) {
-    await pick(id); assert.equal(await area(), id); assert.ok(await fits(), id);
+  for (const id of ['tarefas', 'casa', 'lazer']) {
+    await pick(id); assert.equal(await area(), id); assert.equal(await badge(id).count(), 0, 'sem pendência não mostra marcador'); assert.ok(await fits(), id);
   }
   const sum = await page.evaluate(async () => {
     const items = (await import('./js/services/dayPlan.js')).dayItems();

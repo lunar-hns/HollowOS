@@ -23,7 +23,7 @@ import {
 } from './services/musicPlayer.js';
 import { kitchen, closeKitchenMode, handleKitchenClick, handleKitchenChange } from './services/kitchen.js';
 import { renderTrackerAndRoutines, handleRotinaClick, renderTopGreeting, renderRoutineDock, bindRoutineTouchDrag } from './modules/rotina.js';
-import { renderCorpoGeral, renderCorpoCuidados, handleCorpoGeralClick } from './modules/corpoGeral.js';
+import { renderCorpoGeral, handleCorpoGeralClick } from './modules/corpoGeral.js';
 import { renderNoticiasSection, handleNoticiasClick, startDailyNewsScheduler } from './modules/noticias.js';
 import { handleSaudeClick } from './modules/saude.js';
 import { renderDieta, handleDietaClick, handleDietaChange, handleDietaInput } from './modules/dieta.js';
@@ -38,7 +38,7 @@ import { LIFE_MODULES } from './modules/mod/index.js';
 import { homeQuickActions } from './modules/rotinaModais.js';
 import { awardText, checkAwards } from './modules/mod/conquistas.js';
 import { registerModules } from './services/registry.js';
-import { dayItems, scoreOf } from './services/dayPlan.js';
+import { dayItems, scoreOf, addWaterMl, waterProgress } from './services/dayPlan.js';
 import { bindListEnter } from './modules/vidaGestao.js';
 import { handleContatoClick } from './modules/contato.js';
 import { handleRevisaoClick } from './modules/revisao.js';
@@ -62,7 +62,7 @@ const TAB_RENDERERS = {
   '07': () => renderVida(render),
   '08': renderMente,
   '09': renderCorpoGeral,
-  '10': () => renderCorpoCuidados(render)
+  '10': renderCorpoGeral
 };
 
 registerModules(LIFE_MODULES);
@@ -1400,16 +1400,14 @@ const GLOBAL_CLICK_ACTIONS = {
     render();
   },
   'water-quick-inc': () => {
-    const cur = Number(state.tracker.waterBlocks) || 0;
-    if (cur >= 6) { toast('Água do dia completa: 3 L', 'emerald'); return; }
-    const next = cur + 1;
-    const reachedFull = next >= 6;
-    state.tracker.waterBlocks = next;
-    haptic(reachedFull ? 'success' : 'light');
-    playSfx(reachedFull ? 'task_complete' : 'water_drop');
+    const cur = waterProgress(state.tracker);
+    if (cur.done) { toast(`Água do dia completa: ${(cur.goalMl / 1000).toFixed(1).replace('.', ',')} L`, 'emerald'); return; }
+    const next = addWaterMl(500, state.tracker);
+    haptic(next.done ? 'success' : 'light');
+    playSfx(next.done ? 'task_complete' : 'water_drop');
     saveState();
     render();
-    toast(reachedFull ? 'Água do dia completa: 3 L' : `Água: ${String(next * 0.5).replace('.', ',')} L`, reachedFull ? 'emerald' : '');
+    toast(next.done ? `Água do dia completa: ${(next.goalMl / 1000).toFixed(1).replace('.', ',')} L` : `Água: ${next.label}`, next.done ? 'emerald' : '');
   },
   'open-session-picker': () => openSessionPickerModal(),
   'fab-toggle': () => toggleFabMenu()

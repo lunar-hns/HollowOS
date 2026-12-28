@@ -5,6 +5,7 @@ import { icon } from '../../icons.js';
 import { haptic } from '../../services/permissions.js';
 import { playSfx } from '../../services/sound.js';
 import { addDays, countdownLabel, daysBetween } from '../../services/lifeModel.js';
+import { waterProgress } from '../../services/dayPlan.js';
 import { modData, modView } from '../../services/registry.js';
 import { MEASURES, appointments, average, bmi, buildHealthAgenda, careInfo, cycleStats, dialNumber, lastDays, latest, linePoints, nextVaccines, series, sortMeasures, splitByDate } from '../../services/models/saude.js';
 import { fillChips, moreAdd, renderSaudeSection, renderTrackerSection } from '../saude.js';
@@ -69,7 +70,8 @@ function bars(days, key, unit, label) {
 
 function renderWaterSleep(today) {
   const days = lastDays(state.tracker, today);
-  const { water, sleep } = days.at(-1);
+  const { sleep } = days.at(-1);
+  const wp = waterProgress(state.tracker);
   const charts = bars(days, 'water', 'L', 'Água') + bars(days, 'sleep', 'h', 'Sono');
   const avg = [['water', 'L'], ['sleep', 'h de sono']].map(([key, unit]) => [average(days.map((d) => d[key])), unit]).filter(([n]) => n).map(([n, unit]) => `${dec(n)} ${unit}`);
   return `
@@ -77,10 +79,11 @@ function renderWaterSleep(today) {
       <div class="sec-title mb-3">Água e sono</div>
       <div class="col" style="gap:10px">
           <div class="between">
-            <span class="small"><b class="mono">${dec(water)}</b> de 3 L</span>
+            <span class="small"><b class="mono">${esc(wp.label)}</b></span>
             <span class="row" style="gap:6px">
-              <button type="button" class="btn sd-step" data-action="water-step" data-delta="-1" aria-label="Tirar 500 ml" ${water <= 0 ? 'disabled' : ''}>−</button>
-              <button type="button" class="btn sd-step" data-action="water-step" data-delta="1" aria-label="Somar 500 ml de água" ${water >= 3 ? 'disabled' : ''}>+ 500 ml</button>
+              <button type="button" class="btn sd-step" data-action="corpo-water-add" data-ml="-250" aria-label="Tirar 250 ml" ${wp.ml <= 0 ? 'disabled' : ''}>−</button>
+              <button type="button" class="btn sd-step" data-action="corpo-water-add" data-ml="250" aria-label="Somar 250 ml de água">+250 ml</button>
+              <button type="button" class="btn sd-step" data-action="corpo-water-add" data-ml="500" aria-label="Somar 500 ml de água">+500 ml</button>
             </span>
           </div>
           <div class="between">

@@ -99,18 +99,19 @@
 .now-card { padding: 9px 12px; }
 .now-actions { flex-direction: row-reverse; }
 .day-panel { padding: 8px; }
-.area-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
-.area-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 6px 2px 5px; border-radius: var(--radius-md); border: 1px solid transparent; background: none; color: var(--text); font: inherit; cursor: pointer; transition: background-color 0.16s ease, border-color 0.16s ease; }
+.area-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 5px; }
+.area-tile { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; padding: 7px 2px 6px; border-radius: var(--radius-md); border: 1px solid transparent; background: none; color: var(--text); font: inherit; cursor: pointer; transition: background-color 0.16s ease, border-color 0.16s ease; }
 .area-tile.active { background: color-mix(in srgb, var(--tone) 13%, transparent); border-color: color-mix(in srgb, var(--tone) 45%, transparent); }
 .area-ring { position: relative; width: 42px; height: 42px; display: grid; place-items: center; color: var(--tone-ink, var(--tone)); }
 .area-ring svg:first-child { position: absolute; inset: 0; transform: rotate(-90deg); }
 .area-ring svg:first-child circle { fill: color-mix(in srgb, var(--tone) 12%, transparent); stroke: color-mix(in srgb, var(--tone) 22%, transparent); stroke-width: 3; }
 .area-ring svg:first-child circle.fg { fill: none; stroke: var(--tone); stroke-linecap: round; transition: stroke-dashoffset 0.4s var(--ease-out); }
+.area-badge { position: absolute; top: -3px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--tone, var(--accent)); color: #07110e; font-size: 9.5px; font-weight: 700; line-height: 1; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--surface-1); z-index: 2; }
 .area-tile.is-done .area-ring { color: #07110e; }
 .area-tile.is-done .area-ring svg:first-child circle { fill: var(--tone); }
 .area-tile.is-free .area-ring { filter: saturate(0.35); opacity: 0.75; }
 .area-tile.is-free .area-name { font-weight: 500; color: var(--muted); }
-.area-name { font-size: 11.5px; font-weight: 600; line-height: 1.2; }
+.area-name { font-size: 11.5px; font-weight: 600; line-height: 1.2; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .area-count { font-size: 10px; color: var(--muted); }
 .area-body { margin-top: 6px; padding: 8px 8px 4px; border-radius: var(--radius-md); background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 9%, transparent), transparent 120px); display: flex; flex-direction: column; gap: 8px; }
 .area-title { font-size: 15px; color: var(--tone-ink, var(--tone)); }
@@ -547,16 +548,23 @@ body:has(#music-mini-bar:not(.hidden)) .session-mini-bar {
    (Preserva a assinatura visual neon .panel-hero::before, avatar e saudação)
    ============================================================================ */
 
-/* 1. Topo discreto da Home (sem barra pesada competindo com o conteúdo) */
+/* 1. Topo discreto da Home (opaco seguro para evitar texto de cards/alertas vazando atrás da saudação) */
 .topbar.is-home {
-  background: color-mix(in srgb, var(--surface-0) 94%, transparent);
+  background: var(--surface-0);
   border-bottom-color: transparent;
+}
+:root[data-surface="glass"] .topbar.is-home {
+  background: rgba(var(--surface-0-rgb), 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 .home-greet-wrap {
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
 }
 .home-greet-txt {
   display: flex;
@@ -876,41 +884,51 @@ body:has(#music-mini-bar:not(.hidden)) .session-mini-bar {
 .corpo-tracker-card.is-done {
   border-color: var(--tone-line, var(--accent-line));
 }
-.water-drops-row {
+.water-prog-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.water-prog-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: #38bdf8;
+  transition: width 0.25s var(--ease-out);
+}
+.water-quick-row {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
-.water-drop-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  min-height: 52px;
-  padding: 6px 2px;
+.water-inc-btn {
+  min-height: 40px;
+  padding: 6px 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-default);
   background: var(--surface-1);
-  color: var(--muted);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
   transition: transform 0.14s var(--ease-out), border-color 0.14s, background 0.14s;
 }
-.water-drop-btn:active {
-  transform: scale(0.94);
+.water-inc-btn:active {
+  transform: scale(0.96);
 }
-.water-drop-btn.is-filled {
+.water-inc-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.water-inc-btn.is-primary {
   border-color: color-mix(in srgb, #38bdf8 55%, var(--border-default));
   background: color-mix(in srgb, #38bdf8 18%, var(--surface-1));
-  color: var(--text);
 }
-.water-drop-ico {
-  display: grid;
-  place-items: center;
-}
-.water-drop-lbl {
-  font-size: 9.5px;
-  line-height: 1;
+.water-inc-btn.is-minus {
+  color: var(--muted);
 }
 .sleep-presets-row {
   display: grid;
@@ -995,7 +1013,7 @@ body:has(#music-mini-bar:not(.hidden)) .session-mini-bar {
   color: var(--text);
 }
 
-/* Submenus superiores sempre simétricos sem cortes (4 abas em Corpo) */
+/* Submenus superiores sempre simétricos sem cortes (ex.: 3 abas em Foco: Estudos · Projetos · Cadernos) */
 .hub-nav-bar:has(.hub-nav-pills > :nth-child(3)) {
   flex-wrap: wrap;
   gap: 6px;
@@ -1003,7 +1021,7 @@ body:has(#music-mini-bar:not(.hidden)) .session-mini-bar {
 }
 .hub-nav-bar:has(.hub-nav-pills > :nth-child(3)) .hub-nav-pills {
   flex: 1 0 100%;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
 }
 .hub-nav-pills .group-pill {
   padding: 7px 6px;

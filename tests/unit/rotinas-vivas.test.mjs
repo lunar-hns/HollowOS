@@ -100,3 +100,67 @@ test('LIVE_ROUTINE_MODEL gera rotina pronta com blocos auto_slot e conectores', 
   assert.ok(rt.tasks.some((t) => t.syncType === 'sleep'));
   assert.ok(rt.tasks.some((t) => t.syncType === 'session_journal'));
 });
+
+test('modo Pendências não vaza autocuidado da noite para a manhã e nem da manhã para a noite', async () => {
+  const { autocuidadoModule } = await import(appModule('js/modules/mod/autocuidado.js'));
+  registerModules([autocuidadoModule]);
+  state.mods.autocuidado = {
+    steps: [
+      { id: 'ac_m1', name: 'Protetor solar', turn: 'manha', days: [] },
+      { id: 'ac_n1', name: 'Skincare noturno', turn: 'noite', days: [] }
+    ],
+    log: {},
+    skin: {},
+    cares: [
+      { id: 'ac_c_n', name: 'Creme noturno', turn: 'noite', every: 1, days: [], history: [] }
+    ],
+    products: []
+  };
+  const morningNow = new Date(`${today}T08:00:00`);
+  const nightNow = new Date(`${today}T21:00:00`);
+
+  const morning = L.collectSlotPendingItems({ areas: ['corpo'], shift: 'manha', maxItems: 10, includeUndated: true, includeExtras: false }, today, dayKey, morningNow);
+  assert.ok(morning.some((i) => i.mod === 'autocuidado' && i.modId === 'manha'), 'inclui autocuidado da manhã na manhã');
+  assert.ok(!morning.some((i) => i.mod === 'autocuidado' && (i.modId === 'noite' || i.shift === 'noite')), 'nunca vaza autocuidado da noite para a manhã');
+
+  const night = L.collectSlotPendingItems({ areas: ['corpo'], shift: 'noite', maxItems: 10, includeUndated: true, includeExtras: false }, today, dayKey, nightNow);
+  assert.ok(night.some((i) => i.mod === 'autocuidado' && i.modId === 'noite'), 'inclui autocuidado da noite à noite');
+  assert.ok(!night.some((i) => i.mod === 'autocuidado' && (i.modId === 'manha' || i.shift === 'manha')), 'nunca vaza autocuidado da manhã para a noite');
+  registerModules([]);
+});
+
+test('vínculo por ID entre Autocuidado e Rotina sincroniza nos dois sentidos e água aceita 250ml/meta', async () => {
+  const S = await import(appModule('js/services/sync.js'));
+  state.mods.autocuidado = {
+    steps: [{ id: 'st_spf', name: 'Protetor solar', turn: 'manha', days: [] }],
+    log: {},
+    skin: {},
+    cares: [],
+    products: []
+  };
+  state.routines = [{
+    id: 'rt_m',
+    name: 'Manhã',
+    completedDate: null,
+    tasks: [{ id: 't_spf', title: 'Protetor solar', done: false, syncType: 'autocuidado_step', syncTargetId: 'st_spf', syncTurn: '' }]
+  }];
+
+  // Rotina -> Autocuidado
+  state.routines[0].tasks[0].done = true;
+  S.applyTaskSync(state.routines[0].tasks[0], true);
+  assert.equal(S.isAutocuidadoTargetDone('autocuidado_step', 'st_spf', '', today), true);
+
+  // Autocuidado -> Rotina (desmarcar)
+  state.mods.autocuidado.log[today] = [];
+  S.reflectAutocuidadoToRoutines(today);
+  assert.equal(state.routines[0].tasks[0].done, false);
+
+  // Água com meta configurável e incrementos de 250ml/500ml
+  state.tracker.waterGoalMl = 2500;
+  state.tracker.waterMl = 0;
+  state.tracker.waterBlocks = 0;
+  D.addWaterMl(250, state.tracker);
+  D.addWaterMl(500, state.tracker);
+  assert.equal(state.tracker.waterMl, 750);
+  assert.equal(D.waterProgress(state.tracker).pct, 30);
+});

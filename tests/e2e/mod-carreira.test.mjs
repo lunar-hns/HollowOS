@@ -25,8 +25,9 @@ test('carreira: focos e entrevista na tela inicial, entrega, conquista e fechame
   await go(page, '07', 'carreira');
   await page.fill('#car-f', 'Terminar apresentação'); await page.press('#car-f', 'Enter');
   await go(page, '01', 'hoje');
-  await page.click('[data-action="home-area"][data-id="foco"]');
-  await page.locator('[data-action="day-toggle"]', { hasText: 'Terminar apresentação' }).first().click();
+  await page.click('[data-action="day-left-open"]');
+  await page.locator('.day-left-row[data-action="day-toggle"]', { hasText: 'Terminar apresentação' }).first().click();
+  await page.click('.modal-head [data-action="close-modal"]');
   assert.equal((await dayItem(page, 'Terminar apresentação')).done, true);
 
   await go(page, '07', 'carreira');

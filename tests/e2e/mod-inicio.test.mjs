@@ -77,11 +77,11 @@ test('A Bola reflete o dia inteiro; barras abrem no toque; água em Corpo fecha 
   await page.click('.orb-btn');
   assert.equal(await page.locator('.orb-bars').count(), 0);
 
-  // Água e trackers físicos vivem dentro de Corpo › Geral (zero duplicação na Home)
+  // Água e trackers físicos vivem dentro da página dedicada Corpo (acesso em 1 toque da Home)
   assert.equal(await page.locator('.gh-metrics').count(), 0);
-  await page.click('[data-action="home-area"][data-id="corpo"]');
-  await page.click('.area-link[data-tab="09"]');
-  await page.click('[data-action="corpo-water-set"][data-blocks="2"]');
+  await page.click('[data-action="switch-tab"][data-tab="09"]');
+  await page.click('[data-action="corpo-water-add"][data-ml="500"]');
+  await page.click('[data-action="corpo-water-add"][data-ml="250"]');
   await page.click('.hub-back-btn');
   assert.equal(await ring(), await score());
   assert.equal(await page.locator('.gh-widget.is-full').count(), 0);
@@ -90,14 +90,13 @@ test('A Bola reflete o dia inteiro; barras abrem no toque; água em Corpo fecha 
     const d = new Date(); const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     R.registerModules([]);
     state.routines = []; state.healthGroups = []; state.radar = []; state.hobbies = []; state.standaloneTasks = []; state.vida.habits = []; state.diet.meals = [];
-    Object.assign(state.tracker, { waterBlocks: 5, sleepHours: 7, workoutDoneDate: today });
+    Object.assign(state.tracker, { waterMl: 2500, waterGoalMl: 3000, waterBlocks: 5, sleepHours: 7, workoutDoneDate: today });
     state.tracker.history[today] = { ...state.tracker.history[today], study: true };
     state.news = { ...state.news, lastReadDate: today };
   });
   assert.ok(await score() < 100);
-  await page.click('[data-action="home-area"][data-id="corpo"]');
-  await page.click('.area-link[data-tab="09"]');
-  await page.click('[data-action="corpo-water-set"][data-blocks="6"]');
+  await page.click('[data-action="switch-tab"][data-tab="09"]');
+  await page.click('[data-action="corpo-water-add"][data-ml="500"]');
   await page.click('.hub-back-btn');
   await page.waitForSelector('.gh-widget.is-full');
   assert.equal(await score(), 100);

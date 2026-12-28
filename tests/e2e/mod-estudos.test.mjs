@@ -53,9 +53,9 @@ test('prova: criar, dividir revisão, marcar na tela inicial, apagar e desfazer'
 
   await go('01');
   assert.equal((await item('estudos_rev')).done, false);
-  await page.click('[data-action="home-area"][data-id="foco"]');
-  const row = page.locator('.swipe-surface[data-action="day-toggle"][data-mod="estudos"]').first();
-  await row.click();
+  await page.click('[data-action="day-left-open"]');
+  await page.locator('.day-left-row[data-action="day-toggle"][data-mod="estudos"]').first().click();
+  await page.click('.modal-head [data-action="close-modal"]');
   assert.equal((await item('estudos_rev')).done, true);
   assert.equal(await page.evaluate(async () => (await import('./js/services/registry.js')).modulesAgenda((await import('./js/utils.js')).todayISO(), 30).filter((i) => i.kind === 'estudos' && i.remind).length), 1);
 

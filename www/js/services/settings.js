@@ -932,9 +932,11 @@ export function buildMarkdownSummary() {
     .map(routine => routine.name)
     .join(', ');
 
+  const waterMl = state.tracker.waterMl != null ? Number(state.tracker.waterMl) || 0 : (Number(state.tracker.waterBlocks) || 0) * 500;
+  const waterGoalMl = Math.max(500, Number(state.tracker.waterGoalMl) || 3000);
   return [
     `# HollowOS — Resumo (${fmtShortDate(today)})`,
-    `- **Água:** ${(state.tracker.waterBlocks * 0.5).toFixed(1)}L`,
+    `- **Água:** ${(waterMl / 1000).toFixed(2).replace(/0$/, '')}L / ${(waterGoalMl / 1000).toFixed(1)}L`,
     `- **Rotinas:** ${completedRoutines || 'Nenhuma ainda'}`,
     `- **Treino:** ${state.tracker.workoutDoneDate === today ? 'Concluído' : 'Pendente'}`,
     '',

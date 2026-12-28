@@ -6,11 +6,12 @@
 import { state } from '../state.js';
 import { nowHHMM, todayDayPT, todayISO } from '../utils.js';
 import { areaById, areaOf } from './areas.js';
-import { byUrgency, collectNonRoutineDayItems, minutesOf, urgency, WATER_GOAL } from './dayPlan.js';
+import { byUrgency, collectNonRoutineDayItems, minutesOf, urgency, waterProgress, addWaterMl } from './dayPlan.js';
 import { habitsOn, toggleHabit } from './habits.js';
 import { getModule, isHidden } from './registry.js';
 import { logDose } from './models/saude.js';
-import { findHealthItem, reflectSyncToTasks } from './sync.js';
+import { currentTurn, shiftMatches } from './models/autocuidado.js';
+import { findHealthItem, reflectAutocuidadoToRoutines, reflectSyncToTasks } from './sync.js';
 
 export const AUTO_SLOT_PRESETS = [
   { id: 'all', label: 'Tudo pendente hoje', sub: 'Remédios, contas, casa, tarefas, hábitos e mais', config: { areas: [], shift: 'any', maxItems: 15, includeUndated: true, includeExtras: true } },
@@ -29,13 +30,17 @@ const SHIFT_RANGES = {
   noite: [18 * 60, 29 * 60]
 };
 
-function matchesShift(item, shift, includeUndated, now) {
-  if (!shift || shift === 'any') return true;
+export function matchesShift(item, shift, includeUndated = true, now = new Date()) {
+  const effectiveShift = shift === 'now' ? currentTurn(now.getHours()) : shift;
+  if (!effectiveShift || effectiveShift === 'any' || effectiveShift === 'all') return true;
+  // Turno explícito (ex.: Autocuidado Manhã/Dia vs. Noite) prevalece sempre e nunca vaza para outro turno.
+  const explicit = shiftMatches(item?.shift, effectiveShift);
+  if (explicit !== null) return explicit;
   if (urgency(item, now).late) return true;
   const at = minutesOf(item.time || item.sub);
   if (at === null) return includeUndated !== false;
   const norm = at < 5 * 60 ? at + 24 * 60 : at;
-  const [start, end] = SHIFT_RANGES[shift] || [0, 29 * 60];
+  const [start, end] = SHIFT_RANGES[effectiveShift] || [0, 29 * 60];
   return norm >= start && norm < end;
 }
 
@@ -176,7 +181,7 @@ export function isLifeRefDone(ref, today = todayISO()) {
       return Array.isArray(hb?.practiceDates) && hb.practiceDates.includes(today);
     }
     case 'water':
-      return (Number(state.tracker.waterBlocks) || 0) >= WATER_GOAL;
+      return waterProgress(state.tracker).done;
     case 'sleep':
       return (Number(state.tracker.sleepHours) || 0) > 0;
     case 'workout':
@@ -215,13 +220,13 @@ export function setLifeRefDone(ref, targetDone = true, today = todayISO()) {
   if (!ref) return false;
   // Água é incremental (+500ml por conclusão na rotina, sem estourar meta)
   if (ref.sourceKind === 'water') {
-    const cur = Number(state.tracker.waterBlocks) || 0;
-    if (targetDone && cur < WATER_GOAL) {
-      state.tracker.waterBlocks = cur + 1;
+    const cur = waterProgress(state.tracker);
+    if (targetDone && !cur.done) {
+      addWaterMl(500, state.tracker);
       return true;
     }
-    if (!targetDone && cur > 0) {
-      state.tracker.waterBlocks = cur - 1;
+    if (!targetDone && cur.ml > 0) {
+      addWaterMl(-500, state.tracker);
       return true;
     }
     return false;
@@ -318,6 +323,7 @@ export function setLifeRefDone(ref, targetDone = true, today = todayISO()) {
       const mod = getModule(ref.mod);
       if (!mod?.toggle || ref.open) return false;
       mod.toggle(ref.modId, today);
+      if (ref.mod === 'autocuidado') reflectAutocuidadoToRoutines(today);
       return true;
     }
     default:

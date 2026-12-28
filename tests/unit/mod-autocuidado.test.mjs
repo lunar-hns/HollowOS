@@ -51,3 +51,27 @@ test('produto: vale a validade que vier antes; meses curtos', () => {
 test('pele: conta os últimos 30 dias', () => {
   assert.deepEqual(A.skinSummary({ [TODAY]: 'Bem', '2026-12-20': 'Bem', '2026-12-21': 'Seca', '2026-10-01': 'Seca' }, TODAY), [['Bem', 2], ['Seca', 1]]);
 });
+
+test('turnos: manhã, dia, noite e ambos ficam estritamente isolados', () => {
+  const steps = [
+    { id: 's_m', turn: 'manha' },
+    { id: 's_d', turn: 'dia' },
+    { id: 's_n', turn: 'noite' },
+    { id: 's_a', turn: 'ambos' }
+  ];
+  const log = { [TODAY]: ['s_m', 's_a@manha'] };
+  const manha = A.turnProgress(steps, log, 'manha', TODAY);
+  const noite = A.turnProgress(steps, log, 'noite', TODAY);
+  assert.deepEqual(manha.list.map((s) => s.id), ['s_m', 's_d', 's_a']);
+  assert.equal(manha.done, 2);
+  assert.deepEqual(noite.list.map((s) => s.id), ['s_n', 's_a']);
+  assert.equal(noite.done, 0, 'marcar passo "ambos" na manhã não marca na noite');
+
+  assert.equal(A.shiftMatches('noite', 'manha'), false);
+  assert.equal(A.shiftMatches('manha', 'noite'), false);
+  assert.equal(A.shiftMatches('dia', 'manha'), true);
+  assert.equal(A.shiftMatches('dia', 'noite'), false);
+  assert.equal(A.shiftMatches('ambos', 'manha'), true);
+  assert.equal(A.shiftMatches('ambos', 'noite'), true);
+  assert.equal(A.shiftMatches('qualquer', 'manha'), null);
+});

@@ -56,9 +56,17 @@ export function suggestNow(src, nowMin, { routine = null, tasks = [] } = {}) {
     if (!m.done && at != null && nowMin >= at - 20 && nowMin <= at + 120) out.push({ kind: 'meal', key: `meal_${m.id}`, title: m.name, sub: 'Está na hora de comer', id: m.id });
   });
   out.push(...tasks.filter((t) => !t.time).map(task));
-  // Água no ritmo do dia: 6 copos de 500 ml entre 8h e 22h.
-  const water = Number(src.tracker?.waterBlocks) || 0;
-  if (water < 6 && nowMin >= 480 && water < Math.floor(((Math.min(nowMin, 1320) - 480) / 840) * 6)) out.push({ kind: 'water', key: 'water', title: 'Beber água', sub: `${(water * 0.5).toFixed(1).replace('.', ',')} de 3 L hoje` });
+  // Água no ritmo do dia: acompanha meta configurável (padrão 3 L) entre 8h e 22h.
+  const goalMl = Math.max(500, Number(src.tracker?.waterGoalMl) || 3000);
+  const blocks = Math.max(0, Number(src.tracker?.waterBlocks) || 0);
+  const hasMl = src.tracker && src.tracker.waterMl !== undefined && src.tracker.waterMl !== null && src.tracker.waterMl !== '';
+  let ml = hasMl ? Math.max(0, Number(src.tracker.waterMl) || 0) : blocks * 500;
+  if (hasMl && blocks !== Math.floor(ml / 500)) ml = blocks * 500;
+  const expectedMl = nowMin >= 480 ? Math.floor(((Math.min(nowMin, 1320) - 480) / 840) * goalMl) : 0;
+  if (ml < goalMl && nowMin >= 480 && ml + 250 <= expectedMl) {
+    const fmt = (v) => (v / 1000).toFixed(v % 500 === 0 ? 1 : 2).replace('.', ',');
+    out.push({ kind: 'water', key: 'water', title: 'Beber água', sub: `${fmt(ml)} de ${fmt(goalMl)} L hoje` });
+  }
   return out;
 }
 

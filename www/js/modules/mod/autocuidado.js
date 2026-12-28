@@ -9,11 +9,12 @@ import { icon } from '../../icons.js';
 import { haptic } from '../../services/permissions.js';
 import { playSfx } from '../../services/sound.js';
 import { modData, modView } from '../../services/registry.js';
-import { reflectSyncToTasks } from '../../services/sync.js';
+import { isAutocuidadoTargetDone, reflectAutocuidadoToRoutines, reflectSyncToTasks } from '../../services/sync.js';
+import { settleRoutine } from '../../services/sessionBuilders.js';
 import { addDays, countdownLabel, daysBetween } from '../../services/lifeModel.js';
 import {
-  HAIR, TURN_MODELS, activeOn, careGap, careState, caresToday, currentTurn, lastDone, moveStep, nextCare,
-  productExpires, skinSummary, sortCares, toggleCare, turnProgress, withLast
+  HAIR, TURN_LABELS, TURN_MODELS, activeOn, careGap, careState, caresToday, currentTurn, isStepDone, lastDone, moveStep, nextCare,
+  normalizeCareTurn, normalizeStepTurn, productExpires, skinSummary, sortCares, stepAppliesToTurn, stepLogKey, toggleCare, turnProgress, withLast
 } from '../../services/models/autocuidado.js';
 import { field, input, num, openForm, select, val } from '../formKit.js';
 import { fillChips, moreAdd, openRadarForm } from '../saude.js';
@@ -24,7 +25,20 @@ const DEFAULTS = { steps: [], log: {}, skin: {}, cares: [], products: [] };
 const view = () => modView(ID, DEFAULTS);
 const data = () => modData(ID, DEFAULTS);
 
-const TURNS = { manha: { label: 'Manhã', of: 'da manhã', ico: 'sun' }, noite: { label: 'Noite', of: 'da noite', ico: 'moon' } };
+const TURNS = { manha: { label: 'Manhã / Dia', of: 'da manhã', ico: 'sun' }, noite: { label: 'Noite', of: 'da noite', ico: 'moon' } };
+const STEP_TURN_OPTS = [
+  ['manha', 'Manhã'],
+  ['dia', 'Dia'],
+  ['noite', 'Noite'],
+  ['ambos', 'Manhã e Noite']
+];
+const CARE_TURN_OPTS = [
+  ['qualquer', 'Qualquer hora'],
+  ['manha', 'Manhã'],
+  ['dia', 'Dia'],
+  ['noite', 'Noite'],
+  ['ambos', 'Manhã e Noite']
+];
 const SKIN = ['Bem', 'Seca', 'Oleosa', 'Irritada'];
 const STEP_IDEAS = ['Escovar os dentes', 'Lavar o rosto', 'Hidratante', 'Protetor solar', 'Fio dental', 'Creme nas mãos', 'Protetor labial', 'Banho'];
 const HAIR_EVERY = [2, 7, 14, 30];
@@ -50,15 +64,90 @@ export const readDays = () => {
 /** Itens novos entram no fim da lista (o openForm insere no começo). */
 export const appendTo = (list, after) => ({ unshift: (x) => { list.push(x); after?.(x); } });
 
+/** Encontra qual rotina já está vinculada a um passo/cuidado por ID. */
+function linkedRoutineFor(syncType, targetId) {
+  for (const rt of (state.routines || [])) {
+    const task = (rt.tasks || []).find((t) => t.syncType === syncType && (
+      t.syncTargetId === targetId
+      || (syncType === 'autocuidado_step' && String(t.syncTargetId || '').split('@')[0] === targetId)
+    ));
+    if (task) return { routine: rt, task };
+  }
+  return null;
+}
+
+/** Cria, move ou remove o vínculo por ID de um passo/cuidado de Autocuidado em uma Rotina. */
+function setRoutineLink({ syncType, targetId, syncTurn = '', title, routineId }) {
+  const today = todayISO();
+  const baseId = String(targetId || '').split('@')[0];
+  (state.routines || []).forEach((rt) => {
+    const before = rt.tasks.length;
+    rt.tasks = rt.tasks.filter((t) => {
+      if (t.syncType !== syncType) return true;
+      const matches = t.syncTargetId === targetId
+        || (syncType === 'autocuidado_step' && !syncTurn && String(t.syncTargetId || '').split('@')[0] === baseId);
+      if (!matches) return true;
+      if (rt.id === routineId) {
+        t.title = title;
+        t.syncTargetId = targetId;
+        t.syncTurn = syncTurn;
+        t.done = isAutocuidadoTargetDone(syncType, targetId, syncTurn, today);
+        return true;
+      }
+      return false;
+    });
+    if (rt.tasks.length !== before) settleRoutine(rt, today);
+  });
+
+  if (!routineId) return;
+  const targetRt = (state.routines || []).find((r) => r.id === routineId);
+  if (!targetRt) return;
+  const already = targetRt.tasks.some((t) => t.syncType === syncType && t.syncTargetId === targetId);
+  if (!already) {
+    targetRt.tasks.push({
+      id: uid('t'),
+      title,
+      durationSec: 120,
+      essential: false,
+      done: isAutocuidadoTargetDone(syncType, targetId, syncTurn, today),
+      days: [],
+      onlyDate: '',
+      syncType,
+      syncTargetId: targetId,
+      syncTurn,
+      preTasks: [],
+      subTasks: []
+    });
+  }
+  settleRoutine(targetRt, today);
+}
+
+function routineSelectField(currentRoutineId = '') {
+  const routines = state.routines || [];
+  if (!routines.length) return '';
+  return `
+    <div class="field">
+      <label class="label" for="ac-rt">Vincular à rotina (opcional)</label>
+      <select class="select" id="ac-rt">
+        <option value="" ${!currentRoutineId ? 'selected' : ''}>Sem vínculo com rotina</option>
+        ${routines.map((r) => `<option value="${esc(r.id)}" ${currentRoutineId === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
+      </select>
+    </div>`;
+}
+
 export function renderCareRow(c, today, prefix) {
   const s = careState(c, today);
   const last = lastDone(c);
   const every = Number(c.every ?? c.intervalDays) || 1;
   const how = c.days?.length ? c.days.join(', ') : every === 1 ? 'todo dia' : `a cada ${every} dias`;
+  const turn = prefix === ID ? normalizeCareTurn(c.turn) : 'qualquer';
+  const turnTag = turn !== 'qualquer' ? ` · ${TURN_LABELS[turn]}` : '';
+  const linked = prefix === ID ? linkedRoutineFor('autocuidado_care', c.id) : null;
+  const linkTag = linked ? ` · rotina ${linked.routine.name}` : '';
   return `
     <div class="card ac-row">
       <button type="button" class="habit-row-main" data-action="${prefix}-care-edit" data-id="${esc(c.id)}" aria-label="Editar ${esc(c.name)}">
-        <span style="min-width:0"><span class="small bold ac-name">${esc(c.name)}</span><span class="tiny muted">${esc(how)}${last ? ` · última ${fmtShortDate(last)}` : ''}</span></span>
+        <span style="min-width:0"><span class="small bold ac-name">${esc(c.name)}</span><span class="tiny muted">${esc(how)}${esc(turnTag)}${esc(linkTag)}${last ? ` · última ${fmtShortDate(last)}` : ''}</span></span>
       </button>
       <span class="tiny mono ac-when ${s.due ? 'primary' : 'muted'}">${s.done ? 'feito' : s.due ? 'hoje' : countdownLabel(s.left)}</span>
       ${checkBtn(`data-action="${prefix}-care" data-id="${esc(c.id)}"`, s.done, `${c.name} feito hoje`)}
@@ -69,6 +158,7 @@ export function renderCareRow(c, today, prefix) {
 function markCare(care, today) {
   const on = toggleCare(care, today);
   if ((state.radar || []).includes(care)) reflectSyncToTasks('radar', care.id, on);
+  reflectAutocuidadoToRoutines(today);
   return on;
 }
 
@@ -87,21 +177,28 @@ export function feedback(on, render) {
 /* ---------- página ---------- */
 function renderTurn(d, turn, today, open) {
   const t = TURNS[turn];
-  const steps = d.steps.filter((s) => s.turn === turn);
+  const steps = d.steps.filter((s) => stepAppliesToTurn(s, turn));
   const p = turnProgress(d.steps, d.log, turn, today);
-  const marked = d.log[today] || [];
+  const marked = new Set(d.log[today] || []);
   const sum = !steps.length ? '' : p.total ? `${p.done}/${p.total}` : 'folga hoje';
   return `
     <details class="vida-details card ac-turn" id="ac-turn-${turn}" ${open ? 'open' : ''}>
       <summary><span class="row small bold"><span class="hub-tile-ico">${icon(t.ico, 15)}</span>${t.label}</span><span class="tiny mono muted ac-sum">${sum}</span></summary>
       ${steps.map((s) => {
-        const on = marked.includes(s.id);
+        const on = isStepDone(s, marked, turn);
+        const key = stepLogKey(s, turn);
+        const linked = linkedRoutineFor('autocuidado_step', key) || linkedRoutineFor('autocuidado_step', s.id);
+        const meta = [
+          s.turn === 'ambos' ? 'Manhã e Noite' : (s.turn === 'dia' ? 'Dia' : ''),
+          s.days?.length ? s.days.join(', ') : '',
+          linked ? `rotina ${linked.routine.name}` : ''
+        ].filter(Boolean).join(' · ');
         return `
           <div class="ac-step">
             <button type="button" class="habit-row-main" data-action="autocuidado-step-edit" data-id="${esc(s.id)}" aria-label="Editar ${esc(s.name)}">
-              <span style="min-width:0"><span class="small ac-name ${on ? 'muted' : ''}">${esc(s.name)}</span>${s.days?.length ? `<span class="tiny muted">${esc(s.days.join(', '))}</span>` : ''}</span>
+              <span style="min-width:0"><span class="small ac-name ${on ? 'muted' : ''}">${esc(s.name)}</span>${meta ? `<span class="tiny muted">${esc(meta)}</span>` : ''}</span>
             </button>
-            ${activeOn(s, today) ? checkBtn(`data-action="autocuidado-step" data-id="${esc(s.id)}"`, on, `${s.name} feito`) : '<span class="tiny dim">folga</span>'}
+            ${activeOn(s, today) ? checkBtn(`data-action="autocuidado-step" data-id="${esc(s.id)}" data-turn="${turn}"`, on, `${s.name} feito`) : '<span class="tiny dim">folga</span>'}
           </div>`;
       }).join('')}
       <div class="row-wrap mt-2">
@@ -185,26 +282,59 @@ function render() {
 /* ---------- formulários ---------- */
 function openStepForm(item, turn, render) {
   const d = data();
+  const curTurn = normalizeStepTurn(item ? item.turn : turn);
   const count = item ? d.steps.filter((s) => s.turn === item.turn).length : 0;
   const pos = item ? d.steps.filter((s) => s.turn === item.turn).indexOf(item) + 1 : 0;
+  const linked = item ? linkedRoutineFor('autocuidado_step', item.id) : null;
+  let pendingRoutineId = '';
+  const listTarget = item
+    ? d.steps
+    : appendTo(d.steps, (created) => {
+      if (pendingRoutineId) {
+        const stTurn = created.turn === 'ambos' ? 'manha' : '';
+        setRoutineLink({
+          syncType: 'autocuidado_step',
+          targetId: stTurn ? `${created.id}@${stTurn}` : created.id,
+          syncTurn: stTurn,
+          title: created.name,
+          routineId: pendingRoutineId
+        });
+      }
+    });
   openForm({
-    title: item ? 'Editar passo' : `Passo ${TURNS[turn].of}`,
+    title: item ? 'Editar passo' : `Passo ${TURNS[turn]?.of || 'do dia'}`,
     body: `
       ${field('Passo', input('ac-n', item?.name, 'maxlength="60" placeholder="Ex: Protetor solar"'))}
-      ${item ? field('Quando', select('ac-t', ['Manhã', 'Noite'], TURNS[item.turn].label)) : ''}
+      <div class="field">
+        <label class="label" for="ac-t">Período / Turno</label>
+        <select class="select" id="ac-t">
+          ${STEP_TURN_OPTS.map(([v, lbl]) => `<option value="${v}" ${curTurn === v ? 'selected' : ''}>${lbl}</option>`).join('')}
+        </select>
+      </div>
       ${count > 1 ? field('Ordem', select('ac-p', Array.from({ length: count }, (_, i) => `${i + 1}º`), `${pos}º`)) : ''}
-      ${item ? '' : fillChips(STEP_IDEAS.filter((n) => !d.steps.some((s) => s.turn === turn && s.name === n)).map((n) => [n, { 'ac-n': n }]))}
-      ${daysField(item?.days)}`,
-    list: item ? d.steps : appendTo(d.steps), item, make: { turn }, render,
+      ${item ? '' : fillChips(STEP_IDEAS.filter((n) => !d.steps.some((s) => stepAppliesToTurn(s, turn) && s.name === n)).map((n) => [n, { 'ac-n': n }]))}
+      ${daysField(item?.days)}
+      ${routineSelectField(linked?.routine?.id || '')}`,
+    list: listTarget, item, make: { turn: curTurn }, render,
     read: () => {
       if (!val('ac-n')) return 'Escreva o passo.';
+      const to = normalizeStepTurn(val('ac-t'));
+      const rtId = val('ac-rt');
+      pendingRoutineId = rtId;
       if (item) {
-        const to = val('ac-t') === 'Noite' ? 'noite' : 'manha';
         const changed = to !== item.turn;
         item.turn = to;
         if (changed || count > 1) moveStep(d.steps, item, changed ? 99 : parseInt(val('ac-p'), 10) || pos);
+        const stTurn = to === 'ambos' ? (turn === 'noite' ? 'noite' : 'manha') : '';
+        setRoutineLink({
+          syncType: 'autocuidado_step',
+          targetId: stTurn ? `${item.id}@${stTurn}` : item.id,
+          syncTurn: stTurn,
+          title: val('ac-n'),
+          routineId: rtId
+        });
       }
-      return { name: val('ac-n'), days: readDays() };
+      return { name: val('ac-n'), turn: to, days: readDays() };
     }
   });
 }
@@ -212,22 +342,54 @@ function openStepForm(item, turn, render) {
 function openCareForm(item, kind, render) {
   const d = data();
   const hair = kind === 'cabelo';
+  const curTurn = normalizeCareTurn(item?.turn);
+  const linked = item ? linkedRoutineFor('autocuidado_care', item.id) : null;
+  let pendingRoutineId = '';
+  const listTarget = item
+    ? d.cares
+    : appendTo(d.cares, (created) => {
+      if (pendingRoutineId) {
+        setRoutineLink({
+          syncType: 'autocuidado_care',
+          targetId: created.id,
+          title: created.name,
+          routineId: pendingRoutineId
+        });
+      }
+    });
   openForm({
     title: item ? 'Editar cuidado' : hair ? 'Cuidado do cabelo' : 'Novo cuidado',
     body: `
       ${hair ? field('Cuidado', select('ac-n', HAIR, item?.name)) : field('Cuidado', input('ac-n', item?.name, 'maxlength="60" placeholder="Ex: Cortar as unhas"'))}
       ${item || hair ? '' : fillChips([...IDEAS, ...HAIR.map((n, i) => [n, HAIR_EVERY[i]])].filter(([n]) => !allCares().some((c) => norm(c.name) === norm(n) || (n === WASH && isWash(c)))).map(([n, every]) => [n, { 'ac-n': n, 'ac-e': every }]))}
       ${field('A cada quantos dias', input('ac-e', item?.every || 7, 'type="number" min="1" inputmode="numeric"'))}
+      <div class="field">
+        <label class="label" for="ac-ct">Turno (opcional)</label>
+        <select class="select" id="ac-ct">
+          ${CARE_TURN_OPTS.map(([v, lbl]) => `<option value="${v}" ${curTurn === v ? 'selected' : ''}>${lbl}</option>`).join('')}
+        </select>
+      </div>
       ${daysField(item?.days, 'Ou em dias da semana (opcional)')}
+      ${routineSelectField(linked?.routine?.id || '')}
       ${field('Última vez (opcional)', input('ac-l', item ? lastDone(item) : '', `type="date" max="${todayISO()}"`), true)}`,
-    list: item ? d.cares : appendTo(d.cares), item, render,
+    list: listTarget, item, render,
     make: {},
     read: () => {
       const name = val('ac-n');
       if (!name) return 'Dê um nome para o cuidado.';
       const twin = allCares().some((c) => c.id !== item?.id && (norm(c.name) === norm(name) || (name === WASH && isWash(c))));
       if (twin) return 'Esse cuidado já está na lista.';
-      return { name, kind: hair || HAIR.includes(name) ? 'cabelo' : kind, every: Math.max(1, Math.round(num('ac-e'))), days: [...document.querySelectorAll('#modal-body .habit-days input:checked')].map((x) => x.value), history: withLast(item?.history, val('ac-l')) };
+      const rtId = val('ac-rt');
+      pendingRoutineId = rtId;
+      if (item) {
+        setRoutineLink({
+          syncType: 'autocuidado_care',
+          targetId: item.id,
+          title: name,
+          routineId: rtId
+        });
+      }
+      return { name, kind: hair || HAIR.includes(name) ? 'cabelo' : kind, turn: normalizeCareTurn(val('ac-ct')), every: Math.max(1, Math.round(num('ac-e'))), days: [...document.querySelectorAll('#modal-body .habit-days input:checked')].map((x) => x.value), history: withLast(item?.history, val('ac-l')) };
     }
   });
 }
@@ -254,9 +416,20 @@ function setMarks(iso, change) {
   d.log[iso] = [...set];
 }
 
-function toggleStep(id, iso) {
+function toggleStep(id, iso, turn = '') {
   let on = false;
-  setMarks(iso, (set) => { on = !set.has(id); if (on) set.add(id); else set.delete(id); });
+  setMarks(iso, (set, d) => {
+    const step = d.steps.find((s) => s.id === id);
+    const key = step ? stepLogKey(step, turn) : id;
+    const wasOn = step ? isStepDone(step, set, turn) : set.has(key);
+    on = !wasOn;
+    if (on) set.add(key);
+    else {
+      set.delete(key);
+      if (key !== id) set.delete(id);
+    }
+  });
+  reflectAutocuidadoToRoutines(iso);
   return on;
 }
 
@@ -302,20 +475,50 @@ export const autocuidadoModule = {
     const out = Object.keys(TURNS).flatMap((turn) => {
       const p = turnProgress(d.steps, d.log, turn, iso);
       if (!p.total) return [];
-      const when = turn === 'noite' ? 'à noite' : '';
-      return [{ id: turn, ico: TURNS[turn].ico, title: `Cuidado ${TURNS[turn].of}`, sub: [`${p.done}/${p.total}`, when].filter(Boolean).join(' · '), done: p.done === p.total, part: p.done / p.total, open: p.total > 1 }];
+      const when = turn === 'noite' ? 'à noite' : 'manhã';
+      return [{ id: turn, shift: turn, ico: TURNS[turn].ico, title: `Cuidado ${TURNS[turn].of}`, sub: [`${p.done}/${p.total}`, when].filter(Boolean).join(' · '), done: p.done === p.total, part: p.done / p.total, open: p.total > 1 }];
     });
     const cares = caresToday(d.cares, iso);
-    const n = cares.filter((c) => lastDone(c) === iso).length;
-    if (cares.length) out.push({ id: 'cuidados', title: cares.length === 1 ? cares[0].name : 'Cabelo e cuidados', sub: cares.length === 1 ? '' : `${n}/${cares.length}`, done: n === cares.length, part: n / cares.length, open: cares.length > 1 });
+    if (cares.length) {
+      const byShift = new Map();
+      cares.forEach((c) => {
+        const sh = normalizeCareTurn(c.turn);
+        const key = sh === 'qualquer' ? '' : sh;
+        if (!byShift.has(key)) byShift.set(key, []);
+        byShift.get(key).push(c);
+      });
+      for (const [sh, group] of byShift.entries()) {
+        const n = group.filter((c) => lastDone(c) === iso).length;
+        const id = sh ? `cuidados_${sh}` : 'cuidados';
+        const turnSuffix = sh && sh !== 'ambos' ? TURN_LABELS[sh]?.toLowerCase() : '';
+        out.push({
+          id,
+          shift: sh,
+          ico: sh === 'noite' ? 'moon' : sh === 'manha' ? 'sun' : 'sparkles',
+          title: group.length === 1 ? group[0].name : (turnSuffix ? `Cuidados (${turnSuffix})` : 'Cabelo e cuidados'),
+          sub: [group.length === 1 ? '' : `${n}/${group.length}`, turnSuffix].filter(Boolean).join(' · '),
+          done: n === group.length,
+          part: n / group.length,
+          open: group.length > 1
+        });
+      }
+    }
     return out;
   },
   /** Só itens de um passo marcam na hora; os agrupados abrem a página. */
   toggle: (id, iso) => {
     const d = data();
-    if (id === 'cuidados') { const [c] = caresToday(d.cares, iso); if (c) markCare(c, iso); return; }
+    if (id === 'cuidados' || String(id).startsWith('cuidados_')) {
+      const wantShift = id === 'cuidados' ? '' : String(id).slice('cuidados_'.length);
+      const list = caresToday(d.cares, iso).filter((c) => {
+        const sh = normalizeCareTurn(c.turn);
+        return (sh === 'qualquer' ? '' : sh) === wantShift;
+      });
+      if (list[0]) markCare(list[0], iso);
+      return;
+    }
     const [step] = turnProgress(d.steps, d.log, id, iso).list;
-    if (step) toggleStep(step.id, iso);
+    if (step) toggleStep(step.id, iso, id);
   },
   /** Cuidados quase diários ficam só no dia; na agenda entram os espaçados (7 dias ou mais). */
   agenda: (iso) => [
@@ -326,10 +529,12 @@ export const autocuidadoModule = {
     'autocuidado-model': (el, render) => addSteps(el.dataset.turn, render),
     'autocuidado-step-add': (el, render) => openStepForm(null, el.dataset.turn, render),
     'autocuidado-step-edit': (el, render) => { const s = data().steps.find((x) => x.id === el.dataset.id); if (s) openStepForm(s, s.turn, render); },
-    'autocuidado-step': (el, render) => feedback(toggleStep(el.dataset.id, todayISO()), render),
+    'autocuidado-step': (el, render) => feedback(toggleStep(el.dataset.id, todayISO(), el.dataset.turn || ''), render),
     'autocuidado-all': (el, render) => {
       const iso = todayISO();
-      setMarks(iso, (set, d) => turnProgress(d.steps, d.log, el.dataset.turn, iso).list.forEach((s) => set.add(s.id)));
+      const turn = el.dataset.turn === 'noite' ? 'noite' : 'manha';
+      setMarks(iso, (set, d) => turnProgress(d.steps, d.log, turn, iso).list.forEach((s) => set.add(stepLogKey(s, turn))));
+      reflectAutocuidadoToRoutines(iso);
       feedback(true, render);
     },
     'autocuidado-skin': (el, render) => {

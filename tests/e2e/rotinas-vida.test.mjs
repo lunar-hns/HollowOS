@@ -22,9 +22,8 @@ test('Modo Hub Único: barra inferior oculta, busca global no topo, retorno dire
   await page.click('#app-main [data-action="go-home"]');
   assert.equal(await st(page, (s) => s.activeTab), '01', 'voltar devolve direto para Hoje');
 
-  // Abrir Treino pela área Corpo e voltar pela barra contextual ‹ Hoje
-  await page.click('[data-action="home-area"][data-id="corpo"]');
-  await page.click('.area-link[data-tab="04"]');
+  // Abrir Treino direto pela Home (1 toque) e voltar pela barra contextual ‹ Hoje
+  await page.click('.area-tile[data-action="switch-tab"][data-tab="04"]');
   assert.equal(await st(page, (s) => s.activeTab), '04');
   assert.equal(await page.locator('.hub-back-btn').isVisible(), true);
   await page.click('.hub-back-btn');
