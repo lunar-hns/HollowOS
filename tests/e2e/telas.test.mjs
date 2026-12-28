@@ -191,7 +191,7 @@ test('tela inicial: contagem na hora, área estável, feitos de projeto, outros 
   assert.ok(await fits());
 
   // Área automática: marcar o mais urgente não troca de área enquanto sobra algo nela.
-  await seed((s) => { s.routines = []; s.standaloneTasks = [{ id: 'q1', title: 'Um', recurrence: 'once', time: '00:00', done: false }, { id: 'q2', title: 'Dois', recurrence: 'once', time: '', done: false }]; s.ui.homeAreaDate = ''; });
+  await seed((s) => { s.routines = []; s.radar = []; s.subs = []; s.mods = {}; s.standaloneTasks = [{ id: 'q1', title: 'Um', recurrence: 'once', time: '00:00', done: false }, { id: 'q2', title: 'Dois', recurrence: 'once', time: '', done: false }]; s.ui.homeAreaDate = ''; });
   assert.equal(await area(), 'tarefas');
   await page.locator('#hoje-tasks-card .swipe-surface[data-action="standalone-task-toggle"][data-id="q1"]').click();
   assert.equal(await area(), 'tarefas');
