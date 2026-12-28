@@ -664,7 +664,8 @@ function renderDayPanel(today, items) {
   // Contadores condicionais por sessão (respeitando turno atual em autocuidado/corpo)
   const corpoItems = items.filter((i) => areaOf(i) === 'corpo' && i.kind !== 'workout' && matchesShift(i, activeShift, true, now));
   const corpoPending = corpoItems.filter((i) => !i.done).length;
-  const corpoPct = corpoItems.length ? Math.round(((corpoItems.length - corpoPending) / corpoItems.length) * 100) : 0;
+  const corpoSum = corpoItems.reduce((n, i) => n + (i.done ? 1 : Math.max(0, Math.min(1, Number(i.part) || 0))), 0);
+  const corpoPct = corpoItems.length ? Math.round((corpoSum / corpoItems.length) * 100) : 0;
 
   const workoutItems = items.filter((i) => i.kind === 'workout');
   const treinoPending = workoutItems.filter((i) => !i.done).length;

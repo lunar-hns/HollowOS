@@ -77,7 +77,7 @@ test('cuidado com intervalo e água: criar, marcar e desmarcar sem o lápis', as
   await page.click(`.sd-check[data-id="${id}"]`);
   assert.equal(await get(page, (s, i) => s.radar.find((x) => x.id === i).history.length, id), 0);
   const water = await get(page, (s) => s.tracker.waterBlocks);
-  await page.click('[data-action="water-step"][data-delta="1"]');
+  await page.click('[data-action="corpo-water-add"][data-ml="500"]');
   assert.equal(await get(page, (s) => s.tracker.waterBlocks), water + 1);
   assert.equal(await page.locator('.sd-bars').first().locator('span').count(), 14);
   assert.deepEqual(errors, []);

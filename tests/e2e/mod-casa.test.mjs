@@ -68,7 +68,7 @@ test('casa: tarefa, mercado, manutenção na tela inicial, garantia e desfazer',
   });
   await go(page, '01');
   await page.locator('[data-action="day-left-open"]').first().click();
-  await page.locator('[data-action="day-toggle"][data-id="mt1"]').first().click();
+  await page.locator('.day-left-row[data-action="day-toggle"][data-id="mt1"]').first().click();
   assert.equal((await dayCasa(page)).find((i) => i.key === 'casa_mt1').done, true);
   assert.deepEqual(errors, []);
   await ctx.close();

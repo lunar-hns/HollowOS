@@ -63,7 +63,7 @@ export function suggestNow(src, nowMin, { routine = null, tasks = [] } = {}) {
   let ml = hasMl ? Math.max(0, Number(src.tracker.waterMl) || 0) : blocks * 500;
   if (hasMl && blocks !== Math.floor(ml / 500)) ml = blocks * 500;
   const expectedMl = nowMin >= 480 ? Math.floor(((Math.min(nowMin, 1320) - 480) / 840) * goalMl) : 0;
-  if (ml < goalMl && nowMin >= 480 && ml + 250 <= expectedMl) {
+  if (ml < goalMl && nowMin >= 480 && ml + 500 <= expectedMl) {
     const fmt = (v) => (v / 1000).toFixed(v % 500 === 0 ? 1 : 2).replace('.', ',');
     out.push({ kind: 'water', key: 'water', title: 'Beber água', sub: `${fmt(ml)} de ${fmt(goalMl)} L hoje` });
   }
