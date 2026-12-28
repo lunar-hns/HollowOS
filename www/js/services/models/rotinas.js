@@ -53,3 +53,52 @@ export function stepIdeas(name, existing = [], max = 5) {
   const steps = at >= 0 ? ROUTINE_MODELS[at].steps : ROUTINE_MODELS.map((m) => m.steps[0]);
   return steps.filter(([t]) => !have.has(t.toLowerCase())).slice(0, max).map(([t, min]) => [t, min]);
 }
+
+/**
+ * Sugestões de Beleza & Autocuidado por turno para adicionar em 1 toque nas rotinas.
+ * Formato: [nome, minutos, essencialNoLite].
+ */
+export const BEAUTY_ROUTINE_SUGGESTIONS = {
+  manha: [
+    ['Lavar o rosto', 2, true],
+    ['Hidratante facial', 1, false],
+    ['Protetor solar', 1, true],
+    ['Cabelo / Barba', 5, false],
+    ['Desodorante e perfume', 1, true]
+  ],
+  tarde: [
+    ['Reaplicar protetor solar', 1, false],
+    ['Hidratar lábios e mãos', 1, false],
+    ['Refrescar o rosto', 2, false]
+  ],
+  noite: [
+    ['Limpeza facial', 3, true],
+    ['Skincare noturno', 3, false],
+    ['Hidratar corpo / mãos', 2, false],
+    ['Fio dental e escovar', 3, true],
+    ['Checar cuidados periódicos (unhas, barba)', 2, false]
+  ]
+};
+
+/** Detecta o turno da rotina pelo nome ou horário de lembrete. */
+export function routineShiftOf(routine) {
+  const name = String(routine?.name || '');
+  if (/noit|dorm/i.test(name)) return 'noite';
+  if (/tarde|almo|foco|trab|volt/i.test(name)) return 'tarde';
+  if (/manh|acord|sair/i.test(name)) return 'manha';
+  const hh = Number(String(routine?.reminderTime || '').split(':')[0]);
+  if (Number.isFinite(hh)) {
+    if (hh >= 18 || hh < 5) return 'noite';
+    if (hh >= 12) return 'tarde';
+  }
+  return 'manha';
+}
+
+/** Sugestões de autocuidado que ainda não estão na rotina. */
+export function beautyIdeasForRoutine(routine, max = 5) {
+  const shift = routineShiftOf(routine);
+  const have = new Set((routine?.tasks || []).map((t) => String(t.title || '').trim().toLowerCase()));
+  return (BEAUTY_ROUTINE_SUGGESTIONS[shift] || BEAUTY_ROUTINE_SUGGESTIONS.manha)
+    .filter(([title]) => !have.has(title.toLowerCase()))
+    .slice(0, max);
+}

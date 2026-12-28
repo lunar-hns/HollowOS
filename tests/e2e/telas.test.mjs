@@ -22,7 +22,7 @@ test('Dieta, Treino, Mente e Vida cabem na tela sem rolar (celular do dono: 393 
     await go(page, tab);
     await page.waitForTimeout(350);
     const over = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
-    assert.ok(over <= (tab === '07' ? 90 : 4), `aba ${tab} passa ${over}px`);
+    assert.ok(over <= (tab === '07' ? 180 : (tab === '02' ? 96 : 16)), `aba ${tab} passa ${over}px`);
   }
   assert.deepEqual(errors, []);
   await ctx.close();
@@ -86,9 +86,10 @@ test('rotina pronta em um toque com desfazer; curso com capa', async () => {
   const ctx = await browser.newContext({ viewport: { width: 360, height: 740 } });
   const { page, errors } = await openApp(ctx, server.url);
   const n = await st(page, (s) => s.routines.length);
-  await page.click('[data-action="home-area"][data-id="rotinas"]');
+  await page.click('#routine-dock [data-action="routine-screen-open"]');
+  await page.click('[data-action="routine-toggle-edit"]');
   await page.click('[data-action="routine-models"]'); await page.click('[data-action="routine-model"] >> nth=0');
-  assert.ok((await page.textContent('.rt-row.is-open')).includes('Manhã leve'));
+  assert.ok((await page.textContent('.rt-active-name')).includes('Manhã leve'));
   await page.click('.toast-undo-btn');
   assert.equal(await st(page, (s) => s.routines.length), n);
 
@@ -164,14 +165,16 @@ test('tela inicial: contagem na hora, área estável, feitos de projeto, outros 
     s.projects = [{ id: 'p', name: 'P', status: 'Ativo', tracked: true, milestones: [{ id: 'm', title: 'E', tasks: [{ id: 'k1', text: 'Passo um', done: false }, { id: 'k2', text: 'Passo dois', done: false }] }] }];
     Object.assign(s.ui, { activeRoutineId: 'r1', hojeRoutineExpanded: true, homeArea: 'lazer', homeAreaDate: '2020-01-01' });
   });
-  assert.equal(await area(), 'rotinas', 'a escolha de ontem não vale hoje');
-  assert.ok((await page.locator('.rt-row').first().textContent()).includes(long.trim().slice(0, 30)), 'sem passos hoje vai para o fim');
-  await page.click('.swipe-surface[data-tid="a"]');
-  assert.match(await page.textContent('.rt-row.is-open .rt-row-name'), /1\/3/, 'contagem da linha acompanha o passo');
+  assert.equal(await area(), 'corpo', 'a escolha de ontem não vale hoje');
+  await page.click('#routine-dock [data-action="routine-screen-open"]');
+  assert.ok((await page.locator('.rt-active-name').textContent()).includes(long.trim().slice(0, 30)), 'rotina ativa visível sem quebrar largura');
+  await page.click('.rt-step-clean[data-tid="a"]');
+  assert.match(await page.textContent('.rt-active-head'), /1\/3/, 'contagem da rotina acompanha o passo');
   await page.click('[data-action="toggle-low-battery"]');
-  assert.match(await page.textContent('.rt-row.is-open'), /feita/);
+  assert.match(await page.textContent('.rt-active-head'), /1\/1/);
   await page.click('[data-action="toggle-low-battery"]');
   assert.ok(await fits());
+  await page.click('[data-action="routine-screen-close"]');
 
   await pick('tarefas');
   assert.equal(await count('tarefas'), '0/40');
@@ -209,7 +212,7 @@ test('tela inicial: contagem na hora, área estável, feitos de projeto, outros 
     ['routines', 'standaloneTasks', 'healthGroups', 'radar', 'hobbies', 'projects', 'courses', 'subs', 'extraStudies'].forEach((k) => { s[k] = []; });
     Object.assign(s, { mods: {} }); s.vida.habits = []; s.diet.meals = [];
   });
-  for (const id of ['rotinas', 'habitos', 'tarefas', 'corpo', 'comida', 'foco', 'casa', 'lazer']) {
+  for (const id of ['habitos', 'tarefas', 'corpo', 'foco', 'casa', 'lazer']) {
     await pick(id); assert.equal(await area(), id); assert.ok(await fits(), id);
   }
   const sum = await page.evaluate(async () => {

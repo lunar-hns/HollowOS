@@ -674,6 +674,8 @@ const leftOvernight = (since) => since > 0 && isoOf(since) !== todayISO() && Dat
 /** Renderiza (ou oculta) a barra flutuante de rotina minimizada. */
 function renderSessionMiniBar() {
   const bar = document.getElementById('session-mini-bar');
+  const dock = document.getElementById('routine-dock');
+  if (dock && session.active) dock.classList.add('hidden');
   if (!bar) return;
   if (!session.active || !session.minimized || session.finished) {
     bar.classList.add('hidden');

@@ -94,7 +94,7 @@ test('tarefa em um campo: o texto escolhe dia e hora, o toque corrige, e dá par
 
 test('rotina: criar já abre os passos, um campo só, editar não perde o vínculo e apagar tem desfazer', async () => {
   const { ctx, page, errors, get, draw } = await openWed(360);
-  await draw((s) => { s.routines = [{ id: 'v', name: 'Velha', completedDate: null, reminderTime: '', tasks: [{ id: 'w', title: 'Copo', syncType: 'water', syncTargetId: '', durationSec: 0, preTasks: [], subTasks: [] }] }]; Object.assign(s.ui, { homeArea: 'rotinas', homeAreaDate: s.lastDate }); });
+  await draw((s) => { s.routines = [{ id: 'v', name: 'Velha', completedDate: null, reminderTime: '', tasks: [{ id: 'w', title: 'Copo', syncType: 'water', syncTargetId: '', durationSec: 0, preTasks: [], subTasks: [] }] }]; Object.assign(s.ui, { routineScreenOpen: true, routineEditMode: true, activeRoutineId: 'v' }); });
   await page.click('[data-action="routine-models"]');
   await page.click('[data-action="routine-add"]');
   await page.fill('#fr-nm', 'Manhã');
@@ -167,19 +167,21 @@ test('Lite: fechar o essencial fecha a rotina; ao desligar, o que falta volta a 
   await draw((s) => {
     const step = (id, essential) => ({ id, title: id, durationSec: 0, essential, done: false, syncType: '', syncTargetId: '', preTasks: [], subTasks: [] });
     s.routines = [{ id: 'r', name: 'R', completedDate: null, tasks: [step('a', true), step('b', false), step('c', false)] }];
-    Object.assign(s.ui, { homeArea: 'rotinas', homeAreaDate: s.lastDate, activeRoutineId: 'r', hojeRoutineExpanded: true });
+    Object.assign(s.ui, { routineScreenOpen: true, activeRoutineId: 'r' });
   });
-  const tile = () => page.locator('.area-tile[data-id="rotinas"] .area-count').textContent();
-  const lite = () => page.click('.area-body [data-action="toggle-low-battery"]');
+  const lite = () => page.click('[data-action="toggle-low-battery"]');
   await lite();
-  await page.locator('.rt-row-steps .swipe-surface').first().click();
-  assert.equal(await tile(), 'feito');
+  await page.locator('.rt-step-clean').first().click();
+  assert.equal(await get((s) => Boolean(s.routines[0].completedDate)), true);
   await lite();
-  assert.equal(await tile(), '0/1');
-  assert.match(await page.textContent('.rt-row-name'), /1\/3/);
+  assert.equal(await get((s) => s.routines[0].completedDate), null);
+  assert.match(await page.textContent('.rt-active-head'), /1\/3/);
+  await page.click('[data-action="routine-screen-close"]');
   const score = async () => Number((await page.getAttribute('.gh-rings-wrap', 'aria-label')).match(/\d+/)[0]);
   const before1 = await score();
-  await page.locator('.rt-row-steps .swipe-surface').nth(1).click();
+  await page.click('#routine-dock [data-action="routine-screen-open"]');
+  await page.locator('.rt-step-clean').nth(1).click();
+  await page.click('[data-action="routine-screen-close"]');
   assert.ok(await score() >= before1);
   assert.equal(await get((s) => s.routines[0].completedDate), null);
   assert.deepEqual(errors, []);
@@ -191,7 +193,7 @@ test('modo guiado: toque duplo, "Não fiz", pausa fora da conta e sessão de ont
   await draw((s) => {
     const step = (id) => ({ id, title: id, durationSec: 60, done: false, syncType: '', syncTargetId: '', preTasks: [], subTasks: [] });
     s.routines = [{ id: 'r', name: 'R', breakSec: 30, completedDate: null, tasks: ['a', 'b', 'c'].map(step) }];
-    Object.assign(s.ui, { homeArea: 'rotinas', homeAreaDate: s.lastDate });
+    Object.assign(s.ui, { routineScreenOpen: true, activeRoutineId: 'r' });
   });
   const done = () => get((s) => s.routines[0].tasks.map((t) => Number(t.done)).join(''));
   const pill = async () => (await page.textContent('.zen-step-pill .bold')).trim();
@@ -211,7 +213,7 @@ test('modo guiado: toque duplo, "Não fiz", pausa fora da conta e sessão de ont
   await page.click('.rt-row-play');
   await ctx.clock.setSystemTime(new Date('2026-06-11T07:30:00'));
   await page.reload();
-  await page.waitForSelector('.gh-rings-wrap');
+  await page.waitForSelector('.orb-btn');
   assert.equal(await page.locator('#session-overlay').evaluate((el) => el.classList.contains('hidden')), true);
   assert.deepEqual(errors, []);
   await ctx.close();

@@ -23,7 +23,8 @@ test('sprint: concluir tudo fecha a rotina com um único certo por item', async 
   for (let i = 0; i < n; i++) await page.click(`${OV} [data-action="session-done-next"]`);
   assert.ok((await page.textContent(OV)).includes('Tudo feito'));
   await page.click(`${OV} [data-action="session-close"]`);
-  const pill = page.locator('.rt-row.is-done').first().locator('.rt-row-main');
+  await page.click('#routine-dock [data-action="routine-screen-open"]');
+  const pill = page.locator('.rt-tab-pill.is-done').first();
   assert.equal(await pill.locator('svg').count(), 1);
   assert.ok(!(await pill.textContent()).includes('✓'));
   assert.deepEqual(errors, []);
@@ -77,8 +78,8 @@ test('exercícios: fotos embutidas aparecem sem internet e GIF quebrado cai para
 test('hoje: energia baixa oferece o Lite e o cartão Agora troca de sugestão', async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const { page, errors } = await openApp(ctx, server.url);
-  await page.click('.gh-energy [data-action="wl-set"][data-v="1"]');
-  await page.click('.gh-energy [data-action="toggle-low-battery"]');
+  await page.click('.checkin-slot [data-action="wl-set"][data-field="energy"][data-v="1"]');
+  await page.click('.checkin-slot [data-action="toggle-low-battery"]');
   assert.equal(await page.evaluate(async () => (await import('./js/state.js')).state.ui.lowBattery), true);
   const a = await page.textContent('.now-title');
   if (await page.locator('[data-action="now-other"]').count()) {

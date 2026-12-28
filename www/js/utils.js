@@ -27,11 +27,12 @@ export const NAV_GROUPS = [
     label: 'Corpo',
     short: 'Corpo',
     ico: 'activity',
-    defaultTab: '04',
+    defaultTab: '09',
     tabs: [
-      { id: '04', label: 'Treino' },
+      { id: '09', label: 'Geral' },
       { id: '02', label: 'Dieta' },
-      { id: '08', label: 'Mente' }
+      { id: '04', label: 'Treino' },
+      { id: '10', label: 'Cuidados' }
     ]
   },
   {
@@ -64,6 +65,7 @@ export const NAV_GROUPS = [
 ];
 
 export function getGroupForTab(tabId) {
+  if (tabId === '08') return NAV_GROUPS.find(g => g.id === 'corpo') || NAV_GROUPS[0];
   return NAV_GROUPS.find(g => g.tabs.some(t => t.id === tabId)) || NAV_GROUPS[0];
 }
 

@@ -92,7 +92,7 @@ export function renderDietHeader(sub, { pencil = true, badge = '' } = {}) {
         ${badge}
       </div>
       <div class="row" style="gap:6px;flex-shrink:0">
-        ${pencil ? `<button type="button" class="btn btn-icon edit-pencil-btn ${editMode() ? 'active' : ''}" data-action="diet-toggle-edit" aria-pressed="${editMode()}" aria-label="Modo edição" title="Editar">${icon('edit', 15)}</button>` : ''}
+        ${pencil ? `<button type="button" class="btn btn-xs edit-pencil-btn ${editMode() ? 'active' : ''}" data-action="diet-toggle-edit" aria-pressed="${editMode()}" aria-label="Modo edição" title="Editar">${icon('edit', 14)}<span>${editMode() ? 'Concluir' : 'Editar'}</span></button>` : ''}
         <button type="button" class="btn btn-icon" data-action="diet-more" aria-label="Mais opções da dieta" title="Mais">${icon('moreVert', 16)}</button>
       </div>
     </div>
@@ -145,29 +145,49 @@ const MEAL_LOOK = {
   jantar: { ico: 'moon', rgb: '192, 132, 252' }
 };
 
-/** Cartão de refeição da tela Hoje: a figura mostra o prato, o canto marca como feita, o resto abre. */
+/** Linha da linha do tempo de refeições do dia: sem pratos vazios, limpa, rápida de marcar e com presets. */
 function renderMealCard(item, day) {
   const { meal, dish, free, portion, nutrition } = item;
   const look = MEAL_LOOK[meal.slotKey] || { ico: 'utensils', rgb: '251, 113, 133' };
-  const summary = free ? 'Refeição livre' : dish ? esc(dish.name) : 'Escolher prato';
+  const hasDish = !!(dish && !free);
+  const summary = free ? 'Refeição livre' : hasDish ? esc(dish.name) : 'Toque para escolher ou montar';
   return `
-    <article class="diet-meal-card ${meal.done ? 'is-done' : ''}" style="--meal-color:rgb(${look.rgb});--meal-bg:rgba(${look.rgb}, 0.15)">
-      <button type="button" class="diet-meal-main" data-action="diet-slot-open" data-day="${esc(day)}" data-slot="${esc(meal.slotKey)}">
-        <span class="diet-meal-fig">
-          ${dish && !free ? dishThumb(dish, 54) : `<span class="dish-thumb is-empty" style="--dt:54px" aria-hidden="true">${icon(free ? 'utensils' : 'plus', 18)}</span>`}
-          <span class="diet-meal-when"><strong class="diet-meal-title">${esc(meal.name)}</strong><span class="tiny mono">${esc(meal.time || '')}</span></span>
-        </span>
-        <span class="diet-meal-summary">${summary}</span>
-        ${dish && !free ? `<span class="diet-meal-macros"><span class="diet-kcal-chip">${nutrition.kcal} kcal</span><span class="diet-prot-chip">${nutrition.proteinG}g P</span>${portion !== 1 ? `<span class="tiny mono muted">${fmtPortion(portion)}</span>` : ''}</span>` : ''}
-      </button>
-      <button type="button" class="diet-meal-check-wrap" data-action="meal-toggle" data-id="${esc(meal.id)}" aria-pressed="${!!meal.done}" aria-label="${meal.done ? 'Desmarcar' : 'Marcar'} ${esc(meal.name)}">
-        <span class="chk ${meal.done ? 'on' : ''}" aria-hidden="true">${meal.done ? '✓' : ''}</span>
-      </button>
-      ${editMode() ? `
-        <div class="diet-meal-side">
-          <button type="button" class="btn btn-icon" data-action="meal-edit" data-id="${esc(meal.id)}" aria-label="Editar refeição ${esc(meal.name)}">${icon('edit', 13)}</button>
-          <button type="button" class="btn btn-icon danger" data-action="meal-del" data-id="${esc(meal.id)}" aria-label="Remover refeição ${esc(meal.name)}">${icon('trash', 13)}</button>
-        </div>` : ''}
+    <article class="diet-meal-card diet-tl-row ${meal.done ? 'is-done' : ''} ${!hasDish && !free ? 'is-unplanned' : ''}" style="--meal-color:rgb(${look.rgb});--meal-bg:rgba(${look.rgb}, 0.14)">
+      <div class="diet-tl-rail" aria-hidden="true">
+        <span class="diet-tl-dot">${icon(meal.done ? 'check' : look.ico, 13)}</span>
+        <span class="diet-tl-time mono">${esc(meal.time || '--:--')}</span>
+      </div>
+      <div class="diet-tl-content">
+        <button type="button" class="diet-meal-main" data-action="diet-slot-open" data-day="${esc(day)}" data-slot="${esc(meal.slotKey)}">
+          <span class="diet-meal-head">
+            <strong class="diet-meal-title trunc-1">${esc(meal.name)}</strong>
+            ${free ? '<span class="diet-status-tag">Livre</span>' : ''}
+          </span>
+          <span class="diet-meal-summary ${!hasDish && !free ? 'muted' : ''}">${summary}</span>
+          ${hasDish ? `
+            <span class="diet-meal-macros">
+              <span class="diet-kcal-chip">${nutrition.kcal} kcal</span>
+              <span class="diet-prot-chip">${nutrition.proteinG}g P</span>
+              <span class="diet-carb-chip">${nutrition.carbsG}g C</span>
+              ${portion !== 1 ? `<span class="tiny mono muted">${fmtPortion(portion)}</span>` : ''}
+            </span>` : ''}
+        </button>
+        ${!hasDish && !free && !editMode() ? `
+          <div class="diet-quick-presets">
+            <button type="button" class="diet-preset-chip" data-action="diet-slot-open" data-day="${esc(day)}" data-slot="${esc(meal.slotKey)}">${icon('plus', 11)} Escolher prato</button>
+            <button type="button" class="diet-preset-chip" data-action="diet-autofill-open">${icon('sparkles', 11)} Montar dia</button>
+          </div>` : ''}
+      </div>
+      <div class="diet-tl-actions">
+        <button type="button" class="diet-meal-check-wrap" data-action="meal-toggle" data-id="${esc(meal.id)}" aria-pressed="${!!meal.done}" aria-label="${meal.done ? 'Desmarcar' : 'Marcar'} ${esc(meal.name)}">
+          <span class="chk ${meal.done ? 'on' : ''}" aria-hidden="true">${meal.done ? '✓' : ''}</span>
+        </button>
+        ${editMode() ? `
+          <div class="diet-meal-side">
+            <button type="button" class="btn btn-icon" data-action="meal-edit" data-id="${esc(meal.id)}" aria-label="Editar refeição ${esc(meal.name)}">${icon('edit', 13)}</button>
+            <button type="button" class="btn btn-icon danger" data-action="meal-del" data-id="${esc(meal.id)}" aria-label="Remover refeição ${esc(meal.name)}">${icon('trash', 13)}</button>
+          </div>` : ''}
+      </div>
     </article>`;
 }
 
@@ -183,7 +203,7 @@ function renderDietTiles() {
     ['edit', 'Extras', 'orange', offToday ? `${offToday} fora do plano hoje` : 'anotar o que comeu fora do plano', 'data-action="diet-off-all"', offToday]
   ];
   return `
-    <div class="hub-grid is-dock cols-6 mt-2">
+    <div class="hub-grid is-dock diet-utils-grid mt-3" role="group" aria-label="Utilitários da dieta">
       ${tiles.map(([ico, title, tone, sub, attrs, badge]) => `
         <button type="button" class="hub-tile" data-tone="${tone}" aria-label="${title}: ${sub}" ${attrs}>
           <span class="hub-tile-ico">${icon(ico, 16)}</span>

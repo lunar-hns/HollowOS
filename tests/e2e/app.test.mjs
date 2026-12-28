@@ -297,8 +297,8 @@ test('fechar sem querer (tocar fora, arrastar) devolve o que estava escrito; Can
   const { page, errors } = await openApp(ctx, server.url);
   const closed = () => page.locator('#modal-backdrop').evaluate((el) => el.classList.contains('hidden'));
   const open = async () => {
-    await page.click('#app-fab');
-    await page.click('[data-fab-item][data-action="standalone-task-add"]');
+    await page.click('[data-action="home-area"][data-id="tarefas"]');
+    await page.click('[data-action="standalone-task-add"]');
     await page.waitForTimeout(350);
   };
   const back = page.locator('.toast-undo-btn', { hasText: 'Voltar a escrever' });
@@ -338,13 +338,8 @@ test('Voltar do sistema: fecha a janela, volta à Hoje, avisa e sai no segundo t
   const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
   const { page } = await openApp(ctx, server.url);
   const tab = () => page.evaluate(async () => (await import('./js/state.js')).state.activeTab);
-  // Botão +: um redesenho em segundo plano não fecha o menu; o Voltar fecha.
-  const menuOpen = () => page.locator('#fab-menu').evaluate((el) => !el.classList.contains('hidden'));
-  await page.click('#app-fab');
-  await page.evaluate(async () => (await import(document.querySelector('script[type=module]').getAttribute('src'))).render());
-  assert.equal(await menuOpen(), true);
-  await page.evaluate(() => history.back());
-  await page.waitForFunction(() => document.getElementById('fab-menu').classList.contains('hidden'));
+  // Sem botão flutuante cobrindo listas: #app-fab permanece oculto; Voltar fecha modais e volta à Hoje.
+  assert.equal(await page.locator('#app-fab').evaluate((el) => el.classList.contains('hidden')), true);
   await page.click('[data-action="home-area"][data-id="casa"]');
   await page.click('.area-link[data-sub="dinheiro"]');
   await page.click('#top-actions-bar [data-action="open-drive-modal"]');

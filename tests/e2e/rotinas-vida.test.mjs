@@ -66,8 +66,8 @@ test('Rotinas Vivas: Resolver o dia, Cozinha por cima sem perder rotina, Minimiz
     (await import(document.querySelector('script[type=module]').getAttribute('src'))).render();
   });
 
-  // 1. Resolver o dia pela área Rotinas
-  await page.click('[data-action="home-area"][data-id="rotinas"]');
+  // 1. Resolver o dia pela Tela da Rotina (aberta pelo mini-player fixo no rodapé)
+  await page.click('#routine-dock [data-action="routine-screen-open"]');
   await page.click('[data-action="session-start-dayrun"]');
   await page.waitForSelector('#session-overlay:not(.hidden)');
   assert.ok((await page.textContent('.zen-title')).includes('Vitamina D'), 'item mais urgente vem primeiro');
@@ -84,6 +84,7 @@ test('Rotinas Vivas: Resolver o dia, Cozinha por cima sem perder rotina, Minimiz
   await page.click('[data-action="session-close"]');
 
   // 3. Modo Cozinha por cima da rotina sem destruí-la
+  await page.click('.rt-tab-pill[data-id="rt_cook"]');
   await page.click('.rt-row-play[data-id="rt_cook"]');
   await page.waitForSelector('#session-overlay:not(.hidden)');
   await page.click('[data-action="session-open-kitchen"]');
@@ -94,7 +95,10 @@ test('Rotinas Vivas: Resolver o dia, Cozinha por cima sem perder rotina, Minimiz
   assert.ok((await page.textContent('.zen-title')).includes('Lavar louça'), 'avançou automaticamente para o próximo passo');
   await page.click('[data-action="session-close"]');
 
-  // 4. Criar rotina automática pelo modal de modelos
+  // 4. Lápis libera edição + sugestões de Beleza/Autocuidado + criar rotina automática
+  await page.click('[data-action="routine-toggle-edit"]');
+  assert.ok(await page.locator('.rt-drag-handle').count() >= 2, 'alças de arraste aparecem só no modo lápis');
+  await page.click('[data-action="routine-beauty-add"] >> nth=0');
   await page.click('[data-action="routine-models"]');
   await page.click('[data-action="routine-model-live"]');
   assert.ok(await st(page, (s) => s.routines.some((r) => r.name === 'Resolver o dia' && r.tasks.some((t) => t.syncType === 'auto_slot'))));

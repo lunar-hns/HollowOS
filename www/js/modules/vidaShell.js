@@ -164,7 +164,11 @@ export function renderVidaHub(status = {}, items = [], fillCard = '') {
         : renderLifeWidget(status, items) + (mantra?.content ? `<p class="life-mantra">“${esc(mantra.content)}”</p>` : '')}
       ${VIDA_GROUPS.map((g) => {
         const tabs = g.tabs.filter((t) => editing || !isHidden(t.id));
-        return tabs.length ? `<div class="hub-grid is-dock vida-hub ${tabs.length === 3 ? 'cols-3' : ''}" data-tone="${g.tone}" role="group" aria-label="${g.label}">${tabs.map(tile).join('')}</div>` : '';
+        return tabs.length ? `
+          <div class="vida-group-block">
+            <div class="vida-group-label">${g.label}</div>
+            <div class="hub-grid is-dock vida-hub ${tabs.length === 3 ? 'cols-3' : ''}" data-tone="${g.tone}" role="group" aria-label="${g.label}">${tabs.map(tile).join('')}</div>
+          </div>` : '';
       }).join('')}
     </section>
     ${editing ? '' : fillCard}

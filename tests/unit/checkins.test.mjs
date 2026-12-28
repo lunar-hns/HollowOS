@@ -1,0 +1,79 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { installEnv, appModule } from '../helpers/env.mjs';
+
+installEnv();
+const { getPendingCheckins, skipCheckin, reopenCheckins, weekStartISO } = await import(appModule('js/services/checkins.js'));
+const { beautyIdeasForRoutine, routineShiftOf } = await import(appModule('js/services/models/rotinas.js'));
+
+const makeState = () => ({
+  ui: { lowBattery: false, hiddenMods: [], checkinDismissed: {} },
+  vida: { wellness: {}, weeklyPulse: {} },
+  diet: { bioimpedance: [] },
+  radar: [],
+  mods: { autocuidado: { cares: [] } }
+});
+
+test('check-ins: fila dinâmica avança item a item e some quando tudo respondido ou pulado', () => {
+  const st = makeState();
+  const today = '2026-12-28'; // segunda-feira
+  const q1 = getPendingCheckins(st, today);
+  assert.equal(q1[0].id, 'energy');
+  assert.ok(q1.some((c) => c.id === 'mood'));
+  assert.ok(q1.some((c) => c.id === 'week_rhythm'));
+  assert.ok(q1.some((c) => c.id === 'week_weight'));
+
+  // Responder energia baixa (2) insere a sugestão inteligente de Modo Lite na frente
+  st.vida.wellness[today] = { energy: 2, mood: 0 };
+  const q2 = getPendingCheckins(st, today);
+  assert.equal(q2[0].id, 'lite_suggest');
+
+  // Ativar Modo Lite remove a sugestão automaticamente
+  st.ui.lowBattery = true;
+  const q3 = getPendingCheckins(st, today);
+  assert.equal(q3[0].id, 'mood');
+
+  // Responder humor, ritmo da semana e pular peso -> fila fica vazia (some da Home)
+  st.vida.wellness[today].mood = 4;
+  st.vida.weeklyPulse[weekStartISO(today)] = 'ritmo';
+  skipCheckin(st, 'week_weight', 'weekly', today);
+  assert.deepEqual(getPendingCheckins(st, today), []);
+
+  // Reabrir check-ins traz de volta o que foi pulado (sem pedir o que já foi respondido)
+  reopenCheckins(st, today);
+  const q4 = getPendingCheckins(st, today);
+  assert.equal(q4.length, 1);
+  assert.equal(q4[0].id, 'week_weight');
+});
+
+test('check-ins: inclui cuidados periódicos vencidos de autocuidado e radar', () => {
+  const st = makeState();
+  const today = '2026-12-28';
+  st.vida.wellness[today] = { energy: 4, mood: 4 };
+  st.vida.weeklyPulse[weekStartISO(today)] = 'leve';
+  st.diet.bioimpedance.push({ date: today, weightKg: 72 });
+  st.mods.autocuidado.cares.push({ id: 'c1', name: 'Cortar unhas', every: 10, history: ['2026-12-10'] });
+  st.radar.push({ id: 'r1', name: 'Trocar escova', intervalDays: 60, history: ['2026-10-01'] });
+
+  const q = getPendingCheckins(st, today);
+  assert.equal(q.length, 2);
+  assert.equal(q[0].title, 'Cortar unhas');
+  assert.equal(q[1].title, 'Trocar escova');
+
+  // Marcar como feito hoje remove da fila
+  st.mods.autocuidado.cares[0].history.push(today);
+  skipCheckin(st, 'care_radar_r1', 'daily', today);
+  assert.deepEqual(getPendingCheckins(st, today), []);
+});
+
+test('beleza e autocuidado nas rotinas: sugere por turno e não repete o que já existe', () => {
+  const manha = { name: 'Manhã', reminderTime: '07:30', tasks: [{ title: 'Lavar o rosto' }] };
+  const noite = { name: 'Noite tranquila', reminderTime: '22:00', tasks: [] };
+  assert.equal(routineShiftOf(manha), 'manha');
+  assert.equal(routineShiftOf(noite), 'noite');
+  const mIdeas = beautyIdeasForRoutine(manha);
+  assert.ok(mIdeas.every(([t]) => t !== 'Lavar o rosto'));
+  assert.ok(mIdeas.some(([t, , essential]) => t === 'Protetor solar' && essential === true));
+  const nIdeas = beautyIdeasForRoutine(noite);
+  assert.ok(nIdeas.some(([t]) => /Skincare/i.test(t)));
+});

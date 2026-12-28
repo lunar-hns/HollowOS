@@ -369,7 +369,7 @@ a.btn { text-decoration: none; }
   /* Teclado aberto: a folha sobe e o que é fixo embaixo sai do caminho. */
   .modal-backdrop { padding-bottom: var(--kb, 0px); }
   .modal-box { max-height: calc(90dvh - var(--kb, 0px)); }
-  .kb-open :is(#mobile-nav, #app-fab, #music-mini-bar, #session-mini-bar) { display: none; }
+  .kb-open :is(#mobile-nav, #app-fab, #music-mini-bar, #session-mini-bar, #routine-dock) { display: none; }
 }
 
 /* ##### Modo Hub Único (tudo pela tela Hoje) & Rotina Minimizada ##### */
@@ -428,12 +428,12 @@ a.btn { text-decoration: none; }
   color: var(--text);
   padding: 0 6px;
 }
-/* Barra flutuante de rotina minimizada (permite ir a qualquer tela e voltar ao passo exato) */
+/* Barra flutuante de rotina minimizada (simétrica, sem FAB bloqueando a direita) */
 .session-mini-bar {
   position: fixed;
   left: 14px;
-  right: 74px;
-  bottom: calc(var(--mob-nav-h) + var(--safe-bottom) + 14px);
+  right: 14px;
+  bottom: calc(var(--mob-nav-h) + var(--safe-bottom) + 12px);
   z-index: 56;
   max-width: 520px;
   margin: 0 auto;
@@ -539,4 +539,954 @@ body:has(#music-mini-bar:not(.hidden)) .session-mini-bar {
   font-family: var(--mono);
   font-size: 11px;
   cursor: pointer;
+}
+
+/* ============================================================================
+   REDESIGN v7.5 — HOME CALMA, ORB + BARRAS, CHECK-INS DINÂMICOS, CORPO,
+   DIETA LINHA DO TEMPO & ROTINAS COMO FERRAMENTA GUIADA
+   (Preserva a assinatura visual neon .panel-hero::before, avatar e saudação)
+   ============================================================================ */
+
+/* 1. Topo discreto da Home (sem barra pesada competindo com o conteúdo) */
+.topbar.is-home {
+  background: color-mix(in srgb, var(--surface-0) 94%, transparent);
+  border-bottom-color: transparent;
+}
+.home-greet-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.home-greet-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.home-greet-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.home-greet-title {
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--text);
+  line-height: 1.15;
+}
+.home-streak-pill {
+  flex-shrink: 0;
+  font-size: 10px;
+  padding: 2px 7px;
+}
+.user-avatar-initials.is-mark {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-line);
+}
+
+/* 2. Widget Principal: A Bola (Orb) + Barras de Completude (com neon no topo!) */
+.orb-hero {
+  padding: 16px 14px 14px !important;
+  gap: 12px !important;
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 72%),
+    var(--surface-1);
+}
+.orb-hero::before {
+  height: 2px;
+  background: linear-gradient(90deg, transparent 4%, var(--accent) 50%, transparent 96%);
+  opacity: 0.75;
+}
+.orb-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.orb-btn {
+  width: 142px;
+  height: 142px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--accent) 10%, var(--surface-2)), var(--surface-1) 74%);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border-subtle));
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.2s var(--ease-out), border-color 0.2s var(--ease-out);
+}
+.orb-btn:hover {
+  border-color: var(--accent-line);
+}
+.orb-btn:active {
+  transform: scale(0.97);
+}
+.orb-svg {
+  width: 100%;
+  height: 100%;
+}
+.orb-track {
+  stroke-width: 5.5;
+  opacity: 0.26;
+}
+.orb-arc {
+  stroke-width: 6.5;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 36%, transparent));
+}
+.orb-hero.is-full .orb-btn {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.orb-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.orb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-default);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.orb-pill:hover,
+.orb-pill.is-on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.orb-pill.is-lite {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(251, 191, 36, 0.14);
+  color: var(--text);
+}
+.orb-bars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+.orb-bar-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.orb-bar-item:hover {
+  border-color: var(--tone-line, var(--border-default));
+}
+.orb-bar-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text);
+}
+.orb-bar-lbl i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone, var(--accent));
+  flex-shrink: 0;
+}
+.orb-bar-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.orb-bar-track i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--tone, var(--accent));
+  transition: width 0.25s var(--ease-out);
+}
+
+/* 3. Slot Dinâmico de Check-ins (aparece um por vez e some quando vazio) */
+.checkin-slot {
+  position: relative;
+  overflow: hidden;
+  padding: 12px 14px;
+  border-color: var(--tone-line, var(--border-default));
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--tone, var(--accent)) 8%, transparent), transparent 90%),
+    var(--surface-1);
+}
+.checkin-slot::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--tone, var(--accent)), transparent 65%);
+  opacity: 0.65;
+  pointer-events: none;
+}
+.checkin-tag {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  color: var(--text);
+}
+.checkin-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.checkin-skip-btn {
+  min-height: 28px !important;
+  padding: 2px 8px;
+  font-size: 11px;
+}
+.checkin-energy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.checkin-pills {
+  display: grid;
+  gap: 6px;
+}
+.checkin-pills.cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.checkin-pills.cols-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.checkin-pill {
+  min-height: 36px;
+  padding: 6px 4px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.checkin-pill:hover {
+  border-color: var(--tone-line, var(--accent-line));
+  background: var(--surface-3);
+}
+.checkin-weight-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.checkin-weight-row .input {
+  max-width: 130px;
+}
+.checkin-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* 4. Menus Agrupados Simétricos na Home (Essencial + Vida) & Vida+ */
+.home-menu-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.home-menu-group + .home-menu-group {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+.home-menu-label,
+.vida-group-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 0 4px;
+}
+.vida-group-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.vida-group-block + .vida-group-block {
+  margin-top: 6px;
+}
+.area-tile.is-shortcut .area-ring svg circle {
+  stroke: var(--tone-line, var(--border-default));
+}
+.area-links.is-sym-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.area-links.is-sym-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.area-links.is-sym-4 .area-link,
+.area-links.is-sym-3 .area-link {
+  justify-content: center;
+  padding: 7px 4px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 5. Corpo › Geral (Água em gotas, Sono rápido, Atalhos) & Cuidados */
+.corpo-tracker-card {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+}
+.corpo-tracker-card.is-done {
+  border-color: var(--tone-line, var(--accent-line));
+}
+.water-drops-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.water-drop-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 52px;
+  padding: 6px 2px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--surface-1);
+  color: var(--muted);
+  cursor: pointer;
+  transition: transform 0.14s var(--ease-out), border-color 0.14s, background 0.14s;
+}
+.water-drop-btn:active {
+  transform: scale(0.94);
+}
+.water-drop-btn.is-filled {
+  border-color: color-mix(in srgb, #38bdf8 55%, var(--border-default));
+  background: color-mix(in srgb, #38bdf8 18%, var(--surface-1));
+  color: var(--text);
+}
+.water-drop-ico {
+  display: grid;
+  place-items: center;
+}
+.water-drop-lbl {
+  font-size: 9.5px;
+  line-height: 1;
+}
+.sleep-presets-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.sleep-preset-btn {
+  min-height: 38px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--surface-1);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.sleep-preset-btn.active {
+  border-color: var(--tone-line, var(--accent-line));
+  background: var(--accent-soft);
+}
+.corpo-summary-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.corpo-shortcut-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 6px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.corpo-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.corpo-quick-tile {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  min-width: 0;
+}
+.corpo-sub-pills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+}
+.corpo-sub-pill {
+  min-height: 36px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.corpo-sub-pill.active {
+  background: var(--surface-2);
+  border-color: var(--accent-line);
+  color: var(--text);
+}
+
+/* Submenus superiores sempre simétricos sem cortes (4 abas em Corpo) */
+.hub-nav-bar:has(.hub-nav-pills > :nth-child(3)) {
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+}
+.hub-nav-bar:has(.hub-nav-pills > :nth-child(3)) .hub-nav-pills {
+  flex: 1 0 100%;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.hub-nav-pills .group-pill {
+  padding: 7px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Botão "Iniciar" na tela de Rotinas: pílula limpa (sobrepõe círculo legado de .rt-row-play) */
+.rt-active-head .rt-row-play {
+  width: auto;
+  height: auto;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  border: 1px solid var(--accent);
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* 6. Dieta: Linha do tempo limpa sem pratos vazios + grade 3x2 simétrica */
+.page-diet-luminous .panel-hero {
+  padding: 11px 12px 10px !important;
+}
+.page-diet-luminous .diet-summary-box {
+  padding: 9px 11px !important;
+  margin-bottom: 8px !important;
+}
+.page-diet-luminous .diet-meal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.diet-meal-card.diet-tl-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  min-height: 0;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+}
+.diet-meal-card.diet-tl-row.is-done {
+  border-color: var(--accent-line);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-2));
+}
+.diet-tl-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 36px;
+  flex-shrink: 0;
+}
+.diet-tl-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--meal-bg, var(--surface-3));
+  color: var(--text);
+  border: 1px solid color-mix(in srgb, var(--meal-color, var(--accent)) 45%, transparent);
+}
+.diet-meal-card.diet-tl-row.is-done .diet-tl-dot {
+  background: var(--accent);
+  color: var(--accent-fg);
+  border-color: transparent;
+}
+.diet-tl-time {
+  font-size: 9px;
+  color: var(--muted);
+}
+.diet-tl-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.diet-tl-row .diet-meal-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+.diet-meal-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.diet-status-tag {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text);
+}
+.diet-tl-row .diet-meal-summary {
+  font-size: 12px;
+  color: var(--text);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.diet-tl-row .diet-meal-macros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 1px;
+}
+.diet-carb-chip {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.diet-quick-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.diet-preset-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px !important;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-default);
+  background: var(--surface-1);
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+}
+.diet-tl-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.diet-tl-row .diet-meal-check-wrap {
+  position: static;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.diet-tl-row .diet-meal-side {
+  position: static;
+  display: flex;
+  gap: 4px;
+}
+.hub-grid.is-dock.diet-utils-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.hub-grid.is-dock.diet-utils-grid .hub-tile {
+  min-height: 44px;
+  padding: 6px 6px;
+  flex-direction: row;
+  justify-content: center;
+  gap: 6px;
+}
+.hub-grid.is-dock.diet-utils-grid .hub-tile-ico {
+  width: 24px;
+  height: 24px;
+}
+.hub-grid.is-dock.diet-utils-grid .hub-tile-title {
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 7. Rotinas como Ferramenta Guiada: Mini-Player Fixo no Rodapé + Tela Limpa + Drag Touch */
+.routine-dock {
+  position: fixed;
+  left: 14px;
+  right: 14px;
+  bottom: calc(var(--mob-nav-h) + var(--safe-bottom) + 12px);
+  z-index: 54;
+  max-width: 560px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px 7px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--accent-line);
+  background: var(--surface-1);
+  color: var(--text);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+  overflow: hidden;
+}
+.routine-dock::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16%;
+  right: 16%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0.7;
+  pointer-events: none;
+}
+.routine-dock.hidden {
+  display: none;
+}
+body:has(#music-mini-bar:not(.hidden)) .routine-dock {
+  bottom: calc(var(--mob-nav-h) + var(--safe-bottom) + 72px);
+}
+body.has-routine-dock .container {
+  padding-bottom: calc(var(--mob-nav-h) + var(--safe-bottom) + 92px);
+}
+.rt-dock-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 2px 4px;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rt-dock-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-line);
+}
+.rt-dock-ico.is-done {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+.rt-dock-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.rt-dock-kicker {
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.rt-dock-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.rt-dock-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: var(--radius-pill);
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.rt-dock-play.is-ghost {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border-default);
+}
+
+/* Tela dedicada da Rotina */
+.rt-tabs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rt-tab-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-default);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.rt-tab-pill.active {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+.rt-active-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rt-active-name {
+  font-size: 15px;
+  color: var(--text);
+}
+.rt-progress-line {
+  width: 100%;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.rt-progress-line i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--accent);
+  transition: width 0.25s var(--ease-out);
+}
+.rt-step-clean {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rt-step-clean.is-done {
+  opacity: 0.7;
+  border-color: var(--accent-line);
+}
+.rt-step-clean.is-done strong {
+  text-decoration: line-through;
+}
+.rt-step-clean-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rt-step-num {
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.rt-step-edit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 6px 4px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-default);
+  background: var(--surface-2);
+  transition: box-shadow 0.15s, border-color 0.15s;
+}
+.rt-step-edit.is-dragging {
+  z-index: 10;
+  border-color: var(--accent);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  background: var(--surface-3);
+}
+.rt-drag-handle {
+  width: 34px;
+  min-height: 40px;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  flex-shrink: 0;
+}
+.rt-drag-handle:active {
+  cursor: grabbing;
+  color: var(--accent);
+}
+.rt-grip-dots {
+  font-size: 15px;
+  letter-spacing: -1px;
+  line-height: 1;
+}
+.rt-step-edit-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: none;
+  border: 0;
+  padding: 4px;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rt-step-edit-acts {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.rt-mini-act {
+  min-width: 32px !important;
+  min-height: 32px !important;
+  padding: 4px;
+}
+.rt-beauty-box {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--tone-line, var(--border-default));
+  background: color-mix(in srgb, var(--tone, var(--accent)) 6%, var(--surface-1));
+}
+.rt-beauty-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.rt-lite-dot {
+  font-size: 9.5px;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.edit-pencil-btn {
+  color: var(--text) !important;
+}
+.edit-pencil-btn.active {
+  color: var(--accent-fg) !important;
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+}
+
+@media (max-width: 400px) {
+  .orb-btn { width: 132px; height: 132px; }
+  .water-drops-row { gap: 4px; }
+  .checkin-pills.cols-5 { gap: 4px; }
+  .checkin-pill { font-size: 10px; padding: 6px 2px; }
 }

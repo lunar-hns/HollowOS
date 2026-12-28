@@ -92,13 +92,12 @@ test('na tela Hoje, marcar água não recria a tela (mesmos nós, conteúdo atua
   await ctx.close();
 });
 
-test('Hoje com cliques reais: água, remédio e seções atualizam sem recriar a tela', async () => {
+test('Hoje com cliques reais: check-in, remédio e seções atualizam sem recriar a tela', async () => {
   const ctx = await browser.newContext({ viewport: { width: 412, height: 900 } });
   const { page, errors } = await openApp(ctx, server.url);
   await page.evaluate(() => { document.getElementById('app-main').firstElementChild.__marca = true; });
-  const water0 = await page.evaluate(async () => (await import('./js/state.js')).state.tracker.waterBlocks || 0);
-  await page.click('[data-action="water-quick-inc"]');
-  await page.click('[data-action="water-quick-inc"]');
+  await page.click('.orb-btn');
+  await page.click('.checkin-slot [data-action="wl-set"][data-field="energy"][data-v="4"]');
   await page.click('[data-action="home-area"][data-id="corpo"]');
   const med = page.locator('.swipe-surface[data-action="med-toggle"]').first();
   const medId = await med.getAttribute('data-id');
@@ -107,14 +106,15 @@ test('Hoje com cliques reais: água, remédio e seções atualizam sem recriar a
   await page.locator('.swipe-surface[data-action="radar-toggle"]').first().dispatchEvent('click');
   const r = await page.evaluate(async (id) => {
     const S = await import('./js/state.js');
+    const today = (await import('./js/utils.js')).todayISO();
     const taken = S.state.healthGroups.flatMap((g) => g.items).find((i) => i.id === id);
     return {
-      water: S.state.tracker.waterBlocks || 0,
+      energy: S.state.vida.wellness?.[today]?.energy || 0,
       medTaken: taken?.taken === true,
       kept: document.getElementById('app-main').firstElementChild.__marca === true
     };
   }, medId);
-  assert.equal(r.water, water0 + 2, 'água somou 2');
+  assert.equal(r.energy, 4, 'energia registrada');
   assert.equal(r.medTaken, true, 'remédio marcado');
   assert.equal(r.kept, true, 'a tela não foi recriada');
   assert.deepEqual(errors, []);

@@ -22,7 +22,8 @@ import {
   isMusicPlaying
 } from './services/musicPlayer.js';
 import { kitchen, closeKitchenMode, handleKitchenClick, handleKitchenChange } from './services/kitchen.js';
-import { renderTrackerAndRoutines, handleRotinaClick } from './modules/rotina.js';
+import { renderTrackerAndRoutines, handleRotinaClick, renderTopGreeting, renderRoutineDock, bindRoutineTouchDrag } from './modules/rotina.js';
+import { renderCorpoGeral, renderCorpoCuidados, handleCorpoGeralClick } from './modules/corpoGeral.js';
 import { renderNoticiasSection, handleNoticiasClick, startDailyNewsScheduler } from './modules/noticias.js';
 import { handleSaudeClick } from './modules/saude.js';
 import { renderDieta, handleDietaClick, handleDietaChange, handleDietaInput } from './modules/dieta.js';
@@ -59,7 +60,9 @@ const TAB_RENDERERS = {
   '05': renderDiario,
   '06': renderProjetos,
   '07': () => renderVida(render),
-  '08': renderMente
+  '08': renderMente,
+  '09': renderCorpoGeral,
+  '10': () => renderCorpoCuidados(render)
 };
 
 registerModules(LIFE_MODULES);
@@ -68,6 +71,34 @@ bindListEnter(() => render());
 onStateSaved(() => { const text = awardText(checkAwards()); if (text) toast(text, 'emerald'); });
 
 /* -------------------- TOPBAR & NAVEGAÇÃO -------------------- */
+function renderTopbarBrand() {
+  const topbar = document.getElementById('app-topbar');
+  const slot = document.getElementById('top-brand-slot');
+  if (!slot) return;
+  const onHome = state.activeTab === '01' && !state.ui.routineScreenOpen && !state.ui.openRoutineDetailId && !state.ui.routineItemEditor;
+  topbar?.classList.toggle('is-home', onHome);
+  const hour = new Date().getHours();
+  const shift = hour >= 5 && hour < 12 ? 'Manhã' : (hour >= 12 && hour < 18 ? 'Tarde' : 'Noite');
+  if (onHome) {
+    slot.innerHTML = renderTopGreeting(shift);
+    return;
+  }
+  slot.innerHTML = `
+    <div class="brand-mark" aria-hidden="true">
+      <svg width="22" height="22" viewBox="106 106 300 300" fill="currentColor">
+        <path fill-rule="evenodd" d="M106 256a150 150 0 1 0 300 0a150 150 0 1 0-300 0Z M188 244a92 92 0 1 0 184 0a92 92 0 1 0-184 0Z M256 244a24 24 0 1 0 48 0a24 24 0 1 0-48 0Z"/>
+      </svg>
+    </div>
+    <div class="brand-stack">
+      <div class="brand-title">HOLLOW<span class="brand-outline">OS</span></div>
+      <div class="brand-meta">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="top-shift">${shift}</span>
+        <span id="drive-sync-badge" class="tiny mono hide-mob"></span>
+      </div>
+    </div>`;
+}
+
 function renderTopActions() {
   const bar = document.getElementById('top-actions-bar');
   if (!bar) return;
@@ -319,6 +350,7 @@ function renderGroupSwitcher() {
     return `
       <div class="hub-nav-bar" role="navigation" aria-label="Voltar para Hoje">
         <button type="button" class="hub-back-btn" data-action="go-home" aria-label="Voltar para Hoje">${icon('chevronLeft', 16)}<span>Hoje</span></button>
+        ${multi && grp.tabs.length >= 3 ? `<span class="hub-nav-title">${esc(grp.label)}</span>` : ''}
         ${multi ? `
           <div class="hub-nav-pills" role="tablist" aria-label="Módulos de ${esc(grp.label)}">
             ${grp.tabs.map(t => {
@@ -537,13 +569,8 @@ function renderFab() {
     return;
   }
   Object.keys(fab.dataset).forEach((k) => { delete fab.dataset[k]; });
-  fab.dataset.action = 'fab-toggle';
-  fab.dataset.fab = '1';
-  fab.setAttribute('aria-label', 'Menu de ações rápidas');
-  fab.setAttribute('title', 'Ações rápidas');
-  fab.setAttribute('aria-expanded', 'false');
-  if (!fab.firstElementChild) fab.innerHTML = `<span class="fab-plus-ico" aria-hidden="true">${icon('plus', 23)}</span>`;
-  fab.classList.remove('hidden');
+  // O botão flutuante (+) foi removido da tela para nunca cobrir listas ou cards.
+  fab.classList.add('hidden');
 }
 
 let lastRenderedTabKey = '';
@@ -608,7 +635,7 @@ function restoreFocus(container, snap) {
   } catch (err) { logError('app.js:554', err); }
 }
 
-const MORPH_TABS = new Set(['01', '02', '03', '06', '07', '08']);
+const MORPH_TABS = new Set(['01', '02', '03', '06', '07', '08', '09', '10']);
 
 /** Uma tela com dado torto mostra um aviso no lugar dela; a navegação continua de pé. */
 function tabHtml(renderTab) {
@@ -620,6 +647,7 @@ function tabHtml(renderTab) {
 
 export function render() {
   closeAllSwipes(false);
+  renderTopbarBrand();
   renderNav();
   renderWaterWidget();
   refreshRoutineWidget(); // só envia ao Android se algo mudou
@@ -629,7 +657,7 @@ export function render() {
   if (renderTab && main) {
     const subKeyMap = { '01': 'routine', '02': 'diet', '03': 'studies', '04': 'workout', '05': 'diary', '06': 'projects', '07': 'vida' };
     const extraKey = state.activeTab === '01'
-      ? `${state.ui.openRoutineDetailId || ''}:${state.ui.routineItemEditor?.tid || state.ui.routineItemEditor?.rid || ''}`
+      ? `${state.ui.routineScreenOpen ? 'rt' : ''}:${state.ui.routineEditMode ? 'ed' : ''}:${state.ui.openRoutineDetailId || ''}:${state.ui.routineItemEditor?.tid || state.ui.routineItemEditor?.rid || ''}`
       : state.activeTab === '03'
         ? `${state.ui.activeCourseId || ''}`
         : state.activeTab === '04'
@@ -640,7 +668,9 @@ export function render() {
               ? `${state.ui.projectConfigOpen ? 'cfg' : ''}:${state.ui.activeProjectId || ''}`
               : state.activeTab === '08'
                 ? `${state.ui.mindView || 'home'}`
-                : '';
+                : state.activeTab === '10'
+                  ? `${state.ui.corpoCuidadosSub || 'autocuidado'}`
+                  : '';
     const tabKey = `${state.activeTab}:${state.subTabs[subKeyMap[state.activeTab]] || ''}:${extraKey}`;
     const isSameTab = tabKey === lastRenderedTabKey;
     const prevScrollY = isSameTab ? window.scrollY : 0;
@@ -657,6 +687,7 @@ export function render() {
     hydrateDiaryView(main, render);
     if (state.activeTab === '03') hydrateStudyPomodoro(render);
     if (state.activeTab === '04') hydrateTreinoView(main, render);
+    if (state.activeTab === '01' && state.ui.routineScreenOpen && state.ui.routineEditMode) bindRoutineTouchDrag(main, render);
 
     if (!isSameTab) {
       lastRenderedTabKey = tabKey;
@@ -669,6 +700,7 @@ export function render() {
     }
   }
   renderFab();
+  renderRoutineDock(session);
 }
 
 /* -------------------- MODAIS GLOBAIS DA TOPBAR: SELETOR DE TIMERS -------------------- */
@@ -1055,6 +1087,8 @@ function resetAllSubViews() {
   state.ui.openTripId = '';
   state.ui.openPersonId = '';
   state.ui.openRoutineDetailId = '';
+  state.ui.routineScreenOpen = false;
+  state.ui.routineEditMode = false;
   state.ui.routineItemEditor = null;
   state.ui.activeCourseId = '';
   state.ui.openWorkoutGroupId = '';
@@ -1109,6 +1143,13 @@ function handleHardwareBack() {
     }
     if (state.ui.openRoutineDetailId) {
       state.ui.openRoutineDetailId = '';
+      playSfx('tap_soft');
+      render();
+      return true;
+    }
+    if (state.ui.routineScreenOpen) {
+      state.ui.routineScreenOpen = false;
+      state.ui.routineEditMode = false;
       playSfx('tap_soft');
       render();
       return true;
@@ -1383,6 +1424,7 @@ const CLICK_HANDLERS = [
   handleContatoClick,
   handleRevisaoClick,
   handleRotinaClick,
+  handleCorpoGeralClick,
   handleNoticiasClick,
   handleSaudeClick,
   handleDietaClick,

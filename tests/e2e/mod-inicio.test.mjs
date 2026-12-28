@@ -66,13 +66,26 @@ test('painel do dia: 4 por urgência, "Ver mais" abre ali mesmo, item com tab le
   await ctx.close();
 });
 
-test('anel de fora = dia inteiro; 100% só com tudo feito, com destaque', async () => {
+test('A Bola reflete o dia inteiro; barras abrem no toque; água em Corpo fecha 100% com destaque', async () => {
   const { ctx, page, errors } = await open();
   const ring = () => page.locator('.gh-ring-fg').first().evaluate((el) => Math.round((1 - el.getAttribute('stroke-dashoffset') / el.getAttribute('stroke-dasharray')) * 100));
   const score = async () => parseInt(await page.textContent('.gh-score-val'), 10);
-  await page.click('[data-action="water-quick-inc"]');
+  // Tocar na Bola abre e fecha as barras de completude por área
+  assert.equal(await page.locator('.orb-bars').count(), 0);
+  await page.click('.orb-btn');
+  assert.ok(await page.locator('.orb-bar-item').count() >= 4, 'mostra barras finas por área');
+  await page.click('.orb-btn');
+  assert.equal(await page.locator('.orb-bars').count(), 0);
+
+  // Água e trackers físicos vivem dentro de Corpo › Geral (zero duplicação na Home)
+  assert.equal(await page.locator('.gh-metrics').count(), 0);
+  await page.click('[data-action="home-area"][data-id="corpo"]');
+  await page.click('.area-link[data-tab="09"]');
+  await page.click('[data-action="corpo-water-set"][data-blocks="2"]');
+  await page.click('.hub-back-btn');
   assert.equal(await ring(), await score());
   assert.equal(await page.locator('.gh-widget.is-full').count(), 0);
+
   await seed(page, (state, R) => {
     const d = new Date(); const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     R.registerModules([]);
@@ -82,11 +95,38 @@ test('anel de fora = dia inteiro; 100% só com tudo feito, com destaque', async 
     state.news = { ...state.news, lastReadDate: today };
   });
   assert.ok(await score() < 100);
-  await page.locator('.gh-metrics [data-action="water-quick-inc"]').click();
+  await page.click('[data-action="home-area"][data-id="corpo"]');
+  await page.click('.area-link[data-tab="09"]');
+  await page.click('[data-action="corpo-water-set"][data-blocks="6"]');
+  await page.click('.hub-back-btn');
   await page.waitForSelector('.gh-widget.is-full');
   assert.equal(await score(), 100);
   assert.equal(await ring(), 100);
   assert.equal(await page.locator('#modal-backdrop').evaluate((el) => el.classList.contains('hidden')), true, 'sem modal');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test('slot dinâmico de check-ins: energia baixa sugere Lite, some ao esvaziar e reabre pela Bola', async () => {
+  const { ctx, page, errors } = await open();
+  await page.waitForSelector('.checkin-slot');
+  // 1. Marcar energia baixa (2) -> sugere ativar Modo Lite
+  await page.click('.checkin-slot [data-action="wl-set"][data-field="energy"][data-v="2"]');
+  assert.ok((await page.textContent('.checkin-slot')).includes('Modo Lite'));
+  await page.click('.checkin-slot [data-action="toggle-low-battery"]');
+  assert.equal(await page.evaluate(async () => (await import('./js/state.js')).state.ui.lowBattery), true);
+
+  // 2. Pular o restante da fila -> o bloco desaparece da Home
+  for (let i = 0; i < 8; i++) {
+    if (await page.locator('.checkin-slot').count() === 0) break;
+    await page.click('.checkin-slot [data-action="checkin-skip"]');
+  }
+  assert.equal(await page.locator('.checkin-slot').count(), 0, 'slot some completamente da Home');
+
+  // 3. Reabrir check-ins pelo botão discreto na Bola
+  await page.click('[data-action="checkins-reopen"]');
+  assert.equal(await page.locator('.checkin-slot').count(), 1);
+  assert.ok(await fits(page));
   assert.deepEqual(errors, []);
   await ctx.close();
 });

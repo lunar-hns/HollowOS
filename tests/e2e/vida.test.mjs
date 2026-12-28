@@ -77,6 +77,7 @@ test('eventos: achar lugares e planejar a partir do resultado', async () => {
 
 test('notícias: usa portais, descarta as antigas e volta para a Vida', async () => {
   const ctx = await browser.newContext({ viewport: { width: 412, height: 900 } });
+  await ctx.addInitScript(() => Object.defineProperty(navigator, 'onLine', { get: () => true }));
   const stamp = (h) => new Date(Date.now() - h * 3600000).toISOString().slice(0, 19).replace('T', ' ');
   const asked = [];
   await ctx.route('**api.rss2json.com/**', (r) => {
@@ -88,8 +89,8 @@ test('notícias: usa portais, descarta as antigas e volta para a Vida', async ()
   const { page, errors } = await openApp(ctx, server.url);
   await page.evaluate(async () => { const S = await import('./js/state.js'); S.state.news.selectedCategories = ['Geral', 'Economia']; S.state.news.todayBrief = null; });
   await openVida(page, 'noticias');
-  await page.click('[data-action="news-fetch-real"]:not([disabled])', { timeout: 5000 }).catch(() => {});
-  await page.waitForFunction(async () => ((await import('./js/state.js')).state.news.todayBrief?.feedItems || []).length === 2);
+  await page.locator('[data-action="news-fetch-real"]:not([disabled])').first().click({ timeout: 5000 }).catch(() => {});
+  await page.waitForFunction(() => document.querySelectorAll('[data-action="news-pin-headline"]').length === 2, null, { timeout: 10000 });
   const items = await st(page, (s) => s.news.todayBrief.feedItems);
   assert.ok(items.every((i) => Date.now() - Date.parse(i.pubDate) < 3 * 3600000), 'só recentes');
   assert.ok(asked.some((f) => f.includes('bing.com')), 'economia velha cai na busca');
