@@ -640,6 +640,7 @@ function openSection(sub, id, render) {
   const hit = (list, ids) => (id ? (list || []).find((x) => ids(x).includes(id))?.id : '') || '';
   state.activeTab = '07';
   state.subTabs.vida = sub;
+  state.ui.vidaEditMode = false;
   state.ui.openListId = hit(state.vida.lists, (l) => [l.id]);
   state.ui.openTripId = hit(state.mods?.viagens?.trips, (t) => [t.id, `ida_${t.id}`, `volta_${t.id}`, ...(t.bookings || []).map((b) => `res_${b.id}`)]);
   state.ui.openPersonId = hit(state.vida.people, (p) => [p.id, `presente_${p.id}`, ...(p.dates || []).map((d) => `data_${d.id}`)]);

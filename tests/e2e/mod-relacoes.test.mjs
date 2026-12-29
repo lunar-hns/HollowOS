@@ -42,6 +42,8 @@ test('pessoa: criar, falar hoje pela tela inicial, presente, momento com foto e 
   assert.equal(await st(page, (s) => s.vida.people[0].lastContact), '');
 
   await page.click('[data-action="relacoes-open"]');
+  assert.equal(await page.locator('[data-action="relacoes-edit"]').count(), 0, 'abre em modo visualização padrão');
+  await page.click('[data-action="vida-toggle-edit"]');
   const summary = (t) => page.locator('.vj-block > summary', { hasText: t });
   const add = (t) => page.locator('.fk-adds .fk-chip', { hasText: t }).click();
   assert.equal(await page.locator('.vj-block:visible').count(), 0, 'nada vazio ocupa a página');

@@ -72,8 +72,13 @@ bindListEnter(() => render());
 onStateSaved(() => { const text = awardText(checkAwards()); if (text) toast(text, 'emerald'); });
 
 /* -------------------- TOPBAR & NAVEGAÇÃO -------------------- */
+const IMMERSIVE_VIDA_SUBS = new Set(['eu', 'perfil', 'autoconhecimento', 'carreira', 'relacoes', 'pessoas', 'pet', 'pets']);
+
 function renderTopbarBrand() {
   const topbar = document.getElementById('app-topbar');
+  const hideTopbar = state.activeTab === '07' && IMMERSIVE_VIDA_SUBS.has(state.subTabs?.vida || '');
+  topbar?.classList.toggle('is-hidden', hideTopbar);
+  document.body.classList.toggle('no-topbar', hideTopbar);
   const slot = document.getElementById('top-brand-slot');
   if (!slot) return;
   topbar?.classList.remove('is-home');

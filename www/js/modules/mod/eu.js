@@ -14,9 +14,9 @@ import { addDays } from '../../services/lifeModel.js';
 import { isFoodOrWeight, letterReady, moveBlock, pauseBest, pauseMinutes, sortLetters, spanLabel, waitLabel } from '../../services/models/eu.js';
 import { adds, byId, field, input, openForm, removeWithUndo, suggest, val } from '../formKit.js';
 import { weekKeyFor } from '../revisao.js';
-import { renderEuHubBar, renderVidaHeader } from '../vidaShell.js';
-import { normalizeProfile } from '../../services/models/profileKit.js';
-import { createProfileHandlers, renderProfileHero, renderProfileMuralAndQa, renderProfileTraitsAndFavs } from '../profileKitUi.js';
+import { renderEuHubBar, renderVidaHeader, vidaEdit } from '../vidaShell.js';
+import { normalizeProfile, profileThemeStyle } from '../../services/models/profileKit.js';
+import { createProfileHandlers, muralGridClass, renderProfileHero, renderProfileMuralAndQa, renderProfileTraitsAndFavs } from '../profileKitUi.js';
 
 const DEFAULTS = { checks: {}, photos: [], letters: [], pauses: [], profile: {} };
 const MAX_PHOTOS = 40;
@@ -71,7 +71,7 @@ const kindBody = {
     <span class="col" style="gap:4px"><span class="tiny bold">${esc(l || '')}</span>${(items || []).map((i) => `<span class="tiny muted eu-li">${esc(i)}</span>`).join('')}</span>`).join('')}</span>`
 };
 
-function renderBoard() {
+function renderBoard(editing = false) {
   const board = blocks().filter((b) => b !== topMantra());
   if (!board.length) return '';
   return more('quadro', 'Meu quadro', board.length, `
@@ -79,7 +79,7 @@ function renderBoard() {
       <button type="button" class="card eu-block" style="border-left-color:${esc(b.color || COLORS[0][0])}" data-action="eu-bloco" data-id="${esc(b.id)}">
         <span class="small bold">${esc(b.title)}</span>${(kindBody[b.kind] || kindBody.note)(b)}
       </button>`).join('')}
-    <div class="eu-two">${wideBtn('eu-bloco', 'Bloco')}<button type="button" class="btn btn-ghost eu-wide" data-action="eu-modelos">Modelos</button></div>`);
+    ${editing ? `<div class="eu-two">${wideBtn('eu-bloco', 'Bloco')}<button type="button" class="btn btn-ghost eu-wide" data-action="eu-modelos">Modelos</button></div>` : ''}`);
 }
 
 function openBlock(item, render, kind = 'chips') {
@@ -171,18 +171,43 @@ function sendToDiary(prompt, text, render) {
 }
 
 /* ==================== MURAL ==================== */
-function renderPhotos() {
+function renderPhotos(editing = false) {
   const { photos } = view();
-  if (!photos.length) return '';
-  return more('mural', 'Mural', `${photos.length} ${photos.length === 1 ? 'foto' : 'fotos'}`, `
-    <div class="eu-wall">${photos.map((p) => `
-      <button type="button" data-action="eu-foto-abrir" data-id="${esc(p.id)}" aria-label="Abrir ${esc(p.label)}">
-        <img src="${esc(safeImageUrl(p.src))}" alt="" loading="lazy">${p.caption ? `<span class="tiny trunc-1">${esc(p.caption)}</span>` : ''}
-      </button>`).join('')}</div>
-    <label class="btn btn-ghost eu-wide">+ Foto<input type="file" accept="image/*" class="eu-file" data-action="eu-foto"></label>`);
+  if (!photos.length && !editing) return '';
+  return `
+    <div class="card col mb-3 pk-card pk-mural-card" id="eu-d-mural">
+      <div class="between">
+        <span class="small bold">Mural</span>
+        ${editing
+          ? `<label class="btn btn-xs btn-ghost" style="cursor:pointer">${icon('image', 12)} + Foto<input type="file" accept="image/*" class="eu-file" data-action="eu-foto"></label>`
+          : `<span class="tiny muted">${photos.length} ${photos.length === 1 ? 'foto' : 'fotos'}</span>`}
+      </div>
+      ${photos.length ? `
+        <div class="${muralGridClass(photos.length)}">
+          ${photos.map((p) => `
+            <button type="button" class="eu-wall-tile" data-action="eu-foto-abrir" data-id="${esc(p.id)}" aria-label="Abrir ${esc(p.label)}">
+              <img src="${esc(safeImageUrl(p.src))}" alt="" loading="lazy">
+              ${p.caption ? `<span class="eu-wall-cap"><span class="trunc-1">${esc(p.caption)}</span></span>` : ''}
+            </button>`).join('')}
+        </div>`
+        : '<p class="tiny muted">Guarde fotos e momentos que representam você.</p>'}
+    </div>`;
 }
 
-function openPhoto(item, render) {
+function openPhoto(item, render, forceEdit = false) {
+  if (!forceEdit && !vidaEdit()) {
+    openModal(
+      item.caption || 'Foto do mural',
+      `<div class="pk-lightbox">
+        <img class="eu-photo" src="${esc(safeImageUrl(item.src))}" alt="">
+        ${item.caption ? `<p class="small pk-lightbox-cap">${esc(item.caption)}</p>` : ''}
+        ${item.addedOn ? `<span class="tiny muted">${fmtFullDateBR(item.addedOn)}</span>` : ''}
+      </div>`,
+      '<button type="button" class="btn btn-primary w-full" data-action="close-modal">Fechar</button>',
+      { noAutoFocus: true }
+    );
+    return;
+  }
   openForm({
     title: 'Foto do mural',
     body: `<img class="eu-photo mb-3" src="${esc(safeImageUrl(item.src))}" alt="">${field('Legenda (opcional)', input('eu-cap', item.caption, 'maxlength="80"'), true)}`,
@@ -303,6 +328,7 @@ const EU_PROFILE = createProfileHandlers({
 function renderEu() {
   const v = view();
   const prof = euProfileView();
+  const editing = vidaEdit();
   const m = topMantra();
   const answer = reflections().find((r) => r.date === todayISO());
   const past = reflections().filter((r) => r !== answer);
@@ -312,8 +338,8 @@ function renderEu() {
     <button type="button" class="diet-pick-row" ${attrs}><span class="hub-tile-ico" aria-hidden="true">${icon(ico, 15)}</span>
       <span class="flex-1"><span class="small bold" style="display:block">${title}</span><span class="tiny muted trunc-1" style="display:block">${sub}</span></span>${icon('chevronRight', 14)}</button>`;
   return `
-    <section class="panel eu">
-      ${renderVidaHeader('eu', { pencil: false })}
+    <section class="panel eu pk-themed-page" style="${profileThemeStyle(prof)}">
+      ${renderVidaHeader('eu', { pencil: true, discreetBack: true })}
       ${renderEuHubBar('eu')}
       ${renderProfileHero({
         name: state.profile?.name || 'Meu perfil',
@@ -321,29 +347,30 @@ function renderEu() {
         profile: prof,
         kind: 'eu',
         fallbackIcon: 'user',
-        editAction: 'eu-pk-look'
+        prefix: 'eu-pk',
+        editAction: 'eu-pk-look',
+        editing
       })}
-      ${renderProfileTraitsAndFavs({ profile: prof, prefix: 'eu-pk', showFavorites: true })}
-      ${m ? `<button type="button" class="eu-quote mb-3" data-action="eu-bloco" data-id="${esc(m.id)}" aria-label="Editar frase">“${esc(m.content)}”</button>` : ''}
+      ${renderProfileTraitsAndFavs({ profile: prof, prefix: 'eu-pk', showFavorites: true, editing })}
+      ${renderPhotos(editing)}
+      ${m && editing ? `<button type="button" class="eu-quote mb-3" data-action="eu-bloco" data-id="${esc(m.id)}" aria-label="Editar frase">“${esc(m.content)}”</button>` : ''}
       <button type="button" class="card col eu-ask mb-3" data-action="eu-refletir">
         <span class="tiny muted">Pergunta de hoje</span>
         <span class="small bold">${esc(answer?.prompt || promptOfDay())}</span>
         ${answer ? `<span class="small muted eu-text">${esc(answer.answer)}</span>` : '<span class="small primary">Responder</span>'}
       </button>
-      ${renderProfileMuralAndQa({ profile: prof, prefix: 'eu-pk', includePhotos: false })}
-      ${renderBoard()}
+      ${renderProfileMuralAndQa({ profile: prof, prefix: 'eu-pk', includePhotos: false, editing })}
+      ${renderBoard(editing)}
       ${past.length ? more('reflexoes', 'Reflexões', past.length, `<div class="list-stack">${past.slice(0, 60).map((r) => `
         <button type="button" class="diet-pick-row" data-action="eu-refletir" data-id="${esc(r.id)}"><span class="flex-1"><span class="tiny muted" style="display:block">${fmtShortDate(r.date)} · ${esc(r.prompt)}</span><span class="small eu-text">${esc(r.answer)}</span></span></button>`).join('')}</div>`) : ''}
-      ${renderPhotos()}
       ${renderLetters()}
       ${renderPauses()}
-      ${adds([
-    ...(m ? [] : [{ label: 'Frase', action: 'eu-frase' }]),
-    ...(blocks().some((b) => b !== m) ? [] : [{ label: 'Quadro', action: 'eu-modelos' }]),
-    ...(v.photos.length ? [] : [{ html: '<label class="fk-chip">+ Foto<input type="file" accept="image/*" class="eu-file" data-action="eu-foto"></label>' }]),
-    ...(v.letters.length ? [] : [{ label: 'Carta para o futuro', action: 'eu-carta' }]),
-    ...(v.pauses.length ? [] : [{ label: 'Pausa de tela', action: 'eu-pausa' }])
-  ])}
+      ${editing ? adds([
+        ...(m ? [] : [{ label: 'Frase', action: 'eu-frase' }]),
+        ...(blocks().some((b) => b !== m) ? [] : [{ label: 'Quadro', action: 'eu-modelos' }]),
+        ...(v.letters.length ? [] : [{ label: 'Carta para o futuro', action: 'eu-carta' }]),
+        ...(v.pauses.length ? [] : [{ label: 'Pausa de tela', action: 'eu-pausa' }])
+      ]) : ''}
       <div class="list-stack mt-3">
         ${link('data-action="vida-sub" data-sub="dados"', 'barChart', 'Dados, Humor & Revisão', focus ? `Foco: ${esc(focus)}` : review ? 'Semana salva' : 'Humor, áreas da vida e revisão')}
       </div>
@@ -409,7 +436,7 @@ export const euModule = {
         el.value = '';
         saveState();
         render();
-        openPhoto(photo, render);
+        openPhoto(photo, render, true);
       } catch (err) {
         toast('Não consegui abrir essa foto.', 'amber');
       }

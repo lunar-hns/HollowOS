@@ -552,11 +552,13 @@ body:has(#music-mini-bar:not(.hidden)) .session-mini-bar {
    ============================================================================ */
 
 /* 1. Topo discreto da Home (opaco seguro para evitar texto de cards/alertas vazando atrás da saudação) */
+.topbar.is-hidden { display: none !important; }
 .topbar.is-home {
   background: var(--surface-0);
   border-bottom-color: transparent;
 }
-:root[data-surface="glass"] .topbar.is-home {
+:root[data-surface="glass"] .topbar.is-hidden { display: none !important; }
+.topbar.is-home {
   background: rgba(var(--surface-0-rgb), 0.94);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -749,10 +751,92 @@ body:has(#music-mini-bar:not(.hidden)) .session-mini-bar {
 .orb-arc {
   stroke-width: 6.5;
   filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 36%, transparent));
+  transition: stroke-dashoffset 0.68s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.orb-stage {
+  position: relative;
+}
+.orb-stage::before {
+  content: "";
+  position: absolute;
+  width: 146px;
+  height: 146px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 22%, transparent) 0%, transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+.orb-btn {
+  position: relative;
+  z-index: 1;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+}
+.orb-btn:hover {
+  transform: scale(1.035);
+}
+.orb-btn:active {
+  transform: scale(0.96);
 }
 .orb-hero.is-full .orb-btn {
   border-color: var(--accent-line);
   box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+@keyframes orbHaloBreathe {
+  0%, 100% { transform: scale(0.94); opacity: 0.55; }
+  50% { transform: scale(1.08); opacity: 0.95; }
+}
+@keyframes orbFaceIn {
+  from { opacity: 0; transform: scale(0.95) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes orbFullGlow {
+  0%, 100% { box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 22%, transparent); }
+  50% { box-shadow: 0 0 32px color-mix(in srgb, var(--accent) 42%, transparent); }
+}
+@keyframes homeRise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes areaBadgePulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+:root[data-animations="on"] .orb-stage::before {
+  animation: orbHaloBreathe 4.4s ease-in-out infinite;
+}
+:root[data-animations="on"] .orb-stage,
+:root[data-animations="on"] .orb-quick-face {
+  animation: orbFaceIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+:root[data-animations="on"] .orb-hero.is-full .orb-btn {
+  animation: orbFullGlow 3.2s ease-in-out infinite;
+}
+:root[data-animations="on"] .checkin-slot,
+:root[data-animations="on"] .now-card {
+  animation: homeRise 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+:root[data-animations="on"] .home-menu-group {
+  animation: homeRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+:root[data-animations="on"] .home-menu-group:nth-child(2) { animation-delay: 0.05s; }
+:root[data-animations="on"] .home-menu-group:nth-child(3) { animation-delay: 0.1s; }
+:root[data-animations="on"] .area-tile {
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, border-color 0.16s ease;
+}
+:root[data-animations="on"] .area-tile:hover {
+  transform: translateY(-2px);
+}
+:root[data-animations="on"] .area-tile:active {
+  transform: scale(0.94);
+}
+:root[data-animations="on"] .area-tile.has-pending .area-badge {
+  animation: areaBadgePulse 2.8s ease-in-out infinite;
+}
+:root[data-animations="on"] .orb-quick-chip {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, background-color 0.16s ease;
+}
+:root[data-animations="on"] .orb-quick-chip:active {
+  transform: scale(0.96);
 }
 .orb-foot {
   display: flex;

@@ -1,25 +1,74 @@
 /**
  * UI compartilhada de Perfis (Eu, Relações e Pets):
- * capa, avatar, tipo de relação, badges ilustradas/com imagem, escudos de times embutidos,
- * favoritos, perguntas do perfil e mural de fotos.
+ * tema personalizado (sem capa estilo LinkedIn), avatar centralizado, tipo de relação,
+ * medalhas de escoteiro (somente ícone; toque para inspecionar), favoritos, perguntas e mural estético.
+ * Respeita modo visualização padrão + modo edição ativado pelo lápis.
  */
 import { saveState } from '../state.js';
-import { compressImageFileToDataUrl, esc, safeImageUrl, toast, toastUndo, todayISO, uid } from '../utils.js';
+import { compressImageFileToDataUrl, esc, fmtFullDateBR, safeImageUrl, toast, toastUndo, todayISO, uid } from '../utils.js';
 import { closeModal, openModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { haptic } from '../services/permissions.js';
 import { playSfx } from '../services/sound.js';
 import {
   BADGE_TONES, COVER_THEMES, DEFAULT_QA_PROMPTS, MAX_PINNED_BADGES, TRAIT_CATALOG,
-  coverThemeOf, mapsQueryUrl, normalizeProfile, sortedBadges, togglePinBadge, whatsappUrl
+  coverThemeOf, mapsQueryUrl, normalizeProfile, profileThemeStyle, sortedBadges, togglePinBadge, whatsappUrl
 } from '../services/models/profileKit.js';
 import { TEAM_CATALOG, resolveBadgeArt } from '../services/models/badgeArt.js';
 import { byId, field, input, suggest, val } from './formKit.js';
+import { vidaEdit } from './vidaShell.js';
 
 const MAX_MURAL = 24;
 const RELATION_SUGGESTIONS = ['Família', 'Amizade', 'Amor', 'Trabalho', 'Colega', 'Vizinho'];
+const CATEGORY_LABELS = {
+  team: 'Time do coração',
+  neuro: 'Acessibilidade & Neurodivergência',
+  sims: 'Traço de personalidade',
+  pet: 'Traço de Pet',
+  identity: 'Paixão & Identidade',
+  custom: 'Medalha personalizada'
+};
 
-/** Renderiza o cabeçalho rico de perfil: capa personalizada, avatar, nome, relação, badges ilustradas fixadas e ações rápidas. */
+/** Renderiza uma medalha de escoteiro (somente ícone circular com costura); tocar abre detalhes. */
+function renderScoutMedal(b, prefix, { showPin = false, editable = false } = {}) {
+  const art = resolveBadgeArt(b, safeImageUrl);
+  const btn = `
+    <button
+      type="button"
+      class="pk-medal ${b.pinned ? 'is-pinned' : ''}"
+      data-tone="${esc(b.tone)}"
+      data-action="${prefix}-badge-view"
+      data-id="${esc(b.id)}"
+      aria-label="${esc(b.label)}"
+      title="${esc(b.label)}"
+    >
+      <span class="pk-medal-stitch" aria-hidden="true">
+        <img class="pk-medal-img" src="${esc(art)}" alt="" loading="lazy">
+      </span>
+      ${showPin && b.pinned ? `<span class="pk-medal-star" aria-hidden="true">★</span>` : ''}
+    </button>`;
+  if (!editable) return btn;
+  return `
+    <span class="pk-medal-wrap">
+      ${btn}
+      <button type="button" class="pk-medal-del" data-action="${prefix}-badge-del" data-id="${esc(b.id)}" aria-label="Remover ${esc(b.label)}">✕</button>
+    </span>`;
+}
+
+/** Renderiza medalhas minúsculas (somente ícone) para a seleção de perfis (lista de Relações). */
+export function renderMiniMedals(badges = [], max = 4) {
+  const list = sortedBadges(badges).slice(0, max);
+  if (!list.length) return '';
+  return `<span class="pk-mini-medals" aria-label="Medalhas">${list.map((b) => {
+    const art = resolveBadgeArt(b, safeImageUrl);
+    return `<span class="pk-medal-mini" data-tone="${esc(b.tone)}" title="${esc(b.label)}"><img src="${esc(art)}" alt="" loading="lazy"></span>`;
+  }).join('')}</span>`;
+}
+
+/**
+ * Renderiza o cartão principal do perfil com tema personalizado único (sem capa estilo LinkedIn):
+ * avatar centralizado com anel do tema, nome, tipo de relação, medalhas de escoteiro e ações rápidas.
+ */
 export function renderProfileHero({
   name,
   subtitle = '',
@@ -27,44 +76,43 @@ export function renderProfileHero({
   profile,
   kind = 'eu',
   fallbackIcon = 'user',
+  prefix = '',
   editAction = '',
+  editing = false,
   extraActionsHtml = ''
 }) {
   const p = normalizeProfile(profile);
-  const theme = coverThemeOf(p.coverBg);
-  const coverSrc = safeImageUrl(p.coverImage);
+  const bgSrc = safeImageUrl(p.coverImage);
   const avatarSrc = safeImageUrl(p.avatar);
-  const pinned = sortedBadges(p.badges).filter((b) => b.pinned).slice(0, MAX_PINNED_BADGES);
+  const allBadges = sortedBadges(p.badges);
+  const pinned = allBadges.filter((b) => b.pinned);
+  const heroMedals = (pinned.length ? pinned : allBadges).slice(0, MAX_PINNED_BADGES);
   const wa = kind === 'person' ? whatsappUrl(p.phone) : '';
   const telDigits = String(p.phone || '').replace(/[^\d+]/g, '');
   const maps = p.location ? mapsQueryUrl(p.location) : '';
   const subText = p.headline && p.headline !== relationLabel ? p.headline : (subtitle && subtitle !== relationLabel ? subtitle : '');
+  const acts = [
+    wa ? `<a class="btn btn-xs btn-primary pk-wa-btn" href="${esc(wa)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir WhatsApp de ${esc(name)}">${icon('message', 13)} WhatsApp</a>` : '',
+    kind === 'person' && telDigits ? `<a class="btn btn-xs btn-ghost" href="tel:${esc(telDigits)}" aria-label="Ligar para ${esc(name)}">${icon('phone', 13)}</a>` : '',
+    extraActionsHtml
+  ].filter(Boolean).join('');
 
   return `
-    <div class="pk-hero mb-3" style="--pk-accent:${theme.accent}">
-      <div class="pk-cover" style="background:${theme.bg}">
-        ${coverSrc ? `<img src="${esc(coverSrc)}" alt="" class="pk-cover-img"><span class="pk-cover-scrim" aria-hidden="true"></span>` : ''}
-        ${editAction ? `<button type="button" class="pk-cover-edit" data-action="${esc(editAction)}" aria-label="Personalizar perfil">${icon('edit', 13)} <span>Perfil</span></button>` : ''}
-      </div>
+    <div class="pk-hero is-themed mb-3" style="${profileThemeStyle(p)}">
+      ${bgSrc ? `<img src="${esc(bgSrc)}" alt="" class="pk-theme-photo"><span class="pk-theme-veil" aria-hidden="true"></span>` : ''}
+      ${editing && editAction ? `<button type="button" class="pk-theme-edit" data-action="${esc(editAction)}" aria-label="Personalizar tema e perfil">${icon('sparkles', 12)} <span>Tema & perfil</span></button>` : ''}
 
-      <div class="pk-body">
-        <div class="pk-avatar-row">
-          <div class="pk-avatar">
-            ${avatarSrc ? `<img src="${esc(avatarSrc)}" alt="">` : icon(fallbackIcon, 28)}
-          </div>
-          <div class="pk-quick-acts">
-            ${wa ? `<a class="btn btn-xs btn-primary pk-wa-btn" href="${esc(wa)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir WhatsApp de ${esc(name)}">${icon('message', 13)} WhatsApp</a>` : ''}
-            ${kind === 'person' && telDigits ? `<a class="btn btn-xs btn-ghost" href="tel:${esc(telDigits)}" aria-label="Ligar para ${esc(name)}">${icon('phone', 13)}</a>` : ''}
-            ${extraActionsHtml}
-          </div>
+      <div class="pk-themed-body">
+        <div class="pk-avatar">
+          ${avatarSrc ? `<img src="${esc(avatarSrc)}" alt="">` : icon(fallbackIcon, 30)}
         </div>
 
         <div class="pk-identity">
-          <div class="row-wrap" style="gap:6px;align-items:center">
+          <div class="pk-name-row">
             <strong class="pk-name">${esc(name || 'Sem nome')}</strong>
             ${relationLabel ? `<span class="pk-relation-pill">${esc(relationLabel)}</span>` : ''}
           </div>
-          ${subText ? `<div class="tiny muted pk-sub">${esc(subText)}</div>` : ''}
+          ${subText ? `<div class="tiny pk-sub">${esc(subText)}</div>` : ''}
           ${p.location ? `
             <div class="pk-meta-line">
               ${maps
@@ -73,103 +121,177 @@ export function renderProfileHero({
             </div>` : ''}
         </div>
 
-        ${pinned.length ? `
-          <div class="pk-pinned" aria-label="Badges fixadas">
-            ${pinned.map((b) => {
-              const art = resolveBadgeArt(b, safeImageUrl);
-              return `<span class="pk-badge is-pinned" data-tone="${esc(b.tone)}"><img class="pk-badge-img" src="${esc(art)}" alt="" loading="lazy"><span>${esc(b.label)}</span></span>`;
-            }).join('')}
+        ${heroMedals.length ? `
+          <div class="pk-medals-sash" role="group" aria-label="Medalhas do perfil">
+            ${heroMedals.map((b) => renderScoutMedal(b, prefix)).join('')}
           </div>` : ''}
+
+        ${acts ? `<div class="pk-quick-acts">${acts}</div>` : ''}
       </div>
     </div>`;
 }
 
-/** Seção de traços, badges ilustradas fixáveis (The Sims + PCD/TEA + Escudos de times) e favoritos. */
-export function renderProfileTraitsAndFavs({ profile, prefix, showFavorites = true }) {
+/**
+ * Medalhas de escoteiro (coleção) e Favoritos.
+ * Em modo visualização: oculta blocos vazios e botões de edição; mostra apenas a vitrine limpa.
+ * Em modo edição (lápis): exibe controles para adicionar, fixar/inspecionar e remover.
+ */
+export function renderProfileTraitsAndFavs({ profile, prefix, showFavorites = true, editing = false }) {
   const p = normalizeProfile(profile);
   const badges = sortedBadges(p.badges);
   const fav = p.favorites;
   const hasFav = fav.love.length || fav.like.length || fav.dislike.length;
+  // Em visualização, se todas as medalhas (<= 4) já estão em destaque no topo, não duplica o bloco.
+  const showBadgeCard = editing || badges.length > MAX_PINNED_BADGES;
 
-  return `
+  const badgeHtml = showBadgeCard ? `
     <div class="card col mb-3 pk-card">
       <div class="between">
-        <span class="small bold">Traços & Badges</span>
-        <button type="button" class="btn btn-xs btn-ghost" data-action="${prefix}-badge-add">+ Badge</button>
+        <span class="small bold">Medalhas</span>
+        ${editing ? `<button type="button" class="btn btn-xs btn-ghost" data-action="${prefix}-badge-add">+ Medalha</button>` : `<span class="tiny muted">${badges.length}</span>`}
       </div>
       ${badges.length ? `
-        <div class="pk-badges-grid">
-          ${badges.map((b) => {
-            const art = resolveBadgeArt(b, safeImageUrl);
-            return `
-              <div class="pk-badge-pill" data-tone="${esc(b.tone)}">
-                <button type="button" class="pk-badge-hit" data-action="${prefix}-badge-pin" data-id="${esc(b.id)}" aria-pressed="${!!b.pinned}" title="${b.pinned ? 'Desafixar do topo' : 'Fixar no topo'}">
-                  <img class="pk-badge-img" src="${esc(art)}" alt="" loading="lazy">
-                  <span>${esc(b.label)}</span>
-                  ${b.pinned ? `<span class="pk-pin-dot" aria-label="Fixada">${icon('pin', 10)}</span>` : ''}
-                </button>
-                <button type="button" class="pk-badge-del" data-action="${prefix}-badge-del" data-id="${esc(b.id)}" aria-label="Remover ${esc(b.label)}">✕</button>
-              </div>`;
-          }).join('')}
+        <div class="pk-medals-grid" role="group" aria-label="Coleção de medalhas">
+          ${badges.map((b) => renderScoutMedal(b, prefix, { showPin: editing, editable: editing })).join('')}
         </div>
-        <span class="tiny dim">Toque numa badge para fixar no topo do perfil (até ${MAX_PINNED_BADGES}).</span>`
-        : `<p class="tiny muted">Adicione traços ilustrados, escudo do seu time, PCD, Autismo (TEA), TDAH ou badges com imagem.</p>`}
-    </div>
+        ${editing ? `<span class="tiny dim">Toque numa medalha para ver detalhes ou fixar no topo (até ${MAX_PINNED_BADGES}).</span>` : ''}`
+        : `<p class="tiny muted">Adicione medalhas de escoteiro: escudos de times, TEA, TDAH, PCD, traços ou imagens próprias.</p>`}
+    </div>` : '';
 
-    ${showFavorites ? `
-      <div class="card col mb-3 pk-card">
-        <div class="between">
-          <span class="small bold">Favoritos</span>
-          <button type="button" class="btn btn-xs btn-ghost" data-action="${prefix}-fav-edit">${hasFav ? 'Editar' : '+ Definir'}</button>
-        </div>
-        ${hasFav ? `
-          <div class="pk-fav-rows">
-            ${fav.love.length ? `<div class="pk-fav-line"><span class="pk-fav-tag is-love">Ama</span><span class="tiny">${fav.love.map(esc).join(' · ')}</span></div>` : ''}
-            ${fav.like.length ? `<div class="pk-fav-line"><span class="pk-fav-tag is-like">Gosta</span><span class="tiny">${fav.like.map(esc).join(' · ')}</span></div>` : ''}
-            ${fav.dislike.length ? `<div class="pk-fav-line"><span class="pk-fav-tag is-dislike">Evita</span><span class="tiny muted">${fav.dislike.map(esc).join(' · ')}</span></div>` : ''}
-          </div>`
-          : `<p class="tiny muted">O que ama, gosta e não gosta (comidas, presentes, assuntos).</p>`}
-      </div>` : ''}`;
+  const favHtml = showFavorites && (editing || hasFav) ? `
+    <div class="card col mb-3 pk-card">
+      <div class="between">
+        <span class="small bold">Favoritos</span>
+        ${editing ? `<button type="button" class="btn btn-xs btn-ghost" data-action="${prefix}-fav-edit">${hasFav ? 'Editar' : '+ Definir'}</button>` : ''}
+      </div>
+      ${hasFav ? `
+        <div class="pk-fav-rows">
+          ${fav.love.length ? `<div class="pk-fav-line"><span class="pk-fav-tag is-love">Ama</span><span class="tiny">${fav.love.map(esc).join(' · ')}</span></div>` : ''}
+          ${fav.like.length ? `<div class="pk-fav-line"><span class="pk-fav-tag is-like">Gosta</span><span class="tiny">${fav.like.map(esc).join(' · ')}</span></div>` : ''}
+          ${fav.dislike.length ? `<div class="pk-fav-line"><span class="pk-fav-tag is-dislike">Evita</span><span class="tiny muted">${fav.dislike.map(esc).join(' · ')}</span></div>` : ''}
+        </div>`
+        : `<p class="tiny muted">O que ama, gosta e prefere evitar.</p>`}
+    </div>` : '';
+
+  return badgeHtml + favHtml;
 }
 
-/** Seção de perguntas específicas + mural de fotos personalizado. */
-export function renderProfileMuralAndQa({ profile, prefix, includePhotos = true }) {
-  const p = normalizeProfile(profile);
-  const qaHtml = `
-    <details class="vida-details" id="${prefix}-qa-box">
-      <summary><span class="label mb-0">Perguntas do perfil</span><span class="tiny muted">${p.qa.length ? `${p.qa.length} ${p.qa.length === 1 ? 'resposta' : 'respostas'}` : 'personalizar'}</span></summary>
-      <div class="col mt-2 mb-3" style="gap:8px">
-        ${p.qa.map((item) => `
-          <button type="button" class="card pk-qa-row" data-action="${prefix}-qa-edit" data-id="${esc(item.id)}">
-            <span class="tiny muted">${esc(item.q)}</span>
-            <span class="small">${esc(item.a || 'Toque para responder')}</span>
-          </button>`).join('')}
-        <button type="button" class="btn btn-sm btn-ghost" data-action="${prefix}-qa-add">+ Pergunta</button>
-      </div>
-    </details>`;
+/** Classe de grade estética para murais conforme quantidade de fotos. */
+export function muralGridClass(count) {
+  if (count <= 1) return 'eu-wall is-one';
+  if (count === 2) return 'eu-wall is-two';
+  return 'eu-wall is-mosaic';
+}
 
-  if (!includePhotos) return qaHtml;
-  const muralHtml = `
-    <details class="vida-details" id="${prefix}-mural-box">
-      <summary><span class="label mb-0">Mural de fotos</span><span class="tiny muted">${p.mural.length ? `${p.mural.length} ${p.mural.length === 1 ? 'foto' : 'fotos'}` : 'vazio'}</span></summary>
-      <div class="col mt-2 mb-3" style="gap:8px">
-        ${p.mural.length ? `
-          <div class="eu-wall">
-            ${p.mural.map((m) => `
-              <button type="button" data-action="${prefix}-mural-open" data-id="${esc(m.id)}" aria-label="Abrir foto ${esc(m.caption || '')}">
-                <img src="${esc(safeImageUrl(m.src))}" alt="" loading="lazy">
-                ${m.caption ? `<span class="tiny trunc-1">${esc(m.caption)}</span>` : ''}
-              </button>`).join('')}
-          </div>` : ''}
-        <label class="btn btn-sm btn-ghost eu-wide" style="cursor:pointer">${icon('image', 13)} + Foto no mural<input type="file" accept="image/*" class="eu-file" data-action="${prefix}-mural-add"></label>
+/**
+ * Seção de mural de fotos estético + perguntas do perfil.
+ * Em visualização: exibe mural direto na tela (se tiver fotos) e perguntas preenchidas, sem botões de edição.
+ * Em edição: permite adicionar fotos, editar legendas/perguntas e remover.
+ */
+export function renderProfileMuralAndQa({ profile, prefix, includePhotos = true, editing = false }) {
+  const p = normalizeProfile(profile);
+
+  const muralHtml = includePhotos && (editing || p.mural.length > 0) ? `
+    <div class="card col mb-3 pk-card pk-mural-card" id="${prefix}-mural-box">
+      <div class="between">
+        <span class="small bold">Mural</span>
+        ${editing
+          ? `<label class="btn btn-xs btn-ghost" style="cursor:pointer">${icon('image', 12)} + Foto<input type="file" accept="image/*" class="eu-file" data-action="${prefix}-mural-add"></label>`
+          : `<span class="tiny muted">${p.mural.length} ${p.mural.length === 1 ? 'foto' : 'fotos'}</span>`}
       </div>
-    </details>`;
-  return qaHtml + muralHtml;
+      ${p.mural.length ? `
+        <div class="${muralGridClass(p.mural.length)}">
+          ${p.mural.map((m) => `
+            <button type="button" class="eu-wall-tile" data-action="${prefix}-mural-open" data-id="${esc(m.id)}" aria-label="Abrir foto ${esc(m.caption || '')}">
+              <img src="${esc(safeImageUrl(m.src))}" alt="" loading="lazy">
+              ${m.caption ? `<span class="eu-wall-cap"><span class="trunc-1">${esc(m.caption)}</span></span>` : ''}
+            </button>`).join('')}
+        </div>`
+        : `<p class="tiny muted">Guarde memórias e fotos especiais neste mural.</p>`}
+    </div>` : '';
+
+  const qaHtml = (editing || p.qa.length > 0) ? `
+    <div class="card col mb-3 pk-card" id="${prefix}-qa-box">
+      <div class="between">
+        <span class="small bold">Sobre</span>
+        ${editing ? `<button type="button" class="btn btn-xs btn-ghost" data-action="${prefix}-qa-add">+ Pergunta</button>` : ''}
+      </div>
+      ${p.qa.length ? `
+        <div class="col" style="gap:8px">
+          ${p.qa.map((item) => (editing
+            ? `<button type="button" class="pk-qa-item is-editable" data-action="${prefix}-qa-edit" data-id="${esc(item.id)}">
+                <span class="tiny muted">${esc(item.q)}</span>
+                <span class="small">${esc(item.a || 'Toque para responder')}</span>
+              </button>`
+            : `<div class="pk-qa-item">
+                <span class="tiny muted">${esc(item.q)}</span>
+                <span class="small">${esc(item.a || '—')}</span>
+              </div>`)).join('')}
+        </div>`
+        : `<p class="tiny muted">Adicione perguntas e respostas personalizadas para este perfil.</p>`}
+    </div>` : '';
+
+  return muralHtml + qaHtml;
 }
 
 /* ==================== MODAIS COMPARTILHADOS ==================== */
-/** Modal de personalização do cabeçalho (capa, foto, tipo de relação, frase, onde mora, telefone + contatos). */
-export function openProfileLookModal({ title = 'Personalizar perfil', kind = 'eu', profile, relation = '', onRelationSave = null, onSave, render }) {
+/** Modal de inspeção de uma medalha de escoteiro (revela nome e categoria ao tocar). */
+export function openBadgeViewModal({ badge, profile, editing = false, onSave, render }) {
+  const cur = normalizeProfile(profile);
+  const art = resolveBadgeArt(badge, safeImageUrl);
+  const catLabel = CATEGORY_LABELS[badge.category] || CATEGORY_LABELS.custom;
+  openModal(
+    'Medalha',
+    `
+      <div class="pk-medal-sheet" data-tone="${esc(badge.tone)}">
+        <div class="pk-medal is-lg ${badge.pinned ? 'is-pinned' : ''}" data-tone="${esc(badge.tone)}">
+          <span class="pk-medal-stitch">
+            <img class="pk-medal-img" src="${esc(art)}" alt="">
+          </span>
+        </div>
+        <strong class="pk-medal-sheet-title">${esc(badge.label)}</strong>
+        <span class="tiny muted">${esc(catLabel)}${badge.pinned ? ' · Fixada no topo' : ''}</span>
+      </div>
+    `,
+    editing
+      ? `<button type="button" class="btn btn-ghost" id="pk-mv-del">Remover</button>
+         <button type="button" class="btn btn-primary" id="pk-mv-pin">${badge.pinned ? 'Desafixar' : 'Fixar no topo'}</button>`
+      : `<button type="button" class="btn btn-primary w-full" data-action="close-modal">Fechar</button>`,
+    { noAutoFocus: true }
+  );
+  if (editing) {
+    byId('pk-mv-pin').onclick = () => {
+      const res = togglePinBadge(cur.badges, badge.id);
+      if (res.limited) return toast(`Você pode fixar até ${MAX_PINNED_BADGES} medalhas no topo.`, 'amber');
+      cur.badges = res.badges;
+      onSave(cur);
+      haptic('light');
+      playSfx('click');
+      saveState();
+      closeModal();
+      render();
+    };
+    byId('pk-mv-del').onclick = () => {
+      const idx = cur.badges.findIndex((b) => b.id === badge.id);
+      if (idx < 0) return;
+      const [removed] = cur.badges.splice(idx, 1);
+      onSave(cur);
+      playSfx('uncheck');
+      saveState();
+      closeModal();
+      render();
+      toastUndo(`Medalha "${removed.label}" removida.`, () => {
+        cur.badges.splice(Math.min(idx, cur.badges.length), 0, removed);
+        onSave(cur);
+        saveState();
+        render();
+      });
+    };
+  }
+}
+
+/** Modal de personalização do tema do perfil (tema visual, foto, tipo de relação, frase, onde mora, telefone + contatos). */
+export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', profile, relation = '', onRelationSave = null, onSave, render }) {
   const cur = normalizeProfile(profile);
   let coverBg = cur.coverBg;
   let coverImage = cur.coverImage;
@@ -180,24 +302,29 @@ export function openProfileLookModal({ title = 'Personalizar perfil', kind = 'eu
     title,
     `
       <div class="col" style="gap:12px">
-        <div class="pk-edit-prev" id="pk-prev-cover" style="background:${coverThemeOf(coverBg).bg}">
-          <img id="pk-prev-cover-img" class="pk-cover-img" alt="" ${safeImageUrl(coverImage) ? `src="${esc(safeImageUrl(coverImage))}"` : 'hidden'}>
+        <div class="pk-edit-prev is-themed" id="pk-prev-cover" style="${profileThemeStyle({ coverBg })}">
+          <img id="pk-prev-cover-img" class="pk-theme-photo" alt="" ${safeImageUrl(coverImage) ? `src="${esc(safeImageUrl(coverImage))}"` : 'hidden'}>
+          <span class="pk-theme-veil" aria-hidden="true"></span>
           <div class="pk-edit-av" id="pk-prev-av">
             ${safeImageUrl(avatar) ? `<img src="${esc(safeImageUrl(avatar))}" alt="">` : icon(kind === 'pet' ? 'paw' : 'user', 24)}
           </div>
         </div>
 
         <div class="row-wrap" style="gap:6px">
-          <label class="btn btn-xs btn-cyan" style="cursor:pointer">${icon('image', 12)} Foto perfil<input type="file" accept="image/*" class="hidden" id="pk-av-file"></label>
+          <label class="btn btn-xs btn-cyan" style="cursor:pointer">${icon('image', 12)} Foto do perfil<input type="file" accept="image/*" class="hidden" id="pk-av-file"></label>
           <button type="button" class="btn btn-xs btn-ghost" id="pk-av-clear" ${avatar ? '' : 'hidden'}>Tirar foto</button>
-          <label class="btn btn-xs btn-ghost" style="cursor:pointer">${icon('image', 12)} Capa<input type="file" accept="image/*" class="hidden" id="pk-cv-file"></label>
-          <button type="button" class="btn btn-xs btn-ghost" id="pk-cv-clear" ${coverImage ? '' : 'hidden'}>Tirar capa</button>
+          <label class="btn btn-xs btn-ghost" style="cursor:pointer">${icon('image', 12)} Fundo atmosférico<input type="file" accept="image/*" class="hidden" id="pk-cv-file"></label>
+          <button type="button" class="btn btn-xs btn-ghost" id="pk-cv-clear" ${coverImage ? '' : 'hidden'}>Tirar fundo</button>
         </div>
 
         <div>
-          <span class="label">Cor da capa</span>
+          <span class="label">Tema do perfil</span>
           <div class="pk-theme-grid">
-            ${COVER_THEMES.map((t) => `<button type="button" class="nb-swatch-btn ${!coverImage && coverBg === t.id ? 'active' : ''}" style="background:${t.bg}" data-pk-bg="${t.id}" aria-label="${t.label}"></button>`).join('')}
+            ${COVER_THEMES.map((t) => `
+              <button type="button" class="pk-theme-swatch ${coverBg === t.id ? 'active' : ''}" data-pk-bg="${t.id}" aria-label="${t.label}">
+                <span class="pk-theme-dot" style="background:${t.bg};border-color:${t.accent}"><i style="background:${t.accent}"></i></span>
+                <span class="tiny trunc-1">${t.label}</span>
+              </button>`).join('')}
           </div>
         </div>
 
@@ -226,7 +353,11 @@ export function openProfileLookModal({ title = 'Personalizar perfil', kind = 'eu
   const paint = () => {
     const cov = byId('pk-prev-cover');
     const cImg = byId('pk-prev-cover-img');
-    if (cov) cov.style.background = coverThemeOf(coverBg).bg;
+    const th = coverThemeOf(coverBg);
+    if (cov) {
+      cov.style.setProperty('--pk-bg', th.bg);
+      cov.style.setProperty('--pk-accent', th.accent);
+    }
     if (cImg) {
       const s = safeImageUrl(coverImage);
       if (s) cImg.src = s;
@@ -239,11 +370,11 @@ export function openProfileLookModal({ title = 'Personalizar perfil', kind = 'eu
     }
     if (byId('pk-av-clear')) byId('pk-av-clear').hidden = !avatar;
     if (byId('pk-cv-clear')) byId('pk-cv-clear').hidden = !coverImage;
-    document.querySelectorAll('[data-pk-bg]').forEach((b) => b.classList.toggle('active', !coverImage && b.dataset.pkBg === coverBg));
+    document.querySelectorAll('[data-pk-bg]').forEach((b) => b.classList.toggle('active', b.dataset.pkBg === coverBg));
   };
 
   document.querySelectorAll('[data-pk-bg]').forEach((b) => {
-    b.onclick = () => { coverBg = b.dataset.pkBg; coverImage = ''; paint(); };
+    b.onclick = () => { coverBg = b.dataset.pkBg; paint(); };
   });
   byId('pk-av-file').onchange = (e) => {
     const f = e.target.files?.[0];
@@ -297,7 +428,7 @@ export function openProfileLookModal({ title = 'Personalizar perfil', kind = 'eu
   };
 }
 
-/** Modal para adicionar Traço ilustrado, Escudo de Time embutido ou Badge com imagem (upload ou URL online). */
+/** Modal para adicionar Medalha (Traço ilustrado, Escudo de Time embutido ou imagem personalizada). */
 export function openAddBadgeModal({ kind = 'eu', profile, onSave, render }) {
   const cur = normalizeProfile(profile);
   const groups = kind === 'pet'
@@ -312,7 +443,7 @@ export function openAddBadgeModal({ kind = 'eu', profile, onSave, render }) {
     const list = q
       ? TEAM_CATALOG.filter((t) => `${t.name} ${t.abbr} ${t.group}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(q))
       : TEAM_CATALOG;
-    if (!list.length) return '<span class="tiny muted">Nenhum time encontrado — você pode criar abaixo com imagem.</span>';
+    if (!list.length) return '<span class="tiny muted">Nenhum time encontrado — crie abaixo com imagem.</span>';
     return list.map((t) => {
       const has = existing.has(t.name.toLowerCase());
       return `
@@ -324,7 +455,7 @@ export function openAddBadgeModal({ kind = 'eu', profile, onSave, render }) {
   };
 
   openModal(
-    'Adicionar traço, time ou badge',
+    'Adicionar medalha',
     `
       <div class="col" style="gap:14px">
         ${kind !== 'pet' ? `
@@ -359,7 +490,7 @@ export function openAddBadgeModal({ kind = 'eu', profile, onSave, render }) {
         }).join('')}
 
         <div class="card col" style="gap:8px">
-          <span class="label mb-0">Badge personalizada com imagem</span>
+          <span class="label mb-0">Medalha personalizada com imagem</span>
           <div class="row" style="gap:8px;align-items:center">
             <img id="pk-b-prev" class="pk-badge-prev" src="${esc(resolveBadgeArt({ label: '★', tone: chosenTone }, safeImageUrl))}" alt="">
             <div class="flex-1">
@@ -378,7 +509,7 @@ export function openAddBadgeModal({ kind = 'eu', profile, onSave, render }) {
             <input type="checkbox" id="pk-b-pin" ${cur.badges.filter((b) => b.pinned).length < MAX_PINNED_BADGES ? 'checked' : ''}>
             <span class="small">Fixar no topo do perfil</span>
           </label>
-          <button type="button" class="btn btn-sm btn-primary" id="pk-b-custom-add">Adicionar personalizada</button>
+          <button type="button" class="btn btn-sm btn-primary" id="pk-b-custom-add">Adicionar medalha</button>
         </div>
       </div>
     `,
@@ -388,8 +519,8 @@ export function openAddBadgeModal({ kind = 'eu', profile, onSave, render }) {
 
   const pushBadge = (label, category, tone, ico, pin, extra = {}) => {
     const clean = String(label || '').trim();
-    if (!clean) return toast('Escreva o texto da badge.', 'amber');
-    if (cur.badges.some((b) => b.label.toLowerCase() === clean.toLowerCase())) return toast('Essa badge já está no perfil.', 'amber');
+    if (!clean) return toast('Escreva o nome da medalha.', 'amber');
+    if (cur.badges.some((b) => b.label.toLowerCase() === clean.toLowerCase())) return toast('Essa medalha já está no perfil.', 'amber');
     const canPin = pin && cur.badges.filter((b) => b.pinned).length < MAX_PINNED_BADGES;
     cur.badges.push({
       id: uid('bd'),
@@ -540,12 +671,26 @@ export function openQaModal({ kind = 'eu', profile, item = null, onSave, render 
   };
 }
 
-/** Modal de foto do mural (ver grande, editar legenda ou apagar). */
-export function openMuralPhotoModal({ profile, item, onSave, render }) {
+/** Modal de foto do mural: visualização limpa no modo padrão; edição de legenda e exclusão no modo edição. */
+export function openMuralPhotoModal({ profile, item, editing = false, onSave, render }) {
   const cur = normalizeProfile(profile);
+  const src = esc(safeImageUrl(item.src));
+  if (!editing) {
+    openModal(
+      item.caption || 'Foto do mural',
+      `<div class="pk-lightbox">
+        <img class="eu-photo" src="${src}" alt="">
+        ${item.caption ? `<p class="small pk-lightbox-cap">${esc(item.caption)}</p>` : ''}
+        ${item.addedOn ? `<span class="tiny muted">${fmtFullDateBR(item.addedOn)}</span>` : ''}
+      </div>`,
+      '<button type="button" class="btn btn-primary w-full" data-action="close-modal">Fechar</button>',
+      { noAutoFocus: true }
+    );
+    return;
+  }
   openModal(
-    'Foto do mural',
-    `<img class="eu-photo mb-3" src="${esc(safeImageUrl(item.src))}" alt="">${field('Legenda (opcional)', input('pk-m-cap', item.caption || '', 'maxlength="80"'), true)}`,
+    'Editar foto do mural',
+    `<img class="eu-photo mb-3" src="${src}" alt="">${field('Legenda (opcional)', input('pk-m-cap', item.caption || '', 'maxlength="80"'), true)}`,
     `<button type="button" class="btn btn-ghost" id="pk-m-del">Apagar</button>
      <button type="button" class="btn btn-primary" id="pk-m-save">Salvar</button>`,
     { noAutoFocus: true }
@@ -577,7 +722,7 @@ export function createProfileHandlers({ prefix, kind, getProfile, setProfile, ge
       const p = getProfile();
       if (!p) return;
       openProfileLookModal({
-        title: kind === 'pet' ? 'Perfil do pet' : kind === 'person' ? 'Perfil da pessoa' : 'Meu perfil',
+        title: kind === 'pet' ? 'Tema e perfil do pet' : kind === 'person' ? 'Tema e perfil' : 'Tema e meu perfil',
         kind,
         profile: p,
         relation: getRelation ? getRelation() : '',
@@ -591,12 +736,19 @@ export function createProfileHandlers({ prefix, kind, getProfile, setProfile, ge
       if (!p) return;
       openAddBadgeModal({ kind, profile: p, onSave: setProfile, render });
     },
+    [`${prefix}-badge-view`]: (el, render) => {
+      const p = getProfile();
+      if (!p) return;
+      const cur = normalizeProfile(p);
+      const badge = cur.badges.find((b) => b.id === el.dataset.id);
+      if (badge) openBadgeViewModal({ badge, profile: cur, editing: vidaEdit(), onSave: setProfile, render });
+    },
     [`${prefix}-badge-pin`]: (el, render) => {
       const p = getProfile();
       if (!p) return;
       const cur = normalizeProfile(p);
       const res = togglePinBadge(cur.badges, el.dataset.id);
-      if (res.limited) return toast(`Você pode fixar até ${MAX_PINNED_BADGES} badges no topo.`, 'amber');
+      if (res.limited) return toast(`Você pode fixar até ${MAX_PINNED_BADGES} medalhas no topo.`, 'amber');
       cur.badges = res.badges;
       setProfile(cur);
       haptic('light');
@@ -615,7 +767,7 @@ export function createProfileHandlers({ prefix, kind, getProfile, setProfile, ge
       playSfx('uncheck');
       saveState();
       render();
-      toastUndo(`Badge "${removed.label}" removida.`, () => {
+      toastUndo(`Medalha "${removed.label}" removida.`, () => {
         const fresh = normalizeProfile(getProfile() || cur);
         fresh.badges.splice(Math.min(idx, fresh.badges.length), 0, removed);
         setProfile(fresh);
@@ -645,7 +797,7 @@ export function createProfileHandlers({ prefix, kind, getProfile, setProfile, ge
       if (!p) return;
       const cur = normalizeProfile(p);
       const item = cur.mural.find((x) => x.id === el.dataset.id);
-      if (item) openMuralPhotoModal({ profile: cur, item, onSave: setProfile, render });
+      if (item) openMuralPhotoModal({ profile: cur, item, editing: vidaEdit(), onSave: setProfile, render });
     }
   };
 
@@ -653,21 +805,22 @@ export function createProfileHandlers({ prefix, kind, getProfile, setProfile, ge
     [`${prefix}-mural-add`]: async (el, render) => {
       const file = el.files?.[0];
       el.value = '';
+      if (!file) return;
       const p = getProfile();
-      if (!file || !p) return;
+      if (!p) return;
       const cur = normalizeProfile(p);
       if (cur.mural.length >= MAX_MURAL) return toast(`O mural guarda até ${MAX_MURAL} fotos.`, 'amber');
       try {
         const src = safeImageUrl(await compressImageFileToDataUrl(file, 900, 0.8));
         if (!src) throw new Error('formato');
-        const photo = { id: uid('mp'), src, caption: '', addedOn: todayISO() };
+        const photo = { id: uid('mf'), src, caption: '', addedOn: todayISO() };
         cur.mural.unshift(photo);
         setProfile(cur);
         saveState();
         render();
-        openMuralPhotoModal({ profile: cur, item: photo, onSave: setProfile, render });
+        openMuralPhotoModal({ profile: cur, item: photo, editing: true, onSave: setProfile, render });
       } catch (err) {
-        toast('Não consegui abrir esta foto.', 'rose');
+        toast('Não consegui abrir esta foto.', 'amber');
       }
     }
   };

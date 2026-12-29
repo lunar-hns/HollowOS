@@ -39,7 +39,8 @@ test('pet: cadastro com foto, cuidado na tela inicial, saúde, gasto e desfazer'
   await page.locator('[data-action="pet-care"]').first().click();
   assert.ok((await page.textContent('#app-main')).includes('1 de 2 vezes'));
 
-  // Segundo animal com um cuidado só: marca direto na tela inicial.
+  // Segundo animal com um cuidado só: entra em modo edição (lápis) para adicionar + Pet.
+  await page.click('[data-action="vida-toggle-edit"]');
   await page.click('[data-action="pet-add"]');
   await page.fill('#pet-n', 'Mia');
   await page.click('#vg-save');
@@ -56,6 +57,9 @@ test('pet: cadastro com foto, cuidado na tela inicial, saúde, gasto e desfazer'
 
   // Vacina com próxima em um toque vai para a agenda.
   await go(page, '07', 'pet');
+  if (!(await page.locator('#pet-mais').count())) {
+    await page.click('[data-action="vida-toggle-edit"]');
+  }
   await page.click('#pet-mais > summary');
   await page.click('[data-action="pet-health-add"]');
   await page.click('[data-action="pet-next"][data-m="1"]');

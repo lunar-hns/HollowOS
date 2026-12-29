@@ -633,7 +633,7 @@ function renderCarreira() {
   const c = view();
   return `
     <section class="panel car">
-      ${renderVidaHeader('carreira', { pencil: false })}
+      ${renderVidaHeader('carreira', { pencil: false, discreetBack: true })}
       ${renderEuHubBar('carreira')}
       ${renderLinkedInHero(c)}
       ${renderCareerDashboards(c, today)}

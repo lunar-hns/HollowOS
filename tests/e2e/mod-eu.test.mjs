@@ -41,6 +41,11 @@ test('eu: semana vira tarefa, quadro com desfazer, mural, carta de hoje e pausa'
   await page.fill('#eu-ans', 'Voltei a ler'); await page.click('#vg-save');
   assert.equal(await st(page, (s) => s.vida.selfReflectionLog[0].answer), 'Voltei a ler');
 
+  // Modo visualização padrão esconde botões de edição; lápis ativa o modo edição
+  assert.equal(await page.locator('[data-action="eu-pk-look"]').count(), 0);
+  await page.click('[data-action="vida-toggle-edit"]');
+  assert.equal(await page.locator('[data-action="eu-pk-look"]').count(), 1);
+
   await openAll(page);
   await fits(page, 'eu');
   const n = await st(page, (s) => s.vida.selfKnowledge.length);
@@ -73,6 +78,9 @@ test('eu: semana vira tarefa, quadro com desfazer, mural, carta de hoje e pausa'
   await page.click('.modal-foot [data-action="close-modal"]');
   assert.equal((await dayItem(page, 'Abrir sua carta')).done, true);
 
+  if (!(await page.locator('.fk-chip[data-action="eu-pausa"]').count())) {
+    await page.click('[data-action="vida-toggle-edit"]');
+  }
   await page.click('.fk-chip[data-action="eu-pausa"]');
   await page.fill('#eu-pl', 'comer doce'); await page.click('#vg-save');
   assert.equal(await st(page, (s) => s.mods.eu.pauses.length), 0);

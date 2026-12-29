@@ -6,6 +6,7 @@ import {
   mapsQueryUrl,
   normalizePhoneDigits,
   normalizeProfile,
+  profileThemeStyle,
   sortedBadges,
   togglePinBadge,
   whatsappUrl
@@ -29,6 +30,7 @@ test('profileKit: normaliza perfil vazio com padrões seguros e mantém badges/f
     favorites: { love: ['Café', ''], like: ['Chuva'], dislike: ['Barulho'] }
   });
   assert.equal(p.coverBg, 'sakura');
+  assert.ok(profileThemeStyle(p).includes('--pk-accent:#f472b6'));
   assert.equal(p.affinity, 10, 'limita afinidade a 10');
   assert.deepEqual(p.badges.map((b) => b.label), ['Autismo (TEA)', 'Flamengo']);
   assert.equal(p.badges[1].teamId, 'flamengo');

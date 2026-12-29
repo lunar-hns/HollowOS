@@ -6,12 +6,14 @@
 export const MAX_PINNED_BADGES = 4;
 
 export const COVER_THEMES = [
-  { id: 'azuma', label: 'Noite Azuma', bg: 'linear-gradient(135deg, #0d2630 0%, #1c4c57 52%, #0a1721 100%)', accent: '#40eac4' },
-  { id: 'sakura', label: 'Sakura', bg: 'linear-gradient(135deg, #3a1428 0%, #74284e 52%, #1d0914 100%)', accent: '#f472b6' },
-  { id: 'amber', label: 'Outono', bg: 'linear-gradient(135deg, #331e0a 0%, #6d4115 52%, #190e04 100%)', accent: '#fbbf24' },
-  { id: 'violet', label: 'Crepúsculo', bg: 'linear-gradient(135deg, #22123b 0%, #4b247d 52%, #120921 100%)', accent: '#c084fc' },
-  { id: 'forest', label: 'Bosque', bg: 'linear-gradient(135deg, #0c291d 0%, #1b593c 52%, #071710 100%)', accent: '#4ade80' },
-  { id: 'obsidian', label: 'Obsidiana', bg: 'linear-gradient(135deg, #16171d 0%, #2a2d3a 52%, #0d0e12 100%)', accent: '#94a3b8' }
+  { id: 'azuma', label: 'Azuma', bg: 'linear-gradient(145deg, #0d2b36 0%, #164956 52%, #091822 100%)', accent: '#40eac4' },
+  { id: 'sakura', label: 'Sakura', bg: 'linear-gradient(145deg, #3c142a 0%, #74284e 52%, #1d0914 100%)', accent: '#f472b6' },
+  { id: 'amber', label: 'Outono', bg: 'linear-gradient(145deg, #36200b 0%, #6d4115 52%, #1a0f05 100%)', accent: '#fbbf24' },
+  { id: 'violet', label: 'Crepúsculo', bg: 'linear-gradient(145deg, #24133e 0%, #4e2782 52%, #130922 100%)', accent: '#c084fc' },
+  { id: 'forest', label: 'Bosque', bg: 'linear-gradient(145deg, #0c2c1f 0%, #1b5b3e 52%, #071811 100%)', accent: '#4ade80' },
+  { id: 'ocean', label: 'Oceano', bg: 'linear-gradient(145deg, #0c2340 0%, #154d7a 52%, #071324 100%)', accent: '#38bdf8' },
+  { id: 'ruby', label: 'Rubi', bg: 'linear-gradient(145deg, #3c101b 0%, #781d34 52%, #1c070c 100%)', accent: '#fb7185' },
+  { id: 'obsidian', label: 'Obsidiana', bg: 'linear-gradient(145deg, #171922 0%, #2b3040 52%, #0d0f15 100%)', accent: '#94a3b8' }
 ];
 
 export const BADGE_TONES = [
@@ -150,6 +152,12 @@ export function normalizeProfile(raw = {}, fallback = {}) {
 
 export function coverThemeOf(id) {
   return COVER_THEMES.find((t) => t.id === id) || COVER_THEMES[0];
+}
+
+/** CSS custom properties para aplicar o tema personalizado de um perfil em cards, listas e páginas. */
+export function profileThemeStyle(profile, fallbackBg = 'azuma') {
+  const theme = coverThemeOf(profile?.coverBg || fallbackBg);
+  return `--pk-accent:${theme.accent};--pk-bg:${theme.bg}`;
 }
 
 /** Alterna o fixado (pin) de uma badge respeitando o limite máximo de 4 fixadas no topo. */

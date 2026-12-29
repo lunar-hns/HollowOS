@@ -11,8 +11,8 @@ import {
 } from '../../services/models/pet.js';
 import { byId, empty, field, input, num, openForm, select, val } from '../formKit.js';
 import { fillChips, moreAdd, openRadarForm } from '../saude.js';
-import { caresOf, lateCares, renderEuHubBar, renderVidaHeader } from '../vidaShell.js';
-import { normalizeProfile } from '../../services/models/profileKit.js';
+import { caresOf, lateCares, renderEuHubBar, renderVidaHeader, vidaEdit } from '../vidaShell.js';
+import { normalizeProfile, profileThemeStyle } from '../../services/models/profileKit.js';
 import { createProfileHandlers, renderProfileHero, renderProfileMuralAndQa, renderProfileTraitsAndFavs } from '../profileKitUi.js';
 import { appendTo, checkBtn, daysField, feedback, readDays, renderCareRow, toggleRadar } from './autocuidado.js';
 
@@ -59,7 +59,7 @@ const avatar = (p, size) => {
   return `<span class="pet-photo" style="width:${size}px;height:${size}px">${src ? `<img src="${src}" alt="">` : icon('paw', Math.round(size / 2.6))}</span>`;
 };
 
-function renderToday(p, today) {
+function renderToday(p, today, editing = false) {
   const prog = petProgress(p, today);
   if (!p.cares.length) {
     return `
@@ -70,7 +70,7 @@ function renderToday(p, today) {
       </div>`;
   }
   return `
-    <div class="between mb-2"><div class="label mb-0">Hoje · ${prog.done}/${prog.total}</div><button type="button" class="btn btn-sm btn-ghost" data-action="pet-care-add">+ Cuidado</button></div>
+    <div class="between mb-2"><div class="label mb-0">Hoje · ${prog.done}/${prog.total}</div>${editing ? '<button type="button" class="btn btn-sm btn-ghost" data-action="pet-care-add">+ Cuidado</button>' : ''}</div>
     <div class="list-stack mb-3">
       ${p.cares.map((c) => {
         const times = Math.max(1, Number(c.times) || 1);
@@ -192,8 +192,9 @@ function render() {
   const p = pick(all);
   const shared = renderShared(today);
   if (!p) {
-    return `<section class="panel">${renderVidaHeader(ID, { pencil: false })}${renderEuHubBar(ID)}${empty('Nenhum pet por aqui', 'Só o nome já basta.', 'pet-add', 'Pet')}<div class="mt-3">${shared.due}${shared.next}</div></section>`;
+    return `<section class="panel">${renderVidaHeader(ID, { pencil: false, discreetBack: true })}${renderEuHubBar(ID)}${empty('Nenhum pet por aqui', 'Só o nome já basta.', 'pet-add', 'Pet')}<div class="mt-3">${shared.due}${shared.next}</div></section>`;
   }
+  const editing = vidaEdit();
   const weight = sortWeights(p).pop();
   const health = renderHealth(p, today);
   const prof = normalizeProfile(p.profile, { avatar: p.photo || '', coverBg: 'amber', headline: [petAge(p.birth, today), weight ? kg(weight.kg) : '', p.species || ''].filter(Boolean).join(' · ') });
@@ -202,14 +203,14 @@ function render() {
     ['pet-money-add', 'Gasto', renderSpending(p, all.length === 1, today)], ['pet-diary-add', 'Diário', renderDiary(p)], ['pet-sheet-edit', 'Ficha', renderSheet(p)]
   ];
   return `
-    <section class="panel">
-      ${renderVidaHeader(ID, { pencil: false, actions: '<button type="button" class="btn btn-sm btn-ghost" data-action="pet-add">+ Pet</button>' })}
+    <section class="panel pk-themed-page" style="${profileThemeStyle(prof, 'amber')}">
+      ${renderVidaHeader(ID, { pencil: true, discreetBack: true, actions: editing ? '<button type="button" class="btn btn-xs btn-ghost" data-action="pet-add">+ Pet</button>' : '' })}
       ${renderEuHubBar(ID)}
       ${all.length > 1 ? `
         <div class="pet-chips mb-3" role="group" aria-label="Escolher animal">
           ${all.map((x) => {
             const g = petProgress(x, today);
-            return `<button type="button" class="pet-chip ${x.id === p.id ? 'on' : ''}" data-action="pet-pick" data-id="${esc(x.id)}" aria-pressed="${x.id === p.id}">${avatar(x, 28)}<span class="trunc-1">${esc(x.name)}</span>${g.total ? `<span class="tiny mono">${g.done}/${g.total}</span>` : ''}</button>`;
+            return `<button type="button" class="pet-chip pk-themed-chip ${x.id === p.id ? 'on' : ''}" style="${profileThemeStyle(x.profile, 'amber')}" data-action="pet-pick" data-id="${esc(x.id)}" aria-pressed="${x.id === p.id}">${avatar(x, 28)}<span class="trunc-1">${esc(x.name)}</span>${g.total ? `<span class="tiny mono">${g.done}/${g.total}</span>` : ''}</button>`;
           }).join('')}
         </div>` : ''}
       ${renderProfileHero({
@@ -218,17 +219,19 @@ function render() {
         profile: prof,
         kind: 'pet',
         fallbackIcon: 'paw',
+        prefix: 'pet-pk',
         editAction: 'pet-pk-look',
-        extraActionsHtml: `<button type="button" class="btn btn-xs btn-ghost pet-card" data-action="pet-edit" data-id="${esc(p.id)}" aria-label="Editar ${esc(p.name)}">${icon('sliders', 13)} Dados</button>`
+        editing,
+        extraActionsHtml: editing ? `<button type="button" class="btn btn-xs btn-ghost pet-card" data-action="pet-edit" data-id="${esc(p.id)}" aria-label="Editar ${esc(p.name)}">${icon('sliders', 13)} Dados</button>` : ''
       })}
-      ${renderProfileTraitsAndFavs({ profile: prof, prefix: 'pet-pk', showFavorites: true })}
+      ${renderProfileTraitsAndFavs({ profile: prof, prefix: 'pet-pk', showFavorites: true, editing })}
       ${health.top}
-      ${renderToday(p, today)}
+      ${renderToday(p, today, editing)}
       ${shared.due}
-      ${renderProfileMuralAndQa({ profile: prof, prefix: 'pet-pk', includePhotos: true })}
+      ${renderProfileMuralAndQa({ profile: prof, prefix: 'pet-pk', includePhotos: true, editing })}
       ${blocks.map(([, , html]) => html).join('')}
       ${shared.next}
-      ${moreAdd('pet-mais', blocks.filter(([, , html]) => !html).map(([action, name]) => [action, name]))}
+      ${editing ? moreAdd('pet-mais', blocks.filter(([, , html]) => !html).map(([action, name]) => [action, name])) : ''}
     </section>`;
 }
 
@@ -421,7 +424,7 @@ export const petModule = {
     ...PET_PROFILE.actions,
     'pet-add': (_, render) => openPetForm(null, render),
     'pet-edit': (_, render) => { const p = current(); if (p) openPetForm(p, render); },
-    'pet-pick': (el, render) => { state.ui.petId = el.dataset.id; feedback(false, render); },
+    'pet-pick': (el, render) => { state.ui.petId = el.dataset.id; state.ui.vidaEditMode = false; feedback(false, render); },
     'pet-model': (_, render) => {
       const p = current();
       if (!p) return;

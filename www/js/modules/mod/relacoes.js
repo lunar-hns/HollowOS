@@ -10,10 +10,9 @@ import {
   splitPeople, turningAge, unmarkTalk
 } from '../../services/models/relacoes.js';
 import { addBtn, adds, byId, empty, field, input, num, openForm, select, suggest, val } from '../formKit.js';
-import { renderEuHubBar, renderVidaHeader } from '../vidaShell.js';
-import { normalizeProfile, sortedBadges, whatsappUrl } from '../../services/models/profileKit.js';
-import { resolveBadgeArt } from '../../services/models/badgeArt.js';
-import { createProfileHandlers, renderProfileHero, renderProfileMuralAndQa, renderProfileTraitsAndFavs } from '../profileKitUi.js';
+import { renderEuHubBar, renderVidaHeader, vidaEdit } from '../vidaShell.js';
+import { normalizeProfile, profileThemeStyle, whatsappUrl } from '../../services/models/profileKit.js';
+import { createProfileHandlers, renderMiniMedals, renderProfileHero, renderProfileMuralAndQa, renderProfileTraitsAndFavs } from '../profileKitUi.js';
 import { block, checkRow, goTo, quickAdd, takeQuick } from './viagens.js';
 
 const MOMENTS_SHOWN = 30;
@@ -53,17 +52,18 @@ function personRow({ p, date }, today) {
   const next = date ? null : personDates(p, today)[0];
   const prof = normalizeProfile(p.profile);
   const av = safeImageUrl(prof.avatar);
-  const pinned = sortedBadges(prof.badges).filter((b) => b.pinned).slice(0, 2);
   const wa = whatsappUrl(prof.phone);
   const meta = [p.relation === p.name ? '' : esc(p.relation || ''), next ? `${esc(next.label.toLowerCase())} ${countdownLabel(next.days)}` : '', pending ? plural(pending, 'combinado', 'combinados') : ''].filter(Boolean).join(' · ');
   return `
-    <article class="card rel-person">
+    <article class="card rel-person pk-themed-card" style="${profileThemeStyle(prof)}">
       <button type="button" class="vj-main rel-person-hit" data-action="relacoes-open" data-id="${esc(p.id)}">
         <span class="pk-avatar-xs">${av ? `<img src="${esc(av)}" alt="">` : icon('user', 15)}</span>
         <span class="col flex-1" style="gap:2px;min-width:0">
-          <span class="small bold trunc-1">${esc(p.name)}</span>
+          <span class="row" style="gap:6px;align-items:center;min-width:0">
+            <span class="small bold trunc-1">${esc(p.name)}</span>
+            ${renderMiniMedals(prof.badges, 4)}
+          </span>
           ${meta ? `<span class="tiny muted trunc-1">${meta}</span>` : ''}
-          ${pinned.length ? `<span class="pk-row-badges">${pinned.map((b) => `<span class="pk-badge-mini" data-tone="${esc(b.tone)}"><img class="pk-badge-mini-img" src="${esc(resolveBadgeArt(b, safeImageUrl))}" alt=""><span>${esc(b.label)}</span></span>`).join('')}</span>` : ''}
           ${date ? `<span class="tiny primary">${dateLabel(p, date, today)}</span>` : ''}
           ${contactLabel(p, today)}
         </span>
@@ -126,7 +126,7 @@ function renderList() {
     </div>` : '');
   return `
     <section class="panel" id="rel-list">
-      ${renderVidaHeader('relacoes', { pencil: false, actions: addBtn('relacoes-add', 'Pessoa') })}
+      ${renderVidaHeader('relacoes', { pencil: false, discreetBack: true, actions: addBtn('relacoes-add', 'Pessoa') })}
       ${renderEuHubBar('relacoes')}
       ${group('Agora', near)}
       ${group(near.length ? 'Outras pessoas' : 'Pessoas', rest)}
@@ -154,12 +154,18 @@ function renderPerson(p) {
   const moments = allMoments([p]);
   const tastes = [['Gosta', p.likes], ['Não gosta', p.dislikes], ['Restrição alimentar', p.food]].filter(([, v]) => v);
   const prof = normalizeProfile(p.profile, { headline: p.relation || '' });
+  const editing = vidaEdit();
   return `
-    <section class="panel" id="rel-person-${id}">
-      <div class="between mb-3 vj-head">
-        <button type="button" class="btn btn-icon" data-action="relacoes-open" data-id="" aria-label="Voltar para as pessoas">${icon('chevronLeft', 18)}</button>
-        <div class="sec-title flex-1 vj-title">${esc(p.name)}</div>
-        <button type="button" class="btn btn-icon" data-action="relacoes-edit" aria-label="Editar pessoa">${icon('edit', 15)}</button>
+    <section class="panel pk-themed-page" id="rel-person-${id}" style="${profileThemeStyle(prof)}">
+      <div class="between mb-2 pk-page-head">
+        <div class="row" style="gap:4px;min-width:0">
+          <button type="button" class="btn-back-discreet" data-action="relacoes-open" data-id="" aria-label="Voltar para as pessoas">${icon('chevronLeft', 16)}</button>
+          <span class="pk-page-title">Relações</span>
+        </div>
+        <div class="row" style="gap:6px;flex-shrink:0">
+          ${editing ? `<button type="button" class="btn btn-xs btn-ghost" data-action="relacoes-edit" aria-label="Editar pessoa">${icon('sliders', 13)} Dados</button>` : ''}
+          <button type="button" class="btn-back-discreet edit-pencil-btn ${editing ? 'active' : ''}" data-action="vida-toggle-edit" aria-pressed="${editing}" aria-label="Modo edição" title="${editing ? 'Concluir edição' : 'Editar'}">${icon(editing ? 'check' : 'edit', 15)}</button>
+        </div>
       </div>
       ${renderProfileHero({
         name: p.name,
@@ -167,7 +173,9 @@ function renderPerson(p) {
         profile: prof,
         kind: 'person',
         fallbackIcon: 'user',
+        prefix: 'rel-pk',
         editAction: 'rel-pk-look',
+        editing,
         extraActionsHtml: talkBtn(p, today)
       })}
       ${(contactLabel(p, today) || Number(p.everyDays) || p.notes) ? `
@@ -176,34 +184,38 @@ function renderPerson(p) {
         ${Number(p.everyDays) ? `<span class="tiny muted">Lembrete a cada ${plural(p.everyDays, 'dia', 'dias')}</span>` : ''}
         ${p.notes ? `<p class="small muted rel-notes">${esc(p.notes)}</p>` : ''}
       </div>` : ''}
-      ${renderProfileTraitsAndFavs({ profile: prof, prefix: 'rel-pk', showFavorites: true })}
-      ${tastes.length ? `<button type="button" class="card rel-tastes mb-3" data-action="relacoes-tastes">
-        ${tastes.map(([k, v]) => `<span><span class="tiny muted">${k}</span><span class="small rel-line">${esc(v)}</span></span>`).join('')}
-      </button>` : ''}
-      ${renderProfileMuralAndQa({ profile: prof, prefix: 'rel-pk', includePhotos: true })}
+      ${renderProfileTraitsAndFavs({ profile: prof, prefix: 'rel-pk', showFavorites: true, editing })}
+      ${tastes.length ? (editing
+        ? `<button type="button" class="card rel-tastes mb-3" data-action="relacoes-tastes">
+            ${tastes.map(([k, v]) => `<span><span class="tiny muted">${k}</span><span class="small rel-line">${esc(v)}</span></span>`).join('')}
+          </button>`
+        : `<div class="card rel-tastes mb-3">
+            ${tastes.map(([k, v]) => `<span><span class="tiny muted">${k}</span><span class="small rel-line">${esc(v)}</span></span>`).join('')}
+          </div>`) : ''}
+      ${renderProfileMuralAndQa({ profile: prof, prefix: 'rel-pk', includePhotos: true, editing })}
       ${block(`rel-pend-${id}`, 'Combinados', left ? plural(left, 'pendente', 'pendentes') : pending.length ? 'Tudo certo' : '', `
         ${pending.length ? `<div>${pending.map((i) => checkRow({ item: i, attrs: `data-id="${esc(i.id)}"`, toggle: 'relacoes-pend-check', edit: 'relacoes-pend' })).join('')}</div>` : ''}
-        ${quickAdd('relacoes-quick', 'pending', 'Ex: devolver o livro')}`, left > 0, !pending.length)}
+        ${editing || pending.length ? quickAdd('relacoes-quick', 'pending', 'Ex: devolver o livro') : ''}`, left > 0, !pending.length)}
       ${block(`rel-gift-${id}`, 'Presentes', ideas ? plural(ideas, 'guardado', 'guardados') : '', `
         ${gifts.length ? `<div>${gifts.map((g) => giftRow(g, p, g.status === 'dado' && g.givenOn ? `em ${fmtFullDateBR(g.givenOn)}` : '')).join('')}</div>` : ''}
-        ${quickAdd('relacoes-quick', 'gifts', 'Algo que comentou querer')}`, ideas > 0 || giftSoon, !gifts.length && !giftSoon)}
+        ${editing || gifts.length || giftSoon ? quickAdd('relacoes-quick', 'gifts', 'Algo que comentou querer') : ''}`, ideas > 0 || giftSoon, !gifts.length && !giftSoon)}
       ${block(`rel-date-${id}`, 'Datas', dates.length ? `${esc(dates[0].label)} ${countdownLabel(dates[0].days)}` : '', `
         ${dates.length ? `<div>${dates.map((d) => `
           <button type="button" class="vj-cost" data-action="${d.id ? 'relacoes-date' : 'relacoes-edit'}" data-id="${esc(d.id)}">
             <span class="flex-1 small">${esc(d.label)}</span>
             <span class="tiny mono muted">${fmtShortDate(d.date)} · ${countdownLabel(d.days)}</span>
           </button>`).join('')}</div>` : ''}
-        <button type="button" class="btn btn-sm" data-action="relacoes-date">+ Data</button>`, dates.length > 0 && dates[0].days <= 14, !dates.length)}
+        ${editing ? '<button type="button" class="btn btn-sm" data-action="relacoes-date">+ Data</button>' : ''}`, dates.length > 0 && dates[0].days <= 14, !dates.length)}
       ${block(`rel-mom-${id}`, 'Momentos', moments.length ? String(moments.length) : '', `
         ${moments.map((x) => momentRow(x, false)).join('')}
-        <button type="button" class="btn btn-sm" data-action="relacoes-moment">+ Momento</button>`, false, !moments.length)}
-      ${adds([
-    ...(pending.length ? [] : [{ label: 'Combinado', open: `rel-pend-${p.id}` }]),
-    ...(gifts.length || giftSoon ? [] : [{ label: 'Ideia de presente', open: `rel-gift-${p.id}` }]),
-    ...(moments.length ? [] : [{ label: 'Momento', action: 'relacoes-moment' }]),
-    ...(dates.length ? [] : [{ label: 'Data', action: 'relacoes-date' }]),
-    ...(tastes.length ? [] : [{ label: 'Gostos', action: 'relacoes-tastes' }])
-  ])}
+        ${editing ? '<button type="button" class="btn btn-sm" data-action="relacoes-moment">+ Momento</button>' : ''}`, false, !moments.length)}
+      ${editing ? adds([
+        ...(pending.length ? [] : [{ label: 'Combinado', open: `rel-pend-${p.id}` }]),
+        ...(gifts.length || giftSoon ? [] : [{ label: 'Ideia de presente', open: `rel-gift-${p.id}` }]),
+        ...(moments.length ? [] : [{ label: 'Momento', action: 'relacoes-moment' }]),
+        ...(dates.length ? [] : [{ label: 'Data', action: 'relacoes-date' }]),
+        ...(tastes.length ? [] : [{ label: 'Gostos', action: 'relacoes-tastes' }])
+      ]) : ''}
     </section>`;
 }
 
@@ -366,7 +378,7 @@ export const relacoesModule = {
   actions: {
     ...REL_PROFILE.actions,
     'relacoes-add': (_, render) => openPersonForm(null, render),
-    'relacoes-open': (el, render) => goTo('openPersonId', el.dataset.id || '', render),
+    'relacoes-open': (el, render) => { state.ui.vidaEditMode = false; goTo('openPersonId', el.dataset.id || '', render); },
     'relacoes-edit': withPerson((p, el, render) => openPersonForm(p, render)),
     'relacoes-tastes': withPerson((p, el, render) => openTastesForm(p, render)),
     'relacoes-talk': withPerson((p, el, render) => {

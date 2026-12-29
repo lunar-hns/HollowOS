@@ -520,16 +520,6 @@ function renderTodayStrip(today, items) {
     <section class="panel panel-hero gh-widget orb-hero ${full ? 'is-full' : ''}" id="orb-hero-card">
       <div class="between orb-head" style="gap:8px;flex-wrap:nowrap">
         ${renderTopGreeting()}
-        <button
-          type="button"
-          class="orb-flip-btn"
-          data-action="orb-flip"
-          aria-pressed="${quickMode}"
-          aria-label="${quickMode ? 'Voltar para o resumo do dia' : 'Girar para atalhos rápidos de completar'}"
-          title="${quickMode ? 'Ver anel do dia' : 'Atalhos rápidos'}"
-        >
-          ${icon('swap', 13)}<span>${quickMode ? 'Anel' : 'Rápido'}</span>
-        </button>
       </div>
 
       ${!quickMode ? `
@@ -808,19 +798,32 @@ function renderDayPanel(today, items) {
 
   return `
     <section class="panel day-panel" id="hoje-tasks-card" aria-label="Sessões e contexto de hoje">
-      <div class="area-grid" role="group" aria-label="Sessões">
-        ${renderHomeSessionTile({ label: 'Corpo', ico: 'heart', tone: 'rose', pending: corpoPending, pct: corpoPct, attrs: 'data-action="switch-tab" data-tab="09"' })}
-        ${renderHomeSessionTile({ label: 'Treino', ico: 'dumbbell', tone: 'amber', pending: treinoPending, attrs: 'data-action="switch-tab" data-tab="04"' })}
-        ${renderHomeSessionTile({ label: 'Dieta', ico: 'utensils', tone: 'orange', pending: dietaPending, pct: dietaPct, attrs: 'data-action="switch-tab" data-tab="02"' })}
-        ${renderHomeSessionTile({ label: 'Mente', ico: 'compass', tone: 'sky', attrs: 'data-action="switch-tab" data-tab="08"' })}
-        ${renderHomeSessionTile({ label: 'Cadernos', ico: 'notebook', tone: 'amber', attrs: 'data-action="switch-tab" data-tab="05"' })}
-        ${renderHomeSessionTile({ label: 'Projetos', ico: 'folder', tone: 'violet', pending: projetosPending, attrs: 'data-action="switch-tab" data-tab="06"' })}
-        ${renderHomeSessionTile({ label: 'Biblioteca', ico: 'book', tone: 'pink', pending: bibPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="biblioteca"' })}
-        ${renderHomeSessionTile({ label: 'Estudos', ico: 'graduation', tone: 'sky', pending: estudosPending, attrs: 'data-action="switch-tab" data-tab="03"' })}
-        ${renderHomeSessionTile({ label: 'Eu', ico: 'user', tone: 'amber', pending: euPending, pct: euPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="eu"' })}
-        ${renderHomeSessionTile({ label: 'Organização', ico: 'archive', tone: 'violet', pending: orgPending, pct: orgPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="organizacao"' })}
-        ${renderHomeSessionTile({ label: 'Extras', ico: 'sparkles', tone: 'sky', pending: extrasPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="extras"' })}
-        ${renderHomeSessionTile({ label: 'Tarefas', ico: 'check', tone: 'emerald', pending: tarefasPending, pct: tarefasPct, active: area?.id === 'tarefas', pressed: area?.id === 'tarefas', attrs: 'data-action="home-area" data-id="tarefas"' })}
+      <div class="home-menu-group">
+        <span class="home-menu-label">Saúde</span>
+        <div class="area-grid" role="group" aria-label="Saúde">
+          ${renderHomeSessionTile({ label: 'Corpo', ico: 'heart', tone: 'rose', pending: corpoPending, pct: corpoPct, attrs: 'data-action="switch-tab" data-tab="09"' })}
+          ${renderHomeSessionTile({ label: 'Treino', ico: 'dumbbell', tone: 'rose', pending: treinoPending, attrs: 'data-action="switch-tab" data-tab="04"' })}
+          ${renderHomeSessionTile({ label: 'Dieta', ico: 'utensils', tone: 'rose', pending: dietaPending, pct: dietaPct, attrs: 'data-action="switch-tab" data-tab="02"' })}
+          ${renderHomeSessionTile({ label: 'Mente', ico: 'compass', tone: 'rose', attrs: 'data-action="switch-tab" data-tab="08"' })}
+        </div>
+      </div>
+      <div class="home-menu-group">
+        <span class="home-menu-label">Foco</span>
+        <div class="area-grid" role="group" aria-label="Foco">
+          ${renderHomeSessionTile({ label: 'Estudos', ico: 'graduation', tone: 'sky', pending: estudosPending, attrs: 'data-action="switch-tab" data-tab="03"' })}
+          ${renderHomeSessionTile({ label: 'Projetos', ico: 'folder', tone: 'sky', pending: projetosPending, attrs: 'data-action="switch-tab" data-tab="06"' })}
+          ${renderHomeSessionTile({ label: 'Cadernos', ico: 'notebook', tone: 'sky', attrs: 'data-action="switch-tab" data-tab="05"' })}
+          ${renderHomeSessionTile({ label: 'Biblioteca', ico: 'book', tone: 'sky', pending: bibPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="biblioteca"' })}
+        </div>
+      </div>
+      <div class="home-menu-group">
+        <span class="home-menu-label">Vida & Dia</span>
+        <div class="area-grid" role="group" aria-label="Vida e Dia">
+          ${renderHomeSessionTile({ label: 'Tarefas', ico: 'check', tone: 'violet', pending: tarefasPending, pct: tarefasPct, active: area?.id === 'tarefas', pressed: area?.id === 'tarefas', attrs: 'data-action="home-area" data-id="tarefas"' })}
+          ${renderHomeSessionTile({ label: 'Eu', ico: 'user', tone: 'violet', pending: euPending, pct: euPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="eu"' })}
+          ${renderHomeSessionTile({ label: 'Organização', ico: 'archive', tone: 'violet', pending: orgPending, pct: orgPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="organizacao"' })}
+          ${renderHomeSessionTile({ label: 'Extras', ico: 'sparkles', tone: 'violet', pending: extrasPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="extras"' })}
+        </div>
       </div>
       ${areaBodyHtml}
     </section>`;
