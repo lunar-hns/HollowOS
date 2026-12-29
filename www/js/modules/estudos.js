@@ -952,8 +952,8 @@ function renderCourseDetail(course) {
         }).join('')}
       </div>
       ${stats.totalSubjects ? `<button type="button" class="btn btn-sm btn-ghost mt-2" data-action="subject-add" data-cid="${esc(course.id)}">+ Matéria</button>` : ''}
-      ${renderCourseSubjectHub(course)}
       ${renderCourseTopics(course)}
+      ${renderCourseSubjectHub(course)}
     </section>
   `;
 }
