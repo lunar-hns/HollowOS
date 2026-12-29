@@ -58,10 +58,12 @@ test('cada cuidado aparece numa seção só, muda de seção e nunca some', asyn
   // Tela inicial: cuidado de casa cai na área Casa; o de beleza, em Corpo.
   await run(page, (s) => { s.ui.hiddenMods = []; s.radar = ['Beleza', 'Casa'].map((c) => ({ id: `z${c}`, name: `Z ${c}`, category: c, intervalDays: 1, history: [] })); });
   await open(page, '');
-  if (!(await page.locator('.area-body[data-area="casa"]').count())) {
-    await page.tap('[data-action="home-area"][data-id="casa"]');
-  }
-  assert.ok((await page.textContent('.area-body')).includes('Z Casa') && !(await page.textContent('.area-body')).includes('Z Beleza'));
+  const areas = await page.evaluate(async () => {
+    const D = await import('./js/services/dayPlan.js');
+    const A = await import('./js/services/areas.js');
+    return Object.fromEntries(D.dayItems().filter((i) => i.title.startsWith('Z ')).map((i) => [i.title, A.areaOf(i)]));
+  });
+  assert.deepEqual(areas, { 'Z Casa': 'casa', 'Z Beleza': 'corpo' });
   assert.deepEqual(errors, []);
   await ctx.close();
 });

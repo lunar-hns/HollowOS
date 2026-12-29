@@ -276,7 +276,11 @@ function openDayLeftModal() {
             ? 'data-action="switch-tab" data-tab="02"'
             : id === 'foco'
               ? 'data-action="switch-tab" data-tab="03"'
-              : `data-action="home-area" data-id="${id === 'habitos' ? 'tarefas' : id}"`;
+              : id === 'casa'
+                ? 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="casa"'
+                : id === 'lazer'
+                  ? 'data-action="switch-tab" data-tab="07"'
+                  : 'data-action="home-area" data-id="tarefas"';
         return `
           <button type="button" class="orb-bar-item day-left-nav" data-nav="1" data-tone="${a.tone}" ${barAttrs}>
             <div class="between">
@@ -603,21 +607,13 @@ function getRoutineShiftIcon(routineOrName = '') {
 /* -------------------- PAINEL DO DIA: HOME MINIMALISTA (HUB DE ACESSO + CONTEXTO ATUAL) -------------------- */
 const ROWS_SHOWN = 4;
 let rowsExpanded = false;
-const HOME_INLINE_AREAS = new Set(['tarefas', 'casa', 'lazer']);
+const HOME_INLINE_AREAS = new Set(['tarefas']);
 
-let autoArea = '';
-/** Área contextual aberta na Home (clicar de novo no mesmo ícone minimiza e devolve null). */
-function openArea(items, stats) {
+/** Área contextual aberta na Home: apenas Tarefas expande embaixo; clicar de novo minimiza. */
+function openArea() {
   const today = todayISO();
   if (state.ui.homeArea === '__none__' && state.ui.homeAreaDate === today) return null;
-  const raw = state.ui.homeArea === 'habitos' ? 'tarefas' : state.ui.homeArea;
-  if (raw && HOME_INLINE_AREAS.has(raw) && state.ui.homeAreaDate === today) return areaById(raw);
-  if (!autoArea || !HOME_INLINE_AREAS.has(autoArea) || !stats[autoArea]?.left) {
-    const first = byUrgency(items.filter((i) => !i.done && HOME_INLINE_AREAS.has(areaOf(i))))[0];
-    const picked = first ? areaOf(first) : 'tarefas';
-    autoArea = HOME_INLINE_AREAS.has(picked) ? picked : 'tarefas';
-  }
-  return areaById(autoArea);
+  return areaById('tarefas');
 }
 
 const RING = 2 * Math.PI * 19;
@@ -656,19 +652,18 @@ function renderPlainRow(i) {
     </button>`;
 }
 
-/** Convites da área (não contam no dia): próxima ação de projeto com sino e itens da estante com sino. */
+/** Convites da Home (não contam no dia): próxima ação de projeto com sino e itens da estante com sino. */
 function areaInvites(area) {
-  if (area.id === 'foco') {
-    return (state.projects || []).filter((p) => p.status === 'Ativo' && p.tracked).flatMap((p) => {
-      for (const ms of p.milestones || []) {
-        const task = (ms.tasks || []).find((t) => !t.done);
-        if (task) return [renderProjectActionRow({ pid: p.id, mid: ms.id, projectName: p.name, task })];
-      }
-      return [];
-    });
-  }
-  if (area.id === 'lazer') return (state.vida?.mediaItems || []).filter((m) => m.tracked && m.status !== 'Concluído').map(renderTrackedMediaRow);
-  return [];
+  if (area.id !== 'tarefas') return [];
+  const projRows = (state.projects || []).filter((p) => p.status === 'Ativo' && p.tracked).flatMap((p) => {
+    for (const ms of p.milestones || []) {
+      const task = (ms.tasks || []).find((t) => !t.done);
+      if (task) return [renderProjectActionRow({ pid: p.id, mid: ms.id, projectName: p.name, task })];
+    }
+    return [];
+  });
+  const mediaRows = (state.vida?.mediaItems || []).filter((m) => m.tracked && m.status !== 'Concluído').map(renderTrackedMediaRow);
+  return [...projRows, ...mediaRows];
 }
 
 /** Tarefas que não são de hoje (outro dia, ou com dia que passou há mais de uma semana): para achar, editar e apagar. */
@@ -704,20 +699,23 @@ function renderDayPanel(today, items) {
   const dietaPending = stats.comida?.left || 0;
   const dietaPct = stats.comida?.pct || 0;
 
-  const focoPending = stats.foco?.left || 0;
-  const focoPct = stats.foco?.pct || 0;
+  const estudosItems = items.filter((i) => i.kind === 'study' || i.mod === 'estudos');
+  const estudosPending = estudosItems.filter((i) => !i.done).length;
+  const projetosPending = (state.projects || []).filter((p) => p.status === 'Ativo' && p.tracked && (p.milestones || []).some((m) => (m.tasks || []).some((t) => !t.done))).length;
+  const bibPending = items.filter((i) => i.mod === 'biblioteca' && !i.done).length;
 
   const tarefasPending = (stats.tarefas?.left || 0) + (stats.habitos?.left || 0);
   const tarefasTotal = (stats.tarefas?.total || 0) + (stats.habitos?.total || 0);
   const tarefasPct = tarefasTotal ? Math.round((((stats.tarefas?.sum || 0) + (stats.habitos?.sum || 0)) / tarefasTotal) * 100) : 0;
 
-  const casaPending = stats.casa?.left || 0;
-  const casaPct = stats.casa?.pct || 0;
+  const casaOnlyItems = items.filter((i) => areaOf(i) === 'casa' && i.mod !== 'dinheiro');
+  const casaPending = casaOnlyItems.filter((i) => !i.done).length;
+  const casaPct = casaOnlyItems.length ? Math.round((casaOnlyItems.filter((i) => i.done).length / casaOnlyItems.length) * 100) : 0;
 
-  const pessoasPending = stats.lazer?.left || 0;
-  const pessoasPct = stats.lazer?.pct || 0;
+  const dinheiroPending = items.filter((i) => i.mod === 'dinheiro' && !i.done).length;
+  const vidaPending = items.filter((i) => areaOf(i) === 'lazer' && i.mod !== 'biblioteca' && !i.done).length;
 
-  const area = openArea(items, stats);
+  const area = openArea();
   let areaBodyHtml = '';
   if (area) {
     const mine = items.filter((i) => areaOf(i) === area.id && matchesShift(i, activeShift, true, now));
@@ -794,10 +792,14 @@ function renderDayPanel(today, items) {
         ${renderHomeSessionTile({ label: 'Treino', ico: 'dumbbell', tone: 'amber', pending: treinoPending, attrs: 'data-action="switch-tab" data-tab="04"' })}
         ${renderHomeSessionTile({ label: 'Dieta', ico: 'utensils', tone: 'orange', pending: dietaPending, pct: dietaPct, attrs: 'data-action="switch-tab" data-tab="02"' })}
         ${renderHomeSessionTile({ label: 'Mente', ico: 'compass', tone: 'sky', attrs: 'data-action="switch-tab" data-tab="08"' })}
-        ${renderHomeSessionTile({ label: 'Foco', ico: 'target', tone: 'sky', pending: focoPending, pct: focoPct, attrs: 'data-action="switch-tab" data-tab="03"' })}
+        ${renderHomeSessionTile({ label: 'Estudos', ico: 'graduation', tone: 'sky', pending: estudosPending, attrs: 'data-action="switch-tab" data-tab="03"' })}
+        ${renderHomeSessionTile({ label: 'Projetos', ico: 'folder', tone: 'violet', pending: projetosPending, attrs: 'data-action="switch-tab" data-tab="06"' })}
+        ${renderHomeSessionTile({ label: 'Cadernos', ico: 'notebook', tone: 'amber', attrs: 'data-action="switch-tab" data-tab="05"' })}
+        ${renderHomeSessionTile({ label: 'Biblioteca', ico: 'book', tone: 'pink', pending: bibPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="biblioteca"' })}
         ${renderHomeSessionTile({ label: 'Tarefas', ico: 'check', tone: 'emerald', pending: tarefasPending, pct: tarefasPct, active: area?.id === 'tarefas', pressed: area?.id === 'tarefas', attrs: 'data-action="home-area" data-id="tarefas"' })}
-        ${renderHomeSessionTile({ label: 'Casa', ico: 'home', tone: 'violet', pending: casaPending, pct: casaPct, active: area?.id === 'casa', pressed: area?.id === 'casa', attrs: 'data-action="home-area" data-id="casa"' })}
-        ${renderHomeSessionTile({ label: 'Pessoas', ico: 'users', tone: 'pink', pending: pessoasPending, pct: pessoasPct, active: area?.id === 'lazer', pressed: area?.id === 'lazer', attrs: 'data-action="home-area" data-id="lazer"' })}
+        ${renderHomeSessionTile({ label: 'Casa', ico: 'home', tone: 'violet', pending: casaPending, pct: casaPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="casa"' })}
+        ${renderHomeSessionTile({ label: 'Dinheiro', ico: 'wallet', tone: 'lime', pending: dinheiroPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="dinheiro"' })}
+        ${renderHomeSessionTile({ label: 'Vida', ico: 'users', tone: 'pink', pending: vidaPending, attrs: 'data-action="switch-tab" data-tab="07"' })}
       </div>
       ${areaBodyHtml}
     </section>`;
@@ -1745,10 +1747,9 @@ const CLICK_ACTIONS = {
     toast(`Adicionado: ${el.dataset.title}`, 'emerald');
   },
   'home-area': (el, render) => {
-    const { id } = el.dataset;
+    const id = HOME_INLINE_AREAS.has(el.dataset.id) ? el.dataset.id : 'tarefas';
     const today = todayISO();
-    const allItems = dayItems(today);
-    const curId = openArea(allItems, areaStats(allItems))?.id || '';
+    const curId = openArea()?.id || '';
     rowsExpanded = false;
     if (el.closest?.('#modal-body')) {
       Object.assign(state.ui, { homeArea: id, homeAreaDate: today });

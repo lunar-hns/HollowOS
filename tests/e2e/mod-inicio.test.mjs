@@ -33,15 +33,15 @@ test('painel do dia: 4 por urgência, "Ver mais" abre ali mesmo, item com tab le
     R.registerModules([{
       id: 'casa', label: 'Casa', ico: 'home',
       today: () => [
-        ...Array.from({ length: 9 }, (_, i) => ({ id: `t${i}`, title: `Tarefa ${i}`, done: !!window.__done[`t${i}`] })),
-        { id: 'z', title: 'Conta com nome bem comprido que não cabe em uma linha só de jeito nenhum', late: true },
-        { id: 'est', title: 'Revisar matéria', open: true, tab: '03', time: '00:00' }
+        ...Array.from({ length: 9 }, (_, i) => ({ id: `t${i}`, title: `Tarefa ${i}`, area: 'tarefas', done: !!window.__done[`t${i}`] })),
+        { id: 'z', title: 'Conta com nome bem comprido que não cabe em uma linha só de jeito nenhum', area: 'tarefas', late: true },
+        { id: 'est', title: 'Revisar matéria', area: 'tarefas', open: true, tab: '03', time: '00:00' }
       ],
       toggle: (id) => { window.__done[id] = !window.__done[id]; }
     }]);
   });
-  if (!(await page.locator('.area-body[data-area="casa"]').count())) {
-    await page.click('[data-action="home-area"][data-id="casa"]');
+  if (!(await page.locator('.area-body[data-area="tarefas"]').count())) {
+    await page.click('[data-action="home-area"][data-id="tarefas"]');
   }
   const rows = page.locator('#hoje-tasks-card .swipe-row');
   assert.equal(await rows.count(), 4);
@@ -72,12 +72,12 @@ test('A Bola reflete o dia inteiro; barras abrem no toque; água em Corpo fecha 
   const { ctx, page, errors } = await open();
   const ring = () => page.locator('.gh-ring-fg').first().evaluate((el) => Math.round((1 - el.getAttribute('stroke-dashoffset') / el.getAttribute('stroke-dasharray')) * 100));
   const score = async () => parseInt(await page.textContent('.gh-score-val'), 10);
-  // Tocar na Bola abre e fecha as barras de completude por área
+  // Tocar na Bola abre barras de completude por área + checklist do que falta
   assert.equal(await page.locator('.orb-bars').count(), 0);
   await page.click('.orb-btn');
   assert.ok(await page.locator('.orb-bar-item').count() >= 4, 'mostra barras finas por área');
-  await page.click('.orb-btn');
-  assert.equal(await page.locator('.orb-bars').count(), 0);
+  await page.click('.modal-head [data-action="close-modal"]');
+  await page.waitForFunction(() => document.getElementById('modal-backdrop').classList.contains('hidden'));
 
   // Água e trackers físicos vivem dentro da página dedicada Corpo (acesso em 1 toque da Home)
   assert.equal(await page.locator('.gh-metrics').count(), 0);

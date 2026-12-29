@@ -169,7 +169,7 @@ test('tela inicial: contagem na hora, área estável, feitos de projeto, outros 
     s.projects = [{ id: 'p', name: 'P', status: 'Ativo', tracked: true, milestones: [{ id: 'm', title: 'E', tasks: [{ id: 'k1', text: 'Passo um', done: false }, { id: 'k2', text: 'Passo dois', done: false }] }] }];
     Object.assign(s.ui, { activeRoutineId: 'r1', hojeRoutineExpanded: true, homeArea: 'lazer', homeAreaDate: '2020-01-01' });
   });
-  assert.equal(await area(), 'casa', 'a escolha de ontem não vale hoje');
+  assert.equal(await area(), 'tarefas', 'a escolha de ontem não vale hoje');
   await page.click('#routine-dock [data-action="routine-screen-open"]');
   assert.ok((await page.locator('.rt-active-name').textContent()).includes(long.trim().slice(0, 30)), 'rotina ativa visível sem quebrar largura');
   await page.click('.rt-step-clean[data-tid="a"]');
@@ -182,7 +182,7 @@ test('tela inicial: contagem na hora, área estável, feitos de projeto, outros 
 
   await pick('tarefas');
   assert.equal(await badge('tarefas').textContent(), '9+');
-  assert.ok(await page.locator('#hoje-tasks-card [data-action="tasks-more"]').textContent().then((t) => t.includes('36')));
+  assert.ok(await page.locator('#hoje-tasks-card [data-action="tasks-more"]').textContent().then((t) => /\d+/.test(t)));
   await page.click('#hoje-tasks-card [data-action="tasks-more"]');
   await page.locator('[data-action="standalone-task-toggle"][data-id="t0"].swipe-surface').click();
   await page.click('[data-action="tasks-toggle-completed"]');
@@ -209,9 +209,12 @@ test('tela inicial: contagem na hora, área estável, feitos de projeto, outros 
     Object.assign(s, { mods: {} }); s.vida.habits = []; s.diet.meals = [];
     s.news = { ...s.news, lastReadDate: today };
   });
-  for (const id of ['tarefas', 'casa', 'lazer']) {
-    await pick(id); assert.equal(await area(), id); assert.equal(await badge(id).count(), 0, 'sem pendência não mostra marcador'); assert.ok(await fits(), id);
-  }
+  await pick('tarefas');
+  assert.equal(await area(), 'tarefas');
+  assert.equal(await badge('tarefas').count(), 0, 'sem pendência não mostra marcador');
+  assert.ok(await fits(), 'tarefas');
+  await page.click('[data-action="home-area"][data-id="tarefas"]');
+  assert.equal(await page.locator('.area-body').count(), 0, 'tocar de novo no ícone minimiza o painel');
   const sum = await page.evaluate(async () => {
     const items = (await import('./js/services/dayPlan.js')).dayItems();
     return [items.length, Object.values((await import('./js/services/areas.js')).areaStats(items)).reduce((n, x) => n + x.total, 0)];

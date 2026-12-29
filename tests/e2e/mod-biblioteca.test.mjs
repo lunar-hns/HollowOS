@@ -77,8 +77,8 @@ test('biblioteca: criar, avançar, leitura do dia na tela inicial, empréstimo e
   await page.click('.toast-undo-btn >> nth=-1');
   assert.equal((await media(page)).length, n);
   await go(page, '01');
-  if (!(await page.locator('.area-body[data-area="lazer"]').count())) {
-    await page.click('[data-action="home-area"][data-id="lazer"]');
+  if (!(await page.locator('.area-body[data-area="tarefas"]').count())) {
+    await page.click('[data-action="home-area"][data-id="tarefas"]');
   }
   const more = page.locator('[data-action="tasks-more"][aria-expanded="false"]');
   if (await more.count()) await more.click(); // convites ficam no fim da lista
