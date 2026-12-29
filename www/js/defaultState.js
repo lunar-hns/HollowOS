@@ -48,10 +48,10 @@ export function createDefaultState() {
     subTabs: {
       routine: 'hoje',
       diet: 'today',
-      studies: 'hoje',
+      studies: 'cursos',
       workout: 'hoje',
       diary: 'hoje',
-      projects: 'hoje',
+      projects: 'ativos',
       vida: 'hoje'
     },
     ui: {

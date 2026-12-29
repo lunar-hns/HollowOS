@@ -94,11 +94,11 @@ test('rotina pronta em um toque com desfazer; curso com capa', async () => {
   assert.equal(await st(page, (s) => s.routines.length), n);
 
   await go(page, '03');
-  await page.click('[data-action="studies-sub"][data-sub="cursos"]'); await page.click('[data-action="course-add"]');
-  await page.fill('#fcrs-n', 'Piano'); await page.click('[data-cvp-style="folder"]'); await page.click('[data-cvp-bg="rose"]');
+  await page.click('[data-action="course-add"]');
+  await page.fill('#fcrs-n', 'Piano'); await page.click('[data-cvp-style="fichario"]'); await page.click('[data-cvp-bg="rose"]');
   assert.ok((await page.textContent('#cvp-prev')).includes('Piano'));
   await page.click('#fcrs-save');
-  assert.deepEqual(await st(page, (s) => { const c = s.courses.at(-1); return [c.name, c.coverStyle, c.coverBg]; }), ['Piano', 'folder', 'rose']);
+  assert.deepEqual(await st(page, (s) => { const c = s.courses.at(-1); return [c.name, c.coverStyle, c.coverBg]; }), ['Piano', 'fichario', 'rose']);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.deepEqual(errors, []);
   await ctx.close();
@@ -147,7 +147,11 @@ test('tela inicial: contagem na hora, área estável, feitos de projeto, outros 
   }, fn.toString());
   const area = () => page.getAttribute('.area-body', 'data-area');
   const badge = (id) => page.locator(`.area-tile[data-id="${id}"] .area-badge`);
-  const pick = (id) => page.click(`[data-action="home-area"][data-id="${id}"]`);
+  const pick = async (id) => {
+    if (!(await page.locator(`.area-body[data-area="${id}"]`).count())) {
+      await page.click(`[data-action="home-area"][data-id="${id}"]`);
+    }
+  };
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   const long = 'Nome muito comprido '.repeat(8);
 

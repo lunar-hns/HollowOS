@@ -3,7 +3,7 @@ import { todayISO, nowHHMM } from '../utils.js';
 import { settleRoutine } from './sessionBuilders.js';
 import { habitsOn, toggleHabit } from './habits.js';
 import { logDose } from './models/saude.js';
-import { isStepDone, lastDone, stepLogKey, turnProgress } from './models/autocuidado.js';
+import { careState, caresToday, isStepDone, lastDone, shiftMatches, stepLogKey, toggleCare, turnProgress } from './models/autocuidado.js';
 import { addWaterMl, waterProgress } from './dayPlan.js';
 
 function ensureAutocuidadoStore() {
@@ -50,6 +50,60 @@ export function isAutocuidadoTargetDone(syncType, syncTargetId, syncTurn = '', t
     return care ? lastDone(care) === today : false;
   }
   return false;
+}
+
+/** Lista os passos e cuidados de um turno de Autocuidado (Manhã ou Noite) com estado vivo. */
+export function autocuidadoTurnItems(turn, today = todayISO()) {
+  const ac = state.mods?.autocuidado || {};
+  const t = turn === 'noite' ? 'noite' : 'manha';
+  const marked = new Set(ac.log?.[today] || []);
+  const steps = turnProgress(ac.steps || [], ac.log || {}, t, today).list.map((s) => ({
+    kind: 'step',
+    id: s.id,
+    turn: t,
+    name: s.name,
+    meta: s.product || '',
+    done: isStepDone(s, marked, t)
+  }));
+  const cares = caresToday(ac.cares || [], today)
+    .filter((c) => shiftMatches(c.turn, t) !== false)
+    .map((c) => ({
+      kind: 'care',
+      id: c.id,
+      turn: t,
+      name: c.name,
+      meta: 'cuidado de hoje',
+      done: careState(c, today).done
+    }));
+  return [...steps, ...cares];
+}
+
+/** Alterna um passo ou cuidado individual de Autocuidado e reflete nas rotinas vinculadas. */
+export function toggleAutocuidadoItem(kind, id, turn = 'manha', today = todayISO()) {
+  const ac = ensureAutocuidadoStore();
+  let nextDone;
+  if (kind === 'care') {
+    const care = ac.cares.find((c) => c.id === id);
+    if (!care) return false;
+    nextDone = toggleCare(care, today);
+  } else {
+    const step = ac.steps.find((s) => s.id === id);
+    if (!step) return false;
+    const t = turn === 'noite' ? 'noite' : 'manha';
+    const key = stepLogKey(step, t);
+    const set = new Set(ac.log[today] || []);
+    if (isStepDone(step, set, t)) {
+      set.delete(key);
+      if (key !== step.id) set.delete(step.id);
+      nextDone = false;
+    } else {
+      set.add(key);
+      nextDone = true;
+    }
+    ac.log[today] = [...set];
+  }
+  reflectAutocuidadoToRoutines(today);
+  return nextDone;
 }
 
 /** Sincroniza de volta todas as tarefas de rotina ligadas a um passo/turno/cuidado de Autocuidado. */

@@ -31,7 +31,7 @@ const PROJECT_COVER_STYLES = [
   { id: 'folder', label: 'Pasta' }
 ];
 
-const PROJECT_COVER_BG = [
+export const PROJECT_COVER_BG = [
   { id: 'slate',     accent: '#38bdf8', light: false, bg: 'linear-gradient(155deg, #0d1b2a 0%, #1d3557 58%, #09131e 100%)' },
   { id: 'emerald',   accent: '#40eac4', light: false, bg: 'linear-gradient(155deg, #0b2924 0%, #164f46 58%, #071917 100%)' },
   { id: 'violet',    accent: '#c084fc', light: false, bg: 'linear-gradient(155deg, #1f1135 0%, #42226d 58%, #11091f 100%)' },
@@ -62,13 +62,11 @@ export function renderProjectVisualCover(project, stats, idx = 0, { isPreview = 
   const preset = getProjectCoverPreset(project, idx);
   const imgUrl = safeImageUrl(project?.coverImage || '');
   const lightCls = !imgUrl && preset.light ? 'is-light' : '';
-  const bgStyle = imgUrl
-    ? `background-image:url("${esc(imgUrl)}");background-size:cover;background-position:center`
-    : `background:${preset.bg}`;
   const pct = stats ? stats.pct : 0;
 
   return `
-    <div class="prj-cover prj-style-${style} ${lightCls} ${imgUrl ? 'has-photo' : ''}" style="${bgStyle};--prj-accent:${preset.accent}">
+    <div class="prj-cover prj-style-${style} ${lightCls} ${imgUrl ? 'has-photo' : ''}" style="background:${preset.bg};--prj-accent:${preset.accent}">
+      ${imgUrl ? `<img src="${esc(imgUrl)}" alt="" class="prj-cover-img">` : ''}
       ${style === 'dvd' ? `<span class="prj-dvd-spine" aria-hidden="true"></span><span class="prj-dvd-bar" aria-hidden="true">DVD</span>` : ''}
       ${style === 'floppy' ? `<span class="prj-floppy-shutter" aria-hidden="true"><i></i></span>` : ''}
       ${style === 'folder' ? `<span class="prj-folder-tab" aria-hidden="true"></span>` : ''}
@@ -110,7 +108,7 @@ export function bindCoverPicker() {
   const paint = () => {
     document.getElementById('cvp-prev').innerHTML = renderProjectVisualCover({ name: document.getElementById('fcrs-n')?.value || 'Seu curso', ...read() }, { pct: 40 });
     box.querySelectorAll('[data-cvp-style]').forEach((b) => b.classList.toggle('active', b.dataset.cvpStyle === box.dataset.style));
-    box.querySelectorAll('[data-cvp-bg]').forEach((b) => b.classList.toggle('active', b.dataset.cvpBg === box.dataset.bg));
+    box.querySelectorAll('[data-cvp-bg]').forEach((b) => b.classList.toggle('active', !img.value && b.dataset.cvpBg === box.dataset.bg));
   };
   box.onclick = (e) => {
     const style = e.target.closest('[data-cvp-style]');
@@ -121,8 +119,13 @@ export function bindCoverPicker() {
     else return;
     paint();
   };
-  document.getElementById('cvp-file').onchange = (e) => compressImageFileToDataUrl(e.target.files?.[0], 640, 0.82)
-    .then((url) => { img.value = url; paint(); }).catch(() => toast('Não consegui abrir essa foto.', 'amber'));
+  document.getElementById('cvp-file').onchange = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    compressImageFileToDataUrl(file, 640, 0.82)
+      .then((url) => { img.value = url; paint(); }).catch(() => toast('Não consegui abrir essa foto.', 'amber'));
+  };
   document.getElementById('fcrs-n')?.addEventListener('input', paint);
   return read;
 }
@@ -249,23 +252,17 @@ function renderProjectsTodaySubTab() {
 
   return `
     <section class="panel panel-hero prj-radar-widget">
-      <div class="between">
-        <div class="sec-title">Próximos passos</div>
+      <div class="between mb-2" style="gap:8px">
+        <div class="row" style="gap:8px;min-width:0">
+          <button type="button" class="btn btn-icon" data-action="projects-sub" data-sub="ativos" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+          <div class="sec-title">Próximos passos</div>
+        </div>
         ${active.length > 4 ? `<button type="button" class="btn btn-xs btn-ghost" data-action="projects-sub" data-sub="ativos">Ver os ${active.length}</button>` : ''}
       </div>
       ${active.slice(0, 4).map(renderNextStep).join('') || `
         <p class="small muted">Nenhum projeto ativo.</p>
         <div><button type="button" class="btn btn-sm btn-primary" data-action="prj-add">+ Projeto</button></div>`}
     </section>
-
-    <div class="hub-grid is-dock mt-2">
-      ${[['projects-sub', 'ativos', 'folder', 'Projetos', 'sky', 0], ['projects-sub', 'inbox', 'check', 'Caixa', 'amber', openInbox.length], ['projects-sub', 'ideias', 'sparkles', 'Ideias', 'violet', 0], ['prj-config-new', '', 'plus', 'Novo', 'emerald', 0]].map(([act, sub, ico, label, tone, n]) => `
-        <button type="button" class="hub-tile" data-tone="${tone}" data-action="${act}" ${sub ? `data-sub="${sub}"` : ''}>
-          <span class="hub-tile-ico">${icon(ico, 16)}</span>
-          <span class="hub-tile-title">${label}</span>
-          ${n ? `<span class="pending-badge">${n}</span>` : ''}
-        </button>`).join('')}
-    </div>
 
     <section class="panel mt-2 foco-box">
       ${quickField('inbox-quick-txt', 'inbox-quick-save', 'Anotar tarefa na Caixa')}
@@ -434,6 +431,7 @@ function renderProjectDetail(project) {
 
 /* -------------------- RENDER: PÁGINA DEDICADA CONFIGURAÇÕES / CRIAR PROJETO -------------------- */
 let projectDraft = null;
+let projectDraftLookOpen = false;
 
 function ensureProjectDraft() {
   const editId = state.ui.projectConfigId || '';
@@ -518,7 +516,7 @@ function renderProjectConfigScreen() {
           <input class="input" id="pcfg-first" value="${esc(draft.first)}" maxlength="160" placeholder="Algo que dê para fazer hoje">
         </div>`}
 
-        <details class="vida-details foco-details" id="pcfg-look">
+        <details class="vida-details foco-details" id="pcfg-look" ${draft.coverImage || projectDraftLookOpen ? 'open' : ''}>
           <summary><span class="label mb-0">Capa</span><span class="tiny muted">formato, cor ou foto</span></summary>
           <div class="col mt-2" style="gap:12px">
 
@@ -607,14 +605,13 @@ function renderProjectConfigScreen() {
 function renderProjectsList() {
   const filter = state.ui.projectFilter || 'Ativo';
   const filtered = state.projects.filter(p => filter === 'Todos' || p.status === filter);
+  const openInbox = (state.inbox || []).filter((i) => !i.done).length;
 
   return `
     <section class="panel">
       <div class="between mb-3" style="gap:8px">
-        <div class="row" style="gap:8px;min-width:0">
-          <button type="button" class="btn btn-icon" data-action="projects-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title">Projetos (${state.projects.length})</div>
-        </div>
+        <div class="sec-title">Projetos (${state.projects.length})</div>
+        <button type="button" class="btn btn-sm btn-primary" data-action="prj-add">${icon('plus', 14)} Novo</button>
       </div>
 
       <div class="notes-tags-strip mb-3">
@@ -655,6 +652,15 @@ function renderProjectsList() {
         </button>
       </div>
     </section>
+
+    <div class="hub-grid is-dock mt-2">
+      ${[['projects-sub', 'hoje', 'target', 'Passos', 'sky', 0], ['projects-sub', 'inbox', 'check', 'Caixa', 'amber', openInbox], ['projects-sub', 'ideias', 'sparkles', 'Ideias', 'violet', 0], ['prj-config-new', '', 'plus', 'Novo', 'emerald', 0]].map(([act, sub, ico, label, tone, n]) => `
+        <button type="button" class="hub-tile" data-tone="${tone}" data-action="${act}" ${sub ? `data-sub="${sub}"` : ''}>
+          <span class="hub-tile-ico">${icon(ico, 16)}</span>
+          <span class="hub-tile-title">${label}</span>
+          ${n ? `<span class="pending-badge">${n}</span>` : ''}
+        </button>`).join('')}
+    </div>
   `;
 }
 
@@ -671,7 +677,7 @@ function renderInboxSubTab() {
     <section class="panel">
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
-          <button type="button" class="btn btn-icon" data-action="projects-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+          <button type="button" class="btn btn-icon" data-action="projects-sub" data-sub="ativos" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
           <div class="sec-title">Caixa</div>
         </div>
         <div class="row" style="gap:4px">
@@ -705,7 +711,7 @@ function renderIdeasSubTab() {
     <section class="panel">
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
-          <button type="button" class="btn btn-icon" data-action="projects-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+          <button type="button" class="btn btn-icon" data-action="projects-sub" data-sub="ativos" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
           <div class="sec-title">Ideias</div>
         </div>
         <button type="button" class="btn btn-xs btn-primary" data-action="idea-add">+ Ideia</button>
@@ -751,7 +757,7 @@ export function renderProjetos() {
   if (state.ui.projectConfigOpen) {
     return renderProjectConfigScreen();
   }
-  const sub = state.subTabs.projects || 'hoje';
+  const sub = state.subTabs.projects || 'ativos';
   if (sub === 'hoje') return renderProjectsTodaySubTab();
   if (sub === 'inbox') return renderInboxSubTab();
   if (sub === 'ideias') return renderIdeasSubTab();
@@ -1034,6 +1040,7 @@ const CLICK_ACTIONS = {
   },
   'prj-config-new': (_, render) => {
     projectDraft = null;
+    projectDraftLookOpen = false;
     state.ui.projectConfigId = '';
     state.ui.projectConfigOpen = true;
     playSfx('panel_open');
@@ -1041,6 +1048,7 @@ const CLICK_ACTIONS = {
   },
   'prj-config-open': (el, render) => {
     projectDraft = null;
+    projectDraftLookOpen = false;
     state.ui.projectConfigId = el.dataset.id || state.ui.activeProjectId || '';
     state.ui.projectConfigOpen = true;
     playSfx('panel_open');
@@ -1048,6 +1056,7 @@ const CLICK_ACTIONS = {
   },
   'prj-config-cancel': (_, render) => {
     projectDraft = null;
+    projectDraftLookOpen = false;
     state.ui.projectConfigOpen = false;
     state.ui.projectConfigId = '';
     playSfx('panel_close');
@@ -1057,6 +1066,7 @@ const CLICK_ACTIONS = {
     const d = ensureProjectDraft();
     syncProjectDraftInputs();
     d.coverStyle = el.dataset.style || 'dvd';
+    projectDraftLookOpen = true;
     playSfx('tap_soft');
     render();
   },
@@ -1065,6 +1075,7 @@ const CLICK_ACTIONS = {
     syncProjectDraftInputs();
     d.coverBg = el.dataset.bg || PROJECT_COVER_BG[0].id;
     d.coverImage = '';
+    projectDraftLookOpen = true;
     playSfx('tap_soft');
     render();
   },
@@ -1072,6 +1083,7 @@ const CLICK_ACTIONS = {
     const d = ensureProjectDraft();
     syncProjectDraftInputs();
     d.coverImage = '';
+    projectDraftLookOpen = true;
     playSfx('tap_soft');
     render();
   },
@@ -1119,6 +1131,7 @@ const CLICK_ACTIONS = {
     }
 
     projectDraft = null;
+    projectDraftLookOpen = false;
     state.ui.projectConfigOpen = false;
     state.ui.projectConfigId = '';
     playSfx('task_complete');
@@ -1368,10 +1381,13 @@ export function handleProjetosClick(act, el, render) {
 
 export function handleProjetosChange(act, el, render) {
   if (act === 'pcfg-cover-img' && el.files?.[0]) {
+    const file = el.files[0];
+    el.value = '';
     syncProjectDraftInputs();
-    compressImageFileToDataUrl(el.files[0], 640, 0.82).then((dataUrl) => {
+    compressImageFileToDataUrl(file, 640, 0.82).then((dataUrl) => {
       const d = ensureProjectDraft();
       d.coverImage = dataUrl;
+      projectDraftLookOpen = true;
       playSfx('task_complete');
       render();
     }).catch(() => toast('Não foi possível ler esta imagem.', 'rose'));

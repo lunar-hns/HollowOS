@@ -28,6 +28,7 @@ async function open() {
 test('projetos: próximo passo na tela, marcar, desfazer, somar passo e concluir', async () => {
   const { ctx, page, errors, go, st, undo, fits } = await open();
   await go('06', (s) => {
+    s.subTabs.projects = 'hoje';
     s.inbox = [];
     s.projects = [{ id: 'p', name: 'Projeto de nome muito comprido que não cabe em uma linha só', status: 'Ativo', budget: [], milestones: [
       { id: 'm1', title: 'Um', tasks: [{ id: 'a', text: 'Ligar', done: true }] },
@@ -81,13 +82,13 @@ test('projetos: criar com primeiro passo; apagar etapa e projeto tem desfazer', 
 
 test('pomodoro: continua contando depois de fechar o app e lembra o tempo escolhido', async () => {
   const { ctx, page, errors, go, st } = await open();
-  await go('03');
+  await go('03', (s) => { s.subTabs.studies = 'hoje'; });
   await page.click('[data-action="pomo-config"]'); await page.click('[data-pomo-pick="deep"]');
   await page.click('[data-action="pomo-toggle"]');
   await page.waitForTimeout(900);
   await page.reload();
   await page.waitForFunction(() => document.querySelector('#app-main')?.children.length);
-  await go('03');
+  await go('03', (s) => { s.subTabs.studies = 'hoje'; });
   assert.match(await page.textContent('#pomo-time'), /^49:/);
   assert.match(await page.textContent('.pomo-main-btn'), /Pausar/);
   await page.click('[data-action="pomo-skip"]');

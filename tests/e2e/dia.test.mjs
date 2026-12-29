@@ -13,7 +13,9 @@ test('hábitos na tela inicial, lista do que falta e hábito novo', async () => 
   const { page, errors } = await openApp(ctx, server.url);
   const items = () => page.evaluate(async () => (await import('./js/services/dayPlan.js')).dayItems().filter((i) => !i.done).length);
   const before0 = await items();
-  await page.click('[data-action="home-area"][data-id="tarefas"]');
+  if (!(await page.locator('.area-body[data-area="tarefas"]').count())) {
+    await page.click('[data-action="home-area"][data-id="tarefas"]');
+  }
   await page.locator('#hoje-habits-card .habit-chip').first().click();
   assert.equal(await items(), before0 - 1);
 
@@ -54,7 +56,9 @@ test('tarefa em um campo: o texto escolhe dia e hora, o toque corrige, e dá par
   await draw((s) => { s.standaloneTasks = []; });
   const first = () => get((s) => { const { title, recurrence, days, onlyDate, time } = s.standaloneTasks[0]; return [title, recurrence, days.join('/'), onlyDate, time]; });
   const add = async (text) => { await page.click('.area-body [data-action="standalone-task-add"]'); await page.fill('#fst-title', text); };
-  await page.click('[data-action="home-area"][data-id="tarefas"]');
+  if (!(await page.locator('.area-body[data-area="tarefas"]').count())) {
+    await page.click('[data-action="home-area"][data-id="tarefas"]');
+  }
 
   await add('dentista sexta 15h');
   assert.equal(await page.textContent('[data-when].on'), 'Sexta');
@@ -149,7 +153,9 @@ test('fechar o dia pela lista: cada toque tira o item, as tarefas passam para am
 test('várias tarefas seguidas sem fechar a folha', async () => {
   const { ctx, page, errors, get, draw } = await openWed();
   await draw((s) => { s.standaloneTasks = []; });
-  await page.click('[data-action="home-area"][data-id="tarefas"]');
+  if (!(await page.locator('.area-body[data-area="tarefas"]').count())) {
+    await page.click('[data-action="home-area"][data-id="tarefas"]');
+  }
   await page.click('.area-body [data-action="standalone-task-add"]');
   await page.fill('#fst-title', 'banco amanhã 10h');
   await page.click('#fst-more');

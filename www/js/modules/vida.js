@@ -176,7 +176,7 @@ export function renderVida(render = () => {}) {
   if (sub === 'hoje') return renderVidaTodaySubTab();
   const mod = getModule(sub);
   if (mod?.render) return mod.render(render);
-  if (sub === 'noticias') return renderNoticiasSection(render, { action: 'vida-sub' });
+  if (sub === 'noticias') return renderNoticiasSection(render, { action: 'go-home' });
   if (sub === 'bemestar') return renderBemEstar();
   if (GESTAO_RENDERERS[sub]) return GESTAO_RENDERERS[sub]();
   if (sub === 'dados') return renderDadosSection();

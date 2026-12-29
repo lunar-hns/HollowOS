@@ -14,7 +14,7 @@ import {
 import { closeModal, openModal } from '../ui.js';
 import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
-import { applyTaskSync, isAutocuidadoTargetDone, syncLabel } from '../services/sync.js';
+import { applyTaskSync, autocuidadoTurnItems, isAutocuidadoTargetDone, syncLabel, toggleAutocuidadoItem } from '../services/sync.js';
 import { icon } from '../icons.js';
 import { renderSwipeRow } from '../services/swipe.js';
 import {
@@ -261,7 +261,34 @@ function openDayLeftModal() {
     return text ? `<span class="tiny muted">${esc(text)}</span>` : '';
   };
   const shiftName = activeShift === 'manha' ? 'da manhã' : (activeShift === 'noite' ? 'da noite' : 'de hoje');
+  const stats = areaStats(items);
+  const coreBarIds = ['habitos', 'corpo', 'comida', 'casa'];
+  const extraBarIds = ['tarefas', 'foco', 'lazer'].filter((id) => stats[id]?.total > 0);
+  const barIds = [...coreBarIds, ...extraBarIds];
+  const barsHtml = `
+    <div class="orb-bars orb-bars-modal mb-3" role="region" aria-label="Completude por área">
+      ${barIds.map((id) => {
+        const a = areaById(id);
+        const st = stats[id] || { total: 0, done: 0, pct: 0 };
+        const barAttrs = id === 'corpo'
+          ? 'data-action="switch-tab" data-tab="09"'
+          : id === 'comida'
+            ? 'data-action="switch-tab" data-tab="02"'
+            : id === 'foco'
+              ? 'data-action="switch-tab" data-tab="03"'
+              : `data-action="home-area" data-id="${id === 'habitos' ? 'tarefas' : id}"`;
+        return `
+          <button type="button" class="orb-bar-item day-left-nav" data-nav="1" data-tone="${a.tone}" ${barAttrs}>
+            <div class="between">
+              <span class="orb-bar-lbl"><i aria-hidden="true"></i>${esc(a.label)}</span>
+              <span class="tiny mono">${st.total ? `<strong>${st.done}</strong><span class="muted">/${st.total}</span>` : '<span class="dim">—</span>'}</span>
+            </div>
+            <div class="orb-bar-track"><i style="width:${st.pct}%"></i></div>
+          </button>`;
+      }).join('')}
+    </div>`;
   openModal(`Pendências · ${scoreOf(items)}%`, `
+    ${barsHtml}
     <div class="fill-chips mb-3" role="tablist" aria-label="Filtrar pendências por turno">
       ${PENDING_SHIFTS.map(([id, lbl]) => {
         const active = shiftFilter === id;
@@ -296,8 +323,8 @@ if (typeof document !== 'undefined') {
   }, true);
 }
 
-/** Saudação discreta do topo na Home: preserva foto de perfil, "Olá" e sequência de dias. */
-export function renderTopGreeting(shift = '') {
+/** Saudação discreta com foto de perfil na Home (abaixo da logo do HollowOS). */
+export function renderTopGreeting() {
   const userName = String(state.profile?.name || '').trim();
   const streak = calcCurrentStreak();
   const initial = userName ? userName.charAt(0).toUpperCase() : '';
@@ -305,20 +332,13 @@ export function renderTopGreeting(shift = '') {
     ? `<img src="${esc(state.profile.avatarUrl)}" alt="" class="user-avatar-sm">`
     : initial
       ? `<span class="user-avatar-initials" aria-hidden="true">${esc(initial)}</span>`
-      : `<span class="user-avatar-initials is-mark" aria-hidden="true"><svg width="16" height="16" viewBox="106 106 300 300" fill="currentColor"><path fill-rule="evenodd" d="M106 256a150 150 0 1 0 300 0a150 150 0 1 0-300 0Z M188 244a92 92 0 1 0 184 0a92 92 0 1 0-184 0Z M256 244a24 24 0 1 0 48 0a24 24 0 1 0-48 0Z"/></svg></span>`;
+      : `<span class="user-avatar-initials is-mark" aria-hidden="true">${icon('user', 14)}</span>`;
   return `
     <div class="home-greet-wrap">
       ${avatarHtml}
-      <div class="home-greet-txt">
-        <div class="home-greet-row">
-          <span class="home-greet-title trunc-1">${userName ? `Olá, ${esc(userName)}` : 'Olá'}</span>
-          ${streak > 0 ? `<span class="badge badge-cyan home-streak-pill" title="Sequência atual">${streak}d</span>` : ''}
-        </div>
-        <div class="brand-meta">
-          <span class="status-dot" aria-hidden="true"></span>
-          <span id="top-shift">${esc(shift || 'Hoje')}</span>
-          <span id="drive-sync-badge" class="tiny mono hide-mob"></span>
-        </div>
+      <div class="home-greet-row">
+        <span class="home-greet-title trunc-1">${userName ? `Olá, ${esc(userName)}` : 'Olá'}</span>
+        ${streak > 0 ? `<span class="badge badge-cyan home-streak-pill" title="Sequência atual">${streak}d</span>` : ''}
       </div>
     </div>`;
 }
@@ -454,97 +474,106 @@ function celebrateOnce(today, score) {
   setTimeout(() => playSfx('complete'), 350); // depois do som do próprio item
 }
 
-/* -------------------- RENDER: WIDGET PRINCIPAL — A BOLA + BARRAS DE COMPLETUDE -------------------- */
+/* -------------------- RENDER: WIDGET PRINCIPAL — A BOLA + AUTO-COMPLETAR RÁPIDO (GIRÁVEL) -------------------- */
 function renderTodayStrip(today, items) {
   const left = items.filter((i) => !i.done).length;
   const scoreToday = scoreOf(items);
   const full = scoreToday === 100;
   celebrateOnce(today, scoreToday);
 
-  const stats = areaStats(items);
-  const barsOpen = !!state.ui.orbBarsOpen;
+  const quickMode = !!state.ui.orbQuickMode;
   const hasCheckins = getPendingCheckins(state, today).length > 0;
+  const now = new Date();
+  const activeShift = currentTurn(now.getHours());
+
+  // Itens de auto-completamento rápido (1 toque direto sem abrir outra tela)
+  const quickItems = byUrgency(
+    items.filter((i) => !i.done && !i.nav && (!i.shift || shiftMatches(i.shift, activeShift) !== false)),
+    now
+  ).slice(0, 6);
 
   // Anel único e calmo ("A Bola"): termômetro visual do dia
   const r = 56;
   const circ = 2 * Math.PI * r;
   const offset = (circ * (1 - scoreToday / 100)).toFixed(2);
 
-  // Barras finas de completude por área (core + extras ativos)
-  const coreBarIds = ['habitos', 'corpo', 'comida', 'casa'];
-  const extraBarIds = ['tarefas', 'foco', 'lazer'].filter((id) => stats[id]?.total > 0);
-  const barIds = [...coreBarIds, ...extraBarIds];
-
   return `
-    <section class="panel panel-hero gh-widget orb-hero ${full ? 'is-full' : ''}">
-      <div class="orb-stage">
+    <section class="panel panel-hero gh-widget orb-hero ${full ? 'is-full' : ''}" id="orb-hero-card">
+      <div class="between orb-head" style="gap:8px;flex-wrap:nowrap">
+        ${renderTopGreeting()}
         <button
           type="button"
-          class="gh-rings-wrap orb-btn"
-          data-action="orb-toggle-bars"
-          aria-expanded="${barsOpen}"
-          aria-label="Dia em ${scoreToday}%. ${left ? `${left === 1 ? 'Falta 1 item' : `Faltam ${left} itens`}` : 'Tudo feito'}. Toque para ${barsOpen ? 'esconder' : 'ver'} as barras por área"
+          class="orb-flip-btn"
+          data-action="orb-flip"
+          aria-pressed="${quickMode}"
+          aria-label="${quickMode ? 'Voltar para o resumo do dia' : 'Girar para atalhos rápidos de completar'}"
+          title="${quickMode ? 'Ver anel do dia' : 'Atalhos rápidos'}"
         >
-          <svg class="gh-rings-svg orb-svg" viewBox="0 0 128 128" aria-hidden="true">
-            <circle class="gh-ring-bg orb-track" cx="64" cy="64" r="${r}"></circle>
-            <circle
-              class="gh-ring-fg orb-arc"
-              cx="64"
-              cy="64"
-              r="${r}"
-              stroke="${full ? 'var(--accent)' : 'var(--accent)'}"
-              stroke-dasharray="${circ.toFixed(2)}"
-              stroke-dashoffset="${offset}"
-            ></circle>
-          </svg>
-          <div class="gh-rings-center">
-            <span class="gh-score-val">${scoreToday}%</span>
-            <span class="gh-score-sub">${left ? `${left === 1 ? 'FALTA' : 'FALTAM'} ${left}` : 'FEITO'}</span>
-          </div>
+          ${icon('swap', 13)}<span>${quickMode ? 'Anel' : 'Rápido'}</span>
         </button>
-
-        <div class="orb-foot">
-          <button type="button" class="orb-pill" data-action="day-left-open">
-            <span>${left ? (left === 1 ? '1 pendente' : `${left} pendentes`) : 'Dia fechado ✓'}</span>
-            ${icon('chevronRight', 13)}
-          </button>
-          <button type="button" class="orb-pill ${barsOpen ? 'is-on' : ''}" data-action="orb-toggle-bars" aria-expanded="${barsOpen}">
-            <span>Áreas</span>
-            ${icon(barsOpen ? 'chevronUp' : 'chevronDown', 13)}
-          </button>
-          ${state.ui.lowBattery ? `
-            <button type="button" class="orb-pill is-lite" data-action="toggle-low-battery" aria-pressed="true">
-              <span>Lite ativo</span>
-            </button>` : ''}
-          ${!hasCheckins ? `
-            <button type="button" class="orb-pill" data-action="checkins-reopen" title="Reabrir check-ins de hoje">
-              <span>Check-ins</span>
-            </button>` : ''}
-        </div>
       </div>
 
-      ${barsOpen ? `
-        <div class="orb-bars" role="region" aria-label="Completude por área">
-          ${barIds.map((id) => {
-            const a = areaById(id);
-            const st = stats[id] || { total: 0, done: 0, pct: 0 };
-            const barAttrs = id === 'corpo'
-              ? 'data-action="switch-tab" data-tab="09"'
-              : id === 'comida'
-                ? 'data-action="switch-tab" data-tab="02"'
-                : id === 'foco'
-                  ? 'data-action="switch-tab" data-tab="03"'
-                  : `data-action="home-area" data-id="${id === 'habitos' ? 'tarefas' : id}"`;
-            return `
-              <button type="button" class="orb-bar-item" data-tone="${a.tone}" ${barAttrs}>
-                <div class="between">
-                  <span class="orb-bar-lbl"><i aria-hidden="true"></i>${esc(a.label)}</span>
-                  <span class="tiny mono">${st.total ? `<strong>${st.done}</strong><span class="muted">/${st.total}</span>` : '<span class="dim">—</span>'}</span>
-                </div>
-                <div class="orb-bar-track"><i style="width:${st.pct}%"></i></div>
-              </button>`;
-          }).join('')}
-        </div>` : ''}
+      ${!quickMode ? `
+        <div class="orb-stage">
+          <button
+            type="button"
+            class="gh-rings-wrap orb-btn"
+            data-action="day-left-open"
+            aria-label="Dia em ${scoreToday}%. ${left ? `${left === 1 ? 'Falta 1 item' : `Faltam ${left} itens`}` : 'Tudo feito'}. Toque para ver barras por área e o que falta"
+          >
+            <svg class="gh-rings-svg orb-svg" viewBox="0 0 128 128" aria-hidden="true">
+              <circle class="gh-ring-bg orb-track" cx="64" cy="64" r="${r}"></circle>
+              <circle
+                class="gh-ring-fg orb-arc"
+                cx="64"
+                cy="64"
+                r="${r}"
+                stroke="var(--accent)"
+                stroke-dasharray="${circ.toFixed(2)}"
+                stroke-dashoffset="${offset}"
+              ></circle>
+            </svg>
+            <div class="gh-rings-center">
+              <span class="gh-score-val">${scoreToday}%</span>
+              <span class="gh-score-sub">${left ? `${left === 1 ? 'FALTA' : 'FALTAM'} ${left}` : 'FEITO'}</span>
+            </div>
+          </button>
+        </div>` : `
+        <div class="orb-quick-face" role="region" aria-label="Completar rápido">
+          ${quickItems.length ? `
+            <div class="orb-quick-grid">
+              ${quickItems.map((it) => `
+                <button type="button" class="orb-quick-chip" ${it.attrs}>
+                  <span class="orb-quick-ico" aria-hidden="true">${icon(it.ico, 13)}</span>
+                  <span class="orb-quick-lbl trunc-1">${esc(it.title)}</span>
+                  <span class="orb-quick-chk" aria-hidden="true">${icon('check', 12)}</span>
+                </button>`).join('')}
+            </div>` : `
+            <div class="orb-quick-empty">
+              <span class="small primary bold">Tudo em dia agora ✓</span>
+              <span class="tiny muted">${scoreToday}% concluído</span>
+            </div>`}
+        </div>`}
+
+      <div class="orb-foot">
+        <button type="button" class="orb-dots" data-action="orb-flip" aria-label="Alternar vista do widget">
+          <i class="${!quickMode ? 'on' : ''}"></i>
+          <i class="${quickMode ? 'on' : ''}"></i>
+        </button>
+        ${quickMode ? `
+          <button type="button" class="orb-pill" data-action="day-left-open">
+            <span>${left ? `Ver ${left}` : 'Resumo'}</span>
+            ${icon('chevronRight', 12)}
+          </button>` : ''}
+        ${state.ui.lowBattery ? `
+          <button type="button" class="orb-pill is-lite" data-action="toggle-low-battery" aria-pressed="true">
+            <span>Lite</span>
+          </button>` : ''}
+        ${!hasCheckins ? `
+          <button type="button" class="orb-pill" data-action="checkins-reopen" title="Reabrir check-ins de hoje">
+            <span>Check-ins</span>
+          </button>` : ''}
+      </div>
     </section>
   `;
 }
@@ -577,10 +606,12 @@ let rowsExpanded = false;
 const HOME_INLINE_AREAS = new Set(['tarefas', 'casa', 'lazer']);
 
 let autoArea = '';
-/** Área contextual aberta na Home (páginas dedicadas como Corpo, Treino, Dieta, Mente e Foco abrem direto). */
+/** Área contextual aberta na Home (clicar de novo no mesmo ícone minimiza e devolve null). */
 function openArea(items, stats) {
+  const today = todayISO();
+  if (state.ui.homeArea === '__none__' && state.ui.homeAreaDate === today) return null;
   const raw = state.ui.homeArea === 'habitos' ? 'tarefas' : state.ui.homeArea;
-  if (raw && HOME_INLINE_AREAS.has(raw) && state.ui.homeAreaDate === todayISO()) return areaById(raw);
+  if (raw && HOME_INLINE_AREAS.has(raw) && state.ui.homeAreaDate === today) return areaById(raw);
   if (!autoArea || !HOME_INLINE_AREAS.has(autoArea) || !stats[autoArea]?.left) {
     const first = byUrgency(items.filter((i) => !i.done && HOME_INLINE_AREAS.has(areaOf(i))))[0];
     const picked = first ? areaOf(first) : 'tarefas';
@@ -687,53 +718,74 @@ function renderDayPanel(today, items) {
   const pessoasPct = stats.lazer?.pct || 0;
 
   const area = openArea(items, stats);
-  const mine = items.filter((i) => areaOf(i) === area.id && matchesShift(i, activeShift, true, now));
-  const showDone = !!state.ui.showCompletedTasksToday;
-  const nDone = mine.filter((i) => i.done).length;
+  let areaBodyHtml = '';
+  if (area) {
+    const mine = items.filter((i) => areaOf(i) === area.id && matchesShift(i, activeShift, true, now));
+    const showDone = !!state.ui.showCompletedTasksToday;
+    const nDone = mine.filter((i) => i.done).length;
 
-  const dynamic = getEligibleDynamicTasks(todayDayPT(), today);
-  const modules = moduleItems(today);
-  const rowOf = (i) => {
-    if (i.key.startsWith('task_')) return renderStandaloneTaskRow(state.standaloneTasks.find((t) => `task_${t.id}` === i.key), i.done);
-    if (i.mod) return renderModuleRow(modules.find((m) => `${m.mod}_${m.id}` === i.key));
-    const dyn = dynamic.find((d) => d.itemKey === i.key);
-    return dyn ? renderDynamicTaskRow(dyn, i.done) : renderPlainRow(i);
-  };
+    const dynamic = getEligibleDynamicTasks(todayDayPT(), today);
+    const modules = moduleItems(today);
+    const rowOf = (i) => {
+      if (i.key.startsWith('task_')) return renderStandaloneTaskRow(state.standaloneTasks.find((t) => `task_${t.id}` === i.key), i.done);
+      if (i.mod) return renderModuleRow(modules.find((m) => `${m.mod}_${m.id}` === i.key));
+      const dyn = dynamic.find((d) => d.itemKey === i.key);
+      return dyn ? renderDynamicTaskRow(dyn, i.done) : renderPlainRow(i);
+    };
 
-  const pendingRows = [...byUrgency(mine.filter((i) => !i.done), now).map(rowOf), ...areaInvites(area)];
-  const fold = pendingRows.length > ROWS_SHOWN + 1;
-  const body = (fold && !rowsExpanded ? pendingRows.slice(0, ROWS_SHOWN) : pendingRows).join('')
-    + (showDone ? mine.filter((i) => i.done).map(rowOf).join('') : '');
-  const more = fold ? `<button type="button" class="btn btn-ghost" data-action="tasks-more" aria-expanded="${rowsExpanded}">${rowsExpanded ? 'Ver menos' : `Ver mais ${pendingRows.length - ROWS_SHOWN}`}</button>` : '';
+    const openMine = byUrgency(mine.filter((i) => !i.done), now);
+    const pendingRows = [...openMine.map(rowOf), ...areaInvites(area)];
+    const fold = pendingRows.length > ROWS_SHOWN + 1;
+    const body = (fold && !rowsExpanded ? pendingRows.slice(0, ROWS_SHOWN) : pendingRows).join('')
+      + (showDone ? mine.filter((i) => i.done).map(rowOf).join('') : '');
+    const more = fold ? `<button type="button" class="btn btn-ghost" data-action="tasks-more" aria-expanded="${rowsExpanded}">${rowsExpanded ? 'Ver menos' : `Ver mais ${pendingRows.length - ROWS_SHOWN}`}</button>` : '';
 
-  const habitsList = area.id === 'tarefas' && !isHidden('bemestar') ? habitsOn(today) : [];
-  const habitsHtml = habitsList.length ? `
-    <div class="habit-chips is-grid" id="hoje-habits-card">
-      ${habitsList.map((h) => `
-        <button type="button" class="habit-chip ${h.done ? 'on' : ''}" data-action="habit-toggle" data-id="${esc(h.id)}" aria-pressed="${h.done}">
-          <span class="habit-chip-ico">${icon(h.done ? 'check' : h.ico, 18)}</span><span>${esc(h.label)}</span>
-        </button>`).join('')}
-    </div>` : '';
+    const habitsList = area.id === 'tarefas' && !isHidden('bemestar') ? habitsOn(today) : [];
+    const habitsHtml = habitsList.length ? `
+      <div class="habit-chips is-grid" id="hoje-habits-card">
+        ${habitsList.map((h) => `
+          <button type="button" class="habit-chip ${h.done ? 'on' : ''}" data-action="habit-toggle" data-id="${esc(h.id)}" aria-pressed="${h.done}">
+            <span class="habit-chip-ico">${icon(h.done ? 'check' : h.ico, 18)}</span><span>${esc(h.label)}</span>
+          </button>`).join('')}
+      </div>` : '';
 
-  const add = area.id === 'tarefas'
-    ? `${!isHidden('bemestar') ? '<button type="button" class="btn btn-xs btn-ghost" data-action="habit-edit">Hábitos</button>' : ''}<button type="button" class="btn btn-xs" data-action="standalone-task-add">+ Tarefa</button>`
-    : '';
-  const eye = nDone
-    ? `<button type="button" class="btn btn-icon ${showDone ? 'btn-cyan' : ''}" data-action="tasks-toggle-completed" aria-pressed="${showDone}" aria-label="${showDone ? 'Esconder feitos' : 'Ver feitos'}">${icon(showDone ? 'eye' : 'eyeOff', 15)}</button>` : '';
+    const allTasksOpenCount = area.id === 'tarefas'
+      ? collectSlotPendingItems({ areas: ['tarefas'], shift: 'any', maxItems: 50, includeUndated: true, includeExtras: true }, today, todayDayPT()).length
+      : 0;
+    const allTasksBtn = area.id === 'tarefas' && allTasksOpenCount > 0
+      ? `<button type="button" class="btn btn-sm btn-primary rt-all-tasks-btn" data-action="session-start-all-tasks">${icon('play', 13)} Fazer todas as tarefas</button>`
+      : '';
 
-  // Links limpos dos módulos sem precisar de botão "Vida+"
-  const extraLinks = area.id === 'tarefas'
-    ? [...area.links, { id: 'bemestar', label: 'Bem-estar', ico: 'activity', attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="bemestar"' }]
-    : area.id === 'lazer'
-      ? [
-          ...area.links,
-          { id: 'carreira', label: 'Carreira', ico: 'briefcase', attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="carreira"' },
-          { id: 'conquistas', label: 'Conquistas', ico: 'trophy', attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="conquistas"' },
-          { id: 'dados', label: 'Dados', ico: 'layers', attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="dados"' }
-        ]
-      : area.links;
-  const links = extraLinks.filter((l) => !isHidden(l.id));
-  const areaTitle = area.id === 'lazer' ? 'Pessoas' : area.label;
+    const add = area.id === 'tarefas'
+      ? `${!isHidden('bemestar') ? '<button type="button" class="btn btn-xs btn-ghost" data-action="habit-edit">Hábitos</button>' : ''}<button type="button" class="btn btn-xs" data-action="standalone-task-add">+ Tarefa</button>`
+      : '';
+    const eye = nDone
+      ? `<button type="button" class="btn btn-icon ${showDone ? 'btn-cyan' : ''}" data-action="tasks-toggle-completed" aria-pressed="${showDone}" aria-label="${showDone ? 'Esconder feitos' : 'Ver feitos'}">${icon(showDone ? 'eye' : 'eyeOff', 15)}</button>` : '';
+
+    // Links limpos dos módulos sem precisar de botão "Vida+"
+    const extraLinks = area.id === 'tarefas'
+      ? [...area.links, { id: 'bemestar', label: 'Bem-estar', ico: 'activity', attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="bemestar"' }]
+      : area.id === 'lazer'
+        ? [
+            ...area.links,
+            { id: 'carreira', label: 'Carreira', ico: 'briefcase', attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="carreira"' },
+            { id: 'conquistas', label: 'Conquistas', ico: 'trophy', attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="conquistas"' },
+            { id: 'dados', label: 'Dados', ico: 'layers', attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="dados"' }
+          ]
+        : area.links;
+    const links = extraLinks.filter((l) => !isHidden(l.id));
+    const areaTitle = area.id === 'lazer' ? 'Pessoas' : area.label;
+
+    areaBodyHtml = `
+      <div class="area-body is-minimal" data-tone="${area.tone}" data-area="${area.id}">
+        <div class="between" style="gap:8px"><strong class="area-title">${esc(areaTitle)}</strong><div class="row" style="gap:6px">${eye}${add}</div></div>
+        ${allTasksBtn}
+        ${habitsHtml}
+        ${body ? `<div class="list-stack">${body}</div>${more}` : (!habitsHtml ? `<p class="small muted area-empty">${mine.length ? 'Tudo feito por hoje.' : state.ui.lowBattery ? 'Hoje pode ficar para depois.' : 'Nada pendente por aqui.'}</p>` : '')}
+        ${area.id === 'tarefas' ? renderOtherTasks(today) : ''}
+        ${links.length ? `<div class="area-links ${links.length === 4 ? 'is-sym-4' : links.length === 3 ? 'is-sym-3' : ''}">${links.map((l) => `<button type="button" class="area-link" ${l.attrs}>${icon(l.ico, 13)}<span>${esc(l.label)}</span></button>`).join('')}</div>` : ''}
+      </div>`;
+  }
 
   return `
     <section class="panel day-panel" id="hoje-tasks-card" aria-label="Sessões e contexto de hoje">
@@ -743,18 +795,11 @@ function renderDayPanel(today, items) {
         ${renderHomeSessionTile({ label: 'Dieta', ico: 'utensils', tone: 'orange', pending: dietaPending, pct: dietaPct, attrs: 'data-action="switch-tab" data-tab="02"' })}
         ${renderHomeSessionTile({ label: 'Mente', ico: 'compass', tone: 'sky', attrs: 'data-action="switch-tab" data-tab="08"' })}
         ${renderHomeSessionTile({ label: 'Foco', ico: 'target', tone: 'sky', pending: focoPending, pct: focoPct, attrs: 'data-action="switch-tab" data-tab="03"' })}
-        ${renderHomeSessionTile({ label: 'Tarefas', ico: 'check', tone: 'emerald', pending: tarefasPending, pct: tarefasPct, active: area.id === 'tarefas', pressed: area.id === 'tarefas', attrs: 'data-action="home-area" data-id="tarefas"' })}
-        ${renderHomeSessionTile({ label: 'Casa', ico: 'home', tone: 'violet', pending: casaPending, pct: casaPct, active: area.id === 'casa', pressed: area.id === 'casa', attrs: 'data-action="home-area" data-id="casa"' })}
-        ${renderHomeSessionTile({ label: 'Pessoas', ico: 'users', tone: 'pink', pending: pessoasPending, pct: pessoasPct, active: area.id === 'lazer', pressed: area.id === 'lazer', attrs: 'data-action="home-area" data-id="lazer"' })}
+        ${renderHomeSessionTile({ label: 'Tarefas', ico: 'check', tone: 'emerald', pending: tarefasPending, pct: tarefasPct, active: area?.id === 'tarefas', pressed: area?.id === 'tarefas', attrs: 'data-action="home-area" data-id="tarefas"' })}
+        ${renderHomeSessionTile({ label: 'Casa', ico: 'home', tone: 'violet', pending: casaPending, pct: casaPct, active: area?.id === 'casa', pressed: area?.id === 'casa', attrs: 'data-action="home-area" data-id="casa"' })}
+        ${renderHomeSessionTile({ label: 'Pessoas', ico: 'users', tone: 'pink', pending: pessoasPending, pct: pessoasPct, active: area?.id === 'lazer', pressed: area?.id === 'lazer', attrs: 'data-action="home-area" data-id="lazer"' })}
       </div>
-
-      <div class="area-body" data-tone="${area.tone}" data-area="${area.id}">
-        <div class="between" style="gap:8px"><strong class="area-title">${esc(areaTitle)}</strong><div class="row" style="gap:6px">${eye}${add}</div></div>
-        ${habitsHtml}
-        ${body ? `<div class="list-stack">${body}</div>${more}` : (!habitsHtml ? `<p class="small muted area-empty">${mine.length ? 'Tudo feito por hoje.' : state.ui.lowBattery ? 'Hoje pode ficar para depois.' : 'Nada pendente por aqui.'}</p>` : '')}
-        ${area.id === 'tarefas' ? renderOtherTasks(today) : ''}
-        ${links.length ? `<div class="area-links ${links.length === 4 ? 'is-sym-4' : links.length === 3 ? 'is-sym-3' : ''}">${links.map((l) => `<button type="button" class="area-link" ${l.attrs}>${icon(l.ico, 13)}<span>${esc(l.label)}</span></button>`).join('')}</div>` : ''}
-      </div>
+      ${areaBodyHtml}
     </section>`;
 }
 
@@ -888,6 +933,8 @@ function ensureRoutineItemDraft() {
     workoutMode: existing?.workoutMode || 'pick', // 'pick' (Escolher na hora) | 'fixed' (Treino fixo por dia)
     workoutByDay: { ...(existing?.workoutByDay || {}) },
     syncTargetId: kind === 'autocuidado' ? existingAutocuidadoTargetValue(existing) : (existing?.syncTargetId || ''),
+    preTasks: Array.isArray(existing?.preTasks) ? existing.preTasks.map((x) => ({ ...x })) : [],
+    subTasks: Array.isArray(existing?.subTasks) ? existing.subTasks.map((x) => ({ ...x })) : [],
     slotConfig: {
       areas: Array.isArray(slot.areas) ? [...slot.areas] : [],
       shift: slot.shift || 'any',
@@ -956,6 +1003,25 @@ function renderRoutineItemEditorScreen() {
           <span class="chk ${draft.essential ? 'on' : ''}" aria-hidden="true">${draft.essential ? '✓' : ''}</span>
         </button>
 
+        <div>
+          <span class="label">Micro-passos (opcional)</span>
+          <div class="col" style="gap:6px">
+            ${draft.subTasks.length ? `
+              <div class="col" style="gap:4px">
+                ${draft.subTasks.map((st, idx) => `
+                  <div class="rt-micro-edit-row">
+                    <span class="tiny mono dim">${idx + 1}.</span>
+                    <span class="small flex-1 trunc-1">${esc(st.text)}</span>
+                    <button type="button" class="btn btn-icon rt-mini-act danger" data-action="ri-sub-del" data-idx="${idx}" aria-label="Remover micro-passo">${icon('x', 13)}</button>
+                  </div>`).join('')}
+              </div>` : ''}
+            <div class="rt-quick">
+              <input class="input" id="ri-sub-inp" maxlength="120" autocomplete="off" enterkeyhint="done" placeholder="Ex: Separar a roupa, pegar a garrafa" aria-label="Adicionar micro-passo">
+              <button type="button" class="btn btn-icon btn-ghost" data-action="ri-sub-add" aria-label="Adicionar micro-passo">${icon('plus', 15)}</button>
+            </div>
+          </div>
+        </div>
+
         <details class="vida-details" id="ri-more" ${draft.kind === 'normal' ? '' : 'open'}>
           <summary><span class="small muted">Ligar a outra parte do app</span><span class="tiny muted">${esc(kinds.find(([k]) => k === draft.kind)?.[1] || '')}</span></summary>
           <div class="col" style="gap:10px">
@@ -1005,9 +1071,18 @@ function renderRoutineItemEditorScreen() {
                 </div>`).join('') : ''}` : ''}
 
             ${draft.kind === 'autocuidado' ? `
-              <select class="select" id="ri-sync-target" aria-label="Qual item de autocuidado">
+              <select class="select" id="ri-sync-target" data-action="ri-sync-change" aria-label="Qual item de autocuidado">
                 ${buildAutocuidadoTargetOptions(draft.syncTargetId)}
-              </select>` : ''}
+              </select>
+              ${String(draft.syncTargetId || '').startsWith('turn::') ? (() => {
+                const acItems = autocuidadoTurnItems(String(draft.syncTargetId).slice(6));
+                return acItems.length
+                  ? `<div class="card col" style="gap:4px;padding:10px 12px">
+                      <span class="tiny mono primary">CUIDADOS INCLUÍDOS (${acItems.length})</span>
+                      ${acItems.map((it) => `<div class="row" style="gap:6px"><span class="tiny muted">•</span><span class="small">${esc(it.name)}</span>${it.meta ? `<span class="tiny muted">· ${esc(it.meta)}</span>` : ''}</div>`).join('')}
+                    </div>`
+                  : `<p class="tiny muted">Nenhum cuidado configurado ainda neste turno em Autocuidado.</p>`;
+              })() : ''}` : ''}
 
             ${draft.kind === 'health' ? `
               <select class="select" id="ri-sync-target" aria-label="Qual remédio">
@@ -1150,9 +1225,26 @@ if (typeof document !== 'undefined') {
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.isComposing) return;
     if (e.target.id === 'rt-quick') { e.preventDefault(); document.querySelector('[data-action="routine-quick-add"]')?.click(); }
+    if (e.target.id === 'ri-sub-inp') { e.preventDefault(); document.querySelector('[data-action="ri-sub-add"]')?.click(); }
     if (e.target.id === 'rcfg-name') e.target.blur();
     if (e.target.id === 'ri-title') document.querySelector('[data-action="routine-item-save"]')?.click();
   });
+  let orbSwipeX = null;
+  let orbSwipeY = null;
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1 || !e.target.closest?.('#orb-hero-card')) { orbSwipeX = null; return; }
+    orbSwipeX = e.touches[0].clientX;
+    orbSwipeY = e.touches[0].clientY;
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (orbSwipeX == null || !e.changedTouches?.[0]) return;
+    const dx = e.changedTouches[0].clientX - orbSwipeX;
+    const dy = e.changedTouches[0].clientY - orbSwipeY;
+    orbSwipeX = null;
+    if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      document.querySelector('#orb-hero-card [data-action="orb-flip"]')?.click();
+    }
+  }, { passive: true });
 }
 
 /** Seleciona a rotina ativa na tela dedicada de Rotinas. */
@@ -1172,7 +1264,9 @@ export function renderRoutineDock(activeSession = null) {
   const dock = document.getElementById('routine-dock');
   if (!dock) return;
   const hide = (activeSession?.active)
-    || (state.activeTab === '01' && (state.ui.routineScreenOpen || state.ui.openRoutineDetailId || state.ui.routineItemEditor));
+    || state.activeTab !== '01'
+    || (state.subTabs?.routine && state.subTabs.routine !== 'hoje')
+    || !!(state.ui.routineScreenOpen || state.ui.openRoutineDetailId || state.ui.routineItemEditor);
   if (hide) {
     dock.classList.add('hidden');
     document.body.classList.remove('has-routine-dock');
@@ -1312,24 +1406,74 @@ function renderRoutineScreen(today) {
         <div class="list-stack ${editing ? 'rt-edit-list' : 'rt-clean-list'}" data-rid="${esc(rt.id)}">
           ${steps.length ? steps.map((task, idx) => {
             const dur = fmtDurationShort(task.durationSec);
+            const acItems = task.syncType === 'autocuidado_turn'
+              ? autocuidadoTurnItems(task.syncTargetId === 'noite' ? 'noite' : 'manha', today)
+              : [];
+            const microList = [
+              ...(task.preTasks || []).map((x) => ({ ...x, _kind: 'preTasks' })),
+              ...(task.subTasks || []).map((x) => ({ ...x, _kind: 'subTasks' }))
+            ];
             if (!editing) {
+              const acMeta = acItems.length ? `${acItems.filter((x) => x.done).length}/${acItems.length} cuidados` : '';
+              const microMeta = microList.length ? `${microList.filter((x) => x.done).length}/${microList.length} passos` : '';
+              const metaStr = [dur, acMeta, microMeta, task.essential ? 'Lite' : ''].filter(Boolean).join(' · ');
+              const hasSub = acItems.length > 0 || microList.length > 0;
               return `
-                <button
-                  type="button"
-                  class="rt-step-clean ${task.done ? 'is-done' : ''}"
-                  data-action="task-toggle"
-                  data-rid="${esc(rt.id)}"
-                  data-tid="${esc(task.id)}"
-                  aria-pressed="${!!task.done}"
-                >
-                  <span class="chk ${task.done ? 'on' : ''}" aria-hidden="true">${task.done ? '✓' : ''}</span>
-                  <span class="rt-step-clean-body">
-                    <strong class="small trunc-1">${esc(task.title)}</strong>
-                    ${dur || task.essential ? `<span class="tiny mono muted">${[dur, task.essential ? 'Lite' : ''].filter(Boolean).join(' · ')}</span>` : ''}
-                  </span>
-                  <span class="rt-step-num mono dim">${idx + 1}</span>
-                </button>`;
+                <div class="rt-step-group ${hasSub ? 'has-sub' : ''}">
+                  <button
+                    type="button"
+                    class="rt-step-clean ${task.done ? 'is-done' : ''}"
+                    data-action="task-toggle"
+                    data-rid="${esc(rt.id)}"
+                    data-tid="${esc(task.id)}"
+                    aria-pressed="${!!task.done}"
+                  >
+                    <span class="chk ${task.done ? 'on' : ''}" aria-hidden="true">${task.done ? '✓' : ''}</span>
+                    <span class="rt-step-clean-body">
+                      <strong class="small trunc-1">${esc(task.title)}</strong>
+                      ${metaStr ? `<span class="tiny mono muted">${metaStr}</span>` : ''}
+                    </span>
+                    <span class="rt-step-num mono dim">${idx + 1}</span>
+                  </button>
+                  ${hasSub ? `
+                    <div class="rt-sublist">
+                      ${acItems.map((it) => `
+                        <button
+                          type="button"
+                          class="rt-sub-row ${it.done ? 'is-done' : ''}"
+                          data-action="rt-ac-toggle"
+                          data-kind="${esc(it.kind)}"
+                          data-id="${esc(it.id)}"
+                          data-turn="${esc(it.turn)}"
+                          aria-pressed="${!!it.done}"
+                        >
+                          <span class="chk ${it.done ? 'on' : ''}" aria-hidden="true">${it.done ? '✓' : ''}</span>
+                          <span class="small trunc-1 flex-1">${esc(it.name)}</span>
+                          ${it.meta ? `<span class="tiny muted trunc-1">${esc(it.meta)}</span>` : ''}
+                        </button>`).join('')}
+                      ${microList.map((m) => `
+                        <button
+                          type="button"
+                          class="rt-sub-row ${m.done ? 'is-done' : ''}"
+                          data-action="rt-sub-toggle"
+                          data-rid="${esc(rt.id)}"
+                          data-tid="${esc(task.id)}"
+                          data-kind="${esc(m._kind)}"
+                          data-sid="${esc(m.id)}"
+                          aria-pressed="${!!m.done}"
+                        >
+                          <span class="chk ${m.done ? 'on' : ''}" aria-hidden="true">${m.done ? '✓' : ''}</span>
+                          <span class="small trunc-1 flex-1">${esc(m.text)}</span>
+                        </button>`).join('')}
+                    </div>` : ''}
+                </div>`;
             }
+            const editMeta = [
+              dur || 'sem tempo',
+              acItems.length ? `${acItems.length} cuidados` : '',
+              microList.length ? `${microList.length} ${microList.length === 1 ? 'micro-passo' : 'micro-passos'}` : '',
+              task.essential ? 'Lite' : ''
+            ].filter(Boolean).join(' · ');
             return `
               <div class="rt-step-edit" data-tid="${esc(task.id)}" data-idx="${idx}">
                 <button type="button" class="rt-drag-handle" aria-label="Arrastar para reordenar ${esc(task.title)}" title="Arraste para reordenar">
@@ -1337,7 +1481,7 @@ function renderRoutineScreen(today) {
                 </button>
                 <button type="button" class="rt-step-edit-main" data-action="routine-item-edit" data-rid="${esc(rt.id)}" data-tid="${esc(task.id)}">
                   <strong class="small trunc-1">${esc(task.title)}</strong>
-                  <span class="tiny mono muted">${[dur || 'sem tempo', task.essential ? 'Lite' : ''].filter(Boolean).join(' · ')}</span>
+                  <span class="tiny mono muted">${editMeta}</span>
                 </button>
                 <div class="rt-step-edit-acts">
                   ${idx > 0 ? `<button type="button" class="btn btn-icon rt-mini-act" data-action="task-move" data-rid="${esc(rt.id)}" data-tid="${esc(task.id)}" data-dir="-1" aria-label="Subir passo">${icon('chevronUp', 14)}</button>` : ''}
@@ -1495,13 +1639,14 @@ const CLICK_ACTIONS = {
     saveState({ notify: false });
     openDayLeftModal();
   },
-  'orb-toggle-bars': (_, render) => {
-    state.ui.orbBarsOpen = !state.ui.orbBarsOpen;
+  'orb-flip': (_, render) => {
+    state.ui.orbQuickMode = !state.ui.orbQuickMode;
     haptic('light');
     playSfx('tap_soft');
     saveState({ notify: false });
     render();
   },
+  'orb-toggle-bars': () => openDayLeftModal(),
   'checkin-skip': (el, render) => {
     skipCheckin(state, el.dataset.id, el.dataset.scope, todayISO());
     haptic('light');
@@ -1601,8 +1746,17 @@ const CLICK_ACTIONS = {
   },
   'home-area': (el, render) => {
     const { id } = el.dataset;
+    const today = todayISO();
+    const allItems = dayItems(today);
+    const curId = openArea(allItems, areaStats(allItems))?.id || '';
     rowsExpanded = false;
-    Object.assign(state.ui, { homeArea: id, homeAreaDate: todayISO() });
+    if (el.closest?.('#modal-body')) {
+      Object.assign(state.ui, { homeArea: id, homeAreaDate: today });
+    } else if (curId === id) {
+      Object.assign(state.ui, { homeArea: '__none__', homeAreaDate: today });
+    } else {
+      Object.assign(state.ui, { homeArea: id, homeAreaDate: today });
+    }
     haptic('light');
     playSfx('tap_soft');
     saveState({ notify: false });
@@ -1772,6 +1926,46 @@ const CLICK_ACTIONS = {
     playSfx(draft.essential ? 'toggle_on' : 'toggle_off');
     render();
   },
+  'ri-sub-add': (_, render) => {
+    const draft = ensureRoutineItemDraft();
+    const inp = document.getElementById('ri-sub-inp');
+    const text = (inp?.value || '').trim();
+    if (!draft || !text) { inp?.focus(); return; }
+    syncRoutineItemDraftInputs();
+    draft.subTasks.push({ id: uid('s'), text, done: false });
+    if (inp) inp.value = '';
+    playSfx('pop');
+    render();
+    document.getElementById('ri-sub-inp')?.focus({ preventScroll: true });
+  },
+  'ri-sub-del': (el, render) => {
+    const draft = ensureRoutineItemDraft();
+    const idx = Number(el.dataset.idx);
+    if (!draft || !Number.isInteger(idx) || idx < 0 || idx >= draft.subTasks.length) return;
+    syncRoutineItemDraftInputs();
+    draft.subTasks.splice(idx, 1);
+    playSfx('tap_soft');
+    render();
+  },
+  'rt-ac-toggle': (el, render) => {
+    const done = toggleAutocuidadoItem(el.dataset.kind || 'step', el.dataset.id || '', el.dataset.turn || 'manha', todayISO());
+    haptic(done ? 'light' : 'soft');
+    playSfx(done ? 'check' : 'uncheck');
+    saveState();
+    render();
+  },
+  'rt-sub-toggle': (el, render) => {
+    const rt = findRoutine(el.dataset.rid);
+    const task = rt?.tasks?.find((t) => t.id === el.dataset.tid);
+    const kind = el.dataset.kind === 'preTasks' ? 'preTasks' : 'subTasks';
+    const sub = task?.[kind]?.find((x) => x.id === el.dataset.sid);
+    if (!sub) return;
+    sub.done = !sub.done;
+    haptic('light');
+    playSfx(sub.done ? 'check' : 'uncheck');
+    saveState();
+    render();
+  },
   'ri-min': (el, render) => {
     const draft = ensureRoutineItemDraft();
     if (!draft) return;
@@ -1854,6 +2048,8 @@ const CLICK_ACTIONS = {
     const draft = ensureRoutineItemDraft();
     if (!draft) return;
     syncRoutineItemDraftInputs();
+    const pendingSub = (document.getElementById('ri-sub-inp')?.value || '').trim();
+    if (pendingSub) draft.subTasks.push({ id: uid('s'), text: pendingSub, done: false });
     const rt = findRoutine(draft.rid);
     if (!rt) return;
     const defaultTitle = STEP_KINDS.find(([k]) => k === draft.kind)?.[2] || '';
@@ -1894,7 +2090,9 @@ const CLICK_ACTIONS = {
       syncTargetId,
       syncTurn,
       workoutMode: draft.kind === 'workout' ? draft.workoutMode : '',
-      workoutByDay: draft.kind === 'workout' && draft.workoutMode === 'fixed' ? { ...draft.workoutByDay } : {}
+      workoutByDay: draft.kind === 'workout' && draft.workoutMode === 'fixed' ? { ...draft.workoutByDay } : {},
+      preTasks: draft.preTasks.map((x) => ({ id: x.id || uid('p'), text: x.text, done: !!x.done })),
+      subTasks: draft.subTasks.map((x) => ({ id: x.id || uid('s'), text: x.text, done: !!x.done }))
     };
     const isAcSync = syncType === 'autocuidado_step' || syncType === 'autocuidado_care' || syncType === 'autocuidado_turn';
     if (isAcSync) {
@@ -1920,9 +2118,7 @@ const CLICK_ACTIONS = {
       rt.tasks.push({
         id: uid('t'),
         done: false,
-        ...payload,
-        preTasks: [],
-        subTasks: []
+        ...payload
       });
     }
 
@@ -2097,4 +2293,16 @@ const CLICK_ACTIONS = {
 
 export function handleRotinaClick(act, el, render) {
   return dispatchAction(CLICK_ACTIONS, act, el, render);
+}
+
+export function handleRotinaChange(act, el, render) {
+  if (act === 'ri-sync-change') {
+    const draft = ensureRoutineItemDraft();
+    if (!draft) return false;
+    syncRoutineItemDraftInputs();
+    draft.syncTargetId = el.value || '';
+    render();
+    return true;
+  }
+  return false;
 }

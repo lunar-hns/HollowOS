@@ -393,9 +393,20 @@
   border-color: rgba(0, 0, 0, 0.14);
 }
 
+.prj-cover-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  pointer-events: none;
+}
+
 .prj-cover-scrim {
   position: absolute;
   inset: 0;
+  z-index: 1;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.22) 0%, rgba(0, 0, 0, 0.12) 45%, rgba(0, 0, 0, 0.72) 100%);
   pointer-events: none;
 }
@@ -549,6 +560,170 @@
   height: 14px;
   background: rgba(255, 255, 255, 0.16);
   border-bottom-right-radius: 10px;
+}
+
+/* ==================== CAPAS PRÓPRIAS DE ESTUDOS (CADERNOS DE ESTUDO) ==================== */
+.std-cover {
+  border-radius: 6px 14px 14px 6px;
+}
+.std-cover-top {
+  justify-content: space-between;
+  gap: 6px;
+}
+.std-cover-emblem {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: var(--prj-accent, #fff);
+  backdrop-filter: blur(4px);
+}
+.std-cover.is-light .std-cover-emblem {
+  background: rgba(0, 0, 0, 0.08);
+  border-color: rgba(0, 0, 0, 0.12);
+}
+
+/* Fichário: 3 argolas metálicas na lombada + aba lateral */
+.std-style-fichario {
+  box-shadow: inset 14px 0 0 rgba(0, 0, 0, 0.28), 0 8px 20px rgba(0, 0, 0, 0.26);
+}
+.std-style-fichario .prj-cover-body { padding-left: 20px; }
+.std-binder-rings {
+  position: absolute;
+  left: 3px;
+  top: 16%;
+  bottom: 16%;
+  width: 11px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.std-binder-rings > i {
+  display: block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid rgba(226, 232, 240, 0.85);
+  background: rgba(15, 23, 42, 0.55);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+.std-binder-tab {
+  position: absolute;
+  right: 0;
+  top: 22%;
+  width: 8px;
+  height: 36px;
+  z-index: 3;
+  border-radius: 6px 0 0 6px;
+  background: var(--prj-accent, var(--accent));
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+/* Apostila: espiral contínua na esquerda */
+.std-style-apostila {
+  border-radius: 4px 12px 12px 4px;
+  box-shadow: inset 10px 0 0 rgba(0, 0, 0, 0.22), 0 8px 20px rgba(0, 0, 0, 0.24);
+}
+.std-style-apostila .prj-cover-body { padding-left: 19px; }
+.std-spiral-coils {
+  position: absolute;
+  left: 2px;
+  top: 10px;
+  bottom: 10px;
+  width: 12px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.std-spiral-coils > i {
+  display: block;
+  height: 6px;
+  border-radius: 99px;
+  border: 1.8px solid rgba(226, 232, 240, 0.78);
+  background: rgba(0, 0, 0, 0.35);
+}
+
+/* Livro: lombada marcada + marcador de página pendente no topo */
+.std-style-livro {
+  border-radius: 5px 14px 14px 5px;
+}
+.std-style-livro .prj-cover-body { padding-left: 18px; }
+.std-book-spine {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  z-index: 3;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.38), rgba(255, 255, 255, 0.14) 70%, rgba(0, 0, 0, 0.25));
+  pointer-events: none;
+}
+.std-book-ribbon {
+  position: absolute;
+  top: 0;
+  right: 16px;
+  width: 12px;
+  height: 28px;
+  z-index: 3;
+  background: var(--prj-accent, var(--accent));
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+/* Caderno de estudo: costura lateral + faixa discreta de etiqueta */
+.std-style-caderno .prj-cover-body { padding-left: 17px; }
+.std-stitch-spine {
+  position: absolute;
+  left: 8px;
+  top: 10px;
+  bottom: 10px;
+  width: 2px;
+  z-index: 3;
+  border-left: 2px dashed rgba(255, 255, 255, 0.28);
+  pointer-events: none;
+}
+.std-rule-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 42%;
+  height: 1px;
+  z-index: 1;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+  pointer-events: none;
+}
+
+/* Seletor de ícone do caderno de estudo */
+.std-ico-pick {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.std-ico-btn {
+  height: 32px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.std-ico-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .prj-add-card {

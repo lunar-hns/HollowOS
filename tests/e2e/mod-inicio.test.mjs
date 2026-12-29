@@ -40,7 +40,9 @@ test('painel do dia: 4 por urgência, "Ver mais" abre ali mesmo, item com tab le
       toggle: (id) => { window.__done[id] = !window.__done[id]; }
     }]);
   });
-  await page.click('[data-action="home-area"][data-id="casa"]');
+  if (!(await page.locator('.area-body[data-area="casa"]').count())) {
+    await page.click('[data-action="home-area"][data-id="casa"]');
+  }
   const rows = page.locator('#hoje-tasks-card .swipe-row');
   assert.equal(await rows.count(), 4);
   const texts = await rows.allTextContents();

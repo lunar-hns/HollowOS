@@ -164,3 +164,64 @@ test('vínculo por ID entre Autocuidado e Rotina sincroniza nos dois sentidos e 
   assert.equal(state.tracker.waterMl, 750);
   assert.equal(D.waterProgress(state.tracker).pct, 30);
 });
+
+test('autocuidadoTurnItems lista passos e cuidados do turno e toggleAutocuidadoItem sincroniza com rotina', async () => {
+  const { state } = await import('../../www/js/state.js');
+  const S = await import('../../www/js/services/sync.js');
+  const { todayISO } = await import('../../www/js/utils.js');
+  const today = todayISO();
+
+  state.mods = state.mods || {};
+  state.mods.autocuidado = {
+    steps: [
+      { id: 'st_m1', name: 'Lavar o rosto', turn: 'manha', product: 'Gel' },
+      { id: 'st_m2', name: 'Protetor solar', turn: 'manha', product: '' },
+      { id: 'st_n1', name: 'Hidratante noturno', turn: 'noite', product: '' }
+    ],
+    cares: [
+      { id: 'cr_m1', name: 'Esfoliar', turn: 'manha', intervalDays: 1, start: today, history: [] },
+      { id: 'cr_n1', name: 'Máscara noturna', turn: 'noite', intervalDays: 1, start: today, history: [] }
+    ],
+    log: {},
+    skin: {},
+    products: []
+  };
+  state.routines = [{
+    id: 'rt_ac_list',
+    name: 'Manhã',
+    completedDate: null,
+    tasks: [{
+      id: 'tk_ac_turn',
+      title: 'Autocuidado da Manhã',
+      done: false,
+      syncType: 'autocuidado_turn',
+      syncTargetId: 'manha',
+      preTasks: [],
+      subTasks: []
+    }]
+  }];
+
+  const list = S.autocuidadoTurnItems('manha', today);
+  assert.deepEqual(list.map((x) => x.name), ['Lavar o rosto', 'Protetor solar', 'Esfoliar']);
+  assert.equal(list.every((x) => !x.done), true);
+
+  S.toggleAutocuidadoItem('step', 'st_m1', 'manha', today);
+  S.toggleAutocuidadoItem('step', 'st_m2', 'manha', today);
+  assert.equal(state.routines[0].tasks[0].done, true, 'marcar os passos do turno completa a tarefa vinculada');
+
+  S.toggleAutocuidadoItem('care', 'cr_m1', 'manha', today);
+  assert.equal(S.autocuidadoTurnItems('manha', today).every((x) => x.done), true);
+});
+
+test('capas personalizadas em Projetos renderizam <img> válido e subTabs abrem direto nas estantes', async () => {
+  const { createDefaultState } = await import('../../www/js/defaultState.js');
+  const { renderProjectVisualCover } = await import('../../www/js/modules/projetos.js');
+  const def = createDefaultState();
+  assert.equal(def.subTabs.projects, 'ativos');
+  assert.equal(def.subTabs.studies, 'cursos');
+
+  const dataImg = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+  const html = renderProjectVisualCover({ name: 'Meu Projeto', coverStyle: 'folder', coverBg: 'slate', coverImage: dataImg }, { pct: 50 });
+  assert.ok(html.includes(`src="${dataImg}"`), 'imagem personalizada entra como <img>');
+  assert.ok(!html.includes('background-image:url("'), 'sem url() com aspas duplas quebrando o atributo style');
+});

@@ -12,7 +12,7 @@ import {
   showOngoingSessionNotification,
   clearOngoingSessionNotification
 } from './notifications.js';
-import { applyTaskSync } from './sync.js';
+import { applyTaskSync, autocuidadoTurnItems, toggleAutocuidadoItem } from './sync.js';
 import { setWidgetSnapshotProvider, refreshRoutineWidget, takePendingWidgetState, setWidgetCommandHandler } from './routineWidget.js';
 import { renderExerciseDemoBlock, preloadExerciseMedia, upgradeExerciseGifInDom } from './exerciseDemos.js';
 import { isMusicPlaying, getMusicTitle, toggleQuickMusic, openMusicModal } from './musicPlayer.js';
@@ -1211,6 +1211,8 @@ function loadSessionStep(index) {
   session.secTotal = Math.max(0, Number(step.durationSec) || 0);
   session.secLeft = session.secTotal;
   session.stopwatchSec = 0;
+  const realItem = getSessionRealItem(step);
+  session.checklistOpen = ((realItem?.preTasks?.length || 0) + (realItem?.subTasks?.length || 0)) > 0;
 
   if (step.kind === 'breathing' && step.pattern) {
     initBreathState(step.pattern);
@@ -1345,6 +1347,31 @@ function renderChecklistSection(pre, sub) {
       </div>
     </div>
   `;
+}
+
+function renderAutocuidadoChecklist(realItem) {
+  if (realItem?.syncType !== 'autocuidado_turn') return '';
+  const turn = realItem.syncTargetId === 'noite' ? 'noite' : 'manha';
+  const items = autocuidadoTurnItems(turn, todayISO());
+  if (!items.length) {
+    return `<div class="zen-life-card"><span class="tiny mono primary">AUTOCUIDADO · ${turn === 'noite' ? 'NOITE' : 'MANHÃ'}</span><p class="tiny muted">Nenhum cuidado cadastrado neste turno ainda.</p></div>`;
+  }
+  const doneCount = items.filter((x) => x.done).length;
+  return `
+    <div id="sess-ac-wrap" class="session-check mt-2" style="width:100%;max-width:520px;text-align:left">
+      <div class="between mb-2">
+        <span class="small muted">Autocuidado · ${turn === 'noite' ? 'Noite' : 'Manhã'}</span>
+        <span class="tiny mono primary" id="sess-ac-count">${doneCount}/${items.length}</span>
+      </div>
+      <div class="col" style="gap:6px">
+        ${items.map((item) => `
+          <button type="button" class="sub-row" data-action="session-ac-toggle" data-kind="${esc(item.kind)}" data-id="${esc(item.id)}" data-turn="${esc(item.turn)}">
+            <span class="chk ${item.done ? 'on' : ''}" style="width:15px;height:15px;font-size:10px" aria-hidden="true">${item.done ? '✓' : ''}</span>
+            <span class="small flex-1 ${item.done ? 'strike' : ''}">${esc(item.name)}</span>
+            ${item.meta ? `<span class="tiny muted">${esc(item.meta)}</span>` : ''}
+          </button>`).join('')}
+      </div>
+    </div>`;
 }
 
 function renderStepSpecificBody(step) {
@@ -1755,6 +1782,7 @@ export function renderSessionOverlay() {
       ` : ''}
 
       ${renderStepSpecificBody(step)}
+      ${renderAutocuidadoChecklist(realItem)}
       ${renderChecklistSection(realItem?.preTasks || [], realItem?.subTasks || [])}
 
       ${nextReal ? `
@@ -1913,6 +1941,13 @@ const CLICK_ACTIONS = {
   'session-start-dayrun': () => {
     closeModal();
     launchDayRunSession();
+  },
+  'session-start-all-tasks': () => {
+    closeModal();
+    launchDayRunSession(
+      { areas: ['tarefas'], shift: 'any', maxItems: 50, includeUndated: true, includeExtras: true },
+      'Fazer todas as tarefas'
+    );
   },
   'session-minimize': (_, render) => {
     minimizeSession();
@@ -2113,6 +2148,22 @@ const CLICK_ACTIONS = {
       rows.classList.toggle('col', session.checklistOpen);
       rows.classList.toggle('mt-2', session.checklistOpen);
     }
+  },
+  'session-ac-toggle': (el) => {
+    const done = toggleAutocuidadoItem(el.dataset.kind || 'step', el.dataset.id || '', el.dataset.turn || 'manha', todayISO());
+    playSfx(done ? 'check' : 'uncheck');
+    haptic('light');
+    saveState();
+    const chk = el.querySelector('.chk');
+    if (chk) {
+      chk.classList.toggle('on', done);
+      chk.textContent = done ? '✓' : '';
+    }
+    const span = el.querySelector('.small');
+    if (span) span.classList.toggle('strike', done);
+    const items = autocuidadoTurnItems(el.dataset.turn || 'manha', todayISO());
+    const count = document.getElementById('sess-ac-count');
+    if (count) count.textContent = `${items.filter((x) => x.done).length}/${items.length}`;
   },
   'session-check-item': (el) => {
     const realItem = getSessionRealItem(session.steps[session.idx]);

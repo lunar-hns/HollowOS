@@ -96,9 +96,11 @@ test('Hoje com cliques reais: check-in, remédio e seções atualizam sem recria
   const ctx = await browser.newContext({ viewport: { width: 412, height: 900 } });
   const { page, errors } = await openApp(ctx, server.url);
   await page.evaluate(() => { document.getElementById('app-main').firstElementChild.__marca = true; });
-  await page.click('.orb-btn');
+  await page.click('.orb-flip-btn');
   await page.click('.checkin-slot [data-action="wl-set"][data-field="energy"][data-v="4"]');
-  await page.click('[data-action="home-area"][data-id="tarefas"]');
+  if (!(await page.locator('.area-body[data-area="tarefas"]').count())) {
+    await page.click('[data-action="home-area"][data-id="tarefas"]');
+  }
   const habit = page.locator('#hoje-habits-card .habit-chip').first();
   const habitId = await habit.getAttribute('data-id');
   await habit.click();

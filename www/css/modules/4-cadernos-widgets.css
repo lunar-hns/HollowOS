@@ -832,6 +832,53 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding-bottom: 104px;
+}
+
+.doc-editor-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--mob-nav-h) + var(--safe-bottom));
+  z-index: 58;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 10px 8px;
+  background: var(--surface-1);
+  border-top: 1px solid var(--border-default);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.24);
+}
+
+:root[data-surface="glass"] .doc-editor-dock {
+  background: rgba(var(--surface-1-rgb), 0.92);
+  backdrop-filter: blur(14px);
+}
+
+:root.kb-open .doc-editor-dock {
+  bottom: var(--kb, 0px);
+  padding-bottom: 6px;
+}
+
+@media (min-width: 721px) {
+  .doc-editor-dock {
+    left: 50%;
+    right: auto;
+    bottom: 12px;
+    transform: translateX(-50%);
+    width: min(760px, calc(100vw - 24px));
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-lg);
+  }
+}
+
+body:has(#doc-editor-page) .app-fab {
+  opacity: 0;
+  pointer-events: none;
+}
+
+body:has(#doc-editor-page) .container {
+  padding-bottom: calc(var(--mob-nav-h) + var(--safe-bottom) + 120px);
 }
 
 .doc-topbar {
@@ -915,8 +962,8 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 11px;
-  min-height: 34px;
+  padding: 4px 10px;
+  min-height: 30px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-subtle);
   background: var(--surface-2);

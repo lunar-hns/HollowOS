@@ -4,6 +4,7 @@ import {
   uid,
   esc,
   safeHref,
+  safeImageUrl,
   todayISO,
   isoDaysAgo,
   fmtTimer,
@@ -12,11 +13,12 @@ import {
   plural,
   toast,
   toastUndo,
-  dispatchAction
+  dispatchAction,
+  compressImageFileToDataUrl
 } from '../utils.js';
 import { openModal, closeModal } from '../ui.js';
 import { icon } from '../icons.js';
-import { bindCoverPicker, coverPicker, renderProjectVisualCover } from './projetos.js';
+import { PROJECT_COVER_BG } from './projetos.js';
 import { safeBeep } from '../services/timer.js';
 import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
@@ -31,6 +33,135 @@ import {
   reviewedToday, reviewsOn, splitTopics, spreadDates, suggestStudy
 } from '../services/models/flashcards.js';
 import { addBtn, byId, field, input, openForm, select, val } from './formKit.js';
+
+/* -------------------- CAPAS PRÓPRIAS DE ESTUDOS (CADERNOS DE ESTUDO) -------------------- */
+const STUDY_COVER_STYLES = [
+  { id: 'fichario', label: 'Fichário' },
+  { id: 'apostila', label: 'Apostila' },
+  { id: 'livro',    label: 'Livro' },
+  { id: 'caderno',  label: 'Caderno' }
+];
+
+const STUDY_COVER_ICONS = [
+  { id: 'book',     label: 'Livro' },
+  { id: 'notebook', label: 'Caderno' },
+  { id: 'code',     label: 'Código' },
+  { id: 'globe',    label: 'Idiomas' },
+  { id: 'compass',  label: 'Ciências' },
+  { id: 'music',    label: 'Música' },
+  { id: 'edit',     label: 'Escrita' },
+  { id: 'target',   label: 'Prova' }
+];
+
+const LEGACY_STUDY_STYLE_MAP = {
+  folder: 'fichario',
+  dvd: 'livro',
+  floppy: 'apostila',
+  photo: 'caderno'
+};
+
+function getStudyCoverPreset(course, idx = 0) {
+  if (course?.coverBg) {
+    const f = PROJECT_COVER_BG.find((c) => c.id === course.coverBg);
+    if (f) return f;
+  }
+  return PROJECT_COVER_BG[(idx + 2) % PROJECT_COVER_BG.length];
+}
+
+function getStudyCoverStyle(course, idx = 0) {
+  const raw = course?.coverStyle || '';
+  if (STUDY_COVER_STYLES.some((s) => s.id === raw)) return raw;
+  if (LEGACY_STUDY_STYLE_MAP[raw]) return LEGACY_STUDY_STYLE_MAP[raw];
+  return STUDY_COVER_STYLES[idx % STUDY_COVER_STYLES.length].id;
+}
+
+function getStudyCoverIcon(course, idx = 0) {
+  const raw = course?.coverIcon || '';
+  if (STUDY_COVER_ICONS.some((ic) => ic.id === raw)) return raw;
+  return STUDY_COVER_ICONS[idx % STUDY_COVER_ICONS.length].id;
+}
+
+function renderStudyVisualCover(course, stats, idx = 0) {
+  const style = getStudyCoverStyle(course, idx);
+  const preset = getStudyCoverPreset(course, idx);
+  const ico = getStudyCoverIcon(course, idx);
+  const imgUrl = safeImageUrl(course?.coverImage || '');
+  const lightCls = !imgUrl && preset.light ? 'is-light' : '';
+  const pct = stats ? stats.pct : 0;
+
+  return `
+    <div class="prj-cover std-cover std-style-${style} ${lightCls} ${imgUrl ? 'has-photo' : ''}" style="background:${preset.bg};--prj-accent:${preset.accent}">
+      ${imgUrl ? `<img src="${esc(imgUrl)}" alt="" class="prj-cover-img"><span class="prj-cover-scrim" aria-hidden="true"></span>` : ''}
+      ${style === 'fichario' ? `<span class="std-binder-rings" aria-hidden="true"><i></i><i></i><i></i></span><span class="std-binder-tab" aria-hidden="true"></span>` : ''}
+      ${style === 'apostila' ? `<span class="std-spiral-coils" aria-hidden="true">${'<i></i>'.repeat(7)}</span>` : ''}
+      ${style === 'livro' ? `<span class="std-book-spine" aria-hidden="true"></span><span class="std-book-ribbon" aria-hidden="true"></span>` : ''}
+      ${style === 'caderno' ? `<span class="std-stitch-spine" aria-hidden="true"></span><span class="std-rule-band" aria-hidden="true"></span>` : ''}
+
+      <div class="prj-cover-body">
+        <div class="prj-cover-top std-cover-top">
+          <span class="std-cover-emblem" aria-hidden="true">${icon(ico, 15)}</span>
+          <span class="prj-cover-pct">${pct}%</span>
+        </div>
+        <div class="prj-cover-bottom">
+          <div class="prj-cover-title">${esc(course?.name || 'Seu curso')}</div>
+          <div class="prj-cover-prog"><i style="width:${pct}%"></i></div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function studyCoverPicker(item, idx = 0) {
+  const style = getStudyCoverStyle(item, idx);
+  const preset = getStudyCoverPreset(item, idx);
+  const ico = getStudyCoverIcon(item, idx);
+  const imgUrl = safeImageUrl(item?.coverImage || '');
+  return `
+    <div class="cover-pick" id="cvp" data-style="${style}" data-bg="${preset.id}" data-icon="${ico}">
+      <div class="cover-pick-prev" id="cvp-prev">${renderStudyVisualCover({ ...item, name: item?.name || 'Seu curso', coverStyle: style, coverBg: preset.id, coverIcon: ico, coverImage: imgUrl }, { pct: 40 }, idx)}</div>
+      <div class="col flex-1" style="gap:8px;min-width:0">
+        <div class="cover-pick-row">${STUDY_COVER_STYLES.map((st) => `<button type="button" class="notes-tag-pill ${style === st.id ? 'active' : ''}" data-cvp-style="${st.id}">${st.label}</button>`).join('')}</div>
+        <div class="std-ico-pick">${STUDY_COVER_ICONS.map((ic) => `<button type="button" class="std-ico-btn ${ico === ic.id ? 'active' : ''}" data-cvp-ico="${ic.id}" aria-label="${ic.label}" title="${ic.label}">${icon(ic.id, 14)}</button>`).join('')}</div>
+        <div class="nb-swatch-grid">${PROJECT_COVER_BG.map((c) => `<button type="button" class="nb-swatch-btn ${!imgUrl && preset.id === c.id ? 'active' : ''}" style="background:${c.bg}" data-cvp-bg="${c.id}" aria-label="Cor ${c.id}"></button>`).join('')}</div>
+        <div class="row" style="gap:6px"><label class="btn btn-xs btn-cyan" style="cursor:pointer">${icon('image', 12)} Foto<input type="file" accept="image/*" class="hidden" id="cvp-file"></label><button type="button" class="btn btn-xs btn-ghost" id="cvp-nophoto" ${imgUrl ? '' : 'style="display:none"'}>Remover foto</button></div>
+      </div>
+      <input type="hidden" id="cvp-img" value="${esc(imgUrl)}">
+    </div>`;
+}
+
+function bindStudyCoverPicker() {
+  const box = document.getElementById('cvp');
+  const img = document.getElementById('cvp-img');
+  const clearBtn = document.getElementById('cvp-nophoto');
+  const read = () => ({ coverStyle: box.dataset.style, coverBg: box.dataset.bg, coverIcon: box.dataset.icon, coverImage: img.value });
+  const paint = () => {
+    document.getElementById('cvp-prev').innerHTML = renderStudyVisualCover({ name: document.getElementById('fcrs-n')?.value || 'Seu curso', ...read() }, { pct: 40 });
+    box.querySelectorAll('[data-cvp-style]').forEach((b) => b.classList.toggle('active', b.dataset.cvpStyle === box.dataset.style));
+    box.querySelectorAll('[data-cvp-ico]').forEach((b) => b.classList.toggle('active', b.dataset.cvpIco === box.dataset.icon));
+    box.querySelectorAll('[data-cvp-bg]').forEach((b) => b.classList.toggle('active', !img.value && b.dataset.cvpBg === box.dataset.bg));
+    if (clearBtn) clearBtn.style.display = img.value ? '' : 'none';
+  };
+  box.onclick = (e) => {
+    const style = e.target.closest('[data-cvp-style]');
+    const ico = e.target.closest('[data-cvp-ico]');
+    const bg = e.target.closest('[data-cvp-bg]');
+    if (style) box.dataset.style = style.dataset.cvpStyle;
+    else if (ico) box.dataset.icon = ico.dataset.cvpIco;
+    else if (bg) { box.dataset.bg = bg.dataset.cvpBg; img.value = ''; }
+    else if (e.target.closest('#cvp-nophoto')) img.value = '';
+    else return;
+    paint();
+  };
+  document.getElementById('cvp-file').onchange = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    compressImageFileToDataUrl(file, 640, 0.82)
+      .then((url) => { img.value = url; paint(); }).catch(() => toast('Não consegui abrir essa foto.', 'amber'));
+  };
+  document.getElementById('fcrs-n')?.addEventListener('input', paint);
+  return read;
+}
 
 /* -------------------- CÁLCULOS DE CURSOS & HOBBIES -------------------- */
 function getCourseStats(course) {
@@ -432,6 +563,7 @@ function renderStudyTodaySection() {
     <section class="panel panel-hero page-study-studio pomo-widget" id="pomo-widget" style="--pomo-tone:${phase.tone}">
       <div class="between" style="gap:8px">
         <div class="row" style="gap:8px">
+          <button type="button" class="btn btn-icon" data-action="studies-sub" data-sub="cursos" aria-label="Voltar para cadernos de estudo">${icon('chevronLeft', 18)}</button>
           <div class="sec-title">Pomodoro</div>
           ${doneCount > 0 ? `<span class="done-pill">${doneCount} ✓</span>` : ''}
         </div>
@@ -611,7 +743,7 @@ function renderCourseDetail(course) {
       </div>
 
       <div class="foco-course mb-3">
-        <div class="foco-course-cover">${renderProjectVisualCover(course, stats, state.courses.indexOf(course))}</div>
+        <div class="foco-course-cover">${renderStudyVisualCover(course, stats, state.courses.indexOf(course))}</div>
         <div class="col flex-1" style="gap:8px;min-width:0">
           <div>
             <div class="small bold">${stats.totalLessons ? `${stats.completedLessons} de ${stats.totalLessons} aulas` : 'Sem aulas ainda'}</div>
@@ -673,20 +805,23 @@ function renderCourseDetail(course) {
 }
 
 function renderCoursesList() {
+  const est = estView();
+  const openExtrasCount = (state.extraStudies || []).filter(e => !e.done).length
+    + reviewsOn(est.reviews, est.exams, todayISO()).filter(r => !r.done).length;
+  const dueCardsCount = dueQueue(est.cards, todayISO(), est.limit).length;
+
   return `
     <section class="panel">
       <div class="between mb-3" style="gap:8px">
-        <div class="row" style="gap:8px;min-width:0">
-          <button type="button" class="btn btn-icon" data-action="studies-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div class="sec-title">Cursos</div>
-        </div>
+        <div class="sec-title">Estudos</div>
+        <button type="button" class="btn btn-sm btn-primary" data-action="course-add">${icon('plus', 14)} Novo</button>
       </div>
 
       <div class="prj-shelf-grid">
         ${state.courses.map((course, idx) => `
           <div class="prj-card-wrap">
             <button type="button" class="prj-card-hit" data-action="course-open" data-id="${esc(course.id)}" aria-label="Abrir curso ${esc(course.name)}">
-              ${renderProjectVisualCover(course, getCourseStats(course), idx)}
+              ${renderStudyVisualCover(course, getCourseStats(course), idx)}
             </button>
           </div>`).join('')}
         <button type="button" class="prj-add-card" data-action="course-add" aria-label="Criar novo curso">
@@ -696,6 +831,15 @@ function renderCoursesList() {
       </div>
       ${renderWishes()}
     </section>
+
+    <div class="hub-grid is-dock mt-2">
+      ${[['studies-sub', 'hoje', 'clock', 'Pomodoro', 'violet', dueCardsCount], ['studies-sub', 'extras', 'check', 'Revisões', 'amber', openExtrasCount], ['studies-sub', 'hobbies', 'music', 'Hobbies', 'pink', 0], ['study-open-session', '', 'play', 'Sessão', 'emerald', 0]].map(([act, sub, ico, label, tone, n]) => `
+        <button type="button" class="hub-tile" data-tone="${tone}" data-action="${act}" ${sub ? `data-sub="${sub}"` : ''}>
+          <span class="hub-tile-ico">${icon(ico, 16)}</span>
+          <span class="hub-tile-title">${label}</span>
+          ${n ? `<span class="pending-badge">${n}</span>` : ''}
+        </button>`).join('')}
+    </div>
   `;
 }
 
@@ -705,7 +849,7 @@ function renderHobbiesSection() {
     <section class="panel">
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
-          <button type="button" class="btn btn-icon" data-action="studies-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+          <button type="button" class="btn btn-icon" data-action="studies-sub" data-sub="cursos" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
           <div class="sec-title">Hobbies</div>
         </div>
         <button type="button" class="btn btn-xs btn-primary" data-action="hobby-add">+ Hobby</button>
@@ -731,7 +875,7 @@ function renderExtrasSection() {
     <section class="panel">
       <div class="between mb-3" style="gap:8px">
         <div class="row" style="gap:8px;min-width:0">
-          <button type="button" class="btn btn-icon" data-action="studies-sub" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+          <button type="button" class="btn btn-icon" data-action="studies-sub" data-sub="cursos" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
           <div class="sec-title">Revisões</div>
         </div>
         <button type="button" class="btn btn-xs btn-primary" data-action="extra-add">+ Revisão</button>
@@ -759,7 +903,7 @@ function renderExtrasSection() {
 }
 
 export function renderEstudos() {
-  const rawSub = state.subTabs.studies || 'hoje';
+  const rawSub = state.subTabs.studies || 'cursos';
 
   if (rawSub === 'cursos' || rawSub === 'acervo') {
     const activeCourse = state.ui.activeCourseId
@@ -806,7 +950,7 @@ function openCourseModal(course, render) {
         <label class="label" for="fcrs-n">Nome</label>
         <input class="input" id="fcrs-n" maxlength="90" value="${esc(course ? course.name : '')}" placeholder="Ex: Japonês, Preparatório">
       </div>
-      ${coverPicker(course, course ? state.courses.indexOf(course) : state.courses.length)}
+      ${studyCoverPicker(course, course ? state.courses.indexOf(course) : state.courses.length)}
       <details class="vida-details foco-details" ${course?.platformUrl || course?.driveUrl || course?.notes ? 'open' : ''}><summary><span class="label mb-0">Links e anotações</span></summary><div class="mt-2">
       <div class="field">
         <label class="label" for="fcrs-p">Link das aulas (opcional)</label>
@@ -828,7 +972,7 @@ function openCourseModal(course, render) {
   );
 
   if (course) document.getElementById('fcrs-del').onclick = () => { closeModal(); removeCourse(course, render); };
-  const look = bindCoverPicker();
+  const look = bindStudyCoverPicker();
   document.getElementById('fcrs-save').onclick = () => {
     const name = document.getElementById('fcrs-n').value.trim();
     if (!name) return toast('Dê um nome ao curso.', 'amber');

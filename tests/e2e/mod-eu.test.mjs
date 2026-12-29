@@ -96,7 +96,9 @@ test('metas: passos, fazer hoje e tarefa concluída que marca o passo', async ()
   await page.click('[data-action="vg-goal-today"]');
   assert.equal(await page.locator('[data-action="vg-goal-today"]').count(), 0);
   await go(page, '01', 'hoje');
-  await page.click('[data-action="home-area"][data-id="tarefas"]');
+  if (!(await page.locator('.area-body[data-area="tarefas"]').count())) {
+    await page.click('[data-action="home-area"][data-id="tarefas"]');
+  }
   await page.locator('[data-action="standalone-task-toggle"]', { hasText: 'Separar documentos' }).first().click();
   await page.waitForFunction(async () => (await import('./js/state.js')).state.standaloneTasks[0].done);
   await go(page, '07', 'metas');

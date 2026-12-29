@@ -325,7 +325,7 @@ function renderSettingsAparenciaTab() {
 
       <!-- CORES, CANTOS E SUPERFÍCIE -->
       <div class="settings-section col">
-        ${segRow('Navegação', 'ui-nav-mode', 'mode', [['hub', 'Tudo pela Hoje'], ['tabs', 'Barra inferior']], state.ui.navMode === 'tabs' ? 'tabs' : 'hub')}
+        ${segRow('Navegação', 'ui-nav-mode', 'mode', [['hub', 'Minimalista'], ['tabs', 'Clássico']], state.ui.navMode === 'tabs' ? 'tabs' : 'hub')}
         ${segRow('Cores por assunto', 'ui-tones', 'id', [['suaves', 'Suaves'], ['tema', 'Só o tema'], ['vivas', 'Vivas']], state.ui.tones || 'suaves',
           `<span class="tone-demo" aria-hidden="true">${['amber', 'lime', 'emerald', 'rose', 'orange', 'sky', 'violet', 'pink'].map((t) => `<i data-tone="${t}"></i>`).join('')}</span>`)}
         ${segRow('Cantos', 'ui-geometry', 'geom', GEOMETRY_MODES.map(g => [g.id, `<span class="geom-preview" style="border-radius:${geomPreviewRadii[g.id]}" aria-hidden="true"></span>${g.label}`]), geometry)}

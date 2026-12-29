@@ -4,6 +4,7 @@ import {
   uid,
   esc,
   safeHref,
+  safeImageUrl,
   todayISO,
   fmtShortDate,
   fmtMonthYear,
@@ -199,7 +200,7 @@ function renderNotebookCoverHtml(book, idx = 0, { preview = false } = {}) {
   const preset = getBookCoverPreset(book, idx);
   const style = getBookStyle(book);
   const pattern = getBookPattern(book);
-  const coverImg = book?.coverImage ? safeHref(book.coverImage) || (String(book.coverImage).startsWith('data:image/') ? book.coverImage : '') : '';
+  const coverImg = safeImageUrl(book?.coverImage || '');
   const isLight = !coverImg && !!preset.light;
   const count = preview ? 0 : (state.diary || []).filter(e => e.book === book.id).length;
 
@@ -537,49 +538,6 @@ function renderDocumentEditorView() {
         </div>
       </div>
 
-      <!-- Barra de formatação estilo Google Docs -->
-      <div class="doc-toolbar" role="toolbar" aria-label="Formatação de texto">
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="formatBlock" data-val="H1" title="Título 1" aria-label="Título 1">H1</button>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="formatBlock" data-val="H2" title="Título 2" aria-label="Título 2">H2</button>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="formatBlock" data-val="P" title="Texto normal" aria-label="Texto normal">T</button>
-        <span class="doc-tool-sep" aria-hidden="true"></span>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="bold" title="Negrito" aria-label="Negrito"><strong>B</strong></button>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="italic" title="Itálico" aria-label="Itálico"><em>I</em></button>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="underline" title="Sublinhado" aria-label="Sublinhado"><u>U</u></button>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="strikeThrough" title="Tachado" aria-label="Tachado"><s>S</s></button>
-        <span class="doc-tool-sep" aria-hidden="true"></span>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="insertUnorderedList" title="Lista" aria-label="Lista">•</button>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="insertOrderedList" title="Lista numerada" aria-label="Lista numerada">1.</button>
-        <button type="button" class="doc-tool-btn" data-action="doc-insert-check" title="Lista de marcar" aria-label="Lista de marcar">☑</button>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="formatBlock" data-val="BLOCKQUOTE" title="Citação" aria-label="Citação">”</button>
-        <button type="button" class="doc-tool-btn" data-action="doc-highlight" title="Marca-texto" aria-label="Marca-texto"><mark>a</mark></button>
-        <span class="doc-tool-sep" aria-hidden="true"></span>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="undo" title="Desfazer" aria-label="Desfazer">↶</button>
-        <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="redo" title="Refazer" aria-label="Refazer">↷</button>
-      </div>
-
-      <!-- Barra de anexos: Escanear, Fotos, Áudios e Links -->
-      <div class="doc-media-bar">
-        <label class="doc-media-btn">
-          ${icon('scan', 14)} Escanear
-          <input type="file" accept="image/*" capture="environment" class="hidden" data-action="doc-scan-photo">
-        </label>
-        <label class="doc-media-btn">
-          ${icon('image', 14)} Foto
-          <input type="file" accept="image/*" multiple class="hidden" data-action="doc-add-photo">
-        </label>
-        <button type="button" class="doc-media-btn ${rec ? 'recording' : ''}" id="doc-rec-btn" data-action="doc-toggle-record">
-          ${icon(rec ? 'square' : 'mic', 14)} <span id="doc-rec-lbl">${rec ? `Parar (${recordingSec}s)` : 'Gravar'}</span>
-        </button>
-        <label class="doc-media-btn">
-          ${icon('music', 14)} Áudio
-          <input type="file" accept="audio/*" class="hidden" data-action="doc-add-audio">
-        </label>
-        <button type="button" class="doc-media-btn" data-action="doc-add-link">
-          ${icon('link', 14)} Link
-        </button>
-      </div>
-
       <!-- Folha do documento -->
       <div class="doc-paper">
         <input
@@ -599,6 +557,50 @@ function renderDocumentEditorView() {
 
         <div id="doc-attachments-wrap">
           ${renderDocumentAttachmentsHtml(entry)}
+        </div>
+      </div>
+
+      <!-- Dock inferior de edição e anexos (fica acima do teclado ao digitar) -->
+      <div class="doc-editor-dock" id="doc-editor-dock">
+        <div class="doc-toolbar" role="toolbar" aria-label="Formatação de texto">
+          <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="formatBlock" data-val="H1" title="Título 1" aria-label="Título 1">H1</button>
+          <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="formatBlock" data-val="H2" title="Título 2" aria-label="Título 2">H2</button>
+          <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="formatBlock" data-val="P" title="Texto normal" aria-label="Texto normal">T</button>
+          <span class="doc-tool-sep" aria-hidden="true"></span>
+          <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="bold" title="Negrito" aria-label="Negrito"><strong>B</strong></button>
+          <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="italic" title="Itálico" aria-label="Itálico"><em>I</em></button>
+          <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="underline" title="Sublinhado" aria-label="Sublinhado"><u>U</u></button>
+          <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="strikeThrough" title="Tachado" aria-label="Tachado"><s>S</s></button>
+          <span class="doc-tool-sep" aria-hidden="true"></span>
+          <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="insertUnorderedList" title="Lista" aria-label="Lista">•</button>
+          <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="insertOrderedList" title="Lista numerada" aria-label="Lista numerada">1.</button>
+          <button type="button" class="doc-tool-btn" data-action="doc-insert-check" title="Lista de marcar" aria-label="Lista de marcar">☑</button>
+          <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="formatBlock" data-val="BLOCKQUOTE" title="Citação" aria-label="Citação">”</button>
+          <button type="button" class="doc-tool-btn" data-action="doc-highlight" title="Marca-texto" aria-label="Marca-texto"><mark>a</mark></button>
+          <span class="doc-tool-sep" aria-hidden="true"></span>
+          <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="undo" title="Desfazer" aria-label="Desfazer">↶</button>
+          <button type="button" class="doc-tool-btn" data-action="doc-fmt" data-cmd="redo" title="Refazer" aria-label="Refazer">↷</button>
+        </div>
+
+        <div class="doc-media-bar">
+          <label class="doc-media-btn">
+            ${icon('scan', 14)} Escanear
+            <input type="file" accept="image/*" capture="environment" class="hidden" data-action="doc-scan-photo">
+          </label>
+          <label class="doc-media-btn">
+            ${icon('image', 14)} Foto
+            <input type="file" accept="image/*" multiple class="hidden" data-action="doc-add-photo">
+          </label>
+          <button type="button" class="doc-media-btn ${rec ? 'recording' : ''}" id="doc-rec-btn" data-action="doc-toggle-record">
+            ${icon(rec ? 'square' : 'mic', 14)} <span id="doc-rec-lbl">${rec ? `Parar (${recordingSec}s)` : 'Gravar'}</span>
+          </button>
+          <label class="doc-media-btn">
+            ${icon('music', 14)} Áudio
+            <input type="file" accept="audio/*" class="hidden" data-action="doc-add-audio">
+          </label>
+          <button type="button" class="doc-media-btn" data-action="doc-add-link">
+            ${icon('link', 14)} Link
+          </button>
         </div>
       </div>
     </section>
@@ -1509,7 +1511,9 @@ export function handleDiarioClick(act, el, render) {
 
 export function handleDiarioChange(act, el, render) {
   if (act === 'nb-draft-cover-img' && el.files?.[0]) {
-    compressImageFileToDataUrl(el.files[0], 640, 0.82).then((dataUrl) => {
+    const file = el.files[0];
+    el.value = '';
+    compressImageFileToDataUrl(file, 640, 0.82).then((dataUrl) => {
       const draft = ensureBookDraft();
       draft.coverImage = dataUrl;
       playSfx('task_complete');

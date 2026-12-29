@@ -22,7 +22,7 @@ import {
   isMusicPlaying
 } from './services/musicPlayer.js';
 import { kitchen, closeKitchenMode, handleKitchenClick, handleKitchenChange } from './services/kitchen.js';
-import { renderTrackerAndRoutines, handleRotinaClick, renderTopGreeting, renderRoutineDock, bindRoutineTouchDrag } from './modules/rotina.js';
+import { renderTrackerAndRoutines, handleRotinaClick, handleRotinaChange, renderRoutineDock, bindRoutineTouchDrag } from './modules/rotina.js';
 import { renderCorpoGeral, handleCorpoGeralClick } from './modules/corpoGeral.js';
 import { renderNoticiasSection, handleNoticiasClick, startDailyNewsScheduler } from './modules/noticias.js';
 import { handleSaudeClick } from './modules/saude.js';
@@ -75,14 +75,9 @@ function renderTopbarBrand() {
   const topbar = document.getElementById('app-topbar');
   const slot = document.getElementById('top-brand-slot');
   if (!slot) return;
-  const onHome = state.activeTab === '01' && !state.ui.routineScreenOpen && !state.ui.openRoutineDetailId && !state.ui.routineItemEditor;
-  topbar?.classList.toggle('is-home', onHome);
+  topbar?.classList.remove('is-home');
   const hour = new Date().getHours();
   const shift = hour >= 5 && hour < 12 ? 'Manhã' : (hour >= 12 && hour < 18 ? 'Tarde' : 'Noite');
-  if (onHome) {
-    slot.innerHTML = renderTopGreeting(shift);
-    return;
-  }
   slot.innerHTML = `
     <div class="brand-mark" aria-hidden="true">
       <svg width="22" height="22" viewBox="106 106 300 300" fill="currentColor">
@@ -1078,9 +1073,9 @@ function openSessionPickerModal(step = 'root', ctx = {}) {
 function resetAllSubViews() {
   state.subTabs.routine = 'hoje';
   state.subTabs.diet = 'today';
-  state.subTabs.studies = 'hoje';
+  state.subTabs.studies = 'cursos';
   state.subTabs.workout = 'hoje';
-  state.subTabs.projects = 'hoje';
+  state.subTabs.projects = 'ativos';
   state.subTabs.vida = 'hoje';
 
   state.ui.openListId = '';
@@ -1181,8 +1176,8 @@ function handleHardwareBack() {
       render();
       return true;
     }
-    if (state.subTabs.studies && state.subTabs.studies !== 'hoje') {
-      state.subTabs.studies = 'hoje';
+    if (state.subTabs.studies && state.subTabs.studies !== 'cursos' && state.subTabs.studies !== 'acervo') {
+      state.subTabs.studies = 'cursos';
       playSfx('tap_soft');
       saveState({ notify: false });
       render();
@@ -1253,8 +1248,8 @@ function handleHardwareBack() {
       render();
       return true;
     }
-    if (state.subTabs.projects && state.subTabs.projects !== 'hoje') {
-      state.subTabs.projects = 'hoje';
+    if (state.subTabs.projects && state.subTabs.projects !== 'ativos') {
+      state.subTabs.projects = 'ativos';
       playSfx('tap_soft');
       saveState({ notify: false });
       render();
@@ -1277,8 +1272,9 @@ function handleHardwareBack() {
     return true;
   }
   if (tab === '07' && state.subTabs.vida && state.subTabs.vida !== 'hoje') {
+    const wasNoticias = state.subTabs.vida === 'noticias';
     state.subTabs.vida = 'hoje';
-    if (state.ui.navMode !== 'tabs' && state.ui.vidaReturnTo !== 'vida') {
+    if (wasNoticias || (state.ui.navMode !== 'tabs' && state.ui.vidaReturnTo !== 'vida')) {
       resetAllSubViews();
       state.activeTab = '01';
     }
@@ -1436,6 +1432,7 @@ const CLICK_HANDLERS = [
 ];
 
 const CHANGE_HANDLERS = [
+  handleRotinaChange,
   handleKitchenChange,
   handleDietaChange,
   handleTreinoChange,
