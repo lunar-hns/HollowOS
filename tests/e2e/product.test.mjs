@@ -110,9 +110,12 @@ test('Configurações: nome e cidade salvam ao sair do campo; apagar tudo deixa 
   assert.deepEqual(await get(), ['Lu', 'Recife, PE', 2, 2]);
   await openSettings(page, 'aparencia');
   await page.click('[data-action="ui-geometry"][data-geom="sharp"]');
-  await page.click('[data-cfg-open="fundo"] > summary');
-  await page.click('[data-action="wp-mode"][data-mode="gradient"]');
-  assert.ok(await page.locator('[data-cfg-open="fundo"]').evaluate((d) => d.open), 'o bloco continua aberto ao escolher');
+  await page.click('[data-action="open-wallpaper-studio"]');
+  await page.waitForSelector('.wp-studio-page');
+  await page.click('[data-action="wp-studio-mode"][data-mode="custom"]');
+  await page.click('[data-action="wp-custom-style"][data-style="aurora"]');
+  assert.equal(await page.evaluate(async () => (await import('./js/state.js')).state.ui.wallpaper.mode), 'custom', 'criador de fundo aplica modo personalizado');
+  await page.click('[data-action="wp-studio-back"]');
   await openSettings(page, 'sync');
   await page.click('[data-cfg-open="mais"] > summary');
   await page.click('[data-action="drive-reset"]');

@@ -2,7 +2,7 @@
   "name": "hollowos-android",
   "version": "7.7.0",
   "private": true,
-  "description": "Sistema operacional pessoal offline-first anti-TDAH: rotinas guiadas, dieta semanal, cursos/hobbies, treino com mente e alongamento, diario, projetos, eventos com IA, estantes e sync real com Google Drive.",
+  "description": "Seu dia inteiro em uma tela: rotinas guiadas, hábitos, tarefas, treino, dieta com ~300 receitas, estudos, projetos, cadernos, perfis (Eu, Relações e Pets), carreira estilo LinkedIn, Criador de Fundos, casa e dinheiro. Local-first com sync opcional no Google Drive.",
   "scripts": {
     "cap:add": "npx cap add android",
     "cap:sync": "npx cap sync android",

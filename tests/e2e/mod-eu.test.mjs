@@ -22,7 +22,7 @@ const PNG = { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0
 test('eu: semana vira tarefa, quadro com desfazer, mural, carta de hoje e pausa', async () => {
   const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
   const { page, errors } = await openApp(ctx, server.url);
-  await go(page, '07', 'eu');
+  await go(page, '07', 'dados');
 
   for (const [i, id] of ['saude', 'mente', 'trabalho', 'dinheiro', 'casa', 'relacoes', 'lazer', 'aprender'].entries()) await page.click(`[data-action="eu-nota"][data-id="${id}"][data-v="${(i % 5) + 1}"]`);
   await page.click('[data-action="eu-area"][data-id="casa"]');
@@ -34,7 +34,9 @@ test('eu: semana vira tarefa, quadro com desfazer, mural, carta de hoje e pausa'
   await page.click('[data-action="eu-area"][data-id="lazer"]');
   await page.fill('#eu-step', 'Tocar violão'); await page.click('#eu-step-goal');
   assert.deepEqual(await st(page, (s) => [s.vida.goals[0].title, s.vida.goals[0].horizon]), ['Tocar violão', 'mes']);
+  await fits(page, 'dados');
 
+  await go(page, '07', 'eu');
   await page.click('[data-action="eu-refletir"]');
   await page.fill('#eu-ans', 'Voltei a ler'); await page.click('#vg-save');
   assert.equal(await st(page, (s) => s.vida.selfReflectionLog[0].answer), 'Voltei a ler');

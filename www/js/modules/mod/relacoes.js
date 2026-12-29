@@ -11,7 +11,8 @@ import {
 } from '../../services/models/relacoes.js';
 import { addBtn, adds, byId, empty, field, input, num, openForm, select, suggest, val } from '../formKit.js';
 import { renderEuHubBar, renderVidaHeader } from '../vidaShell.js';
-import { affinityMeta, normalizeProfile, sortedBadges, whatsappUrl } from '../../services/models/profileKit.js';
+import { normalizeProfile, sortedBadges, whatsappUrl } from '../../services/models/profileKit.js';
+import { resolveBadgeArt } from '../../services/models/badgeArt.js';
 import { createProfileHandlers, renderProfileHero, renderProfileMuralAndQa, renderProfileTraitsAndFavs } from '../profileKitUi.js';
 import { block, checkRow, goTo, quickAdd, takeQuick } from './viagens.js';
 
@@ -54,8 +55,7 @@ function personRow({ p, date }, today) {
   const av = safeImageUrl(prof.avatar);
   const pinned = sortedBadges(prof.badges).filter((b) => b.pinned).slice(0, 2);
   const wa = whatsappUrl(prof.phone);
-  const aff = prof.affinity > 0 ? affinityMeta(prof.affinity) : null;
-  const meta = [p.relation === p.name ? '' : esc(p.relation || ''), aff ? `Nv.${aff.level}` : '', next ? `${esc(next.label.toLowerCase())} ${countdownLabel(next.days)}` : '', pending ? plural(pending, 'combinado', 'combinados') : ''].filter(Boolean).join(' · ');
+  const meta = [p.relation === p.name ? '' : esc(p.relation || ''), next ? `${esc(next.label.toLowerCase())} ${countdownLabel(next.days)}` : '', pending ? plural(pending, 'combinado', 'combinados') : ''].filter(Boolean).join(' · ');
   return `
     <article class="card rel-person">
       <button type="button" class="vj-main rel-person-hit" data-action="relacoes-open" data-id="${esc(p.id)}">
@@ -63,7 +63,7 @@ function personRow({ p, date }, today) {
         <span class="col flex-1" style="gap:2px;min-width:0">
           <span class="small bold trunc-1">${esc(p.name)}</span>
           ${meta ? `<span class="tiny muted trunc-1">${meta}</span>` : ''}
-          ${pinned.length ? `<span class="pk-row-badges">${pinned.map((b) => `<span class="pk-badge-mini" data-tone="${esc(b.tone)}">${esc(b.label)}</span>`).join('')}</span>` : ''}
+          ${pinned.length ? `<span class="pk-row-badges">${pinned.map((b) => `<span class="pk-badge-mini" data-tone="${esc(b.tone)}"><img class="pk-badge-mini-img" src="${esc(resolveBadgeArt(b, safeImageUrl))}" alt=""><span>${esc(b.label)}</span></span>`).join('')}</span>` : ''}
           ${date ? `<span class="tiny primary">${dateLabel(p, date, today)}</span>` : ''}
           ${contactLabel(p, today)}
         </span>
@@ -163,14 +163,12 @@ function renderPerson(p) {
       </div>
       ${renderProfileHero({
         name: p.name,
-        subtitle: p.relation || '',
+        relationLabel: p.relation || '',
         profile: prof,
         kind: 'person',
         fallbackIcon: 'user',
         editAction: 'rel-pk-look',
-        extraActionsHtml: talkBtn(p, today),
-        showAffinity: true,
-        affinityAction: 'rel-pk-affinity'
+        extraActionsHtml: talkBtn(p, today)
       })}
       ${(contactLabel(p, today) || Number(p.everyDays) || p.notes) ? `
       <div class="card col mb-3">
@@ -326,11 +324,19 @@ const REL_PROFILE = createProfileHandlers({
   kind: 'person',
   getProfile: () => {
     const p = people().find((x) => x.id === state.ui.openPersonId);
-    return p ? normalizeProfile(p.profile, { headline: p.relation || '' }) : null;
+    return p ? normalizeProfile(p.profile) : null;
   },
   setProfile: (next) => {
     const p = peopleLive().find((x) => x.id === state.ui.openPersonId);
     if (p) p.profile = next;
+  },
+  getRelation: () => {
+    const p = people().find((x) => x.id === state.ui.openPersonId);
+    return p?.relation || '';
+  },
+  setRelation: (rel) => {
+    const p = peopleLive().find((x) => x.id === state.ui.openPersonId);
+    if (p) p.relation = rel;
   }
 });
 

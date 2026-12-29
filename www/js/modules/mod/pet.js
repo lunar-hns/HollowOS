@@ -219,9 +219,7 @@ function render() {
         kind: 'pet',
         fallbackIcon: 'paw',
         editAction: 'pet-pk-look',
-        extraActionsHtml: `<button type="button" class="btn btn-xs btn-ghost pet-card" data-action="pet-edit" data-id="${esc(p.id)}" aria-label="Editar ${esc(p.name)}">${icon('sliders', 13)} Dados</button>`,
-        showAffinity: true,
-        affinityAction: 'pet-pk-affinity'
+        extraActionsHtml: `<button type="button" class="btn btn-xs btn-ghost pet-card" data-action="pet-edit" data-id="${esc(p.id)}" aria-label="Editar ${esc(p.name)}">${icon('sliders', 13)} Dados</button>`
       })}
       ${renderProfileTraitsAndFavs({ profile: prof, prefix: 'pet-pk', showFavorites: true })}
       ${health.top}

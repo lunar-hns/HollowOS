@@ -34,6 +34,7 @@ import { renderMente, handleMenteClick } from './modules/mente.js';
 import { renderDiario, hydrateDiaryView, handleDiarioClick, handleDiarioChange, handleDiarioInput } from './modules/diario.js';
 import { renderProjetos, handleProjetosClick, handleProjetosChange, handleProjetosInput } from './modules/projetos.js';
 import { renderVida, handleVidaClick, handleVidaChange } from './modules/vida.js';
+import { handleFundosChange, handleFundosInput } from './modules/fundos.js';
 import { LIFE_MODULES } from './modules/mod/index.js';
 import { homeQuickActions } from './modules/rotinaModais.js';
 import { awardText, checkAwards } from './modules/mod/conquistas.js';
@@ -1446,6 +1447,7 @@ const CHANGE_HANDLERS = [
   handleDiarioChange,
   handleProjetosChange,
   handleVidaChange,
+  handleFundosChange,
   handleMusicChange,
   handleSettingsChange
 ];
@@ -1456,6 +1458,7 @@ const INPUT_HANDLERS = [
   handleTreinoInput,
   handleDietaInput,
   handleMusicInput,
+  handleFundosInput,
   handleSettingsInput
 ];
 

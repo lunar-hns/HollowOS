@@ -57,11 +57,11 @@ export const TRAIT_CATALOG = {
     ]
   },
   identity: {
-    label: 'Identidade, Time & Paixões',
+    label: 'Identidade & Paixões',
     tone: 'emerald',
     ico: 'flag',
     items: [
-      'Time do coração', 'Gamer', 'Otaku', 'Cinéfilo',
+      'Gamer', 'Otaku', 'Cinéfilo',
       'Café', 'Chá', 'Vegano', 'Vegetariano'
     ]
   }
@@ -106,6 +106,8 @@ export function normalizeProfile(raw = {}, fallback = {}) {
       category: String(b.category || 'sims'),
       tone: String(b.tone || 'violet'),
       ico: String(b.ico || 'star'),
+      image: String(b.image || '').trim(),
+      teamId: String(b.teamId || '').trim(),
       pinned: !!b.pinned
     }))
     : [];

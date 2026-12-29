@@ -756,6 +756,12 @@ body:has(#music-mini-bar:not(.hidden)) .session-mini-bar {
 }
 .orb-foot {
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.orb-foot-pills {
+  display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 6px;
@@ -926,6 +932,19 @@ body:has(#music-mini-bar:not(.hidden)) .session-mini-bar {
 .checkin-actions {
   display: flex;
   gap: 8px;
+}
+.checkin-week-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.checkin-week-stat {
+  font-size: 10.5px;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 /* 4. Menus Agrupados Simétricos na Home (Essencial + Vida) & Vida+ */

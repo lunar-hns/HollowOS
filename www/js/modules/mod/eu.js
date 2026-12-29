@@ -11,10 +11,8 @@ import { haptic } from '../../services/permissions.js';
 import { playSfx } from '../../services/sound.js';
 import { modData, modView } from '../../services/registry.js';
 import { addDays } from '../../services/lifeModel.js';
-import { wellnessDay } from '../../services/wellness.js';
-import { HORIZONS, LIFE_AREAS, deltaLabel, isFoodOrWeight, letterReady, lifeCheck, moveBlock, pauseBest, pauseMinutes, sortLetters, spanLabel, waitLabel } from '../../services/models/eu.js';
+import { isFoodOrWeight, letterReady, moveBlock, pauseBest, pauseMinutes, sortLetters, spanLabel, waitLabel } from '../../services/models/eu.js';
 import { adds, byId, field, input, openForm, removeWithUndo, suggest, val } from '../formKit.js';
-import { renderScale } from '../bemestar.js';
 import { weekKeyFor } from '../revisao.js';
 import { renderEuHubBar, renderVidaHeader } from '../vidaShell.js';
 import { normalizeProfile } from '../../services/models/profileKit.js';
@@ -22,7 +20,6 @@ import { createProfileHandlers, renderProfileHero, renderProfileMuralAndQa, rend
 
 const DEFAULTS = { checks: {}, photos: [], letters: [], pauses: [], profile: {} };
 const MAX_PHOTOS = 40;
-const MOODS = ['Péssimo', 'Baixo', 'Neutro', 'Bom', 'Ótimo'];
 const COLORS = [['#40eac4', 'verde-água'], ['#38bdf8', 'azul'], ['#4ade80', 'verde'], ['#f59e0b', 'âmbar'], ['#a855f7', 'roxo'], ['#fb7185', 'rosa']];
 const KINDS = [['chips', 'Etiquetas'], ['split', 'Dois lados'], ['mantra', 'Frase'], ['note', 'Texto livre']];
 
@@ -58,109 +55,12 @@ function list(key) {
   return state.vida[key];
 }
 
-/** Reabre as notas da semana já completas para ajustar (só na tela, não grava). */
-let adjusting = false;
-
 const more = (id, title, summary, body) => `
   <details class="vida-details" id="eu-d-${id}">
     <summary><span class="label mb-0">${title}</span><span class="tiny muted eu-sum">${summary}</span></summary>
     <div class="col mt-2 mb-3">${body}</div>
   </details>`;
 const wideBtn = (action, label) => `<button type="button" class="btn btn-ghost eu-wide" data-action="${action}">+ ${label}</button>`;
-
-/* ==================== COMO VAI A VIDA ==================== */
-function renderLife() {
-  const c = lifeCheck(view().checks, thisWeek());
-  const scale = (a) => [1, 2, 3, 4, 5].map((n) => `<button type="button" class="eu-seg ${n <= a.value ? 'on' : ''}" data-action="eu-nota" data-id="${a.id}" data-v="${n}" aria-pressed="${n === a.value}" aria-label="${a.label}: ${n}"><i></i></button>`).join('');
-  if (adjusting) {
-    return `
-      <section class="card col mb-3" id="eu-life">
-        <div class="between"><span class="small bold">Como vai a vida</span><button type="button" class="btn btn-sm btn-primary" data-action="eu-nota-ajustar">Pronto</button></div>
-        <div>
-          ${c.areas.map((a) => `
-            <div class="eu-rate" role="group" aria-label="${a.label}, de 1 a 5"><span class="small">${a.label}</span>${scale(a)}</div>`).join('')}
-        </div>
-      </section>`;
-  }
-  if (!c.complete) {
-    // Uma área por vez: um toque responde e já traz a próxima.
-    const a = c.areas.find((x) => !x.value);
-    return `
-      <section class="card col mb-3" id="eu-life">
-        <div class="between"><span class="tiny muted">Como vai a vida esta semana</span><button type="button" class="btn btn-sm btn-ghost" data-action="eu-nota-ajustar">Ver todas</button></div>
-        <div class="between"><strong class="eu-now">${a.label}</strong><span class="tiny mono muted">${c.filled + 1} de ${c.areas.length}</span></div>
-        <div class="eu-five" role="group" aria-label="${a.label}, de 1 a 5">
-          ${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-action="eu-nota" data-id="${a.id}" data-v="${n}" aria-label="${a.label}: ${n} de 5">${n}</button>`).join('')}
-        </div>
-        <div class="between tiny muted"><span>difícil</span><span>ótimo</span></div>
-      </section>`;
-  }
-  const areas = `
-      <div class="eu-areas">
-        ${c.areas.map((a) => `
-          <button type="button" class="eu-area ${c.focus === a.id ? 'on' : ''}" data-action="eu-area" data-id="${a.id}" aria-label="${a.label}: ${a.value} de 5${a.prev ? `, antes ${a.prev}` : ''}. Dar um passo">
-            <span class="eu-area-top"><span class="small trunc-1">${a.label}</span><span class="tiny mono muted">${a.value}${a.delta ? ` (${deltaLabel(a.delta)})` : ''}</span></span>
-            <span class="eu-bar"><i style="width:${a.value * 20}%"></i>${a.prev ? `<b style="left:${a.prev * 20}%"></b>` : ''}</span>
-          </button>`).join('')}
-      </div>
-      ${c.prevWeek ? `<div class="tiny muted">O risco marca a semana de ${fmtShortDate(c.prevWeek)}.</div>` : ''}`;
-  // Passo escolhido: a semana já está cuidada, fica guardada com o foco no título.
-  if (c.focus) return more('vida', 'Como vai a vida', `Foco: ${esc(c.areas.find((a) => a.id === c.focus)?.label || '')}`, `${areas}<button type="button" class="btn btn-ghost" data-action="eu-nota-ajustar">Ajustar notas</button>`);
-  return `
-    <section class="card col mb-3" id="eu-life">
-      <div class="between"><span class="small bold">Como vai a vida</span><button type="button" class="btn btn-sm btn-ghost" data-action="eu-nota-ajustar">Ajustar</button></div>
-      <div class="small muted">Qual área merece um passo esta semana?</div>
-      ${areas}
-    </section>`;
-}
-
-function openAreaStep(area, render) {
-  openModal(`Um passo: ${area.label}`, field('O que dá para fazer', input('eu-step', '', 'maxlength="90" placeholder="Escolha ou escreva"') + suggest('eu-step', area.ideas), true), `
-    <button type="button" class="btn btn-ghost" id="eu-step-goal">Virar meta</button>
-    <button type="button" class="btn btn-primary" id="eu-step-task">Fazer hoje</button>`, { noAutoFocus: true });
-  const finish = (kind) => () => {
-    const text = val('eu-step');
-    if (!text) return toast('Escreva um passo pequeno.', 'amber');
-    closeModal();
-    saveStep(area, kind, text, render);
-  };
-  byId('eu-step-goal').onclick = finish('goal');
-  byId('eu-step-task').onclick = finish('task');
-}
-
-function saveStep(area, kind, text, render) {
-  const today = todayISO();
-  if (kind === 'task') {
-    const tag = { trabalho: 'Trabalho', casa: 'Casa', saude: 'Saúde' }[area.id] || 'Pessoal';
-    state.standaloneTasks = state.standaloneTasks || [];
-    state.standaloneTasks.unshift({ id: uid('st'), done: false, completedDate: '', title: text, tag, recurrence: 'today', days: [], onlyDate: today });
-  } else {
-    list('goals').unshift({ id: uid('vg'), done: false, title: text, area: area.goal, deadline: '', target: 0, unit: '', current: 0, step: 1, horizon: HORIZONS[0].id, steps: [], photo: '' });
-  }
-  const checks = data().checks;
-  checks[thisWeek()] = { scores: {}, ...checks[thisWeek()], focus: area.id };
-  haptic('success');
-  playSfx('pop');
-  saveState();
-  render();
-  toast(kind === 'task' ? 'Está na sua lista de hoje.' : 'Está em Metas, neste mês.', 'emerald');
-}
-
-/* ==================== HUMOR ==================== */
-function renderMood() {
-  const today = todayISO();
-  const days = Array.from({ length: 14 }, (_, i) => addDays(today, i - 13)).map((iso) => ({ iso, mood: wellnessDay(state, iso).mood }));
-  const noted = days.filter((d) => d.mood);
-  const letter = (iso) => 'DSTQQSS'[new Date(`${iso}T12:00:00`).getDay()];
-  const aria = noted.map((d) => `${fmtShortDate(d.iso)}: ${MOODS[d.mood - 1]}`).join(', ') || 'sem registro';
-  const now = days.at(-1).mood;
-  return `
-    <section class="card col mb-3" id="eu-mood">
-      <div class="between"><span class="small bold">Humor</span><span class="tiny muted">${now ? `Hoje: ${MOODS[now - 1].toLowerCase()}` : 'Como está hoje?'}</span></div>
-      ${renderScale('mood', now, 'Humor')}
-      ${noted.length ? `<div class="eu-mood" role="img" aria-label="${esc(aria)}">${days.map((d) => `<span><i class="${d.mood ? '' : 'off'}" style="height:${d.mood ? d.mood * 9 : 3}px"></i><b>${letter(d.iso)}</b></span>`).join('')}</div>` : ''}
-    </section>`;
-}
 
 /* ==================== QUADRO ==================== */
 const kindBody = {
@@ -425,8 +325,6 @@ function renderEu() {
       })}
       ${renderProfileTraitsAndFavs({ profile: prof, prefix: 'eu-pk', showFavorites: true })}
       ${m ? `<button type="button" class="eu-quote mb-3" data-action="eu-bloco" data-id="${esc(m.id)}" aria-label="Editar frase">“${esc(m.content)}”</button>` : ''}
-      ${renderLife()}
-      ${renderMood()}
       <button type="button" class="card col eu-ask mb-3" data-action="eu-refletir">
         <span class="tiny muted">Pergunta de hoje</span>
         <span class="small bold">${esc(answer?.prompt || promptOfDay())}</span>
@@ -447,7 +345,7 @@ function renderEu() {
     ...(v.pauses.length ? [] : [{ label: 'Pausa de tela', action: 'eu-pausa' }])
   ])}
       <div class="list-stack mt-3">
-        ${link('data-action="vida-sub" data-sub="dados"', 'barChart', 'Revisão da semana', focus ? `Foco: ${esc(focus)}` : review ? 'Salva' : '3 toques')}
+        ${link('data-action="vida-sub" data-sub="dados"', 'barChart', 'Dados, Humor & Revisão', focus ? `Foco: ${esc(focus)}` : review ? 'Semana salva' : 'Humor, áreas da vida e revisão')}
       </div>
     </section>`;
 }
@@ -463,8 +361,8 @@ export const euModule = {
     const today = todayISO();
     const v = view();
     if (v.letters.some((l) => letterReady(l, today) && !l.openedOn)) return { text: 'Carta para abrir' };
-    const c = lifeCheck(v.checks, thisWeek());
-    return { text: c.complete ? 'Semana anotada' : 'Como vai a vida?' };
+    const answered = reflections().some((r) => r.date === today);
+    return { text: answered ? 'Reflexão feita' : 'Perfil e quadro' };
   },
   today: (iso) => {
     const letters = view().letters.filter((l) => letterToday(l, iso));
@@ -476,20 +374,6 @@ export const euModule = {
     .map((l) => ({ id: `carta:${l.id}`, date: l.openOn, title: 'Carta para abrir', ico: 'mail', remind: true })),
   actions: {
     ...EU_PROFILE.actions,
-    'eu-nota': (el, render) => {
-      const checks = data().checks;
-      const week = thisWeek();
-      const before = lifeCheck(checks, week).complete;
-      const cur = checks[week] = { focus: '', ...checks[week], scores: { ...checks[week]?.scores } };
-      cur.scores[el.dataset.id] = Number(el.dataset.v);
-      const now = lifeCheck(checks, week).complete;
-      haptic('light');
-      playSfx(now && !before ? 'complete' : 'click');
-      saveState();
-      render();
-    },
-    'eu-nota-ajustar': (_, render) => { adjusting = !adjusting; render(); },
-    'eu-area': (el, render) => { const a = LIFE_AREAS.find((x) => x.id === el.dataset.id); if (a) openAreaStep(a, render); },
     'eu-frase': (_, render) => openBlock(null, render, 'mantra'),
     'eu-bloco': (el, render) => openBlock(blocks().find((b) => b.id === el.dataset.id), render),
     'eu-modelos': (_, render) => openPresets(render),

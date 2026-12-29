@@ -5,7 +5,8 @@
  */
 import { wellnessDay } from './wellness.js';
 import { careState, caresToday } from './models/autocuidado.js';
-import { daysBetween } from './lifeModel.js';
+import { addDays, daysBetween } from './lifeModel.js';
+import { lifeCheck } from './models/eu.js';
 import { latest } from './models/saude.js';
 
 export const ENERGY_LABELS = ['Esgotado', 'Baixa', 'Normal', 'Boa', 'Alta'];
@@ -25,6 +26,45 @@ export function weekStartISO(iso) {
   const diff = (dt.getDay() + 6) % 7; // seg = 0, dom = 6
   dt.setDate(dt.getDate() - diff);
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+/** Verdadeiro no último dia da semana (domingo, considerando semana seg..dom). */
+export function isLastDayOfWeek(iso) {
+  const [y, m, d] = String(iso || '').split('-').map(Number);
+  if (!y || !m || !d) return false;
+  return new Date(y, m - 1, d, 12, 0, 0).getDay() === 0;
+}
+
+function buildWeekReviewStats(state, today, week) {
+  const days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
+  const hist = state.tracker?.history || {};
+  let routines = 0;
+  let workouts = 0;
+  let studyDays = 0;
+  const moods = [];
+  for (const iso of days) {
+    const h = hist[iso];
+    if (h) {
+      routines += Number(h.routines) || 0;
+      if (h.workout) workouts += 1;
+      if (h.study) studyDays += 1;
+    }
+    const m = Number(wellnessDay(state, iso).mood) || 0;
+    if (m > 0) moods.push(m);
+  }
+  const moodAvg = moods.length ? moods.reduce((a, b) => a + b, 0) / moods.length : null;
+  const life = lifeCheck(state.mods?.eu?.checks || {}, week);
+  const rated = life.areas.filter((a) => a.value > 0);
+  const lifeAvg = rated.length ? rated.reduce((s, a) => s + a.value, 0) / rated.length : null;
+  return {
+    moodAvg,
+    lifeAvg,
+    lifeFilled: life.filled,
+    lifeTotal: life.areas.length,
+    routines,
+    workouts,
+    studyDays
+  };
 }
 
 function ensureStore(state) {
@@ -87,7 +127,25 @@ export function getPendingCheckins(state, today) {
     });
   }
 
-  // 4. Semanal: Ritmo da semana
+  // 4. Fim da semana (domingo): Revisão semanal com os dados dos últimos 7 dias
+  if (isLastDayOfWeek(today)) {
+    const reviews = Array.isArray(state.weeklyReviews) ? state.weeklyReviews : [];
+    const reviewDone = reviews.some((r) => r && r.week === week);
+    if (!reviewDone && !isSkipped(state, 'week_review', week)) {
+      queue.push({
+        id: 'week_review',
+        kind: 'week_review',
+        scope: 'weekly',
+        week,
+        badge: 'Fim da semana',
+        title: 'Revisão da semana pronta',
+        sub: 'Veja seus dados dos últimos 7 dias e escolha um foco para a próxima.',
+        stats: buildWeekReviewStats(state, today, week)
+      });
+    }
+  }
+
+  // 5. Semanal: Ritmo da semana
   const pulseMap = state.vida?.weeklyPulse && typeof state.vida.weeklyPulse === 'object' ? state.vida.weeklyPulse : {};
   const pulse = pulseMap[week];
   if (!pulse && !isSkipped(state, 'week_rhythm', week)) {
@@ -193,5 +251,6 @@ export function answeredCheckinsToday(state, today) {
   if (w.energy > 0) count += 1;
   if (w.mood > 0) count += 1;
   if (state.vida?.weeklyPulse?.[week]) count += 1;
+  if (isLastDayOfWeek(today) && (state.weeklyReviews || []).some((r) => r && r.week === week)) count += 1;
   return count;
 }

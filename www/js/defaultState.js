@@ -81,13 +81,24 @@ export function createDefaultState() {
         noise: true // micro-textura de ruído (2%-3%)
       },
       wallpaper: {
-        mode: 'topo', // 'topo' | 'gradient' | 'solid' | 'preset' | 'image'
+        mode: 'topo', // 'custom' | 'topo' | 'solid' | 'preset' | 'image'
         preset: 'obsidian-mesh',
         seed: 42,
         levels: 12,
         opacity: 0.16,
         imageUrl: '',
-        dim: 0.56
+        dim: 0.56,
+        custom: {
+          style: 'mesh',
+          c1: '#0c2832',
+          c2: '#1f4d5e',
+          c3: '#070b10',
+          angle: 140,
+          pattern: 'none',
+          patternOpacity: 0.16,
+          seed: 42
+        },
+        saved: []
       },
       sessionBg: {
         mode: 'aurora', // 'aurora' | 'theme' | 'topo' | 'image'

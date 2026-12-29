@@ -15,6 +15,7 @@ import { BEMESTAR_ACTIONS, bemEstarStatus, renderBemEstar } from './bemestar.js'
 import { GESTAO_ACTIONS, GESTAO_RENDERERS, gestaoStatus } from './vidaGestao.js';
 import { fetchWeatherForDate } from '../services/weather.js';
 import { DADOS_ACTIONS, renderDadosSection } from './dados.js';
+import { FUNDOS_ACTIONS, renderFundosPage } from './fundos.js';
 import { suggest } from './formKit.js';
 import { isHidden } from '../services/registry.js';
 import { playSfx } from '../services/sound.js';
@@ -201,6 +202,7 @@ export function renderVida(render = () => {}) {
   if (sub === 'bemestar') return renderBemEstar();
   if (GESTAO_RENDERERS[sub]) return GESTAO_RENDERERS[sub]();
   if (sub === 'dados') return renderDadosSection();
+  if (sub === 'fundos') return renderFundosPage();
   if (sub === 'eventos') return renderEventosSubTab();
   return renderVidaTodaySubTab();
 }
@@ -660,6 +662,7 @@ function searchIndex() {
   const mod = (id) => state.mods?.[id] || {};
   const out = [
     ...VIDA_TABS.map((t) => ({ title: t.label, words: VIDA_WORDS[t.id], ico: t.ico, sub: t.id, kind: 'Seção' })),
+    { title: 'Fundos do app', words: 'wallpaper papel de parede fundo criador aparência', ico: 'image', sub: 'fundos', kind: 'Aparência' },
     ...OTHER_TABS.map(([tab, title, ico, words]) => ({ title, words, ico, tab, kind: 'Seção' }))
   ];
   const add = (list, sub, kind, act = '', title = (x) => x.title || x.name, words = () => '') => {
@@ -755,6 +758,7 @@ const CLICK_ACTIONS = {
   ...GESTAO_ACTIONS,
   ...BEMESTAR_ACTIONS,
   ...DADOS_ACTIONS,
+  ...FUNDOS_ACTIONS,
   'vida-sub': (el, render) => {
     const cur = vidaSub();
     if (el.dataset.sub !== 'hoje' && state.activeTab === '07') {

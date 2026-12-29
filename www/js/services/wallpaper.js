@@ -2,9 +2,51 @@ import { state } from '../state.js';
 import { safeImageUrl } from '../utils.js';
 
 /**
- * Gerador Procedural de Wallpaper Topográfico (Marching Squares sobre ruído 2D suave)
- * + Presets curados para Modo Glass + Gradiente Sutil, Cor Sólida e Imagem Personalizada.
+ * Motor de Fundos do App:
+ * - Criador Personalizável (mesh, aurora, linear, radial, anéis + 3 cores + ângulo + padrões em canvas)
+ * - Presets curados para Modo Glass e Sólido
+ * - Gerador Procedural de Relevo Topográfico (Marching Squares)
+ * - Imagem (galeria ou URL online) e Cor Sólida
  */
+
+export const DEFAULT_CUSTOM_WALLPAPER = {
+  style: 'mesh', // 'mesh' | 'aurora' | 'linear' | 'radial' | 'rings'
+  c1: '#0c2832',
+  c2: '#1f4d5e',
+  c3: '#070b10',
+  angle: 140,
+  pattern: 'none', // 'none' | 'topo' | 'grid' | 'dots' | 'waves' | 'stars'
+  patternOpacity: 0.16,
+  seed: 42
+};
+
+export const CUSTOM_WALLPAPER_STYLES = [
+  { id: 'mesh', label: 'Mesh' },
+  { id: 'aurora', label: 'Aurora' },
+  { id: 'linear', label: 'Linear' },
+  { id: 'radial', label: 'Radial' },
+  { id: 'rings', label: 'Anéis' }
+];
+
+export const CUSTOM_WALLPAPER_PATTERNS = [
+  { id: 'none', label: 'Limpo' },
+  { id: 'topo', label: 'Relevo' },
+  { id: 'grid', label: 'Grade' },
+  { id: 'dots', label: 'Pontos' },
+  { id: 'waves', label: 'Ondas' },
+  { id: 'stars', label: 'Estrelas' }
+];
+
+export const CUSTOM_WALLPAPER_PALETTES = [
+  { id: 'mint-night', name: 'Menta Noite', c1: '#155e63', c2: '#1b3a6b', c3: '#060a0f', style: 'mesh' },
+  { id: 'sakura-dusk', name: 'Sakura', c1: '#831843', c2: '#4c1d95', c3: '#0d0714', style: 'aurora' },
+  { id: 'ocean-deep', name: 'Oceano', c1: '#0369a1', c2: '#0f766e', c3: '#040c14', style: 'mesh' },
+  { id: 'sunset-warm', name: 'Entardecer', c1: '#b45309', c2: '#9f1239', c3: '#10080a', style: 'linear' },
+  { id: 'forest-mist', name: 'Bosque', c1: '#065f46', c2: '#15803d', c3: '#040b08', style: 'aurora' },
+  { id: 'violet-orbit', name: 'Órbita', c1: '#6d28d9', c2: '#0284c7', c3: '#080714', style: 'rings' },
+  { id: 'sky-paper', name: 'Névoa Clara', c1: '#bae6fd', c2: '#d8b4fe', c3: '#f4f8fb', style: 'mesh' },
+  { id: 'sand-gold', name: 'Areia Clara', c1: '#fde68a', c2: '#fbcfe8', c3: '#faf7f2', style: 'aurora' }
+];
 
 export const WALLPAPER_PRESETS = [
   {
@@ -58,6 +100,61 @@ export const WALLPAPER_PRESETS = [
   }
 ];
 
+function validHex(c, fallback) {
+  return /^#[0-9a-f]{6}$/i.test(String(c || '').trim()) ? String(c).trim() : fallback;
+}
+
+export function normalizeCustomWallpaper(raw = {}) {
+  const c = raw && typeof raw === 'object' ? raw : {};
+  const style = CUSTOM_WALLPAPER_STYLES.some((s) => s.id === c.style) ? c.style : DEFAULT_CUSTOM_WALLPAPER.style;
+  const pattern = CUSTOM_WALLPAPER_PATTERNS.some((p) => p.id === c.pattern) ? c.pattern : DEFAULT_CUSTOM_WALLPAPER.pattern;
+  return {
+    style,
+    c1: validHex(c.c1, DEFAULT_CUSTOM_WALLPAPER.c1),
+    c2: validHex(c.c2, DEFAULT_CUSTOM_WALLPAPER.c2),
+    c3: validHex(c.c3, DEFAULT_CUSTOM_WALLPAPER.c3),
+    angle: Math.max(0, Math.min(360, Math.round(Number(c.angle ?? DEFAULT_CUSTOM_WALLPAPER.angle) || 0))),
+    pattern,
+    patternOpacity: Math.max(0.05, Math.min(0.4, Number(c.patternOpacity ?? DEFAULT_CUSTOM_WALLPAPER.patternOpacity) || 0.16)),
+    seed: Math.max(1, Math.round(Number(c.seed ?? DEFAULT_CUSTOM_WALLPAPER.seed) || 42))
+  };
+}
+
+/** Converte configuração do Criador de Fundos em CSS multi-camada rico. */
+export function buildCustomWallpaperCss(raw = {}) {
+  const { style, c1, c2, c3, angle } = normalizeCustomWallpaper(raw);
+  if (style === 'linear') {
+    return `linear-gradient(${angle}deg, ${c1} 0%, ${c2} 52%, ${c3} 100%)`;
+  }
+  if (style === 'radial') {
+    return `radial-gradient(circle at 28% 24%, ${c1} 0%, ${c2} 48%, ${c3} 100%)`;
+  }
+  if (style === 'aurora') {
+    return `radial-gradient(ellipse 90% 48% at 20% 12%, ${c1}cc, transparent 62%), radial-gradient(ellipse 85% 52% at 84% 26%, ${c2}bb, transparent 65%), radial-gradient(ellipse 75% 45% at 48% 92%, ${c1}66, transparent 60%), linear-gradient(${angle}deg, ${c3} 0%, ${c3} 100%)`;
+  }
+  if (style === 'rings') {
+    return `repeating-radial-gradient(circle at 50% 42%, ${c1}44 0px, ${c1}44 2px, transparent 2px, transparent 42px), radial-gradient(circle at 22% 22%, ${c1}99, transparent 58%), radial-gradient(circle at 80% 78%, ${c2}99, transparent 60%), linear-gradient(${angle}deg, ${c3} 0%, ${c3} 100%)`;
+  }
+  // mesh (padrão)
+  return `radial-gradient(ellipse 78% 62% at 16% 18%, ${c1}dd, transparent 62%), radial-gradient(ellipse 74% 62% at 84% 82%, ${c2}dd, transparent 64%), radial-gradient(circle at 54% 44%, ${c1}40, transparent 52%), linear-gradient(${angle}deg, ${c3} 0%, ${c3} 100%)`;
+}
+
+/** Devolve o CSS inline de preview para miniaturas (Configurações e Studio). */
+export function wallpaperPreviewCss(wp = {}) {
+  const mode = wp?.mode || 'topo';
+  if (mode === 'custom') return buildCustomWallpaperCss(wp.custom);
+  if (mode === 'preset') {
+    const p = WALLPAPER_PRESETS.find((x) => x.id === wp.preset) || WALLPAPER_PRESETS[0];
+    return p.bg;
+  }
+  if (mode === 'image' && wp.imageUrl) {
+    const safe = safeImageUrl(wp.imageUrl);
+    if (safe) return `url("${safe}") center/cover no-repeat`;
+  }
+  if (mode === 'solid') return 'var(--bg)';
+  return 'radial-gradient(circle at 25% 25%, rgba(64,234,196,0.22), transparent 58%), linear-gradient(145deg, #0b1016, #141d26)';
+}
+
 function hash2d(x, y, seed) {
   const n = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453123;
   return n - Math.floor(n);
@@ -101,21 +198,25 @@ function lerpEdge(v1, v2, level) {
   return Math.max(0, Math.min(1, (level - v1) / denom));
 }
 
-function renderTopographicCanvas(canvas, cfg) {
+function setupCanvas(canvas) {
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-
+  if (!ctx) return null;
   const w = window.innerWidth || 1280;
   const h = window.innerHeight || 720;
   const dpr = w <= 720 ? 1 : Math.min(window.devicePixelRatio || 1, 2);
-
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
   canvas.style.width = `${w}px`;
   canvas.style.height = `${h}px`;
-
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
+  return { ctx, w, h };
+}
+
+function renderTopographicCanvas(canvas, cfg) {
+  const env = setupCanvas(canvas);
+  if (!env) return;
+  const { ctx, w, h } = env;
 
   const style = getComputedStyle(document.documentElement);
   const primary = style.getPropertyValue('--primary').trim() || '#40eac4';
@@ -129,7 +230,6 @@ function renderTopographicCanvas(canvas, cfg) {
   const rows = Math.ceil(h / cell) + 2;
   const scale = 0.0024;
 
-  // Calcula campo de elevação suave
   const field = new Float32Array(cols * rows);
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -137,7 +237,6 @@ function renderTopographicCanvas(canvas, cfg) {
     }
   }
 
-  // Marching Squares para curvas de nível contínuas e orgânicas
   for (let li = 1; li < levels; li++) {
     const level = 0.16 + (li / levels) * 0.68;
     const isMajor = li % 3 === 0;
@@ -190,7 +289,6 @@ function renderTopographicCanvas(canvas, cfg) {
     ctx.stroke();
   }
 
-  // Coordenadas sutis nos cantos (estética cartográfica real)
   ctx.globalAlpha = opacity * 1.1;
   ctx.fillStyle = primary;
   ctx.font = '10px "IBM Plex Mono", monospace';
@@ -198,6 +296,64 @@ function renderTopographicCanvas(canvas, cfg) {
   const lon = (40 + ((seed * 3) % 18)).toFixed(2);
   ctx.fillText(`ELEV // ${lat}°S ${lon}°W`, 18, h - 18);
   ctx.fillText(`CONTOUR ${levels}M`, w - 104, h - 18);
+  ctx.globalAlpha = 1;
+}
+
+function renderPatternCanvas(canvas, custom) {
+  if (custom.pattern === 'topo') {
+    renderTopographicCanvas(canvas, { seed: custom.seed, levels: 11, opacity: custom.patternOpacity });
+    return;
+  }
+  const env = setupCanvas(canvas);
+  if (!env) return;
+  const { ctx, w, h } = env;
+  const isLight = document.documentElement.getAttribute('data-mode') === 'light';
+  const ink = isLight ? '#0f172a' : '#ffffff';
+  ctx.strokeStyle = ink;
+  ctx.fillStyle = ink;
+  ctx.globalAlpha = custom.patternOpacity;
+
+  if (custom.pattern === 'grid') {
+    const step = 34;
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    for (let x = 0; x <= w; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+    for (let y = 0; y <= h; y += step) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+    ctx.stroke();
+  } else if (custom.pattern === 'dots') {
+    const step = 26;
+    for (let y = step / 2; y < h; y += step) {
+      for (let x = step / 2; x < w; x += step) {
+        ctx.beginPath();
+        ctx.arc(x, y, 1.35, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (custom.pattern === 'waves') {
+    ctx.lineWidth = 1.1;
+    const rows = Math.ceil(h / 46) + 2;
+    for (let r = 0; r < rows; r++) {
+      const baseY = r * 46;
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 12) {
+        const y = baseY + Math.sin(x * 0.014 + r * 0.8 + custom.seed) * 14;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  } else if (custom.pattern === 'stars') {
+    const count = Math.min(180, Math.round((w * h) / 6000));
+    for (let i = 0; i < count; i++) {
+      const x = hash2d(i, 1, custom.seed) * w;
+      const y = hash2d(1, i, custom.seed + 7) * h;
+      const r = 0.7 + hash2d(i, i, custom.seed + 13) * 1.9;
+      ctx.globalAlpha = custom.patternOpacity * (0.45 + hash2d(i, 3, custom.seed) * 0.9);
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   ctx.globalAlpha = 1;
 }
 
@@ -223,15 +379,23 @@ export function applyWallpaper() {
   document.documentElement.setAttribute('data-wallpaper', wp.mode || 'topo');
   document.documentElement.style.setProperty('--scrim-opacity', String(scrimVal));
 
-  if (wp.mode === 'topo') {
+  if (wp.mode === 'custom') {
+    const custom = normalizeCustomWallpaper(wp.custom);
+    imgLayer.classList.remove('hidden');
+    imgLayer.style.background = buildCustomWallpaperCss(custom);
+    if (scrimLayer) scrimLayer.classList.remove('hidden');
+    if (custom.pattern !== 'none') {
+      canvas.classList.remove('hidden');
+      renderPatternCanvas(canvas, custom);
+    }
+  } else if (wp.mode === 'topo') {
     canvas.classList.remove('hidden');
     renderTopographicCanvas(canvas, wp);
   } else if (wp.mode === 'preset') {
     const isLight = document.documentElement.getAttribute('data-mode') === 'light';
-    let preset = WALLPAPER_PRESETS.find(p => p.id === wp.preset);
-    // No modo claro + Glass, evita fundo preto escuro por trás de vidro branco (fica feio/barrento)
+    let preset = WALLPAPER_PRESETS.find((p) => p.id === wp.preset);
     if (isLight && isGlass && (!preset || preset.mode !== 'light')) {
-      preset = WALLPAPER_PRESETS.find(p => p.id === 'sky-mist') || WALLPAPER_PRESETS.find(p => p.mode === 'light');
+      preset = WALLPAPER_PRESETS.find((p) => p.id === 'sky-mist') || WALLPAPER_PRESETS.find((p) => p.mode === 'light');
     }
     if (!preset) preset = WALLPAPER_PRESETS[0];
     if (preset) {
@@ -251,7 +415,6 @@ export function applyWallpaper() {
   }
 
   if (noiseLayer) {
-    // Desativa filtro SVG feTurbulence no mobile para evitar repaints pesados durante scroll
     const isMobile = typeof window !== 'undefined' && window.innerWidth <= 720;
     const showNoise = !isMobile && isGlass && glass.noise !== false;
     noiseLayer.classList.toggle('hidden', !showNoise);
@@ -262,12 +425,12 @@ let resizeTimer = null;
 let lastWpWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
 if (typeof window !== 'undefined') {
   window.addEventListener('resize', () => {
-    // Ignora mudanças apenas de altura (barra de endereço / teclado virtual no mobile)
     if (Math.abs(window.innerWidth - lastWpWidth) < 24) return;
     lastWpWidth = window.innerWidth;
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
-      if ((state.ui.wallpaper?.mode || 'topo') === 'topo') {
+      const m = state.ui.wallpaper?.mode || 'topo';
+      if (m === 'topo' || (m === 'custom' && (state.ui.wallpaper?.custom?.pattern || 'none') !== 'none')) {
         applyWallpaper();
       }
     }, 240);

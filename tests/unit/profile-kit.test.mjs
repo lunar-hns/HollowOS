@@ -10,6 +10,12 @@ import {
   togglePinBadge,
   whatsappUrl
 } from '../../www/js/services/models/profileKit.js';
+import {
+  TEAM_CATALOG,
+  fallbackBadgeArt,
+  findTeam,
+  resolveBadgeArt
+} from '../../www/js/services/models/badgeArt.js';
 
 test('profileKit: normaliza perfil vazio com padrões seguros e mantém badges/favoritos', () => {
   const p = normalizeProfile({
@@ -17,13 +23,16 @@ test('profileKit: normaliza perfil vazio com padrões seguros e mantém badges/f
     affinity: 14,
     badges: [
       { id: 'b1', label: 'Autismo (TEA)', category: 'neuro', tone: 'sky', pinned: true },
-      { id: 'b2', label: '', pinned: false }
+      { id: 'b2', label: '', pinned: false },
+      { id: 'b3', label: 'Flamengo', category: 'team', tone: 'rose', teamId: 'flamengo', image: 'https://example.com/badge.png', pinned: false }
     ],
     favorites: { love: ['Café', ''], like: ['Chuva'], dislike: ['Barulho'] }
   });
   assert.equal(p.coverBg, 'sakura');
   assert.equal(p.affinity, 10, 'limita afinidade a 10');
-  assert.deepEqual(p.badges.map((b) => b.label), ['Autismo (TEA)']);
+  assert.deepEqual(p.badges.map((b) => b.label), ['Autismo (TEA)', 'Flamengo']);
+  assert.equal(p.badges[1].teamId, 'flamengo');
+  assert.equal(p.badges[1].image, 'https://example.com/badge.png');
   assert.deepEqual(p.favorites, { love: ['Café'], like: ['Chuva'], dislike: ['Barulho'] });
 });
 
@@ -50,4 +59,22 @@ test('profileKit: telefone, WhatsApp, mapa e afinidade estilo Rune Factory', () 
   assert.equal(whatsappUrl('abc'), '');
   assert.ok(mapsQueryUrl('Curitiba, PR').includes('Curitiba'));
   assert.deepEqual(affinityMeta(6), { level: 6, max: 10, hearts: 3, label: 'Muito próximo' });
+});
+
+test('badgeArt: catálogo de times embutidos e resolução de arte para badges', () => {
+  assert.ok(TEAM_CATALOG.length >= 30, 'inclui escudos embutidos do Brasil e do mundo');
+  const fla = findTeam('flamengo');
+  assert.ok(fla && fla.image.startsWith('data:image/svg+xml;utf8,'));
+  assert.equal(findTeam('São Paulo')?.id, 'sao-paulo');
+
+  // Prioridade: imagem customizada > escudo de time > arte embutida > fallback com iniciais
+  assert.equal(
+    resolveBadgeArt({ label: 'Flamengo', teamId: 'flamengo', image: 'https://cdn.example/crest.png' }),
+    'https://cdn.example/crest.png'
+  );
+  assert.equal(resolveBadgeArt({ label: 'Flamengo', teamId: 'flamengo' }), fla.image);
+  const tdahArt = resolveBadgeArt({ label: 'TDAH', tone: 'sky' });
+  assert.ok(tdahArt.startsWith('data:image/svg+xml;utf8,'));
+  const customFallback = resolveBadgeArt({ label: 'RPG de Mesa', tone: 'violet' });
+  assert.equal(customFallback, fallbackBadgeArt('RPG de Mesa', 'violet'));
 });

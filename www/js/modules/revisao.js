@@ -1,11 +1,14 @@
 /**
- * Revisão semanal: compara os últimos 7 dias com os 7 anteriores (a partir do
- * tracker.history) e guarda uma reflexão curta com um foco para a semana seguinte.
+ * Revisão semanal: compara os últimos 7 dias com os 7 anteriores (consistência,
+ * humor, áreas da vida) e guarda uma reflexão curta com um foco para a semana seguinte.
  * O foco escolhido na semana passada aparece de volta, para dar continuidade.
  */
 import { state, saveState } from '../state.js';
 import { esc, todayISO, isoDaysAgo, fmtShortDate, toast, dispatchAction } from '../utils.js';
 import { playSfx } from '../services/sound.js';
+import { wellnessDay } from '../services/wellness.js';
+import { lifeCheck } from '../services/models/eu.js';
+import { addDays } from '../services/lifeModel.js';
 import { suggest } from './formKit.js';
 
 const PROMPTS = [
@@ -53,6 +56,36 @@ export function computeWeekMetrics(history, endOffset = 0, daysAgo = isoDaysAgo)
   };
 }
 
+/** Calcula humor médio de um conjunto de datas ISO. */
+function moodAverage(st, days) {
+  const vals = days.map((iso) => Number(wellnessDay(st, iso).mood) || 0).filter((v) => v > 0);
+  if (!vals.length) return null;
+  return vals.reduce((a, b) => a + b, 0) / vals.length;
+}
+
+/** Resumo consolidado da semana (hábitos + humor + Como vai a vida) para Revisão e Check-in de domingo. */
+export function weeklyDataDigest(st = state, today = todayISO()) {
+  const daysAgo = (n) => addDays(today, -n);
+  const now = computeWeekMetrics(st?.tracker?.history, 0, daysAgo);
+  const prev = computeWeekMetrics(st?.tracker?.history, 7, daysAgo);
+  const weekKey = weekKeyFor(today);
+  const moodAvg = moodAverage(st, now.days);
+  const prevMoodAvg = moodAverage(st, prev.days);
+  const life = lifeCheck(st?.mods?.eu?.checks || {}, weekKey);
+  const lifeRated = life.areas.filter((a) => a.value > 0);
+  const lifeAvg = lifeRated.length ? lifeRated.reduce((s, a) => s + a.value, 0) / lifeRated.length : null;
+  return {
+    weekKey,
+    now,
+    prev,
+    moodAvg,
+    prevMoodAvg,
+    lifeAvg,
+    lifeFilled: life.filled,
+    lifeTotal: life.areas.length
+  };
+}
+
 function delta(curr, prev, { decimals = 0, suffix = '' } = {}) {
   if (curr == null || prev == null) return '';
   const diff = curr - prev;
@@ -67,23 +100,29 @@ function getReviews() {
 }
 
 export function renderWeeklyReviewCard() {
-  const now = computeWeekMetrics(state.tracker.history, 0);
-  const prev = computeWeekMetrics(state.tracker.history, 7);
-  const weekKey = weekKeyFor(todayISO());
+  const today = todayISO();
+  const digest = weeklyDataDigest(state, today);
+  const { now, prev, weekKey, moodAvg, prevMoodAvg, lifeAvg, lifeFilled, lifeTotal } = digest;
   const current = getReviews().find((r) => r.week === weekKey) || {};
   const last = getReviews().filter((r) => r.week < weekKey && String(r.focus || '').trim()).sort((a, b) => (a.week < b.week ? 1 : -1))[0];
 
   const rows = [
+    moodAvg != null
+      ? { label: 'Humor médio', value: `${moodAvg.toFixed(1).replace('.', ',')}/5`, d: delta(moodAvg, prevMoodAvg, { decimals: 1 }) }
+      : null,
+    lifeAvg != null
+      ? { label: 'Como vai a vida', value: `${lifeAvg.toFixed(1).replace('.', ',')}/5 (${lifeFilled}/${lifeTotal})`, d: '' }
+      : null,
     { label: 'Rotinas feitas', value: String(now.routines), d: delta(now.routines, prev.routines) },
     { label: 'Treinos', value: `${now.workouts} ${now.workouts === 1 ? 'dia' : 'dias'}`, d: delta(now.workouts, prev.workouts) },
     { label: 'Estudos', value: `${now.studyDays} ${now.studyDays === 1 ? 'dia' : 'dias'}`, d: delta(now.studyDays, prev.studyDays) },
     { label: 'Água por dia', value: `${now.waterLitersAvg.toFixed(1).replace('.', ',')} L`, d: delta(now.waterLitersAvg, prev.waterLitersAvg, { decimals: 1, suffix: ' L' }) },
     { label: 'Sono médio', value: now.sleepAvg ? `${now.sleepAvg.toFixed(1).replace('.', ',')} h` : '—', d: now.sleepAvg && prev.sleepAvg ? delta(now.sleepAvg, prev.sleepAvg, { decimals: 1, suffix: ' h' }) : '' },
     { label: 'Medicação em dia', value: now.medsPct == null ? '—' : `${now.medsPct}%`, d: delta(now.medsPct, prev.medsPct, { suffix: ' pts' }) }
-  ].filter((r) => parseFloat(r.value) || r.d.includes('review-delta down')); // sem registro nas duas semanas, sem quadro
+  ].filter((r) => r && (parseFloat(r.value) || r.d.includes('review-delta down')));
 
   return `
-    <section class="card col review-card" aria-labelledby="review-title">
+    <section class="card col review-card" id="dados-revisao-card" aria-labelledby="review-title">
       <div class="between">
         <div>
           <h3 class="small bold" id="review-title" style="margin:0">Revisão da semana</h3>
@@ -98,7 +137,7 @@ export function renderWeeklyReviewCard() {
           <div class="small">${esc(last.focus)}</div>
         </div>` : ''}
 
-      ${now.loggedDays === 0 ? '<div class="tiny muted">Ainda sem dias registrados nesta semana.</div>' : `
+      ${!rows.length && now.loggedDays === 0 ? '<div class="tiny muted">Ainda sem dias registrados nesta semana.</div>' : `
         <dl class="review-metrics">
           ${rows.map((r) => `
             <div class="review-metric">
@@ -108,7 +147,7 @@ export function renderWeeklyReviewCard() {
         </dl>
       `}
 
-      <details class="vida-details" ${!current.savedAt && new Date().getDay() === 0 ? 'open' : ''}>
+      <details class="vida-details" id="dados-revisao-details" ${!current.savedAt && new Date().getDay() === 0 ? 'open' : ''}>
         <summary><span class="small">${current.savedAt ? 'Sua revisão desta semana' : 'Fechar a semana'}</span><span class="tiny muted">3 toques</span></summary>
       <div class="col mt-2" style="gap:16px">
         ${PROMPTS.map((p) => `
@@ -128,16 +167,21 @@ export function renderWeeklyReviewCard() {
 
 const CLICK_ACTIONS = {
   'review-save': (_, render) => {
-    const week = weekKeyFor(todayISO());
+    const today = todayISO();
+    const week = weekKeyFor(today);
     const values = Object.fromEntries(PROMPTS.map((p) => [p.id, String(document.getElementById(`review-${p.id}`)?.value || '').trim().slice(0, 1000)]));
     if (!Object.values(values).some(Boolean)) {
       toast('Toque em pelo menos uma resposta.', 'amber');
       return;
     }
-    const metrics = computeWeekMetrics(state.tracker.history, 0);
-    const entry = { week, ...values, metrics: { ...metrics, days: undefined }, savedAt: new Date().toISOString() };
+    const digest = weeklyDataDigest(state, today);
+    const entry = {
+      week,
+      ...values,
+      metrics: { ...digest.now, days: undefined, moodAvg: digest.moodAvg, lifeAvg: digest.lifeAvg },
+      savedAt: new Date().toISOString()
+    };
     const list = getReviews().filter((r) => r.week !== week);
-    // Guarda as últimas 52 semanas.
     state.weeklyReviews = [...list, entry].sort((a, b) => (a.week < b.week ? -1 : 1)).slice(-52);
     saveState();
     playSfx('task_complete');

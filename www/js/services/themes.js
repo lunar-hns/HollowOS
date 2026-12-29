@@ -219,11 +219,11 @@ const LEGACY_THEME_MAP = {
 };
 
 export const WALLPAPER_MODES = [
-  { id: 'topo', label: 'Relevo' },
+  { id: 'custom', label: 'Criador' },
   { id: 'preset', label: 'Prontos' },
-  { id: 'gradient', label: 'Gradiente' },
-  { id: 'solid', label: 'Sólido' },
-  { id: 'image', label: 'Foto' }
+  { id: 'topo', label: 'Relevo' },
+  { id: 'image', label: 'Foto' },
+  { id: 'solid', label: 'Sólido' }
 ];
 
 export const GEOMETRY_MODES = [

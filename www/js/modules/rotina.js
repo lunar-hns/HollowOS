@@ -353,7 +353,7 @@ function renderCheckinSlot(today) {
   if (!queue.length) return '';
   const cur = queue[0];
   const stepMeta = queue.length > 1 ? `1 de ${queue.length}` : '';
-  const toneMap = { smart: 'amber', energy: 'amber', mood: 'pink', week_rhythm: 'sky', week_weight: 'emerald', periodic: 'violet' };
+  const toneMap = { smart: 'amber', energy: 'amber', mood: 'pink', week_review: 'emerald', week_rhythm: 'sky', week_weight: 'emerald', periodic: 'violet' };
   const tone = toneMap[cur.kind] || 'emerald';
 
   let body = '';
@@ -376,6 +376,21 @@ function renderCheckinSlot(today) {
         ${MOOD_LABELS.map((lbl, idx) => `
           <button type="button" class="checkin-pill" data-action="wl-set" data-field="mood" data-v="${idx + 1}">${lbl}</button>
         `).join('')}
+      </div>`;
+  } else if (cur.kind === 'week_review') {
+    const st = cur.stats || {};
+    const chips = [
+      st.moodAvg != null ? `Humor ${st.moodAvg.toFixed(1).replace('.', ',')}/5` : '',
+      st.lifeTotal ? `Vida ${st.lifeFilled}/${st.lifeTotal}` : '',
+      st.routines ? `${st.routines} ${st.routines === 1 ? 'rotina' : 'rotinas'}` : '',
+      st.workouts ? `${st.workouts} ${st.workouts === 1 ? 'treino' : 'treinos'}` : '',
+      st.studyDays ? `${st.studyDays}d estudo` : ''
+    ].filter(Boolean);
+    body = `
+      ${cur.sub ? `<p class="tiny muted mb-2">${esc(cur.sub)}</p>` : ''}
+      ${chips.length ? `<div class="checkin-week-stats mb-2">${chips.map((c) => `<span class="checkin-week-stat mono">${esc(c)}</span>`).join('')}</div>` : ''}
+      <div class="checkin-actions">
+        <button type="button" class="btn btn-sm btn-primary flex-1" data-action="checkin-open-review">${icon('sparkles', 13)} Fazer revisão da semana</button>
       </div>`;
   } else if (cur.kind === 'week_rhythm') {
     body = `
@@ -564,19 +579,22 @@ function renderTodayStrip(today, items) {
           <i class="${!quickMode ? 'on' : ''}"></i>
           <i class="${quickMode ? 'on' : ''}"></i>
         </button>
-        ${quickMode ? `
-          <button type="button" class="orb-pill" data-action="day-left-open">
-            <span>${left ? `Ver ${left}` : 'Resumo'}</span>
-            ${icon('chevronRight', 12)}
-          </button>` : ''}
-        ${state.ui.lowBattery ? `
-          <button type="button" class="orb-pill is-lite" data-action="toggle-low-battery" aria-pressed="true">
-            <span>Lite</span>
-          </button>` : ''}
-        ${!hasCheckins ? `
-          <button type="button" class="orb-pill" data-action="checkins-reopen" title="Reabrir check-ins de hoje">
-            <span>Check-ins</span>
-          </button>` : ''}
+        ${(quickMode || state.ui.lowBattery || !hasCheckins) ? `
+          <div class="orb-foot-pills">
+            ${quickMode ? `
+              <button type="button" class="orb-pill" data-action="day-left-open">
+                <span>${left ? `Ver ${left}` : 'Resumo'}</span>
+                ${icon('chevronRight', 12)}
+              </button>` : ''}
+            ${state.ui.lowBattery ? `
+              <button type="button" class="orb-pill is-lite" data-action="toggle-low-battery" aria-pressed="true">
+                <span>Lite</span>
+              </button>` : ''}
+            ${!hasCheckins ? `
+              <button type="button" class="orb-pill" data-action="checkins-reopen" title="Reabrir check-ins de hoje">
+                <span>Check-ins</span>
+              </button>` : ''}
+          </div>` : ''}
       </div>
     </section>
   `;
@@ -1665,6 +1683,19 @@ const CLICK_ACTIONS = {
     playSfx('click');
     saveState({ notify: false });
     render();
+  },
+  'checkin-open-review': (_, render) => {
+    state.activeTab = '07';
+    state.subTabs.vida = 'dados';
+    state.ui.vidaReturnTo = 'home';
+    state.ui.routineScreenOpen = false;
+    haptic('light');
+    playSfx('panel_open');
+    saveState({ notify: false });
+    render();
+    const det = document.getElementById('dados-revisao-details');
+    if (det) det.open = true;
+    document.getElementById('dados-revisao-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   },
   'checkin-rhythm': (el, render) => {
     const week = el.dataset.week;

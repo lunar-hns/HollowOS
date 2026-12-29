@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { installEnv, appModule } from '../helpers/env.mjs';
 
 installEnv();
-const { getPendingCheckins, skipCheckin, reopenCheckins, weekStartISO } = await import(appModule('js/services/checkins.js'));
+const { getPendingCheckins, skipCheckin, reopenCheckins, weekStartISO, isLastDayOfWeek } = await import(appModule('js/services/checkins.js'));
 const { beautyIdeasForRoutine, routineShiftOf } = await import(appModule('js/services/models/rotinas.js'));
 
 const makeState = () => ({
@@ -76,4 +76,58 @@ test('beleza e autocuidado nas rotinas: sugere por turno e não repete o que já
   assert.ok(mIdeas.some(([t, , essential]) => t === 'Protetor solar' && essential === true));
   const nIdeas = beautyIdeasForRoutine(noite);
   assert.ok(nIdeas.some(([t]) => /Skincare/i.test(t)));
+});
+
+test('check-ins: revisão semanal aparece no último dia da semana (domingo) com dados e some ao salvar ou pular', () => {
+  const sunday = '2026-12-27'; // domingo
+  const monday = '2026-12-28'; // segunda
+  assert.equal(isLastDayOfWeek(sunday), true);
+  assert.equal(isLastDayOfWeek(monday), false);
+
+  const week = weekStartISO(sunday);
+  const st = {
+    ...makeState(),
+    weeklyReviews: [],
+    tracker: {
+      history: {
+        '2026-12-25': { routines: 2, workout: true, study: false },
+        '2026-12-26': { routines: 1, workout: false, study: true },
+        [sunday]: { routines: 2, workout: true, study: true }
+      }
+    },
+    mods: {
+      autocuidado: { cares: [] },
+      eu: { checks: { [week]: { scores: { saude: 4, mente: 5, casa: 3 }, focus: '' } } }
+    }
+  };
+  st.vida.wellness['2026-12-26'] = { energy: 3, mood: 4 };
+  st.vida.wellness[sunday] = { energy: 4, mood: 5 };
+  st.vida.weeklyPulse[week] = 'ritmo';
+  st.diet.bioimpedance.push({ date: sunday, weightKg: 70 });
+
+  // Não aparece na segunda-feira
+  assert.equal(getPendingCheckins(st, monday).some((c) => c.kind === 'week_review'), false);
+
+  // Aparece no domingo com resumo da semana
+  const qSun = getPendingCheckins(st, sunday);
+  const rev = qSun.find((c) => c.kind === 'week_review');
+  assert.ok(rev, 'inclui check-in week_review no domingo');
+  assert.equal(rev.stats.moodAvg, 4.5);
+  assert.equal(rev.stats.lifeFilled, 3);
+  assert.equal(rev.stats.lifeTotal, 8);
+  assert.equal(rev.stats.routines, 5);
+  assert.equal(rev.stats.workouts, 2);
+  assert.equal(rev.stats.studyDays, 2);
+
+  // Pular remove da fila; reabrir devolve
+  skipCheckin(st, 'week_review', 'weekly', sunday);
+  assert.equal(getPendingCheckins(st, sunday).some((c) => c.kind === 'week_review'), false);
+  reopenCheckins(st, sunday);
+  assert.equal(getPendingCheckins(st, sunday).some((c) => c.kind === 'week_review'), true);
+
+  // Salvar a revisão semanal remove definitivamente (mesmo após reabrir)
+  st.weeklyReviews.push({ week, worked: 'Rotina da manhã', savedAt: '2026-12-27T20:00:00.000Z' });
+  assert.equal(getPendingCheckins(st, sunday).some((c) => c.kind === 'week_review'), false);
+  reopenCheckins(st, sunday);
+  assert.equal(getPendingCheckins(st, sunday).some((c) => c.kind === 'week_review'), false);
 });

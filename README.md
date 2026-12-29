@@ -1,14 +1,14 @@
 <div align="center">
 
-# HOLLOWOS `v7.3`
+# HOLLOWOS `v7.7`
 
 **Seu dia inteiro em uma tela.**
 
-Rotinas, hábitos, tarefas, treino, dieta, estudos, projetos, casa, dinheiro, saúde e pessoas em um app só, feito para quem tem TDAH.
+Rotinas guiadas, hábitos, tarefas, treino, dieta com quase 300 receitas, estudos, projetos, cadernos, perfis (Eu, Relações e Pets), carreira estilo LinkedIn, casa e dinheiro em um app só — pensado para quem tem TDAH e neurodivergências.
 Funciona sem internet, sem conta e sem anúncios.
 
 [![PWA](https://img.shields.io/badge/PWA-funciona%20offline-40eac4?style=flat-square)](#como-rodar-localmente)
-[![Android](https://img.shields.io/badge/Android-APK-38bdf8?style=flat-square)](https://github.com/lunar-hns/HollowOS/releases)
+[![Android](https://img.shields.io/badge/Android-APK%20v7.7.1-38bdf8?style=flat-square)](https://github.com/lunar-hns/HollowOS/releases/latest)
 [![Privacidade](https://img.shields.io/badge/Dados-ficam%20no%20aparelho-4ade80?style=flat-square)](#privacidade--segurança)
 
 ![Hoje, Vida, Dieta e Estudos](docs/telas.jpg)
@@ -21,56 +21,68 @@ Funciona sem internet, sem conta e sem anúncios.
 
 Quem tem TDAH esquece o que não está à vista e trava quando a tela pede decisões demais. O HollowOS segue quatro regras:
 
-- **Tudo que é de hoje aparece na tela inicial**, venha de onde vier: remédio, conta, treino, prova ou aniversário.
-- **Uma página por assunto**, sem tutorial na cara.
+- **Tudo que é de hoje aparece na tela inicial**, venha de onde vier: remédio, autocuidado, conta, treino, prova, pet ou aniversário.
+- **Uma página por assunto**, sem tutorial na cara e sem poluição visual.
 - **Responder em toques.** Quase tudo tem sugestão ou modelo pronto, e o que você apaga dá para desfazer.
-- **Sem culpa.** Dia ruim tem o modo Lite, e o que não deu passa para amanhã.
+- **Sem culpa.** Dia ruim tem o **Modo Lite**, e o que não deu passa para amanhã.
+
+---
 
 ## O que tem dentro
 
-### Hoje
-- **8 áreas** com o progresso do dia: Rotinas, Hábitos, Tarefas, Corpo, Comida, Foco, Casa e Lazer. Tocar em uma mostra o que falta nela.
-- **100% só com tudo feito.** Tocar no círculo mostra o que falta e resolve ali mesmo.
-- **Agora:** uma sugestão por vez do que fazer.
-- **Rotinas guiadas** passo a passo, com hora prevista de término e o botão **Travei** para quando empacar.
-- **Tarefa em uma frase:** "dentista sexta 15h" já entra com dia e hora.
-- **Modo Lite:** enxuga o dia ao essencial quando a energia está baixa.
-- **Preencher aos poucos:** uma pergunta por vez para montar o app num momento livre. "Não uso" esconde a seção.
+### Hoje (Grade 3×4 + Modos Minimalista e Clássico)
+- **Grade direta 3×4** organizada em 3 fileiras:
+  - **Saúde:** `Corpo · Treino · Dieta · Mente`
+  - **Cadernos & Foco:** `Cadernos · Projetos · Biblioteca · Estudos`
+  - **Vida & Dia:** `Eu · Organização · Extras · Tarefas`
+- **Widget de completude (A Bola) & Check-ins:** 100% só com tudo feito. Um toque abre as barras por área + checklist do que falta (filtrado por turno); girar o widget revela botões rápidos minimalistas para concluir em 1 toque. No último dia da semana (domingo), a **Revisão da semana** aparece nos check-ins já com o resumo de Humor, Como vai a vida, rotinas, treinos e estudos.
+- **Tarefas inline na Home:** toque no botão **Tarefas** para expandir/minimizar a lista do dia, criar tarefas em uma frase (`"dentista sexta 15h"`) ou rodar **Fazer todas as tarefas** em sequência guiada.
+- **Rotinas Vivas:** rotinas guiadas passo a passo com micro-passos configuráveis no editor, blocos automáticos (*Resolver o dia*), checklist de autocuidado integrado, botão **Travei** quando empacar e mini-player fixo no rodapé.
+- **Modo Lite & Preencher aos poucos:** enxuga o dia ao essencial nos dias de bateria baixa, e permite configurar o app uma pergunta por vez.
+- **Navegação à sua escolha:** modo **Minimalista** (hub único sem barra inferior) ou **Clássico** (barra superior + barra inferior).
 
-### Corpo
-- **Treino:** academia, casa e praça, planos prontos, carga registrada, descanso e evolução por exercício.
-- **Dieta:** semana montada em um toque, 100 pratos com figura, troca rápida, lista de compras e Modo Cozinha com timers.
-- **Mente:** respiração guiada, curta, de 5 ou de 10 minutos.
+### Saúde & Corpo
+- **Corpo:** água, sono, peso, remédios, saúde e autocuidado por turno.
+- **Treino:** academia, casa e praça, planos prontos, carga registrada, descanso automático, GIFs demonstrativos e evolução por exercício.
+- **Dieta:** cardápio da semana montado em um toque, **296 pratos com ilustração SVG própria** — incluindo **160 receitas de *Rune Factory: Guardians of Azuma*** e **51 clássicos da culinária brasileira** — com filtro por coleção, troca rápida, lista de compras automática e **Modo Cozinha** com timers.
+- **Mente:** respiração guiada, pausas rápidas e técnicas de descompressão.
 
-### Foco
-- **Estudos:** Pomodoro, cursos com capa, provas com revisão dividida e cartões com repetição espaçada.
-- **Projetos:** o próximo passo de cada um, com "Começar" ao lado, e uma Caixa para ideias soltas.
+### Cadernos, Projetos, Biblioteca & Estudos
+- **Cadernos:** texto, foto e áudio, barra de formatação na parte inferior (ergonômica para digitar no celular) e busca global.
+- **Projetos:** abre direto na estante com capas personalizadas (cores, estilos ou foto da galeria), marcos, próximo passo e Caixa de ideias.
+- **Biblioteca:** livros, filmes, séries e jogos com progresso, empréstimos e citações.
+- **Estudos:** estante de cadernos de estudo com capas próprias, Pomodoro, provas com revisão dividida e cartões (flashcards) com repetição espaçada.
 
-### Cadernos
-Texto, foto e áudio, com busca em todos os cadernos.
+### Hub Eu (Eu · Carreira · Relações · Pets)
+- **Perfis estilo *The Sims + Rune Factory: Guardians of Azuma*** em **Eu**, **cada pessoa de Relações** e **cada animal em Pets**:
+  - Capa/fundo personalizado (foto da galeria ou gradientes temáticos), avatar, frase, tipo de relação e onde mora (com atalho para o Google Maps).
+  - **Traços & Badges ilustradas fixáveis** (até 4 no topo): artes embutidas para **Autismo (TEA)**, **TDAH**, **PCD**, acessibilidade, traços estilo *The Sims* e Pet, **38 escudos de times embutidos** (Brasil e Mundo) e badges livres com imagem da galeria ou URL online.
+  - **Favoritos** (`Ama · Gosta · Evita`), **mural de fotos** e **perguntas específicas do perfil**.
+  - Em **Relações**: telefone com botão **Pegar dos contatos** e acesso rápido ao **WhatsApp** e ligação.
+- **Carreira estilo LinkedIn:**
+  - Painéis de indicadores (Focos, Entregas, Vagas ativas, Conquistas), **funil visual de vagas** e cartões conectados aos seus **Projetos** e **Cursos**.
+  - Seções de **Experiências**, **Formação** (com importação dos Cursos), **Competências**, **Certificações** e **Idiomas**.
+  - **Importação 100% offline do LinkedIn** (CSVs da exportação oficial ou texto colado do perfil/PDF, com mesclagem sem duplicatas e Desfazer).
+  - **Criador de Currículo (CV):** modelos *Moderno* e *Minimalista*, toggles de Projetos/Cursos/Conquistas/badges PCD e exportação em texto, HTML ou impressão em PDF.
 
-### Vida
-| Grupo | Seções |
+### Organização & Extras
+| Hub | Seções incluídas |
 |---|---|
-| Planejar | Agenda, Eventos, Listas, Metas |
-| Corpo | Saúde, Bem-estar, Autocuidado |
-| Casa e dinheiro | Dinheiro, Casa, Pet, Documentos |
-| Pessoas e lazer | Relações, Viagens, Biblioteca, Notícias |
-| Você | Eu, Carreira, Conquistas, Dados |
-
-A lupa acha seções, pessoas, contas, livros e projetos. Com o lápis, você esconde o que não usa.
+| **Organização** | Casa, Dinheiro, Arquivos (Documentos) e Viagens |
+| **Extras** | Notícias (com clima local), Conquistas e Dados (Humor, Como vai a vida & Revisão da semana) |
+| **Vida completa** | Acesso unificado a todas as 19+ seções, busca global com lupa e modo lápis para esconder o que você não usa |
 
 ### Do seu jeito
-Temas prontos ou criados por você, cores por assunto que acompanham o tema, sons, músicas do aparelho, lembretes com horário e widget de rotina no Android.
+Temas prontos ou criados por você, **Criador de Fundos** em página dedicada (gradientes Mesh/Aurora/Linear/Radial/Anéis com 3 cores, ângulo, texturas e padrões, fundos salvos, relevo topográfico ou foto da galeria/URL), modo Vidro ou Sólido, cores por assunto que acompanham o tema, sons, músicas offline do aparelho, lembretes com horário e widget de rotina no Android.
 
 ---
 
 ## Privacidade & Segurança
 
 - **100% Local-First:** o que você escreve fica no seu navegador ou aparelho, sem servidor próprio (`localStorage` + `IndexedDB`).
-- **Backup & Sync opcionais:** exportação e importação em `.json`, com as fotos e os áudios dos Cadernos, ou sincronização com um toque em "Entrar com Google" (pasta privada `appDataFolder` do seu Drive), automática ao abrir o app e a cada alteração.
+- **Backup & Sync opcionais:** exportação e importação em `.json` (incluindo fotos, capas e áudios dos Cadernos) ou sincronização em um toque com **Google Drive** (pasta privada `appDataFolder`), automática ao abrir o app e a cada alteração.
 - **Higiene de URLs e Mídia:** validação estrita de links (`http/https`) e imagens (`safeImageUrl`) contra scripts embutidos e CSS injection.
-- **Segredos ficam no aparelho:** a conta Google ligada não vai para o backup do Drive nem para os arquivos exportados.
+- **Segredos ficam no aparelho:** tokens e credenciais da conta Google nunca vão para o backup do Drive nem para arquivos exportados.
 - **Sem perda silenciosa:** antes de baixar do Drive, importar, resetar ou restaurar, uma cópia local é guardada em *Configurações › Backup › Cópias automáticas*. Em conflito de sincronização o app pergunta qual versão manter.
 
 ---
@@ -79,11 +91,11 @@ Temas prontos ou criados por você, cores por assunto que acompanham o tema, son
 
 - **Google Play:** o CI gera o `.aab` assinado junto do APK. Ficha da loja, Segurança dos dados e imagens: [docs/play-store/FICHA.md](docs/play-store/FICHA.md) (`node scripts/play-screenshots.mjs` refaz as capturas).
 - **Login com Google (Drive):** configuração única em [docs/GOOGLE_LOGIN.md](docs/GOOGLE_LOGIN.md).
-- **Política de privacidade:** [www/privacidade.html](www/privacidade.html), também aberta no app em Configurações › Sobre.
+- **Política de privacidade:** [www/privacidade.html](www/privacidade.html), também aberta no app em *Configurações › Sobre*.
 
 ## Como rodar localmente
 
-Por usar ES Modules nativos e Service Worker, sirva a pasta `www/` via HTTP local:
+Por usar ES Modules nativos e Service Worker (zero bundler), sirva a pasta `www/` via HTTP local:
 
 ```bash
 npm install
@@ -95,17 +107,17 @@ npm run serve        # ou: cd www && python3 -m http.server 8000
 ```bash
 npm run lint                                    # ESLint
 npm run check                                   # sintaxe, imports, cache offline e versão
-npm test                                        # testes de unidade (sem navegador)
-npx playwright install chromium && npm run test:e2e   # testes no Chromium
+npm test                                        # testes de unidade (197 testes, sem navegador)
+npx playwright install chromium && npm run test:e2e   # testes ponta a ponta no Chromium (153 testes)
 ```
 
-O CI roda tudo isso antes de compilar o APK. Mapa do código e regras de dados: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+O CI roda toda a suíte antes de compilar o APK. Mapa do código e regras de dados: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) e [`docs/MODULOS.md`](docs/MODULOS.md).
 
 ### Build Android (APK)
 O projeto usa **Capacitor 8**. O GitHub Actions compila a cada push na `main` (APK fica nos *artifacts*) e **publica uma Release só quando você cria uma tag `v*`**:
 
 ```bash
-npm version patch      # 6.9.0 -> 6.9.1: atualiza package.json, www/ (rodapé, cache do SW) e cria a tag v6.9.1
+npm version minor      # ex.: 7.6.3 -> 7.7.0: atualiza package.json, www/ (versão, cache do SW) e cria a tag v7.7.0
 git push --follow-tags # dispara o build assinado + GitHub Release
 ```
 

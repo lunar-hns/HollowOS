@@ -53,7 +53,7 @@ import {
   resolveThemeId,
   openCustomThemeCreatorModal
 } from './themes.js';
-import { applyWallpaper, WALLPAPER_PRESETS } from './wallpaper.js';
+import { applyWallpaper, WALLPAPER_PRESETS, wallpaperPreviewCss } from './wallpaper.js';
 import {
   getNotificationPermission,
   requestNotificationPermission,
@@ -256,9 +256,7 @@ function renderSettingsAparenciaTab() {
 
   const blurVal = Math.max(4, Math.min(28, Math.round(Number(glass.blur ?? 16))));
   const opacityPct = Math.max(25, Math.min(90, Math.round(Number(glass.opacity ?? 0.64) * 100)));
-  const scrimPct = Math.max(10, Math.min(92, Math.round(Number(glass.scrim ?? wp.dim ?? 0.56) * 100)));
   const noiseOn = glass.noise !== false;
-  const showScrimSlider = surface === 'glass' || wp.mode === 'image' || wp.mode === 'preset';
 
   const geomPreviewRadii = { sharp: '0px', balanced: '5px', rounded: '12px' };
 
@@ -357,83 +355,17 @@ function renderSettingsAparenciaTab() {
         ` : ''}
       </div>
 
-      <!-- FUNDO / WALLPAPER -->
-      <details class="settings-section vida-details" data-cfg-open="fundo" ${cfgOpen.has('fundo') ? 'open' : ''}>
-        <summary><span class="bold">Fundo</span><span class="tiny muted">${esc(WALLPAPER_MODES.find(m => m.id === wp.mode)?.label || '')}</span></summary>
-        <div class="col">
-        <div class="seg-scroll" role="tablist" aria-label="Tipo de fundo">
-          ${WALLPAPER_MODES.map(m => `
-            <button type="button" class="seg-chip ${wp.mode === m.id ? 'active' : ''}" data-action="wp-mode" data-mode="${m.id}" aria-pressed="${wp.mode === m.id}">${m.label}</button>
-          `).join('')}
-        </div>
-
-        ${wp.mode === 'preset' ? `
-          <div class="wp-preset-grid mt-1">
-            ${WALLPAPER_PRESETS.map(p => {
-              const active = (wp.preset || 'obsidian-mesh') === p.id;
-              return `
-                <button type="button" class="wp-preset-card ${active ? 'active' : ''}" data-action="wp-preset" data-preset="${esc(p.id)}" aria-pressed="${active}">
-                  <span class="wp-preset-thumb" style="background:${p.bg}${p.bgSize ? `;background-size:${p.bgSize}` : ''}" aria-hidden="true"></span>
-                  <span class="tiny bold">${esc(p.name)}</span>
-                </button>
-              `;
-            }).join('')}
-          </div>
-        ` : ''}
-
-        ${wp.mode === 'topo' ? `
-          <div class="row-wrap mt-1">
-            <button type="button" class="btn btn-xs btn-cyan" data-action="wp-new-seed">↻ Novo</button>
-            <button type="button" class="btn btn-xs ${(wp.opacity ?? 0.16) <= 0.10 ? 'btn-cyan' : 'btn-ghost'}" data-action="wp-opacity" data-val="0.09">Sutil</button>
-            <button type="button" class="btn btn-xs ${(wp.opacity ?? 0.16) > 0.10 && (wp.opacity ?? 0.16) <= 0.20 ? 'btn-cyan' : 'btn-ghost'}" data-action="wp-opacity" data-val="0.16">Médio</button>
-            <button type="button" class="btn btn-xs ${(wp.opacity ?? 0.16) > 0.20 ? 'btn-cyan' : 'btn-ghost'}" data-action="wp-opacity" data-val="0.26">Forte</button>
-          </div>
-        ` : ''}
-
-        ${wp.mode === 'image' ? `
-          <div class="col mt-1">
-            <div class="between">
-              <label class="btn btn-xs btn-cyan" style="cursor:pointer">
-                Escolher
-                <input type="file" accept="image/*" class="hidden" data-action="wp-upload">
-              </label>
-              ${wp.imageUrl ? `<button type="button" class="btn btn-xs btn-ghost" data-action="wp-clear-img">Remover</button>` : `<span class="tiny dim">Salva no aparelho</span>`}
-            </div>
-          </div>
-        ` : ''}
-
-        ${showScrimSlider ? `
-          <div class="slider-row mt-1">
-            <div class="between">
-              <label class="tiny muted" for="cfg-glass-scrim">Escurecer</label>
-              <span class="tiny mono primary" id="cfg-glass-scrim-lbl">${scrimPct}%</span>
-            </div>
-            <input id="cfg-glass-scrim" class="range-input" type="range" min="10" max="92" step="1" value="${scrimPct}" data-action="glass-scrim">
-          </div>
-        ` : ''}
-
-        <div class="small bold mt-1">Durante a rotina e o foco</div>
-        <div class="seg-scroll">
-          ${[
-            ['aurora', 'Aurora'],
-            ['theme', 'Limpo'],
-            ['topo', 'Relevo'],
-            ['image', 'Foto']
-          ].map(([id, lbl]) => `
-            <button type="button" class="seg-chip ${(state.ui.sessionBg?.mode || 'aurora') === id ? 'active' : ''}" data-action="swp-mode" data-mode="${id}">${lbl}</button>
-          `).join('')}
-        </div>
-        ${(state.ui.sessionBg?.mode || 'aurora') === 'image' ? `
-          <div class="row-wrap mt-1">
-            <label class="btn btn-xs btn-cyan" style="cursor:pointer">
-              Escolher
-              <input type="file" accept="image/*" class="hidden" data-action="session-wp-upload">
-            </label>
-            ${state.ui.sessionBg?.imageUrl ? `<span class="tiny primary">✓ Salva</span>` : `<span class="tiny dim">Sem foto</span>`}
-          </div>
-        ` : ''}
+      <!-- FUNDO / WALLPAPER: ABRE EM PÁGINA SEPARADA COM CRIADOR PERSONALIZÁVEL -->
+      <div class="settings-section">
+        <button type="button" class="wp-entry-card" data-action="open-wallpaper-studio">
+          <span class="wp-entry-thumb" style="background:${wallpaperPreviewCss(wp)}" aria-hidden="true"></span>
+          <span class="col flex-1" style="gap:2px;min-width:0;text-align:left">
+            <span class="small bold">Fundo do app</span>
+            <span class="tiny muted trunc-1">${esc(WALLPAPER_MODES.find(m => m.id === wp.mode)?.label || 'Personalizado')} · Abrir criador de fundo</span>
+          </span>
+          <span class="btn btn-xs btn-primary">Abrir</span>
+        </button>
       </div>
-      </details>
 
       <div class="settings-section between">
         <div>
@@ -1235,6 +1167,16 @@ const CLICK_ACTIONS = {
     applyThemePreferences();
     saveState();
     openSettingsModal(render);
+  },
+  'open-wallpaper-studio': (_, render) => {
+    state.ui.fundosReturn = { tab: state.activeTab || '01', vida: state.subTabs?.vida || 'hoje' };
+    state.activeTab = '07';
+    state.subTabs.vida = 'fundos';
+    playSfx('panel_open');
+    closeModal();
+    saveState({ notify: false });
+    render();
+    window.scrollTo({ top: 0 });
   },
   'wp-preset': (el, render) => {
     state.ui.wallpaper = state.ui.wallpaper || {};
