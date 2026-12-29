@@ -200,9 +200,10 @@ test('tela inicial: contagem na hora, área estável, feitos de projeto, outros 
   await pick('tarefas');
   assert.equal(await page.locator('.area-body .habit-chip').count(), 0, 'seção escondida não mostra hábitos');
 
-  await seed((s) => {
+  await seed((s, today) => {
     ['routines', 'standaloneTasks', 'healthGroups', 'radar', 'hobbies', 'projects', 'courses', 'subs', 'extraStudies'].forEach((k) => { s[k] = []; });
     Object.assign(s, { mods: {} }); s.vida.habits = []; s.diet.meals = [];
+    s.news = { ...s.news, lastReadDate: today };
   });
   for (const id of ['tarefas', 'casa', 'lazer']) {
     await pick(id); assert.equal(await area(), id); assert.equal(await badge(id).count(), 0, 'sem pendência não mostra marcador'); assert.ok(await fits(), id);
