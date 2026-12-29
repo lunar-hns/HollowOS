@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  AVATAR_FRAMES,
   MAX_PINNED_BADGES,
   affinityMeta,
+  avatarFrameClass,
   mapsQueryUrl,
   normalizePhoneDigits,
   normalizeProfile,
@@ -21,6 +23,7 @@ import {
 test('profileKit: normaliza perfil vazio com padrões seguros e mantém badges/favoritos', () => {
   const p = normalizeProfile({
     coverBg: 'sakura',
+    frame: 'gold',
     affinity: 14,
     badges: [
       { id: 'b1', label: 'Autismo (TEA)', category: 'neuro', tone: 'sky', pinned: true },
@@ -30,6 +33,9 @@ test('profileKit: normaliza perfil vazio com padrões seguros e mantém badges/f
     favorites: { love: ['Café', ''], like: ['Chuva'], dislike: ['Barulho'] }
   });
   assert.equal(p.coverBg, 'sakura');
+  assert.equal(p.frame, 'gold');
+  assert.equal(avatarFrameClass(p), 'pk-frame-gold');
+  assert.ok(AVATAR_FRAMES.length >= 6);
   assert.ok(profileThemeStyle(p).includes('--pk-accent:#f472b6'));
   assert.equal(p.affinity, 10, 'limita afinidade a 10');
   assert.deepEqual(p.badges.map((b) => b.label), ['Autismo (TEA)', 'Flamengo']);

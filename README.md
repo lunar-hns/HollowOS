@@ -8,7 +8,7 @@ Rotinas guiadas, hábitos, tarefas, treino, dieta com quase 300 receitas, estudo
 Funciona sem internet, sem conta e sem anúncios.
 
 [![PWA](https://img.shields.io/badge/PWA-funciona%20offline-40eac4?style=flat-square)](#como-rodar-localmente)
-[![Android](https://img.shields.io/badge/Android-APK%20v7.7.2-38bdf8?style=flat-square)](https://github.com/lunar-hns/HollowOS/releases/latest)
+[![Android](https://img.shields.io/badge/Android-APK%20v7.7.3-38bdf8?style=flat-square)](https://github.com/lunar-hns/HollowOS/releases/latest)
 [![Privacidade](https://img.shields.io/badge/Dados-ficam%20no%20aparelho-4ade80?style=flat-square)](#privacidade--segurança)
 
 ![Hoje, Vida, Dieta e Estudos](docs/telas.jpg)
@@ -34,7 +34,7 @@ Quem tem TDAH esquece o que não está à vista e trava quando a tela pede decis
 - **Grade direta 3×4** organizada em 3 fileiras:
   - **Saúde:** `Corpo · Treino · Dieta · Mente`
   - **Cadernos & Foco:** `Cadernos · Projetos · Biblioteca · Estudos`
-  - **Vida & Dia:** `Eu · Organização · Extras · Tarefas`
+  - **Vida & Dia:** `Tarefas · Eu · Organização · Ferramentas`
 - **Widget de completude (A Bola) & Check-ins:** 100% só com tudo feito. Um toque abre as barras por área + checklist do que falta (filtrado por turno); girar o widget revela botões rápidos minimalistas para concluir em 1 toque. No último dia da semana (domingo), a **Revisão da semana** aparece nos check-ins já com o resumo de Humor, Como vai a vida, rotinas, treinos e estudos.
 - **Tarefas inline na Home:** toque no botão **Tarefas** para expandir/minimizar a lista do dia, criar tarefas em uma frase (`"dentista sexta 15h"`) ou rodar **Fazer todas as tarefas** em sequência guiada.
 - **Rotinas Vivas:** rotinas guiadas passo a passo com micro-passos configuráveis no editor, blocos automáticos (*Resolver o dia*), checklist de autocuidado integrado, botão **Travei** quando empacar e mini-player fixo no rodapé.
@@ -69,7 +69,7 @@ Quem tem TDAH esquece o que não está à vista e trava quando a tela pede decis
 | Hub | Seções incluídas |
 |---|---|
 | **Organização** | Casa, Dinheiro, Arquivos (Documentos) e Viagens |
-| **Extras** | Notícias (com clima local), Conquistas e Dados (Humor, Como vai a vida & Revisão da semana) |
+| **Ferramentas** | Pomodoro (rotina configurável), Notícias (com clima local), Conquistas e Dados (Humor, Como vai a vida & Revisão da semana) |
 | **Vida completa** | Acesso unificado a todas as 19+ seções, busca global com lupa e modo lápis para esconder o que você não usa |
 
 ### Do seu jeito

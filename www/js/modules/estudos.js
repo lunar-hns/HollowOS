@@ -42,17 +42,6 @@ const STUDY_COVER_STYLES = [
   { id: 'caderno',  label: 'Caderno' }
 ];
 
-const STUDY_COVER_ICONS = [
-  { id: 'book',     label: 'Livro' },
-  { id: 'notebook', label: 'Caderno' },
-  { id: 'code',     label: 'Código' },
-  { id: 'globe',    label: 'Idiomas' },
-  { id: 'compass',  label: 'Ciências' },
-  { id: 'music',    label: 'Música' },
-  { id: 'edit',     label: 'Escrita' },
-  { id: 'target',   label: 'Prova' }
-];
-
 const LEGACY_STUDY_STYLE_MAP = {
   folder: 'fichario',
   dvd: 'livro',
@@ -75,16 +64,9 @@ function getStudyCoverStyle(course, idx = 0) {
   return STUDY_COVER_STYLES[idx % STUDY_COVER_STYLES.length].id;
 }
 
-function getStudyCoverIcon(course, idx = 0) {
-  const raw = course?.coverIcon || '';
-  if (STUDY_COVER_ICONS.some((ic) => ic.id === raw)) return raw;
-  return STUDY_COVER_ICONS[idx % STUDY_COVER_ICONS.length].id;
-}
-
 function renderStudyVisualCover(course, stats, idx = 0) {
   const style = getStudyCoverStyle(course, idx);
   const preset = getStudyCoverPreset(course, idx);
-  const ico = getStudyCoverIcon(course, idx);
   const imgUrl = safeImageUrl(course?.coverImage || '');
   const lightCls = !imgUrl && preset.light ? 'is-light' : '';
   const pct = stats ? stats.pct : 0;
@@ -98,8 +80,7 @@ function renderStudyVisualCover(course, stats, idx = 0) {
       ${style === 'caderno' ? `<span class="std-stitch-spine" aria-hidden="true"></span><span class="std-rule-band" aria-hidden="true"></span>` : ''}
 
       <div class="prj-cover-body">
-        <div class="prj-cover-top std-cover-top">
-          <span class="std-cover-emblem" aria-hidden="true">${icon(ico, 15)}</span>
+        <div class="prj-cover-top">
           <span class="prj-cover-pct">${pct}%</span>
         </div>
         <div class="prj-cover-bottom">
@@ -114,14 +95,12 @@ function renderStudyVisualCover(course, stats, idx = 0) {
 function studyCoverPicker(item, idx = 0) {
   const style = getStudyCoverStyle(item, idx);
   const preset = getStudyCoverPreset(item, idx);
-  const ico = getStudyCoverIcon(item, idx);
   const imgUrl = safeImageUrl(item?.coverImage || '');
   return `
-    <div class="cover-pick" id="cvp" data-style="${style}" data-bg="${preset.id}" data-icon="${ico}">
-      <div class="cover-pick-prev" id="cvp-prev">${renderStudyVisualCover({ ...item, name: item?.name || 'Seu curso', coverStyle: style, coverBg: preset.id, coverIcon: ico, coverImage: imgUrl }, { pct: 40 }, idx)}</div>
+    <div class="cover-pick" id="cvp" data-style="${style}" data-bg="${preset.id}">
+      <div class="cover-pick-prev" id="cvp-prev">${renderStudyVisualCover({ ...item, name: item?.name || 'Seu curso', coverStyle: style, coverBg: preset.id, coverImage: imgUrl }, { pct: 40 }, idx)}</div>
       <div class="col flex-1" style="gap:8px;min-width:0">
         <div class="cover-pick-row">${STUDY_COVER_STYLES.map((st) => `<button type="button" class="notes-tag-pill ${style === st.id ? 'active' : ''}" data-cvp-style="${st.id}">${st.label}</button>`).join('')}</div>
-        <div class="std-ico-pick">${STUDY_COVER_ICONS.map((ic) => `<button type="button" class="std-ico-btn ${ico === ic.id ? 'active' : ''}" data-cvp-ico="${ic.id}" aria-label="${ic.label}" title="${ic.label}">${icon(ic.id, 14)}</button>`).join('')}</div>
         <div class="nb-swatch-grid">${PROJECT_COVER_BG.map((c) => `<button type="button" class="nb-swatch-btn ${!imgUrl && preset.id === c.id ? 'active' : ''}" style="background:${c.bg}" data-cvp-bg="${c.id}" aria-label="Cor ${c.id}"></button>`).join('')}</div>
         <div class="row" style="gap:6px"><label class="btn btn-xs btn-cyan" style="cursor:pointer">${icon('image', 12)} Foto<input type="file" accept="image/*" class="hidden" id="cvp-file"></label><button type="button" class="btn btn-xs btn-ghost" id="cvp-nophoto" ${imgUrl ? '' : 'style="display:none"'}>Remover foto</button></div>
       </div>
@@ -133,20 +112,17 @@ function bindStudyCoverPicker() {
   const box = document.getElementById('cvp');
   const img = document.getElementById('cvp-img');
   const clearBtn = document.getElementById('cvp-nophoto');
-  const read = () => ({ coverStyle: box.dataset.style, coverBg: box.dataset.bg, coverIcon: box.dataset.icon, coverImage: img.value });
+  const read = () => ({ coverStyle: box.dataset.style, coverBg: box.dataset.bg, coverImage: img.value });
   const paint = () => {
     document.getElementById('cvp-prev').innerHTML = renderStudyVisualCover({ name: document.getElementById('fcrs-n')?.value || 'Seu curso', ...read() }, { pct: 40 });
     box.querySelectorAll('[data-cvp-style]').forEach((b) => b.classList.toggle('active', b.dataset.cvpStyle === box.dataset.style));
-    box.querySelectorAll('[data-cvp-ico]').forEach((b) => b.classList.toggle('active', b.dataset.cvpIco === box.dataset.icon));
     box.querySelectorAll('[data-cvp-bg]').forEach((b) => b.classList.toggle('active', !img.value && b.dataset.cvpBg === box.dataset.bg));
     if (clearBtn) clearBtn.style.display = img.value ? '' : 'none';
   };
   box.onclick = (e) => {
     const style = e.target.closest('[data-cvp-style]');
-    const ico = e.target.closest('[data-cvp-ico]');
     const bg = e.target.closest('[data-cvp-bg]');
     if (style) box.dataset.style = style.dataset.cvpStyle;
-    else if (ico) box.dataset.icon = ico.dataset.cvpIco;
     else if (bg) { box.dataset.bg = bg.dataset.cvpBg; img.value = ''; }
     else if (e.target.closest('#cvp-nophoto')) img.value = '';
     else return;
@@ -404,7 +380,7 @@ function finishPomoPhase(render) {
   savePomo();
 
   const cb = render || pomo.renderCb;
-  if (typeof cb === 'function' && state.activeTab === '03') cb();
+  if (typeof cb === 'function' && (state.activeTab === '03' || (state.activeTab === '07' && state.subTabs?.vida === 'pomodoro'))) cb();
 }
 
 function ensurePomoTicker(render) {
@@ -543,6 +519,183 @@ function openPomoConfigModal(render) {
     render();
     
   });
+}
+
+/* -------------------- ROTINA POMODORO CONFIGURÁVEL (EXTRAS › POMODORO) -------------------- */
+const POMO_ROUTINE_TEMPLATES = [
+  {
+    id: 'classic',
+    label: 'Clássico 25/5',
+    steps: [
+      { id: 'pr_1', title: 'Bloco de foco 1', minutes: 25, isBreak: false },
+      { id: 'pr_2', title: 'Pausa curta', minutes: 5, isBreak: true },
+      { id: 'pr_3', title: 'Bloco de foco 2', minutes: 25, isBreak: false },
+      { id: 'pr_4', title: 'Pausa curta', minutes: 5, isBreak: true },
+      { id: 'pr_5', title: 'Bloco de foco 3', minutes: 25, isBreak: false },
+      { id: 'pr_6', title: 'Pausa longa', minutes: 15, isBreak: true }
+    ]
+  },
+  {
+    id: 'tdah',
+    label: 'TDAH 15/5',
+    steps: [
+      { id: 'pr_t1', title: 'Aquecimento', minutes: 15, isBreak: false },
+      { id: 'pr_t2', title: 'Respirar e água', minutes: 5, isBreak: true },
+      { id: 'pr_t3', title: 'Foco principal', minutes: 20, isBreak: false },
+      { id: 'pr_t4', title: 'Pausa', minutes: 5, isBreak: true },
+      { id: 'pr_t5', title: 'Fechamento', minutes: 15, isBreak: false }
+    ]
+  },
+  {
+    id: 'deep',
+    label: 'Foco longo 50/10',
+    steps: [
+      { id: 'pr_d1', title: 'Imersão 1', minutes: 50, isBreak: false },
+      { id: 'pr_d2', title: 'Descanso', minutes: 10, isBreak: true },
+      { id: 'pr_d3', title: 'Imersão 2', minutes: 50, isBreak: false },
+      { id: 'pr_d4', title: 'Pausa longa', minutes: 15, isBreak: true }
+    ]
+  }
+];
+
+function getPomoRoutineSteps() {
+  const saved = state.studyPlan?.pomoRoutine;
+  if (Array.isArray(saved) && saved.length) return saved;
+  return POMO_ROUTINE_TEMPLATES[0].steps.map((s) => ({ ...s }));
+}
+
+function savePomoRoutineSteps(steps) {
+  state.studyPlan = state.studyPlan || {};
+  state.studyPlan.pomoRoutine = steps;
+  saveState();
+}
+
+function openPomoRoutineStepModal(step, render) {
+  const isBreak = !!step?.isBreak;
+  openModal(
+    step ? 'Editar bloco' : 'Novo bloco da rotina Pomodoro',
+    `
+      ${field('Nome do bloco', input('prs-title', step?.title || '', 'maxlength="40" placeholder="Ex: Leitura, Revisão, Pausa"'))}
+      <div class="grid-2">
+        ${field('Tipo', `<select class="select" id="prs-kind"><option value="focus" ${!isBreak ? 'selected' : ''}>Foco</option><option value="break" ${isBreak ? 'selected' : ''}>Pausa</option></select>`, true)}
+        ${field('Minutos', input('prs-min', step?.minutes || 25, 'type="number" min="1" max="180" inputmode="numeric"'), true)}
+      </div>
+    `,
+    `${step ? '<button type="button" class="btn btn-ghost" id="prs-del">Apagar</button>' : '<button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>'}
+     <button type="button" class="btn btn-primary" id="prs-save">Salvar</button>`
+  );
+  if (step) {
+    byId('prs-del').onclick = () => {
+      const steps = getPomoRoutineSteps().filter((s) => s.id !== step.id);
+      savePomoRoutineSteps(steps);
+      closeModal();
+      render();
+    };
+  }
+  byId('prs-save').onclick = () => {
+    const minutes = Math.max(1, Math.min(180, Number(val('prs-min')) || 25));
+    const kindBreak = byId('prs-kind')?.value === 'break';
+    const title = val('prs-title') || (kindBreak ? 'Pausa' : 'Foco');
+    const steps = getPomoRoutineSteps();
+    if (step) {
+      const idx = steps.findIndex((s) => s.id === step.id);
+      if (idx >= 0) steps[idx] = { ...steps[idx], title, minutes, isBreak: kindBreak };
+    } else {
+      steps.push({ id: uid('pr'), title, minutes, isBreak: kindBreak });
+    }
+    savePomoRoutineSteps(steps);
+    playSfx('pop');
+    closeModal();
+    render();
+  };
+}
+
+/** Página dedicada Extras › Pomodoro: cronômetro livre + rotina Pomodoro configurável passo a passo. */
+export function renderPomodoroPage(headerHtml = '') {
+  restorePomo();
+  const phase = getPomoPhaseMeta();
+  const rem = getPomoRemainingSec();
+  const progress = pomo.totalSec > 0 ? Math.max(0, Math.min(1, (pomo.totalSec - rem) / pomo.totalSec)) : 0;
+  const dashOffset = (POMO_RING_CIRC * (1 - progress)).toFixed(2);
+  const doneCount = getTodayPomoCount();
+  const cyclePos = doneCount % 4;
+  const filledDots = doneCount > 0 && cyclePos === 0 ? 4 : cyclePos;
+  const steps = getPomoRoutineSteps();
+  const totalMin = steps.reduce((s, x) => s + (Number(x.minutes) || 0), 0);
+
+  return `
+    <section class="panel panel-hero page-study-studio pomo-widget" id="pomo-widget" style="--pomo-tone:${phase.tone}">
+      ${headerHtml || `
+        <div class="between" style="gap:8px">
+          <div class="row" style="gap:8px">
+            <div class="sec-title">Pomodoro</div>
+            ${doneCount > 0 ? `<span class="done-pill">${doneCount} ✓</span>` : ''}
+          </div>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="pomo-config" aria-label="Configurar tempo do Pomodoro">
+            ${icon('sliders', 13)} ${phase.minutes}m
+          </button>
+        </div>`}
+
+      <div class="pomo-stage">
+        <div class="pomo-ring-wrap">
+          <svg class="pomo-ring-svg" viewBox="0 0 160 160" aria-hidden="true">
+            <circle class="pomo-ring-track" cx="80" cy="80" r="68"></circle>
+            <circle
+              class="pomo-ring-fill"
+              id="pomo-ring-fill"
+              cx="80"
+              cy="80"
+              r="68"
+              stroke-dasharray="${POMO_RING_CIRC.toFixed(2)}"
+              stroke-dashoffset="${dashOffset}"
+            ></circle>
+          </svg>
+          <div class="pomo-ring-center">
+            <div class="pomo-time" id="pomo-time">${fmtTimer(rem)}</div>
+            <div class="pomo-phase-lbl" id="pomo-phase-lbl">${esc(phase.label)}</div>
+            <div class="pomo-cycles" aria-label="Ciclos concluídos hoje">
+              ${[0, 1, 2, 3].map(i => `<span class="pomo-dot ${i < filledDots ? 'filled' : ''}"></span>`).join('')}
+            </div>
+          </div>
+        </div>
+
+        <div class="pomo-controls">
+          <button type="button" class="btn btn-icon" data-action="pomo-reset" aria-label="Reiniciar" title="Reiniciar">${icon('refresh', 16)}</button>
+          <button type="button" class="btn btn-primary pomo-main-btn" data-action="pomo-toggle">
+            ${icon(pomo.running ? 'pause' : 'play', 14)} ${pomo.running ? 'Pausar' : 'Iniciar'}
+          </button>
+          <button type="button" class="btn btn-icon" data-action="pomo-skip" aria-label="${phase.isBreak ? 'Ir para o foco' : 'Ir para a pausa'}" title="${phase.isBreak ? 'Ir para o foco' : 'Ir para a pausa'}">${icon('chevronRight', 16)}</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel col" style="gap:10px" aria-label="Rotina Pomodoro configurável">
+      <div class="between" style="gap:8px">
+        <div>
+          <strong class="small">Rotina Pomodoro</strong>
+          <div class="tiny muted">${steps.length} blocos · ${totalMin} min no total</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" data-action="pomo-routine-start">${icon('play', 13)} Rodar rotina</button>
+      </div>
+
+      <div class="fill-chips" role="group" aria-label="Modelos prontos de rotina Pomodoro">
+        ${POMO_ROUTINE_TEMPLATES.map((t) => `<button type="button" class="fill-chip" data-action="pomo-routine-tpl" data-id="${t.id}">${esc(t.label)}</button>`).join('')}
+      </div>
+
+      <div class="list-stack">
+        ${steps.map((s, idx) => `
+          <button type="button" class="diet-pick-row" data-action="pomo-routine-step-edit" data-id="${esc(s.id)}">
+            <span class="hub-tile-ico" data-tone="${s.isBreak ? 'emerald' : 'violet'}">${icon(s.isBreak ? 'coffee' : 'clock', 14)}</span>
+            <span class="flex-1" style="min-width:0;text-align:left">
+              <strong class="small trunc-1" style="display:block">${idx + 1}. ${esc(s.title)}</strong>
+              <span class="tiny muted">${s.isBreak ? 'Pausa' : 'Foco'} · ${s.minutes} min</span>
+            </span>
+            <span class="dim">${icon('edit', 14)}</span>
+          </button>`).join('')}
+      </div>
+      <button type="button" class="btn btn-sm btn-ghost" data-action="pomo-routine-step-add">+ Adicionar bloco</button>
+    </section>
+  `;
 }
 
 function renderStudyTodaySection() {
@@ -799,16 +952,64 @@ function renderCourseDetail(course) {
         }).join('')}
       </div>
       ${stats.totalSubjects ? `<button type="button" class="btn btn-sm btn-ghost mt-2" data-action="subject-add" data-cid="${esc(course.id)}">+ Matéria</button>` : ''}
+      ${renderCourseSubjectHub(course)}
       ${renderCourseTopics(course)}
     </section>
   `;
+}
+
+/** Cartões, provas/entregas e revisões diretamente dentro das matérias do curso. */
+function renderCourseSubjectHub(course) {
+  const subs = course.subjects || [];
+  const sids = new Set(subs.map((s) => s.id));
+  const d = estView();
+  const today = todayISO();
+  const myExams = openExams(d.exams, today).filter((e) => sids.has(e.sid));
+  const myExamIds = new Set(myExams.map((e) => e.id));
+  const myReviews = d.reviews.filter((r) => myExamIds.has(r.examId) && !r.done).sort((a, b) => a.date.localeCompare(b.date));
+  const myCards = d.cards.filter((c) => sids.has(c.sid));
+  const myDue = dueQueue(myCards, today, d.limit);
+  const defaultSid = subs[0]?.id || '';
+
+  return `
+    <div class="est-blocks mt-3">
+      <details class="vida-details est-block" id="est-crs-exams" ${myExams.length || myReviews.length ? 'open' : ''}>
+        <summary><span class="label mb-0">Provas, entregas e revisões</span><span class="tiny muted est-sum">${myExams.length ? `${myExams.length} ${myExams.length === 1 ? 'prova' : 'provas'}` : 'nenhuma'}</span></summary>
+        <div class="col mt-2 mb-3">
+          ${myExams.map(renderExamRow).join('')}
+          ${myReviews.length ? `<div class="label mb-0 mt-1">Revisões agendadas</div>${myReviews.slice(0, 6).map((r) => renderReviewCheck(r, true)).join('')}` : ''}
+          <div><button type="button" class="btn btn-sm btn-ghost" data-action="estudos-exam-add" data-sid="${esc(defaultSid)}">+ Prova ou entrega</button></div>
+        </div>
+      </details>
+
+      <details class="vida-details est-block" id="est-crs-cards" ${myDue.length ? 'open' : ''}>
+        <summary><span class="label mb-0">Cartões das matérias</span><span class="tiny muted est-sum">${myDue.length ? `${myDue.length} para rever` : myCards.length ? `${myCards.length} no baralho` : 'vazio'}</span></summary>
+        <div class="col mt-2 mb-3">
+          ${subs.map((sub) => {
+            const subCards = myCards.filter((c) => c.sid === sub.id);
+            const subDue = dueQueue(subCards, today, d.limit).length;
+            return `
+              <div class="card est-row">
+                <button type="button" class="est-row-main" data-action="${subCards.length ? 'estudos-deck' : 'estudos-card-add'}" data-sid="${esc(sub.id)}">
+                  <span class="small bold trunc-1">${esc(sub.name)}</span>
+                  <span class="tiny muted">${subCards.length ? `${subCards.length} ${subCards.length === 1 ? 'cartão' : 'cartões'}${subDue ? ` · ${subDue} para hoje` : ''}` : 'Sem cartões ainda'}</span>
+                </button>
+                <div class="row" style="gap:4px">
+                  ${subCards.length ? `<button type="button" class="btn btn-xs btn-cyan" data-action="estudos-train" data-sid="${esc(sub.id)}">Rever</button>` : ''}
+                  <button type="button" class="btn btn-xs btn-ghost" data-action="estudos-card-add" data-sid="${esc(sub.id)}">+</button>
+                </div>
+              </div>`;
+          }).join('')}
+          ${!subs.length ? `<p class="tiny muted">Adicione uma matéria acima para organizar seus cartões.</p>` : ''}
+        </div>
+      </details>
+    </div>`;
 }
 
 function renderCoursesList() {
   const est = estView();
   const openExtrasCount = (state.extraStudies || []).filter(e => !e.done).length
     + reviewsOn(est.reviews, est.exams, todayISO()).filter(r => !r.done).length;
-  const dueCardsCount = dueQueue(est.cards, todayISO(), est.limit).length;
 
   return `
     <section class="panel">
@@ -832,8 +1033,8 @@ function renderCoursesList() {
       ${renderWishes()}
     </section>
 
-    <div class="hub-grid is-dock mt-2">
-      ${[['studies-sub', 'hoje', 'clock', 'Pomodoro', 'violet', dueCardsCount], ['studies-sub', 'extras', 'check', 'Revisões', 'amber', openExtrasCount], ['studies-sub', 'hobbies', 'music', 'Hobbies', 'pink', 0], ['study-open-session', '', 'play', 'Sessão', 'emerald', 0]].map(([act, sub, ico, label, tone, n]) => `
+    <div class="hub-grid is-dock cols-3 mt-2">
+      ${[['studies-sub', 'extras', 'check', 'Revisões', 'amber', openExtrasCount], ['studies-sub', 'hobbies', 'music', 'Hobbies', 'pink', 0], ['study-open-session', '', 'play', 'Sessão', 'emerald', 0]].map(([act, sub, ico, label, tone, n]) => `
         <button type="button" class="hub-tile" data-tone="${tone}" data-action="${act}" ${sub ? `data-sub="${sub}"` : ''}>
           <span class="hub-tile-ico">${icon(ico, 16)}</span>
           <span class="hub-tile-title">${label}</span>
@@ -1352,7 +1553,7 @@ function renderNearExam() {
   return `<section class="est-near" aria-label="Prova perto">${near ? renderExamRow(near) : ''}${reviews.map((r) => renderReviewCheck(r, r.examId !== near?.id)).join('')}</section>`;
 }
 
-function openExamForm(item, render) {
+function openExamForm(item, render, defaultSid = '') {
   const d = estData();
   openForm({
     title: item ? 'Editar prova ou entrega' : 'Nova prova ou entrega',
@@ -1361,7 +1562,7 @@ function openExamForm(item, render) {
         ${field('Tipo', select('ex-k', EXAM_TYPES, item?.type))}
         ${field('Data', input('ex-d', item?.date, 'type="date"'))}
       </div>
-      ${subjectField('ex-s', item?.sid)}
+      ${subjectField('ex-s', item?.sid || defaultSid)}
       ${field('O que cai (opcional, um por linha)', `<textarea class="textarea" id="ex-t" rows="3">${esc(item?.topics || '')}</textarea>`)}
       ${field('Hora (opcional)', input('ex-h', item?.time, 'type="time"'), true)}`,
     list: d.exams, item, make: { done: '' }, render,
@@ -1822,7 +2023,7 @@ const estReviewDeck = (sid) => todayQueue().filter((c) => c.sid === sid);
 
 const EST_ACTIONS = {
   'estudos-now': (_, render) => startSuggestion(render),
-  'estudos-exam-add': (_, render) => openExamForm(null, render),
+  'estudos-exam-add': (el, render) => openExamForm(null, render, el.dataset.sid || ''),
   'estudos-exam-edit': (el, render) => { const e = byItemId(estData().exams, el.dataset.id); if (e) openExamForm(e, render); },
   'estudos-exam-done': (el, render) => {
     const e = byItemId(estData().exams, el.dataset.id);
@@ -1947,6 +2148,37 @@ export const estudosModule = {
 const findCourse = (id) => state.courses.find(c => c.id === id);
 
 const CLICK_ACTIONS = {
+  'pomo-routine-tpl': (el, render) => {
+    const tpl = POMO_ROUTINE_TEMPLATES.find((t) => t.id === el.dataset.id);
+    if (!tpl) return;
+    savePomoRoutineSteps(tpl.steps.map((s) => ({ ...s, id: uid('pr') })));
+    haptic('light');
+    playSfx('pop');
+    render();
+    toast(`Modelo "${tpl.label}" aplicado.`, 'emerald');
+  },
+  'pomo-routine-step-add': (_, render) => openPomoRoutineStepModal(null, render),
+  'pomo-routine-step-edit': (el, render) => {
+    const step = getPomoRoutineSteps().find((s) => s.id === el.dataset.id);
+    if (step) openPomoRoutineStepModal(step, render);
+  },
+  'pomo-routine-start': () => {
+    const steps = getPomoRoutineSteps();
+    if (!steps.length) return toast('Adicione pelo menos um bloco na rotina Pomodoro.', 'amber');
+    playSfx('timer_start');
+    startCustomSession({
+      mode: 'study',
+      refId: 'pomo_routine',
+      title: 'Rotina Pomodoro',
+      steps: steps.map((s) => ({
+        id: s.id,
+        kind: s.isBreak ? 'break' : 'study',
+        badge: s.isBreak ? 'Pausa' : 'Foco',
+        title: s.title,
+        durationSec: Math.max(60, (Number(s.minutes) || 25) * 60)
+      }))
+    });
+  },
   'pomo-config': (_, render) => {
     playSfx('panel_open');
     openPomoConfigModal(render);

@@ -11,7 +11,7 @@ import {
 } from '../../services/models/relacoes.js';
 import { addBtn, adds, byId, empty, field, input, num, openForm, select, suggest, val } from '../formKit.js';
 import { renderEuHubBar, renderVidaHeader, vidaEdit } from '../vidaShell.js';
-import { normalizeProfile, profileThemeStyle, whatsappUrl } from '../../services/models/profileKit.js';
+import { avatarFrameClass, normalizeProfile, profileThemeStyle, whatsappUrl } from '../../services/models/profileKit.js';
 import { createProfileHandlers, renderMiniMedals, renderProfileHero, renderProfileMuralAndQa, renderProfileTraitsAndFavs } from '../profileKitUi.js';
 import { block, checkRow, goTo, quickAdd, takeQuick } from './viagens.js';
 
@@ -57,7 +57,7 @@ function personRow({ p, date }, today) {
   return `
     <article class="card rel-person pk-themed-card" style="${profileThemeStyle(prof)}">
       <button type="button" class="vj-main rel-person-hit" data-action="relacoes-open" data-id="${esc(p.id)}">
-        <span class="pk-avatar-xs">${av ? `<img src="${esc(av)}" alt="">` : icon('user', 15)}</span>
+        <span class="pk-avatar-xs ${avatarFrameClass(prof)}">${av ? `<img src="${esc(av)}" alt="">` : icon('user', 16)}</span>
         <span class="col flex-1" style="gap:2px;min-width:0">
           <span class="row" style="gap:6px;align-items:center;min-width:0">
             <span class="small bold trunc-1">${esc(p.name)}</span>

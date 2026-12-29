@@ -39,8 +39,8 @@ test('pet: cadastro com foto, cuidado na tela inicial, saúde, gasto e desfazer'
   await page.locator('[data-action="pet-care"]').first().click();
   assert.ok((await page.textContent('#app-main')).includes('1 de 2 vezes'));
 
-  // Segundo animal com um cuidado só: entra em modo edição (lápis) para adicionar + Pet.
-  await page.click('[data-action="vida-toggle-edit"]');
+  // Voltar para a lista de pets (igual à seleção de Relações) e adicionar o segundo animal.
+  await page.click('[data-action="pet-open"][data-id=""]');
   await page.click('[data-action="pet-add"]');
   await page.fill('#pet-n', 'Mia');
   await page.click('#vg-save');

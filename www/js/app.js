@@ -35,6 +35,7 @@ import { renderDiario, hydrateDiaryView, handleDiarioClick, handleDiarioChange, 
 import { renderProjetos, handleProjetosClick, handleProjetosChange, handleProjetosInput } from './modules/projetos.js';
 import { renderVida, handleVidaClick, handleVidaChange } from './modules/vida.js';
 import { handleFundosChange, handleFundosInput } from './modules/fundos.js';
+import { coverThemeOf } from './services/models/profileKit.js';
 import { LIFE_MODULES } from './modules/mod/index.js';
 import { homeQuickActions } from './modules/rotinaModais.js';
 import { awardText, checkAwards } from './modules/mod/conquistas.js';
@@ -74,11 +75,46 @@ onStateSaved(() => { const text = awardText(checkAwards()); if (text) toast(text
 /* -------------------- TOPBAR & NAVEGAÇÃO -------------------- */
 const IMMERSIVE_VIDA_SUBS = new Set(['eu', 'perfil', 'autoconhecimento', 'carreira', 'relacoes', 'pessoas', 'pet', 'pets']);
 
+function syncActiveProfileTheme() {
+  const root = document.documentElement;
+  let themeId = '';
+  if (state.activeTab === '07') {
+    const rawSub = state.subTabs?.vida || '';
+    if (['eu', 'perfil', 'autoconhecimento'].includes(rawSub)) {
+      themeId = state.mods?.eu?.profile?.coverBg || 'azuma';
+    } else if (['relacoes', 'pessoas'].includes(rawSub) && state.ui.openPersonId) {
+      const person = (state.vida?.people || []).find((p) => p.id === state.ui.openPersonId);
+      if (person) themeId = person.profile?.coverBg || 'azuma';
+    } else if (['pet', 'pets'].includes(rawSub) && state.ui.openPetId) {
+      const pet = (state.mods?.pet?.pets || []).find((p) => p.id === state.ui.openPetId);
+      if (pet) themeId = pet.profile?.coverBg || 'amber';
+    }
+  }
+  if (themeId) {
+    const theme = coverThemeOf(themeId);
+    root.setAttribute('data-profile-theme', 'on');
+    root.style.setProperty('--profile-accent', theme.accent);
+    root.style.setProperty('--profile-bg', theme.bg);
+  } else {
+    root.removeAttribute('data-profile-theme');
+    root.style.removeProperty('--profile-accent');
+    root.style.removeProperty('--profile-bg');
+  }
+}
+
 function renderTopbarBrand() {
   const topbar = document.getElementById('app-topbar');
-  const hideTopbar = state.activeTab === '07' && IMMERSIVE_VIDA_SUBS.has(state.subTabs?.vida || '');
+  const isClassic = state.ui.navMode === 'tabs';
+  const isImmersiveProfile = state.activeTab === '07' && IMMERSIVE_VIDA_SUBS.has(state.subTabs?.vida || '');
+  const hideTopbar = !isClassic || isImmersiveProfile;
   topbar?.classList.toggle('is-hidden', hideTopbar);
   document.body.classList.toggle('no-topbar', hideTopbar);
+  const actBar = document.getElementById('top-actions-bar');
+  if (hideTopbar) {
+    if (actBar) actBar.innerHTML = '';
+    return;
+  }
+  if (actBar && !actBar.children.length) renderTopActions();
   const slot = document.getElementById('top-brand-slot');
   if (!slot) return;
   topbar?.classList.remove('is-home');
@@ -342,32 +378,21 @@ function renderNav() {
   setupNavDragAndDrop();
 }
 
+const SINGLE_TAB_LABELS = {
+  '02': 'Dieta', '03': 'Estudos', '04': 'Treino', '05': 'Cadernos',
+  '06': 'Projetos', '08': 'Mente', '09': 'Corpo', '10': 'Corpo'
+};
+
 function renderGroupSwitcher() {
   const grp = getGroupForTab(state.activeTab);
   const isHub = state.ui.navMode !== 'tabs';
   if (isHub) {
     if (state.activeTab === '01' || state.activeTab === '07') return '';
-    const multi = grp && grp.tabs.length > 1;
+    const title = SINGLE_TAB_LABELS[state.activeTab] || grp?.label || '';
     return `
-      <div class="hub-nav-bar" role="navigation" aria-label="Voltar para Hoje">
+      <div class="hub-nav-bar is-single" role="navigation" aria-label="Voltar para Hoje">
         <button type="button" class="hub-back-btn" data-action="go-home" aria-label="Voltar para Hoje">${icon('chevronLeft', 16)}<span>Hoje</span></button>
-        ${multi && grp.tabs.length >= 3 ? `<span class="hub-nav-title">${esc(grp.label)}</span>` : ''}
-        ${multi ? `
-          <div class="hub-nav-pills" role="tablist" aria-label="Módulos de ${esc(grp.label)}">
-            ${grp.tabs.map(t => {
-              const active = state.activeTab === t.id;
-              return `
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected="${active}"
-                  class="group-pill ${active ? 'active' : ''}"
-                  data-action="switch-tab"
-                  data-tab="${t.id}"
-                >${esc(t.label)}</button>
-              `;
-            }).join('')}
-          </div>` : `<span class="hub-nav-title">${esc(grp?.label || '')}</span>`}
+        <span class="hub-nav-title">${esc(title)}</span>
       </div>
     `;
   }
@@ -648,6 +673,7 @@ function tabHtml(renderTab) {
 
 export function render() {
   closeAllSwipes(false);
+  syncActiveProfileTheme();
   renderTopbarBrand();
   renderNav();
   renderWaterWidget();
@@ -686,7 +712,7 @@ export function render() {
     restoreFocus(main, focusSnap);
     hydrateVisibleExerciseGifs(main);
     hydrateDiaryView(main, render);
-    if (state.activeTab === '03') hydrateStudyPomodoro(render);
+    if (state.activeTab === '03' || (state.activeTab === '07' && state.subTabs?.vida === 'pomodoro')) hydrateStudyPomodoro(render);
     if (state.activeTab === '04') hydrateTreinoView(main, render);
     if (state.activeTab === '01' && state.ui.routineScreenOpen && state.ui.routineEditMode) bindRoutineTouchDrag(main, render);
 

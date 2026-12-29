@@ -16,6 +16,17 @@ export const COVER_THEMES = [
   { id: 'obsidian', label: 'Obsidiana', bg: 'linear-gradient(145deg, #171922 0%, #2b3040 52%, #0d0f15 100%)', accent: '#94a3b8' }
 ];
 
+export const AVATAR_FRAMES = [
+  { id: 'accent', label: 'Tema' },
+  { id: 'clean', label: 'Limpa' },
+  { id: 'double', label: 'Dupla' },
+  { id: 'glow', label: 'Brilho' },
+  { id: 'gold', label: 'Dourada' },
+  { id: 'polaroid', label: 'Polaroid' },
+  { id: 'dashed', label: 'Costura' },
+  { id: 'rainbow', label: 'Prism' }
+];
+
 export const BADGE_TONES = [
   ['emerald', 'Esmeralda'],
   ['sky', 'Azul'],
@@ -135,6 +146,7 @@ export function normalizeProfile(raw = {}, fallback = {}) {
     coverBg: COVER_THEMES.some((t) => t.id === p.coverBg) ? p.coverBg : (fallback.coverBg || 'azuma'),
     coverImage: String(p.coverImage || ''),
     avatar: String(p.avatar || fallback.avatar || ''),
+    frame: AVATAR_FRAMES.some((f) => f.id === p.frame) ? p.frame : (fallback.frame || 'accent'),
     headline: String(p.headline || fallback.headline || '').trim(),
     location: String(p.location || fallback.location || '').trim(),
     phone: String(p.phone || fallback.phone || '').trim(),
@@ -158,6 +170,12 @@ export function coverThemeOf(id) {
 export function profileThemeStyle(profile, fallbackBg = 'azuma') {
   const theme = coverThemeOf(profile?.coverBg || fallbackBg);
   return `--pk-accent:${theme.accent};--pk-bg:${theme.bg}`;
+}
+
+/** Classe CSS da moldura personalizada do avatar quadrado arredondado. */
+export function avatarFrameClass(profile) {
+  const id = AVATAR_FRAMES.some((f) => f.id === profile?.frame) ? profile.frame : 'accent';
+  return `pk-frame-${id}`;
 }
 
 /** Alterna o fixado (pin) de uma badge respeitando o limite máximo de 4 fixadas no topo. */

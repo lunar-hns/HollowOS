@@ -15,7 +15,8 @@ test('Modo Hub Único: barra inferior oculta, busca global no topo, retorno dire
   const { page, errors } = await openApp(ctx, server.url);
 
   assert.equal(await page.locator('#mobile-nav').isVisible(), false, 'modo Hub oculta barra inferior');
-  await page.click('#top-actions-bar [data-action="vida-search"]');
+  assert.equal(await page.locator('#app-topbar').isVisible(), false, 'modo Minimalista oculta barra superior');
+  await page.click('.home-top-acts [data-action="vida-search"]');
   assert.ok(await page.locator('#vs-out .fill-chip').count() >= 10, 'busca vazia já mostra atalhos das seções');
   await page.click('#vs-out .fill-chip:has-text("Dinheiro")');
   assert.equal(await st(page, (s) => `${s.activeTab}/${s.subTabs.vida}`), '07/dinheiro');
@@ -29,13 +30,15 @@ test('Modo Hub Único: barra inferior oculta, busca global no topo, retorno dire
   await page.click('.hub-back-btn');
   assert.equal(await st(page, (s) => s.activeTab), '01');
 
-  // Trocar para Barra inferior em Configurações › Aparência reexibe #mobile-nav
-  await page.click('#top-actions-bar [data-action="open-drive-modal"]');
+  // Trocar para Barra inferior (Clássico) em Configurações › Aparência reexibe #mobile-nav e #app-topbar
+  await page.click('.home-top-acts [data-action="open-drive-modal"]');
   await page.click('[data-action="cfg-tab"][data-tab="aparencia"]');
   await page.click('[data-action="ui-nav-mode"][data-mode="tabs"]');
-  assert.equal(await page.locator('#mobile-nav').isVisible(), true, 'modo Barra inferior reexibe #mobile-nav');
+  assert.equal(await page.locator('#mobile-nav').isVisible(), true, 'modo Clássico reexibe #mobile-nav');
+  assert.equal(await page.locator('#app-topbar').isVisible(), true, 'modo Clássico reexibe barra superior');
   await page.click('[data-action="ui-nav-mode"][data-mode="hub"]');
   assert.equal(await page.locator('#mobile-nav').isVisible(), false);
+  assert.equal(await page.locator('#app-topbar').isVisible(), false);
 
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.deepEqual(errors, []);

@@ -343,7 +343,7 @@ test('Voltar do sistema: fecha a janela, volta à Hoje, avisa e sai no segundo t
   // Sem botão flutuante cobrindo listas: #app-fab permanece oculto; Voltar fecha modais e volta à Hoje.
   assert.equal(await page.locator('#app-fab').evaluate((el) => el.classList.contains('hidden')), true);
   await page.click('.area-tile[data-action="goto-tab-sub"][data-sub="biblioteca"]');
-  await page.click('#top-actions-bar [data-action="open-drive-modal"]');
+  await page.click('[data-action="bib-add"]');
   await page.evaluate(() => history.back());
   await page.waitForFunction(() => document.getElementById('modal-backdrop').classList.contains('hidden'));
   assert.equal(await tab(), '07');

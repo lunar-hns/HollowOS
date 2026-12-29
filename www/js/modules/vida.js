@@ -15,7 +15,8 @@ import { BEMESTAR_ACTIONS, bemEstarStatus, renderBemEstar } from './bemestar.js'
 import { GESTAO_ACTIONS, GESTAO_RENDERERS, gestaoStatus } from './vidaGestao.js';
 import { fetchWeatherForDate } from '../services/weather.js';
 import { DADOS_ACTIONS, renderDadosSection } from './dados.js';
-import { FUNDOS_ACTIONS, renderFundosPage } from './fundos.js';
+import { renderFundosPage, FUNDOS_ACTIONS } from './fundos.js';
+import { renderPomodoroPage } from './estudos.js';
 import { suggest } from './formKit.js';
 import { isHidden } from '../services/registry.js';
 import { playSfx } from '../services/sound.js';
@@ -180,6 +181,7 @@ const ORG_HUB_ITEMS = [
 ];
 
 const EXTRAS_HUB_ITEMS = [
+  { id: 'pomodoro', label: 'Pomodoro', ico: 'clock', tone: 'violet', sub: 'Cronômetro e rotina de foco configurável' },
   { id: 'noticias', label: 'Notícias', ico: 'globe', tone: 'sky', sub: 'Manchetes do dia e clima' },
   { id: 'conquistas', label: 'Conquistas', ico: 'trophy', tone: 'amber', sub: 'Medalhas e marcos alcançados' },
   { id: 'dados', label: 'Dados & Revisão', ico: 'barChart', tone: 'emerald', sub: 'Histórico, gráficos e revisão da semana' }
@@ -193,7 +195,7 @@ export function renderVida(render = () => {}) {
   const sub = vidaSub();
   if (sub === 'hoje') return renderVidaTodaySubTab();
   if (sub === 'organizacao') return renderScopedHub('Organização', 'violet', ORG_HUB_ITEMS, allVidaStatus());
-  if (sub === 'extras') return renderScopedHub('Extras', 'amber', EXTRAS_HUB_ITEMS, allVidaStatus());
+  if (sub === 'extras') return renderScopedHub('Ferramentas', 'sky', EXTRAS_HUB_ITEMS, allVidaStatus());
   const mod = getModule(sub);
   if (mod?.render) return mod.render(render);
   if (sub === 'noticias') {
@@ -202,6 +204,7 @@ export function renderVida(render = () => {}) {
   if (sub === 'bemestar') return renderBemEstar();
   if (GESTAO_RENDERERS[sub]) return GESTAO_RENDERERS[sub]();
   if (sub === 'dados') return renderDadosSection();
+  if (sub === 'pomodoro') return renderPomodoroPage(renderVidaHeader('pomodoro', { pencil: false, actions: '<button type="button" class="btn btn-xs btn-ghost" data-action="pomo-config">Tempos</button>' }));
   if (sub === 'fundos') return renderFundosPage();
   if (sub === 'eventos') return renderEventosSubTab();
   return renderVidaTodaySubTab();
@@ -644,6 +647,7 @@ function openSection(sub, id, render) {
   state.ui.openListId = hit(state.vida.lists, (l) => [l.id]);
   state.ui.openTripId = hit(state.mods?.viagens?.trips, (t) => [t.id, `ida_${t.id}`, `volta_${t.id}`, ...(t.bookings || []).map((b) => `res_${b.id}`)]);
   state.ui.openPersonId = hit(state.vida.people, (p) => [p.id, `presente_${p.id}`, ...(p.dates || []).map((d) => `data_${d.id}`)]);
+  state.ui.openPetId = hit(state.mods?.pet?.pets, (p) => [p.id, `${p.id}_niver`, ...(p.health || []).map((h) => `${p.id}_${h.id}`)]);
   playSfx('click');
   saveState();
   render();
@@ -663,6 +667,7 @@ function searchIndex() {
   const mod = (id) => state.mods?.[id] || {};
   const out = [
     ...VIDA_TABS.map((t) => ({ title: t.label, words: VIDA_WORDS[t.id], ico: t.ico, sub: t.id, kind: 'Seção' })),
+    { title: 'Pomodoro', words: 'foco cronômetro timer blocos rotina pomodoro ferramentas', ico: 'clock', sub: 'pomodoro', kind: 'Ferramentas' },
     { title: 'Fundos do app', words: 'wallpaper papel de parede fundo criador aparência', ico: 'image', sub: 'fundos', kind: 'Aparência' },
     ...OTHER_TABS.map(([tab, title, ico, words]) => ({ title, words, ico, tab, kind: 'Seção' }))
   ];

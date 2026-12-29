@@ -612,18 +612,24 @@ export function initKeyboardFit() {
   const vv = window.visualViewport;
   const root = document.documentElement;
   if (!vv) return;
-  let tallest = vv.height;
+  let tallest = Math.max(window.innerHeight, vv.height);
   let width = vv.width;
   const update = () => {
     if (vv.scale > 1.05) return; // zoom com os dedos não é teclado
-    if (Math.abs(vv.width - width) > 1) { width = vv.width; tallest = 0; }
-    tallest = Math.max(tallest, vv.height);
-    const field = document.activeElement?.matches?.('input, textarea, [contenteditable="true"]') ? document.activeElement : null;
-    const open = !!field && tallest - vv.height > 140;
-    root.style.setProperty('--kb', `${open ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0}px`);
+    if (Math.abs(vv.width - width) > 1) { width = vv.width; tallest = Math.max(window.innerHeight, vv.height); }
+    tallest = Math.max(tallest, window.innerHeight, vv.height);
+    const active = document.activeElement;
+    const field = active?.closest?.('input, textarea, [contenteditable="true"]') || null;
+    const shrunk = tallest - vv.height > 120;
+    const open = !!field && shrunk;
+    const kbInset = open ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
+    root.style.setProperty('--kb', `${kbInset}px`);
     if (open !== root.classList.contains('kb-open')) root.classList.toggle('kb-open', open);
     if (open && field.closest('#modal-box')) requestAnimationFrame(() => field.scrollIntoView({ block: 'nearest' }));
   };
   vv.addEventListener('resize', update);
-  document.addEventListener('focusout', () => setTimeout(update, 120));
+  vv.addEventListener('scroll', update);
+  window.addEventListener('resize', update);
+  document.addEventListener('focusin', () => { setTimeout(update, 60); setTimeout(update, 280); });
+  document.addEventListener('focusout', () => setTimeout(update, 140));
 }

@@ -12,15 +12,15 @@ export const NAV_ITEMS = [
   { id: '07', label: 'Vida', short: 'Vida', ico: 'compass' }
 ];
 
-/* Navegação direta por domínios independentes: Corpo, Treino, Dieta e Mente separados; Cadernos + Projetos unificados em Foco */
+/* Navegação do modo Clássico: 3 grupos na barra inferior (Vida, Corpo e Foco) com submenus. */
 export const NAV_GROUPS = [
   {
     id: 'hoje',
-    label: 'Hoje',
-    short: 'Hoje',
+    label: 'Vida',
+    short: 'Vida',
     ico: 'sun',
     defaultTab: '01',
-    tabs: [{ id: '01', label: 'Hoje' }]
+    tabs: [{ id: '01', label: 'Vida' }]
   },
   {
     id: 'corpo',
@@ -28,31 +28,12 @@ export const NAV_GROUPS = [
     short: 'Corpo',
     ico: 'heart',
     defaultTab: '09',
-    tabs: [{ id: '09', label: 'Corpo' }]
-  },
-  {
-    id: 'treino',
-    label: 'Treino',
-    short: 'Treino',
-    ico: 'dumbbell',
-    defaultTab: '04',
-    tabs: [{ id: '04', label: 'Treino' }]
-  },
-  {
-    id: 'dieta',
-    label: 'Dieta',
-    short: 'Dieta',
-    ico: 'utensils',
-    defaultTab: '02',
-    tabs: [{ id: '02', label: 'Dieta' }]
-  },
-  {
-    id: 'mente',
-    label: 'Mente',
-    short: 'Mente',
-    ico: 'compass',
-    defaultTab: '08',
-    tabs: [{ id: '08', label: 'Mente' }]
+    tabs: [
+      { id: '09', label: 'Corpo' },
+      { id: '04', label: 'Treino' },
+      { id: '02', label: 'Dieta' },
+      { id: '08', label: 'Mente' }
+    ]
   },
   {
     id: 'foco',
@@ -69,6 +50,7 @@ export const NAV_GROUPS = [
 ];
 
 export function getGroupForTab(tabId) {
+  if (tabId === '07') return NAV_GROUPS.find(g => g.id === 'hoje') || NAV_GROUPS[0];
   if (tabId === '10') return NAV_GROUPS.find(g => g.id === 'corpo') || NAV_GROUPS[0];
   return NAV_GROUPS.find(g => g.tabs.some(t => t.id === tabId)) || NAV_GROUPS[0];
 }

@@ -57,7 +57,7 @@ export const VIDA_WORDS = {
   dinheiro: 'conta gasto fatura dívida salário orçamento finanças', casa: 'limpeza compras mercado manutenção', pet: 'cachorro gato ração veterinário',
   documentos: 'garantia seguro contrato validade', relacoes: 'pessoas amigos família aniversário presente', viagens: 'mala passagem hotel roteiro',
   biblioteca: 'livro filme série jogo leitura emprestado', noticias: 'jornal manchetes clima', eu: 'frase carta reflexão fotos', carreira: 'trabalho vaga emprego entrega',
-  conquistas: 'medalha', dados: 'gráfico revisão da semana histórico'
+  conquistas: 'medalha', dados: 'gráfico revisão da semana histórico', pomodoro: 'foco cronômetro timer blocos rotina'
 };
 export const vidaSub = () => VIDA_ALIASES[state.subTabs.vida] || state.subTabs.vida || 'hoje';
 
@@ -81,10 +81,9 @@ export const lateCares = (sub) => caresOf(sub).filter((r) => {
   return last && daysBetween(last, todayISO()) > r.intervalDays;
 }).length;
 
-/* ---------- barra do Hub Eu (Eu · Carreira · Relações · Pets) ---------- */
+/* ---------- barra do Hub Eu (Eu · Relações · Pets) ---------- */
 export const EU_HUB_TABS = [
   { id: 'eu', label: 'Eu', ico: 'user' },
-  { id: 'carreira', label: 'Carreira', ico: 'briefcase' },
   { id: 'relacoes', label: 'Relações', ico: 'users' },
   { id: 'pet', label: 'Pets', ico: 'paw' }
 ];
@@ -134,21 +133,26 @@ export function renderScopedHub(title, tone, items, status) {
     </section>`;
 }
 
+const EXTRA_TITLES = { pomodoro: 'Pomodoro', fundos: 'Fundos' };
+
 /* ---------- cabeçalho das seções ---------- */
-export function renderVidaHeader(sub, { pencil = true, actions = '', discreetBack = false } = {}) {
+export function renderVidaHeader(sub, { pencil = true, actions = '', discreetBack = false, backSub = '' } = {}) {
   const tab = VIDA_TABS.find((t) => t.id === sub);
+  const title = tab?.label || EXTRA_TITLES[sub] || 'Vida';
   const ret = state.ui.vidaReturnTo;
-  const backToScoped = (ret === 'organizacao' || ret === 'extras') && sub !== ret;
-  const backToHome = !backToScoped && state.ui.navMode !== 'tabs' && ret !== 'vida';
+  const backToScoped = !backSub && (ret === 'organizacao' || ret === 'extras') && sub !== ret;
+  const backToHome = !backSub && !backToScoped && state.ui.navMode !== 'tabs' && ret !== 'vida';
   const backCls = discreetBack ? 'btn-back-discreet' : 'btn btn-icon';
   const backIco = icon('chevronLeft', discreetBack ? 16 : 18);
-  const backBtn = tab
-    ? (backToScoped
-        ? `<button type="button" class="${backCls}" data-action="vida-sub" data-sub="${esc(ret)}" aria-label="Voltar">${backIco}</button>`
-        : backToHome
-          ? `<button type="button" class="${backCls}" data-action="go-home" aria-label="Voltar para Hoje">${backIco}</button>`
-          : `<button type="button" class="${backCls}" data-action="vida-sub" data-sub="hoje" aria-label="Voltar para Vida">${backIco}</button>`)
-    : (state.ui.navMode !== 'tabs' ? `<button type="button" class="${backCls}" data-action="go-home" aria-label="Voltar para Hoje">${backIco}</button>` : '');
+  const backBtn = backSub
+    ? `<button type="button" class="${backCls}" data-action="vida-sub" data-sub="${esc(backSub)}" aria-label="Voltar">${backIco}</button>`
+    : (tab || EXTRA_TITLES[sub])
+      ? (backToScoped
+          ? `<button type="button" class="${backCls}" data-action="vida-sub" data-sub="${esc(ret)}" aria-label="Voltar">${backIco}</button>`
+          : backToHome
+            ? `<button type="button" class="${backCls}" data-action="go-home" aria-label="Voltar para Hoje">${backIco}</button>`
+            : `<button type="button" class="${backCls}" data-action="vida-sub" data-sub="hoje" aria-label="Voltar para Vida">${backIco}</button>`)
+      : (state.ui.navMode !== 'tabs' ? `<button type="button" class="${backCls}" data-action="go-home" aria-label="Voltar para Hoje">${backIco}</button>` : '');
   const pencilBtn = pencil
     ? `<button type="button" class="${discreetBack ? 'btn-back-discreet' : 'btn btn-icon'} edit-pencil-btn ${vidaEdit() ? 'active' : ''}" data-action="vida-toggle-edit" aria-pressed="${vidaEdit()}" aria-label="Modo edição" title="${vidaEdit() ? 'Concluir edição' : 'Editar'}">${icon(vidaEdit() ? 'check' : 'edit', 15)}</button>`
     : '';
@@ -156,7 +160,7 @@ export function renderVidaHeader(sub, { pencil = true, actions = '', discreetBac
     <div class="between ${discreetBack ? 'mb-2 pk-page-head' : 'mb-3'}" style="gap:8px">
       <div class="row" style="gap:${discreetBack ? '4px' : '8px'};min-width:0">
         ${backBtn}
-        <div class="${discreetBack ? 'pk-page-title' : 'sec-title'}">${tab ? tab.label : 'Vida'}</div>
+        <div class="${discreetBack ? 'pk-page-title' : 'sec-title'}">${title}</div>
       </div>
       <div class="row" style="gap:6px;flex-shrink:0">
         ${actions}

@@ -12,6 +12,7 @@ import {
   dispatchAction
 } from '../utils.js';
 import { closeModal, openModal } from '../ui.js';
+import { isMusicPlaying } from '../services/musicPlayer.js';
 import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
 import { applyTaskSync, autocuidadoTurnItems, isAutocuidadoTargetDone, syncLabel, toggleAutocuidadoItem } from '../services/sync.js';
@@ -516,10 +517,22 @@ function renderTodayStrip(today, items) {
   const circ = 2 * Math.PI * r;
   const offset = (circ * (1 - scoreToday / 100)).toFixed(2);
 
+  const isClassic = state.ui.navMode === 'tabs';
+  const playing = isMusicPlaying();
+  const minTopActs = !isClassic ? `
+    <div class="home-top-acts" role="group" aria-label="Ações rápidas">
+      <button type="button" class="btn btn-ghost btn-sm top-act-btn" data-action="vida-search" aria-label="Buscar no app" title="Buscar">${icon('search', 15)}</button>
+      <button type="button" class="btn btn-ghost btn-sm top-act-btn music-pill-btn" data-action="open-music-modal" aria-label="Som e música" title="Som & Música">
+        <span class="eq-bars ${playing ? 'playing primary' : ''}" aria-hidden="true"><span></span><span></span><span></span></span>
+      </button>
+      <button type="button" class="btn btn-ghost btn-sm top-act-btn" data-action="open-drive-modal" aria-label="Configurações" title="Configurações">${icon('settings', 15)}</button>
+    </div>` : '';
+
   return `
     <section class="panel panel-hero gh-widget orb-hero ${full ? 'is-full' : ''}" id="orb-hero-card">
       <div class="between orb-head" style="gap:8px;flex-wrap:nowrap">
         ${renderTopGreeting()}
+        ${minTopActs}
       </div>
 
       ${!quickMode ? `
@@ -796,34 +809,45 @@ function renderDayPanel(today, items) {
       </div>`;
   }
 
+  const isClassic = state.ui.navMode === 'tabs';
+  if (isClassic) {
+    const tasksOpen = area?.id === 'tarefas';
+    return `
+      <section class="panel day-panel" id="hoje-tasks-card" aria-label="Vida e dia">
+        <div class="area-grid cols-3" role="group" aria-label="Vida e Dia">
+          ${renderHomeSessionTile({ label: 'Eu', ico: 'user', tone: 'amber', pending: euPending, pct: euPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="eu"' })}
+          ${renderHomeSessionTile({ label: 'Organização', ico: 'archive', tone: 'violet', pending: orgPending, pct: orgPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="organizacao"' })}
+          ${renderHomeSessionTile({ label: 'Ferramentas', ico: 'sparkles', tone: 'sky', pending: extrasPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="extras"' })}
+        </div>
+      </section>
+      <section class="panel classic-tasks-panel" aria-label="Tarefas">
+        <button type="button" class="between classic-tasks-head" data-action="home-area" data-id="tarefas" aria-expanded="${tasksOpen}">
+          <span class="row" style="gap:8px;min-width:0">
+            <span class="hub-tile-ico" data-tone="emerald">${icon('check', 15)}</span>
+            <strong class="small">Tarefas</strong>
+            ${tarefasPending > 0 ? `<span class="badge badge-cyan">${tarefasPending}</span>` : '<span class="tiny muted">em dia</span>'}
+          </span>
+          <span class="dim">${icon(tasksOpen ? 'chevronDown' : 'chevronRight', 16)}</span>
+        </button>
+        ${tasksOpen ? areaBodyHtml : ''}
+      </section>`;
+  }
+
   return `
     <section class="panel day-panel" id="hoje-tasks-card" aria-label="Sessões e contexto de hoje">
-      <div class="home-menu-group">
-        <span class="home-menu-label">Saúde</span>
-        <div class="area-grid" role="group" aria-label="Saúde">
-          ${renderHomeSessionTile({ label: 'Corpo', ico: 'heart', tone: 'rose', pending: corpoPending, pct: corpoPct, attrs: 'data-action="switch-tab" data-tab="09"' })}
-          ${renderHomeSessionTile({ label: 'Treino', ico: 'dumbbell', tone: 'rose', pending: treinoPending, attrs: 'data-action="switch-tab" data-tab="04"' })}
-          ${renderHomeSessionTile({ label: 'Dieta', ico: 'utensils', tone: 'rose', pending: dietaPending, pct: dietaPct, attrs: 'data-action="switch-tab" data-tab="02"' })}
-          ${renderHomeSessionTile({ label: 'Mente', ico: 'compass', tone: 'rose', attrs: 'data-action="switch-tab" data-tab="08"' })}
-        </div>
-      </div>
-      <div class="home-menu-group">
-        <span class="home-menu-label">Foco</span>
-        <div class="area-grid" role="group" aria-label="Foco">
-          ${renderHomeSessionTile({ label: 'Estudos', ico: 'graduation', tone: 'sky', pending: estudosPending, attrs: 'data-action="switch-tab" data-tab="03"' })}
-          ${renderHomeSessionTile({ label: 'Projetos', ico: 'folder', tone: 'sky', pending: projetosPending, attrs: 'data-action="switch-tab" data-tab="06"' })}
-          ${renderHomeSessionTile({ label: 'Cadernos', ico: 'notebook', tone: 'sky', attrs: 'data-action="switch-tab" data-tab="05"' })}
-          ${renderHomeSessionTile({ label: 'Biblioteca', ico: 'book', tone: 'sky', pending: bibPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="biblioteca"' })}
-        </div>
-      </div>
-      <div class="home-menu-group">
-        <span class="home-menu-label">Vida & Dia</span>
-        <div class="area-grid" role="group" aria-label="Vida e Dia">
-          ${renderHomeSessionTile({ label: 'Tarefas', ico: 'check', tone: 'violet', pending: tarefasPending, pct: tarefasPct, active: area?.id === 'tarefas', pressed: area?.id === 'tarefas', attrs: 'data-action="home-area" data-id="tarefas"' })}
-          ${renderHomeSessionTile({ label: 'Eu', ico: 'user', tone: 'violet', pending: euPending, pct: euPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="eu"' })}
-          ${renderHomeSessionTile({ label: 'Organização', ico: 'archive', tone: 'violet', pending: orgPending, pct: orgPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="organizacao"' })}
-          ${renderHomeSessionTile({ label: 'Extras', ico: 'sparkles', tone: 'violet', pending: extrasPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="extras"' })}
-        </div>
+      <div class="area-grid" role="group" aria-label="Sessões">
+        ${renderHomeSessionTile({ label: 'Corpo', ico: 'heart', tone: 'rose', pending: corpoPending, pct: corpoPct, attrs: 'data-action="switch-tab" data-tab="09"' })}
+        ${renderHomeSessionTile({ label: 'Treino', ico: 'dumbbell', tone: 'orange', pending: treinoPending, attrs: 'data-action="switch-tab" data-tab="04"' })}
+        ${renderHomeSessionTile({ label: 'Dieta', ico: 'utensils', tone: 'amber', pending: dietaPending, pct: dietaPct, attrs: 'data-action="switch-tab" data-tab="02"' })}
+        ${renderHomeSessionTile({ label: 'Mente', ico: 'compass', tone: 'emerald', attrs: 'data-action="switch-tab" data-tab="08"' })}
+        ${renderHomeSessionTile({ label: 'Estudos', ico: 'graduation', tone: 'sky', pending: estudosPending, attrs: 'data-action="switch-tab" data-tab="03"' })}
+        ${renderHomeSessionTile({ label: 'Projetos', ico: 'folder', tone: 'violet', pending: projetosPending, attrs: 'data-action="switch-tab" data-tab="06"' })}
+        ${renderHomeSessionTile({ label: 'Cadernos', ico: 'notebook', tone: 'pink', attrs: 'data-action="switch-tab" data-tab="05"' })}
+        ${renderHomeSessionTile({ label: 'Biblioteca', ico: 'book', tone: 'lime', pending: bibPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="biblioteca"' })}
+        ${renderHomeSessionTile({ label: 'Tarefas', ico: 'check', tone: 'emerald', pending: tarefasPending, pct: tarefasPct, active: area?.id === 'tarefas', pressed: area?.id === 'tarefas', attrs: 'data-action="home-area" data-id="tarefas"' })}
+        ${renderHomeSessionTile({ label: 'Eu', ico: 'user', tone: 'amber', pending: euPending, pct: euPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="eu"' })}
+        ${renderHomeSessionTile({ label: 'Organização', ico: 'archive', tone: 'violet', pending: orgPending, pct: orgPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="organizacao"' })}
+        ${renderHomeSessionTile({ label: 'Ferramentas', ico: 'sparkles', tone: 'sky', pending: extrasPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="extras"' })}
       </div>
       ${areaBodyHtml}
     </section>`;

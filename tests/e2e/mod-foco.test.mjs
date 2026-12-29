@@ -124,21 +124,19 @@ test('curso: apagar tem desfazer e devolve as leituras; cartão só com a frente
   await ctx.close();
 });
 
-test('cadernos: escrever sem perder texto, achar em todos e só ler não muda a data', async () => {
+test('cadernos: escrever sem perder texto, abrir última página e só ler não muda a data', async () => {
   const { ctx, page, errors, go, st, undo, fits } = await open();
   await go('05', (s) => {
     s.diaryBooks = [{ id: 'b1', name: 'Diário' }, { id: 'b2', name: 'Ideias' }];
     s.diary = [{ id: 'a', book: 'b2', title: 'Receita da avó', contentHtml: '<p>Pão de queijo</p><p>Assar bem</p>', date: '2025-01-05', updatedAt: '2025-01-05', attachments: [], tags: [], links: [{ id: 'l', url: 'https://exemplo.com', label: 'Vídeo' }] }];
   });
-  await page.fill('#diary-find', 'assar pao');
-  assert.match(await page.textContent('#diary-shelf-out'), /1 página[\s\S]*Receita da avó[\s\S]*Ideias/);
+  assert.match(await page.textContent('#diary-shelf-out'), /Receita da avó[\s\S]*Ideias/);
   assert.equal(await fits(), true);
   await page.click('.swipe-surface[data-action="diary-open-page"]');
   await page.click('[data-action="doc-link-del"]'); await undo();
   assert.equal(await st((s) => s.diary[0].links.length), 1);
   await page.click('[data-action="doc-back"]');
   assert.equal(await st((s) => s.diary[0].updatedAt), '2025-01-05');
-  assert.equal(await page.inputValue('#diary-find'), 'assar pao', 'volta para a busca');
 
   await page.click('.panel [data-action="diary-new-page"]');
   await page.waitForFunction(() => document.activeElement?.id === 'doc-body');
@@ -198,7 +196,7 @@ test('projeto: concluir e reabrir de dentro dele; etapa vazia recebe tarefa dire
   await ctx.close();
 });
 
-test('caderno: voltar antes de a foto terminar não perde a página; a busca acha pelo mês e mostra o trecho', async () => {
+test('caderno: voltar antes de a foto terminar não perde a página', async () => {
   const { ctx, page, errors, go, st } = await open();
   await go('05', (s) => { s.diary = []; s.ui.diaryView = 'shelf'; });
   await page.click('[data-action="diary-new-page"]');
@@ -211,15 +209,6 @@ test('caderno: voltar antes de a foto terminar não perde a página; a busca ach
   assert.equal(await st((s) => s.diary.length), 1, 'a página não é descartada como vazia');
   for (let i = 0; i < 40 && !(await st((s) => s.diary[0].attachments.length)); i++) await page.waitForTimeout(100);
   assert.equal(await st((s) => s.diary[0].attachments.length), 1);
-  await go('05', (s) => {
-    s.diary[0].date = '2026-03-05';
-    s.diary.push({ id: 'r', book: s.diaryBooks[0].id, title: 'Domingo', content: `${'palavra '.repeat(30)}receita do pão da avó`, tags: [], attachments: [], links: [], date: '2026-04-02' });
-  });
-  await page.fill('#diary-find', 'foto março');
-  assert.equal(await page.locator('#diary-shelf-out [data-action="diary-open-page"]').count(), 1);
-  await page.fill('#diary-find', 'pao');
-  assert.match(await page.textContent('#diary-shelf-out'), /…[^…]*receita do pão/);
-  assert.equal(await st((s) => s.diary.length), 2);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

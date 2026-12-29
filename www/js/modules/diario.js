@@ -248,17 +248,13 @@ function renderShelfPages() {
 function renderBooksShelfView() {
   return `
     <section class="panel page-notes-editorial">
-      <div class="between">
+      <div class="between mb-3">
         <div class="sec-title">Cadernos</div>
         <button type="button" class="btn btn-sm btn-primary" data-action="diary-new-page">${icon('edit', 14)} Escrever</button>
       </div>
-      <div class="notes-search-wrap foco-find">
-        <span class="notes-search-ico" aria-hidden="true">${icon('search', 14)}</span>
-        <input class="input notes-search-inp" id="diary-find" type="search" autocomplete="off" enterkeyhint="search" placeholder="Achar uma página" aria-label="Achar uma página" value="${esc(state.ui.diaryFind || '')}" data-action="diary-find">
-      </div>
 
       <div id="diary-shelf-out">${renderShelfPages()}</div>
-      <div class="nb-shelf-grid ${(state.ui.diaryFind || '').trim() ? 'hidden' : ''}" id="nb-shelf-grid">
+      <div class="nb-shelf-grid" id="nb-shelf-grid">
         ${state.diaryBooks.map((book, idx) => `
           <div
             class="nb-card-wrap"
@@ -377,7 +373,6 @@ function renderOpenedBookView() {
   const book = getOpenBook();
   if (!book) return renderBooksShelfView();
   const preset = getBookCoverPreset(book);
-  const searchOpen = !!state.ui.diarySearchOpen || !!(state.ui.diarySearch || '').trim();
   const count = getBookEntries(book.id).length;
 
   return `
@@ -390,13 +385,6 @@ function renderOpenedBookView() {
           <span class="tiny mono dim">${count}</span>
         </div>
         <div class="row" style="gap:4px;flex-shrink:0">
-          <button
-            type="button"
-            class="btn btn-icon ${searchOpen ? 'primary' : ''}"
-            data-action="diary-toggle-search"
-            aria-label="Buscar"
-            aria-pressed="${searchOpen}"
-          >${icon('search', 15)}</button>
           <button
             type="button"
             class="btn btn-icon"
@@ -413,19 +401,6 @@ function renderOpenedBookView() {
           >${icon('plus', 15)}</button>
         </div>
       </div>
-
-      ${searchOpen ? `
-        <div class="notes-search-wrap">
-          <span class="notes-search-ico" aria-hidden="true">${icon('search', 14)}</span>
-          <input
-            class="input notes-search-inp"
-            id="diary-search-inp"
-            placeholder="Buscar em ${esc(book.name)}..."
-            value="${esc(state.ui.diarySearch || '')}"
-            data-action="diary-search"
-          >
-        </div>
-      ` : ''}
 
       <div id="diary-list">
         ${renderBookPagesListHtml(book)}

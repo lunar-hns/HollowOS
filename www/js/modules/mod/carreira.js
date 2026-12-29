@@ -13,7 +13,8 @@ import { MAX_FOCUS, STAGES, careerAgenda, careerStatus, careerToday, counterWeek
 import { openModal, closeModal, openSelectSheet } from '../../ui.js';
 import { byId, field, input, num, openForm, select, val } from '../formKit.js';
 import { weekKeyFor } from '../revisao.js';
-import { renderEuHubBar, renderVidaHeader } from '../vidaShell.js';
+import { renderVidaHeader } from '../vidaShell.js';
+import { avatarFrameClass, normalizeProfile } from '../../services/models/profileKit.js';
 import { safeImageUrl } from '../../utils.js';
 import { CAREER_STATUSES, mergeLinkedInData, normalizeCareerProfile, parseLinkedInCsvFiles, parseLinkedInText } from '../../services/models/linkedinImport.js';
 import { buildResumeData, renderResumeHtml, renderResumeText } from '../../services/models/resumeBuilder.js';
@@ -238,17 +239,18 @@ function careerProfileView(c) {
 
 function renderLinkedInHero(c) {
   const p = careerProfileView(c);
-  const avatar = safeImageUrl(state.mods?.eu?.profile?.avatar || state.profile?.avatarUrl || '');
+  const euProf = normalizeProfile(state.mods?.eu?.profile, { avatar: state.profile?.avatarUrl || '' });
+  const avatar = safeImageUrl(euProf.avatar || state.profile?.avatarUrl || '');
   const liHref = safeHref(p.linkedinUrl);
   const portHref = safeHref(p.portfolioUrl);
   return `
     <div class="car-li-hero mb-3">
       <div class="car-li-banner">
-        <button type="button" class="pk-cover-edit" data-action="carreira-perfil" aria-label="Editar perfil profissional">${icon('edit', 13)} <span>Editar perfil</span></button>
+        <button type="button" class="car-li-edit" data-action="carreira-perfil" aria-label="Editar perfil profissional">${icon('edit', 13)} <span>Editar</span></button>
       </div>
       <div class="car-li-body">
         <div class="between" style="align-items:flex-end;gap:8px">
-          <div class="car-li-avatar">${avatar ? `<img src="${esc(avatar)}" alt="">` : icon('briefcase', 24)}</div>
+          <div class="car-li-avatar ${avatarFrameClass(euProf)}">${avatar ? `<img src="${esc(avatar)}" alt="">` : icon('briefcase', 24)}</div>
           <div class="row-wrap" style="gap:6px;justify-content:flex-end">
             <button type="button" class="btn btn-xs btn-ghost" data-action="carreira-import-li">${icon('upload', 12)} LinkedIn</button>
             <button type="button" class="btn btn-xs btn-primary" data-action="carreira-cv">${icon('file', 12)} Currículo</button>
@@ -633,8 +635,7 @@ function renderCarreira() {
   const c = view();
   return `
     <section class="panel car">
-      ${renderVidaHeader('carreira', { pencil: false, discreetBack: true })}
-      ${renderEuHubBar('carreira')}
+      ${renderVidaHeader('carreira', { pencil: false, discreetBack: true, backSub: state.ui.vidaReturnTo === 'vida' ? '' : 'eu' })}
       ${renderLinkedInHero(c)}
       ${renderCareerDashboards(c, today)}
       ${renderToday(c, today)}

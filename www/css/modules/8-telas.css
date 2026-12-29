@@ -100,11 +100,17 @@
 .now-actions { flex-direction: row-reverse; }
 .day-panel { padding: 8px; }
 .area-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 5px; }
+.area-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.home-top-acts { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.home-top-acts .top-act-btn { min-width: 34px; min-height: 34px; padding: 0 7px; }
+.classic-tasks-panel { display: flex; flex-direction: column; gap: 10px; }
+.classic-tasks-head { width: 100%; padding: 2px 0; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
+.hub-nav-bar.is-single { justify-content: flex-start; gap: 10px; }
 .area-tile { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; padding: 7px 2px 6px; border-radius: var(--radius-md); border: 1px solid transparent; background: none; color: var(--text); font: inherit; cursor: pointer; transition: background-color 0.16s ease, border-color 0.16s ease; }
 .area-tile.active { background: color-mix(in srgb, var(--tone) 13%, transparent); border-color: color-mix(in srgb, var(--tone) 45%, transparent); }
-.area-ring { position: relative; width: 42px; height: 42px; display: grid; place-items: center; color: var(--tone-ink, var(--tone)); }
+.area-ring { position: relative; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: var(--tone-ink, var(--tone)); background: radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--tone) 26%, var(--surface-2)), color-mix(in srgb, var(--tone) 10%, var(--surface-1))); box-shadow: 0 4px 12px color-mix(in srgb, var(--tone) 18%, rgba(0, 0, 0, 0.24)); }
 .area-ring svg:first-child { position: absolute; inset: 0; transform: rotate(-90deg); }
-.area-ring svg:first-child circle { fill: color-mix(in srgb, var(--tone) 12%, transparent); stroke: color-mix(in srgb, var(--tone) 22%, transparent); stroke-width: 3; }
+.area-ring svg:first-child circle { fill: none; stroke: color-mix(in srgb, var(--tone) 34%, transparent); stroke-width: 2.5; }
 .area-ring svg:first-child circle.fg { fill: none; stroke: var(--tone); stroke-linecap: round; transition: stroke-dashoffset 0.4s var(--ease-out); }
 .area-badge { position: absolute; top: -3px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--tone, var(--accent)); color: #07110e; font-size: 9.5px; font-weight: 700; line-height: 1; display: inline-flex; align-items: center; justify-content: center; border: 1.5px solid var(--surface-1); z-index: 2; }
 .area-tile.is-done .area-ring { color: #07110e; }

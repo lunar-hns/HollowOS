@@ -76,117 +76,111 @@ export function renderFundosPage() {
   const sbg = state.ui.sessionBg || { mode: 'aurora', imageUrl: '', dim: 0.72 };
 
   return `
-    <section class="panel wp-studio-page">
-      <div class="between mb-3" style="gap:8px">
-        <div class="row" style="gap:8px;min-width:0">
-          <button type="button" class="btn btn-icon" data-action="wp-studio-back" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-          <div>
-            <div class="sec-title">Fundos do app</div>
-            <div class="tiny muted">Criador visual em tempo real</div>
-          </div>
+    <section class="wp-studio-page">
+      <div class="between mb-2 pk-page-head" style="gap:8px">
+        <div class="row" style="gap:4px;min-width:0">
+          <button type="button" class="btn-back-discreet" data-action="wp-studio-back" aria-label="Voltar">${icon('chevronLeft', 16)}</button>
+          <span class="pk-page-title">Criador de Fundos</span>
         </div>
-        ${mode === 'custom'
-          ? `<button type="button" class="btn btn-xs btn-cyan" data-action="wp-custom-random">${icon('sparkles', 12)} Sortear</button>`
-          : ''}
+        <div class="row" style="gap:6px">
+          ${mode === 'custom' ? `<button type="button" class="btn btn-xs btn-ghost" data-action="wp-custom-random">${icon('sparkles', 12)} Sortear</button><button type="button" class="btn btn-xs btn-primary" data-action="wp-custom-save">Salvar</button>` : ''}
+        </div>
       </div>
 
-      <!-- PREVIEW AO VIVO DO FUNDO -->
+      <!-- PREVIEW AMPLO DO FUNDO AO VIVO -->
       <div class="wp-studio-stage mb-3" id="wp-studio-stage" style="background:${previewBg}">
         <span class="wp-studio-scrim" id="wp-studio-scrim" style="opacity:${mode === 'solid' || mode === 'topo' ? 0 : (scrimPct / 100).toFixed(2)}"></span>
-        <div class="wp-studio-mock ${surface === 'glass' ? 'is-glass' : ''}">
-          <div class="between">
-            <span class="tiny mono primary bold">HOLLOWOS</span>
-            <span class="tiny muted">${esc(WALLPAPER_MODES.find((m) => m.id === mode)?.label || 'Fundo')}</span>
-          </div>
-          <div class="wp-studio-mock-card">
-            <span class="wp-studio-mock-ring">85%</span>
-            <div class="col" style="gap:2px;min-width:0">
-              <strong class="small">Seu dia em foco</strong>
-              <span class="tiny muted">Visual ao vivo com o fundo atual</span>
-            </div>
+        <div class="wp-studio-pill ${surface === 'glass' ? 'is-glass' : ''}">
+          <span class="wp-studio-mock-ring">85%</span>
+          <div class="col" style="gap:1px;min-width:0">
+            <strong class="tiny" style="color:#f8fafc">Prévia ao vivo</strong>
+            <span class="tiny" style="color:rgba(241,245,249,0.72)">${esc(WALLPAPER_MODES.find((m) => m.id === mode)?.label || 'Personalizado')} · ${surface === 'glass' ? 'Vidro' : 'Sólido'}</span>
           </div>
         </div>
       </div>
 
       <!-- SELETOR DE MODO -->
-      <div class="seg-scroll mb-3" role="tablist" aria-label="Tipo de fundo">
+      <div class="wp-mode-bar mb-3" role="tablist" aria-label="Tipo de fundo">
         ${WALLPAPER_MODES.map((m) => `
-          <button type="button" class="seg-chip ${mode === m.id ? 'active' : ''}" data-action="wp-studio-mode" data-mode="${m.id}" aria-pressed="${mode === m.id}">${esc(m.label)}</button>
+          <button type="button" class="wp-mode-pill ${mode === m.id ? 'active' : ''}" data-action="wp-studio-mode" data-mode="${m.id}" aria-pressed="${mode === m.id}">${esc(m.label)}</button>
         `).join('')}
       </div>
 
       ${mode === 'custom' ? `
-        <div class="card col mb-3" style="gap:12px">
-          <div class="between">
-            <span class="small bold">Criador personalizável</span>
-            <button type="button" class="btn btn-xs btn-primary" data-action="wp-custom-save">+ Salvar fundo</button>
-          </div>
-
+        <div class="panel col mb-3" style="gap:14px">
+          <!-- Paletas em rolagem horizontal limpa -->
           <div>
-            <span class="label">Estilo</span>
-            <div class="fill-chips">
-              ${CUSTOM_WALLPAPER_STYLES.map((s) => `
-                <button type="button" class="fill-chip ${custom.style === s.id ? 'on' : ''}" data-action="wp-custom-style" data-style="${s.id}">${esc(s.label)}</button>
-              `).join('')}
-            </div>
-          </div>
-
-          <div>
-            <span class="label">Cores do fundo</span>
-            <div class="wp-color-row">
-              ${[['c1', 'Cor 1', custom.c1], ['c2', 'Cor 2', custom.c2], ['c3', 'Base', custom.c3]].map(([k, lbl, val]) => `
-                <label class="wp-color-pick">
-                  <input type="color" value="${esc(val)}" data-action="wp-custom-color" data-key="${k}">
-                  <span class="tiny bold">${lbl}</span>
-                  <span class="tiny mono dim" id="wp-hex-${k}">${esc(val.toUpperCase())}</span>
-                </label>`).join('')}
-            </div>
-          </div>
-
-          <div>
-            <span class="label">Paletas rápidas</span>
-            <div class="wp-palettes">
+            <span class="label">Paletas</span>
+            <div class="wp-palettes-rail">
               ${CUSTOM_WALLPAPER_PALETTES.map((pal) => `
-                <button type="button" class="wp-pal-btn" data-action="wp-custom-palette" data-id="${pal.id}">
-                  <span class="wp-pal-swatch" style="background:${buildCustomWallpaperCss({ ...custom, ...pal })}"></span>
+                <button type="button" class="wp-pal-orb" data-action="wp-custom-palette" data-id="${pal.id}">
+                  <span class="wp-pal-circle" style="background:${buildCustomWallpaperCss({ ...custom, ...pal })}"></span>
                   <span class="tiny trunc-1">${esc(pal.name)}</span>
                 </button>`).join('')}
             </div>
           </div>
 
-          <div class="slider-row">
-            <div class="between">
-              <label class="tiny muted" for="wp-custom-angle">Ângulo / Direção</label>
-              <span class="tiny mono primary" id="wp-custom-angle-lbl">${custom.angle}°</span>
+          <!-- 3 cores em esferas limpas -->
+          <div class="between" style="gap:10px">
+            <span class="label mb-0">Cores</span>
+            <div class="wp-color-orbs">
+              ${[['c1', 'Cor 1', custom.c1], ['c2', 'Cor 2', custom.c2], ['c3', 'Base', custom.c3]].map(([k, lbl, val]) => `
+                <label class="wp-orb-pick" title="${lbl}">
+                  <span class="wp-orb-swatch" style="background:${esc(val)}">
+                    <input type="color" value="${esc(val)}" data-action="wp-custom-color" data-key="${k}" aria-label="${lbl}">
+                  </span>
+                  <span class="tiny muted">${lbl}</span>
+                </label>`).join('')}
             </div>
-            <input id="wp-custom-angle" class="range-input" type="range" min="0" max="360" step="5" value="${custom.angle}" data-action="wp-custom-angle">
           </div>
 
+          <!-- Estilo & Textura em pílulas limpas -->
           <div>
-            <div class="between mb-1">
-              <span class="label mb-0">Textura / Padrão por cima</span>
-              ${custom.pattern === 'topo' || custom.pattern === 'waves' || custom.pattern === 'stars'
-                ? `<button type="button" class="btn btn-xs btn-ghost" data-action="wp-custom-seed">↻ Variar</button>` : ''}
-            </div>
-            <div class="fill-chips">
-              ${CUSTOM_WALLPAPER_PATTERNS.map((p) => `
-                <button type="button" class="fill-chip ${custom.pattern === p.id ? 'on' : ''}" data-action="wp-custom-pattern" data-pattern="${p.id}">${esc(p.label)}</button>
+            <span class="label">Estilo</span>
+            <div class="seg-scroll">
+              ${CUSTOM_WALLPAPER_STYLES.map((s) => `
+                <button type="button" class="seg-chip ${custom.style === s.id ? 'active' : ''}" data-action="wp-custom-style" data-style="${s.id}">${esc(s.label)}</button>
               `).join('')}
             </div>
           </div>
 
-          ${custom.pattern !== 'none' ? `
-            <div class="slider-row">
-              <div class="between">
-                <label class="tiny muted" for="wp-custom-pat-op">Intensidade do padrão</label>
-                <span class="tiny mono primary" id="wp-custom-pat-op-lbl">${patPct}%</span>
+          <div>
+            <div class="between mb-1">
+              <span class="label mb-0">Textura</span>
+              ${custom.pattern === 'topo' || custom.pattern === 'waves' || custom.pattern === 'stars'
+                ? `<button type="button" class="btn btn-xs btn-ghost" data-action="wp-custom-seed">↻ Variar</button>` : ''}
+            </div>
+            <div class="seg-scroll">
+              ${CUSTOM_WALLPAPER_PATTERNS.map((p) => `
+                <button type="button" class="seg-chip ${custom.pattern === p.id ? 'active' : ''}" data-action="wp-custom-pattern" data-pattern="${p.id}">${esc(p.label)}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <details class="vida-details">
+            <summary><span class="small">Ajustes finos</span><span class="tiny muted">${custom.angle}°${custom.pattern !== 'none' ? ` · ${patPct}%` : ''}</span></summary>
+            <div class="col mt-2" style="gap:12px">
+              <div class="slider-row">
+                <div class="between">
+                  <label class="tiny muted" for="wp-custom-angle">Ângulo</label>
+                  <span class="tiny mono primary" id="wp-custom-angle-lbl">${custom.angle}°</span>
+                </div>
+                <input id="wp-custom-angle" class="range-input" type="range" min="0" max="360" step="5" value="${custom.angle}" data-action="wp-custom-angle">
               </div>
-              <input id="wp-custom-pat-op" class="range-input" type="range" min="6" max="36" step="2" value="${patPct}" data-action="wp-custom-pat-op">
-            </div>` : ''}
+              ${custom.pattern !== 'none' ? `
+                <div class="slider-row">
+                  <div class="between">
+                    <label class="tiny muted" for="wp-custom-pat-op">Intensidade da textura</label>
+                    <span class="tiny mono primary" id="wp-custom-pat-op-lbl">${patPct}%</span>
+                  </div>
+                  <input id="wp-custom-pat-op" class="range-input" type="range" min="6" max="36" step="2" value="${patPct}" data-action="wp-custom-pat-op">
+                </div>` : ''}
+            </div>
+          </details>
 
           ${saved.length ? `
             <div>
-              <span class="label">Meus fundos salvos</span>
+              <span class="label">Salvos</span>
               <div class="wp-saved-grid">
                 ${saved.map((item) => `
                   <div class="wp-saved-card">
@@ -201,8 +195,8 @@ export function renderFundosPage() {
         </div>` : ''}
 
       ${mode === 'preset' ? `
-        <div class="card col mb-3" style="gap:10px">
-          <span class="small bold">Fundos prontos</span>
+        <div class="panel col mb-3" style="gap:10px">
+          <span class="label mb-0">Fundos prontos</span>
           <div class="wp-preset-grid">
             ${WALLPAPER_PRESETS.map((p) => {
               const active = (wp.preset || 'obsidian-mesh') === p.id;
@@ -216,7 +210,7 @@ export function renderFundosPage() {
         </div>` : ''}
 
       ${mode === 'topo' ? `
-        <div class="card col mb-3" style="gap:10px">
+        <div class="panel col mb-3" style="gap:10px">
           <div class="between">
             <span class="small bold">Relevo topográfico</span>
             <button type="button" class="btn btn-xs btn-cyan" data-action="wp-studio-seed">↻ Novo mapa</button>
@@ -231,69 +225,64 @@ export function renderFundosPage() {
         </div>` : ''}
 
       ${mode === 'image' ? `
-        <div class="card col mb-3" style="gap:10px">
+        <div class="panel col mb-3" style="gap:10px">
           <span class="small bold">Imagem de fundo</span>
           <div class="row-wrap" style="gap:8px">
             <label class="btn btn-sm btn-primary" style="cursor:pointer">
-              ${icon('image', 14)} Escolher da galeria
+              ${icon('image', 14)} Galeria
               <input type="file" accept="image/*" class="hidden" data-action="wp-studio-upload">
             </label>
-            ${wp.imageUrl ? `<button type="button" class="btn btn-sm btn-ghost" data-action="wp-studio-clear-img">Remover foto</button>` : ''}
+            ${wp.imageUrl ? `<button type="button" class="btn btn-sm btn-ghost" data-action="wp-studio-clear-img">Remover</button>` : ''}
           </div>
           <div class="row" style="gap:6px">
-            <input type="url" class="input flex-1" id="wp-studio-url-input" placeholder="Ou cole URL de imagem online (https://...)" value="${wp.imageUrl && wp.imageUrl.startsWith('http') ? esc(wp.imageUrl) : ''}">
+            <input type="url" class="input flex-1" id="wp-studio-url-input" placeholder="Ou cole URL (https://...)" value="${wp.imageUrl && wp.imageUrl.startsWith('http') ? esc(wp.imageUrl) : ''}">
             <button type="button" class="btn btn-sm btn-cyan" data-action="wp-studio-url-apply">Usar</button>
           </div>
-          <span class="tiny muted">Imagens da galeria ficam salvas offline no aparelho.</span>
         </div>` : ''}
 
       ${mode === 'solid' ? `
-        <div class="card col mb-3" style="gap:6px">
+        <div class="panel col mb-3" style="gap:4px">
           <span class="small bold">Fundo sólido</span>
-          <span class="tiny muted">Usa a cor limpa do tema ativo, sem textura ou imagem por trás.</span>
+          <span class="tiny muted">Usa a cor limpa do tema ativo.</span>
         </div>` : ''}
 
-      <!-- AJUSTES GERAIS & SUPERFÍCIE -->
-      <div class="card col mb-3" style="gap:12px">
-        <span class="small bold">Legibilidade & Superfície</span>
-
-        ${mode !== 'solid' && mode !== 'topo' ? `
-          <div class="slider-row">
-            <div class="between">
-              <label class="tiny muted" for="wp-studio-scrim-inp">Escurecer fundo (contraste)</label>
-              <span class="tiny mono primary" id="wp-studio-scrim-lbl">${scrimPct}%</span>
-            </div>
-            <input id="wp-studio-scrim-inp" class="range-input" type="range" min="10" max="92" step="1" value="${scrimPct}" data-action="wp-studio-scrim">
-          </div>` : ''}
-
+      <!-- LEGIBILIDADE & ROTINA (COMPACTO E RECOLHÍVEL) -->
+      <div class="panel col" style="gap:10px">
         <div class="between">
-          <div>
-            <span class="small">Estilo dos cartões</span>
-            <div class="tiny muted">Vidro deixa o fundo aparecer suavemente nos cards</div>
-          </div>
+          <span class="small">Superfície dos cartões</span>
           <div class="row" style="gap:4px">
             <button type="button" class="btn btn-xs ${surface === 'solid' ? 'btn-primary' : 'btn-ghost'}" data-action="wp-studio-surface" data-surface="solid">Sólido</button>
             <button type="button" class="btn btn-xs ${surface === 'glass' ? 'btn-primary' : 'btn-ghost'}" data-action="wp-studio-surface" data-surface="glass">Vidro</button>
           </div>
         </div>
-      </div>
 
-      <!-- FUNDO DURANTE ROTINA E FOCO -->
-      <div class="card col" style="gap:10px">
-        <span class="small bold">Durante a rotina e o foco</span>
-        <div class="seg-scroll">
-          ${[['aurora', 'Aurora'], ['theme', 'Limpo'], ['topo', 'Relevo'], ['image', 'Foto']].map(([id, lbl]) => `
-            <button type="button" class="seg-chip ${sbg.mode === id ? 'active' : ''}" data-action="wp-studio-swp-mode" data-mode="${id}">${lbl}</button>
-          `).join('')}
-        </div>
-        ${sbg.mode === 'image' ? `
-          <div class="row-wrap" style="gap:8px;align-items:center">
-            <label class="btn btn-xs btn-cyan" style="cursor:pointer">
-              Escolher foto
-              <input type="file" accept="image/*" class="hidden" data-action="wp-studio-swp-upload">
-            </label>
-            ${sbg.imageUrl ? '<span class="tiny primary">✓ Salva</span>' : '<span class="tiny dim">Sem foto</span>'}
+        ${mode !== 'solid' && mode !== 'topo' ? `
+          <div class="slider-row">
+            <div class="between">
+              <label class="tiny muted" for="wp-studio-scrim-inp">Escurecer fundo</label>
+              <span class="tiny mono primary" id="wp-studio-scrim-lbl">${scrimPct}%</span>
+            </div>
+            <input id="wp-studio-scrim-inp" class="range-input" type="range" min="10" max="92" step="1" value="${scrimPct}" data-action="wp-studio-scrim">
           </div>` : ''}
+
+        <details class="vida-details">
+          <summary><span class="small">Fundo durante rotinas</span><span class="tiny muted">${esc(sbg.mode || 'aurora')}</span></summary>
+          <div class="col mt-2" style="gap:8px">
+            <div class="seg-scroll">
+              ${[['aurora', 'Aurora'], ['theme', 'Limpo'], ['topo', 'Relevo'], ['image', 'Foto']].map(([id, lbl]) => `
+                <button type="button" class="seg-chip ${sbg.mode === id ? 'active' : ''}" data-action="wp-studio-swp-mode" data-mode="${id}">${lbl}</button>
+              `).join('')}
+            </div>
+            ${sbg.mode === 'image' ? `
+              <div class="row-wrap" style="gap:8px;align-items:center">
+                <label class="btn btn-xs btn-cyan" style="cursor:pointer">
+                  Escolher foto
+                  <input type="file" accept="image/*" class="hidden" data-action="wp-studio-swp-upload">
+                </label>
+                ${sbg.imageUrl ? '<span class="tiny primary">✓ Salva</span>' : '<span class="tiny dim">Sem foto</span>'}
+              </div>` : ''}
+          </div>
+        </details>
       </div>
     </section>
   `;
@@ -485,8 +474,7 @@ export function handleFundosInput(act, el) {
     if (!['c1', 'c2', 'c3'].includes(key)) return false;
     wp.mode = 'custom';
     wp.custom = { ...normalizeCustomWallpaper(wp.custom), [key]: el.value };
-    const hexLbl = document.getElementById(`wp-hex-${key}`);
-    if (hexLbl) hexLbl.textContent = String(el.value || '').toUpperCase();
+    if (el.parentElement) el.parentElement.style.background = el.value;
     applyWallpaper();
     updateLivePreviewDom(wp);
     saveState({ notify: false });

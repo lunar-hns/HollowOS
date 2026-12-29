@@ -11,8 +11,8 @@ import { icon } from '../icons.js';
 import { haptic } from '../services/permissions.js';
 import { playSfx } from '../services/sound.js';
 import {
-  BADGE_TONES, COVER_THEMES, DEFAULT_QA_PROMPTS, MAX_PINNED_BADGES, TRAIT_CATALOG,
-  coverThemeOf, mapsQueryUrl, normalizeProfile, profileThemeStyle, sortedBadges, togglePinBadge, whatsappUrl
+  AVATAR_FRAMES, BADGE_TONES, COVER_THEMES, DEFAULT_QA_PROMPTS, MAX_PINNED_BADGES, TRAIT_CATALOG,
+  avatarFrameClass, coverThemeOf, mapsQueryUrl, normalizeProfile, profileThemeStyle, sortedBadges, togglePinBadge, whatsappUrl
 } from '../services/models/profileKit.js';
 import { TEAM_CATALOG, resolveBadgeArt } from '../services/models/badgeArt.js';
 import { byId, field, input, suggest, val } from './formKit.js';
@@ -100,31 +100,32 @@ export function renderProfileHero({
   return `
     <div class="pk-hero is-themed mb-3" style="${profileThemeStyle(p)}">
       ${bgSrc ? `<img src="${esc(bgSrc)}" alt="" class="pk-theme-photo"><span class="pk-theme-veil" aria-hidden="true"></span>` : ''}
-      ${editing && editAction ? `<button type="button" class="pk-theme-edit" data-action="${esc(editAction)}" aria-label="Personalizar tema e perfil">${icon('sparkles', 12)} <span>Tema & perfil</span></button>` : ''}
+      ${editing && editAction ? `<button type="button" class="pk-theme-edit" data-action="${esc(editAction)}" aria-label="Personalizar tema e perfil">${icon('sparkles', 12)} <span>Tema & moldura</span></button>` : ''}
 
       <div class="pk-themed-body">
-        <div class="pk-avatar">
-          ${avatarSrc ? `<img src="${esc(avatarSrc)}" alt="">` : icon(fallbackIcon, 30)}
-        </div>
-
-        <div class="pk-identity">
-          <div class="pk-name-row">
-            <strong class="pk-name">${esc(name || 'Sem nome')}</strong>
-            ${relationLabel ? `<span class="pk-relation-pill">${esc(relationLabel)}</span>` : ''}
+        <div class="pk-hero-row">
+          <div class="pk-avatar ${avatarFrameClass(p)}">
+            ${avatarSrc ? `<img src="${esc(avatarSrc)}" alt="">` : icon(fallbackIcon, 34)}
           </div>
-          ${subText ? `<div class="tiny pk-sub">${esc(subText)}</div>` : ''}
-          ${p.location ? `
-            <div class="pk-meta-line">
-              ${maps
-                ? `<a class="pk-loc-link" href="${esc(maps)}" target="_blank" rel="noopener noreferrer">${icon('mapPin', 12)} <span>${esc(p.location)}</span></a>`
-                : `<span class="tiny muted">${icon('mapPin', 12)} ${esc(p.location)}</span>`}
-            </div>` : ''}
-        </div>
 
-        ${heroMedals.length ? `
-          <div class="pk-medals-sash" role="group" aria-label="Medalhas do perfil">
-            ${heroMedals.map((b) => renderScoutMedal(b, prefix)).join('')}
-          </div>` : ''}
+          <div class="pk-identity">
+            <div class="pk-name-row">
+              <strong class="pk-name">${esc(name || 'Sem nome')}</strong>
+              ${relationLabel ? `<span class="pk-relation-pill">${esc(relationLabel)}</span>` : ''}
+            </div>
+            ${subText ? `<div class="tiny pk-sub">${esc(subText)}</div>` : ''}
+            ${p.location ? `
+              <div class="pk-meta-line">
+                ${maps
+                  ? `<a class="pk-loc-link" href="${esc(maps)}" target="_blank" rel="noopener noreferrer">${icon('mapPin', 12)} <span>${esc(p.location)}</span></a>`
+                  : `<span class="tiny muted">${icon('mapPin', 12)} ${esc(p.location)}</span>`}
+              </div>` : ''}
+            ${heroMedals.length ? `
+              <div class="pk-medals-sash" role="group" aria-label="Medalhas do perfil">
+                ${heroMedals.map((b) => renderScoutMedal(b, prefix)).join('')}
+              </div>` : ''}
+          </div>
+        </div>
 
         ${acts ? `<div class="pk-quick-acts">${acts}</div>` : ''}
       </div>
@@ -296,6 +297,7 @@ export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', pro
   let coverBg = cur.coverBg;
   let coverImage = cur.coverImage;
   let avatar = cur.avatar;
+  let frame = cur.frame || 'accent';
   const canPickContact = kind === 'person' && typeof navigator !== 'undefined' && !!navigator.contacts?.select;
 
   openModal(
@@ -305,8 +307,8 @@ export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', pro
         <div class="pk-edit-prev is-themed" id="pk-prev-cover" style="${profileThemeStyle({ coverBg })}">
           <img id="pk-prev-cover-img" class="pk-theme-photo" alt="" ${safeImageUrl(coverImage) ? `src="${esc(safeImageUrl(coverImage))}"` : 'hidden'}>
           <span class="pk-theme-veil" aria-hidden="true"></span>
-          <div class="pk-edit-av" id="pk-prev-av">
-            ${safeImageUrl(avatar) ? `<img src="${esc(safeImageUrl(avatar))}" alt="">` : icon(kind === 'pet' ? 'paw' : 'user', 24)}
+          <div class="pk-edit-av ${avatarFrameClass({ frame })}" id="pk-prev-av">
+            ${safeImageUrl(avatar) ? `<img src="${esc(safeImageUrl(avatar))}" alt="">` : icon(kind === 'pet' ? 'paw' : 'user', 26)}
           </div>
         </div>
 
@@ -315,6 +317,13 @@ export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', pro
           <button type="button" class="btn btn-xs btn-ghost" id="pk-av-clear" ${avatar ? '' : 'hidden'}>Tirar foto</button>
           <label class="btn btn-xs btn-ghost" style="cursor:pointer">${icon('image', 12)} Fundo atmosférico<input type="file" accept="image/*" class="hidden" id="pk-cv-file"></label>
           <button type="button" class="btn btn-xs btn-ghost" id="pk-cv-clear" ${coverImage ? '' : 'hidden'}>Tirar fundo</button>
+        </div>
+
+        <div>
+          <span class="label">Moldura da foto</span>
+          <div class="fill-chips" id="pk-frames-row">
+            ${AVATAR_FRAMES.map((f) => `<button type="button" class="fill-chip ${frame === f.id ? 'on' : ''}" data-pk-frame="${f.id}">${esc(f.label)}</button>`).join('')}
+          </div>
         </div>
 
         <div>
@@ -366,15 +375,20 @@ export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', pro
     const avEl = byId('pk-prev-av');
     if (avEl) {
       const s = safeImageUrl(avatar);
-      avEl.innerHTML = s ? `<img src="${esc(s)}" alt="">` : icon(kind === 'pet' ? 'paw' : 'user', 24);
+      avEl.className = `pk-edit-av ${avatarFrameClass({ frame })}`;
+      avEl.innerHTML = s ? `<img src="${esc(s)}" alt="">` : icon(kind === 'pet' ? 'paw' : 'user', 26);
     }
     if (byId('pk-av-clear')) byId('pk-av-clear').hidden = !avatar;
     if (byId('pk-cv-clear')) byId('pk-cv-clear').hidden = !coverImage;
     document.querySelectorAll('[data-pk-bg]').forEach((b) => b.classList.toggle('active', b.dataset.pkBg === coverBg));
+    document.querySelectorAll('[data-pk-frame]').forEach((b) => b.classList.toggle('on', b.dataset.pkFrame === frame));
   };
 
   document.querySelectorAll('[data-pk-bg]').forEach((b) => {
     b.onclick = () => { coverBg = b.dataset.pkBg; paint(); };
+  });
+  document.querySelectorAll('[data-pk-frame]').forEach((b) => {
+    b.onclick = () => { frame = b.dataset.pkFrame; paint(); };
   });
   byId('pk-av-file').onchange = (e) => {
     const f = e.target.files?.[0];
@@ -414,6 +428,7 @@ export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', pro
       coverBg,
       coverImage,
       avatar,
+      frame,
       headline: val('pk-headline'),
       location: kind !== 'pet' ? val('pk-location') : cur.location,
       phone: kind === 'person' ? val('pk-phone') : cur.phone

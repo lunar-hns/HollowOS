@@ -349,7 +349,8 @@ function renderEu() {
         fallbackIcon: 'user',
         prefix: 'eu-pk',
         editAction: 'eu-pk-look',
-        editing
+        editing,
+        extraActionsHtml: `<button type="button" class="btn btn-xs btn-ghost pk-career-btn" data-action="vida-sub" data-sub="carreira">${icon('briefcase', 13)} Carreira</button>`
       })}
       ${renderProfileTraitsAndFavs({ profile: prof, prefix: 'eu-pk', showFavorites: true, editing })}
       ${renderPhotos(editing)}
