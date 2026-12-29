@@ -12,7 +12,7 @@ import { icon } from '../icons.js';
 import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
 import { FOODS, FOOD_LIST, formatAmount } from '../services/foodDb.js';
-import { DISH_CATALOG, DISH_CATEGORIES } from '../services/dishCatalog.js';
+import { DISH_CATALOG, DISH_CATEGORIES, DISH_COLLECTIONS } from '../services/dishCatalog.js';
 import {
   WEEK_DAYS, PORTIONS, PORTION_PROFILES, DIET_TAGS,
   findDish, userDishes, dishNutrition, dishTags, dishBenefits, dishFlags,
@@ -25,6 +25,7 @@ import { byId, field, input, openForm, val } from './formKit.js';
 const DAY_FULL = { Seg: 'Segunda', Ter: 'Terça', Qua: 'Quarta', Qui: 'Quinta', Sex: 'Sexta', Sáb: 'Sábado', Dom: 'Domingo' };
 const SLOT_CATEGORY = { cafe: 'cafe', almoco: 'prato', jantar: 'prato', lanche: 'lanche' };
 const CAT_BY_ID = Object.fromEntries(DISH_CATEGORIES.map((c) => [c.id, c]));
+const COL_BY_ID = Object.fromEntries(DISH_COLLECTIONS.map((c) => [c.id, c]));
 const TAG_LABEL = Object.fromEntries(DIET_TAGS.map((t) => [t.id, t.label]));
 const FILTER_TAGS = ['proteico', 'leve', 'lowcarb', 'fibras', 'vegetariano', 'vegano', 'semgluten', 'semlactose'];
 
@@ -369,13 +370,19 @@ function renderShelves() {
 
 export function renderDietCatalog() {
   const source = state.ui.dietSource === 'mine' ? 'mine' : 'catalog';
+  const col = source === 'catalog' && COL_BY_ID[state.ui.dietCollection] ? state.ui.dietCollection : '';
   const cat = CAT_BY_ID[state.ui.dietCat] ? state.ui.dietCat : '';
   const tag = FILTER_TAGS.includes(state.ui.dietTag) ? state.ui.dietTag : '';
   const query = String(state.ui.dietQuery || '');
-  const results = searchDishes(state, { category: cat, query, tag, source });
+  const results = searchDishes(state, { category: cat, query, tag, source }).filter((d) => !col || d.collection === col);
   const mineCount = (state.diet.combos || []).length;
-  // Sem categoria, busca ou filtro: vitrine com uma fileira por categoria.
-  const showShelves = source === 'catalog' && !cat && !tag && !query.trim();
+  // Sem coleção, categoria, busca ou filtro: vitrine com uma fileira por categoria.
+  const showShelves = source === 'catalog' && !col && !cat && !tag && !query.trim();
+  const heading = cat && col
+    ? `${CAT_BY_ID[cat].label} · ${COL_BY_ID[col].short}`
+    : cat ? CAT_BY_ID[cat].label
+      : col ? COL_BY_ID[col].label
+        : (source === 'mine' ? 'Meus pratos' : (showShelves ? '' : 'Resultados'));
 
   return `
     <section class="panel page-diet-panel">
@@ -393,6 +400,15 @@ export function renderDietCatalog() {
         <button type="button" role="tab" aria-selected="${source === 'mine'}" class="seg-option ${source === 'mine' ? 'active' : ''}" data-action="diet-source" data-source="mine">Meus pratos (${mineCount})</button>
       </div>
 
+      ${source === 'catalog' ? `
+        <div class="diet-tags-row mb-2" role="tablist" aria-label="Coleções">
+          <button type="button" role="tab" aria-selected="${!col}" class="notes-tag-pill ${!col ? 'active' : ''}" data-action="diet-col" data-col="">Todos</button>
+          ${DISH_COLLECTIONS.map((c) => {
+            const count = DISH_CATALOG.filter((d) => d.collection === c.id).length;
+            return `<button type="button" role="tab" aria-selected="${col === c.id}" class="notes-tag-pill ${col === c.id ? 'active' : ''}" data-action="diet-col" data-col="${c.id}">${esc(c.label)} (${count})</button>`;
+          }).join('')}
+        </div>` : ''}
+
       <div class="diet-cats" role="tablist" aria-label="Categorias">
         <button type="button" role="tab" aria-selected="${!cat}" class="diet-cat ${!cat ? 'active' : ''}" data-action="diet-cat" data-cat="" style="--cat:var(--accent)">
           <span class="diet-cat-ico">${icon('layers', 15)}</span><span>Todos</span>
@@ -408,7 +424,7 @@ export function renderDietCatalog() {
       </div>
 
       <div class="between mt-2 mb-2">
-        <span class="label mb-0">${cat ? esc(CAT_BY_ID[cat].label) : (source === 'mine' ? 'Meus pratos' : (showShelves ? '' : 'Resultados'))}</span>
+        <span class="label mb-0">${esc(heading)}</span>
         ${showShelves ? '' : `<span class="tiny muted">${results.length} ${results.length === 1 ? 'prato' : 'pratos'}</span>`}
       </div>
 
@@ -444,7 +460,7 @@ function openDishSheet(id, ctx = {}) {
       <div class="dish-sheet-head">
         ${dishThumb(dish, 84)}
         <div class="col" style="gap:2px">
-          <span class="tiny muted">${esc(cat.label)}${dish.source === 'mine' ? ' · seu prato' : ''}</span>
+          <span class="tiny muted">${esc(cat.label)}${dish.collection && COL_BY_ID[dish.collection] ? ` · ${esc(COL_BY_ID[dish.collection].label)}` : ''}${dish.source === 'mine' ? ' · seu prato' : ''}</span>
           <span class="tiny muted">${dish.timeMin ? `${dish.timeMin} min · ` : ''}rende ${dish.servings} ${dish.servings === 1 ? 'porção' : 'porções'}</span>
           <span class="row" style="gap:6px">
             <label class="btn btn-xs btn-ghost" style="cursor:pointer">${icon('image', 12)} ${dishPhoto(dish.id) ? 'Trocar foto' : 'Minha foto'}<input type="file" accept="image/*" class="hidden" data-action="diet-dish-photo" data-id="${esc(dish.id)}"></label>
@@ -503,11 +519,11 @@ function openDishSheet(id, ctx = {}) {
 }
 
 /* ==================== ESCOLHER PRATO PARA UMA REFEIÇÃO ==================== */
-let pickCtx = null; // { day, slot, cat, q }
+let pickCtx = null; // { day, slot, cat, col, q }
 
 function renderPickerBody() {
   const { day, slot } = pickCtx;
-  const results = searchDishes(state, { category: pickCtx.cat, query: pickCtx.q });
+  const results = searchDishes(state, { category: pickCtx.cat, query: pickCtx.q }).filter((d) => !pickCtx.col || d.collection === pickCtx.col);
   const current = getDay(state, day).slots[slot];
   return `
     <div class="col" style="gap:10px">
@@ -515,6 +531,10 @@ function renderPickerBody() {
         <span class="dim" aria-hidden="true">${icon('search', 14)}</span>
         <input class="input" id="diet-pick-q" type="search" placeholder="Buscar" value="${esc(pickCtx.q)}" data-action="diet-pick-search" aria-label="Buscar prato" autocomplete="off">
       </label>
+      <div class="diet-tags-row" aria-label="Coleções">
+        <button type="button" class="notes-tag-pill ${!pickCtx.col ? 'active' : ''}" data-action="diet-pick-col" data-col="">Todos</button>
+        ${DISH_COLLECTIONS.map((c) => `<button type="button" class="notes-tag-pill ${pickCtx.col === c.id ? 'active' : ''}" data-action="diet-pick-col" data-col="${c.id}">${esc(c.short)}</button>`).join('')}
+      </div>
       <div class="diet-cats compact">
         <button type="button" class="diet-cat ${!pickCtx.cat ? 'active' : ''}" data-action="diet-pick-cat" data-cat="" style="--cat:var(--accent)"><span>Todos</span></button>
         ${DISH_CATEGORIES.map((c) => `<button type="button" class="diet-cat ${pickCtx.cat === c.id ? 'active' : ''}" data-action="diet-pick-cat" data-cat="${c.id}" style="--cat:${c.color}"><span>${esc(c.short)}</span></button>`).join('')}
@@ -545,7 +565,7 @@ function pickerTitle() {
 }
 
 function openPicker(day, slot) {
-  pickCtx = { day, slot, cat: SLOT_CATEGORY[slot] || '', q: '' };
+  pickCtx = { day, slot, cat: SLOT_CATEGORY[slot] || '', col: '', q: '' };
   const current = getDay(state, day).slots[slot];
   openModal(pickerTitle(), renderPickerBody(), current?.dishId || current?.free
     ? `<button type="button" class="btn btn-ghost btn-sm" data-action="diet-pick-clear">Remover</button><button type="button" class="btn btn-primary btn-sm" data-action="close-modal">Fechar</button>`
@@ -784,6 +804,7 @@ const CLICK = {
   'diet-more': () => openMore(),
   'diet-open-goals': (_, render) => openGoals(render),
   'diet-source': (el, render) => { state.ui.dietSource = el.dataset.source; saveState(); render(); },
+  'diet-col': (el, render) => { state.ui.dietCollection = el.dataset.col || ''; saveState(); render(); },
   'diet-cat': (el, render) => { state.ui.dietCat = el.dataset.cat || ''; saveState(); render(); },
   'diet-tag': (el, render) => { state.ui.dietTag = state.ui.dietTag === el.dataset.tag ? '' : el.dataset.tag; saveState(); render(); },
   'diet-week-day': (el, render) => { state.ui.dietWeekDay = el.dataset.day; saveState(); render(); },
@@ -824,6 +845,7 @@ const CLICK = {
   },
   'diet-slot-swap': (el) => openPicker(el.dataset.day, el.dataset.slot),
   'diet-pick-cat': (el) => { pickCtx.cat = el.dataset.cat || ''; refreshPicker(); },
+  'diet-pick-col': (el) => { pickCtx.col = el.dataset.col || ''; refreshPicker(); },
   'diet-pick': (el, render) => {
     const { day, slot } = pickCtx;
     changeSlot(day, slot, { dishId: el.dataset.id, portion: Number(getDay(state, day).slots[slot]?.portion) || 1 }, `${mealOf(slot)?.name || 'Refeição'}: ${findDish(state, el.dataset.id)?.name || ''}`, render);

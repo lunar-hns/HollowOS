@@ -117,6 +117,23 @@ const FOOD = {
   shavings: many(9, 7, (x, y, i) => R(x - 2.4, y - 0.8, 4.8, 1.7, 0.7, pick(['#4a2a1e', '#6b3f2d'], i), i * 63)), cinnamon: many(14, 9, (x, y, i) => C(x, y, 0.7, pick(['#a5602c', '#c17c42'], i))),
   coffee: SC(0, 0, 10, '#f5eee2') + C(0, 0, 8, '#6b4029') + E(-1, -1, 4.5, 3.4, '#a87349', -20), tea: SC(0, 0, 10, '#f5eee2') + C(0, 0, 8, '#c4702c') + E(-2, -2.4, 3, 1.5, '#e69a55', -30),
   milk: SC(0, 0, 10, '#e4eaf0') + C(0, 0, 8.2, '#ffffff'), wine: SC(0, 0, 10, '#ece6e8') + C(0, 0, 8, '#8c2441') + E(-2, -2.4, 3, 1.5, '#b94a68', -30), powder: S(blob(10, 9, 3), '#e9d5b5') + many(12, 8, (x, y) => C(x, y, 0.8, '#cbb086')),
+  squid: trio((x, y) => C(x, y, 5, 'none', 'stroke="#f7ede2" stroke-width="2.4"') + C(x, y, 5.2, 'none', 'stroke="#dfa59a" stroke-width=".7"')),
+  crab: trio((x, y, i) => G(x, y, 0.9, S('M-5 2C-6-4 4-6 6 0 6 4 0 5-5 2Z', pick(['#e85a3c', '#f27855'], i)) + L('M-3-1q3-2 6 0', '#ffd8c4', 1.2), i * 55)),
+  sashimi: [-4.5, 0.5, 5.5].map((y, i) => G(0, y, 1, S('M-9-2C-6-4 6-4 9-1.5 9 2 5 3.5-6 3.5-9 1Z', pick(['#d93f46', '#e55258', '#cf353d'], i)) + L('M-6-1Q0-2 6-.5', '#f79a9d', 0.9), i * 6 - 6)).join(''),
+  shell: S('M-9 3C-10-6 10-6 9 3 6 7-6 7-9 3Z', '#d8cfc0') + P('M-7 2C-7-4 7-4 7 2 4 5-4 5-7 2Z', '#f6e7cf') + C(0, 1.5, 3, '#f2c094'),
+  azuki: legume('#4a2029', '#753340', '#b56e7a'),
+  aburaage: trio((x, y, i) => G(x, y, 0.9, S('M-6-4H6V4H-6Z', pick(['#d89a48', '#e5ac5b'], i)) + L('M-4-2H4M-4 1H3', '#f7d69a', 0.9), i * 25 - 15)),
+  udon: nest('#faf4e4', '#dfd3b8', '#ffffff'),
+  radish: coins('#d8dfc8', '#fbfaf4', '#eef1e4', 2.4),
+  scallion: trio((x, y) => C(x, y, 4.2, 'none', 'stroke="#58a64c" stroke-width="1.9"') + C(x, y, 2.2, 'none', 'stroke="#dff2cc" stroke-width="1.4"')),
+  bamboo: trio((x, y, i) => G(x, y, 0.9, S('M-6 3-1-6 6 3Z', pick(['#ebd59c', '#dfbe78'], i)) + L('M-3 1 1-3M0 2 3-1', '#c79f56', 0.8), i * 40 - 20)),
+  nori: G(0, 0, 1, S('M-8-7H8V7H-8Z', '#263a2c') + L('M-6-4H6M-6 0H6M-6 4H6', '#354f3d', 0.8), -14),
+  peach: trio((x, y, i) => slice(x, y, 5.5 - i * 0.2, '#e86f58', '#fcc894', () => C(x, y, 1.8, '#b5563c'))),
+  plum: balls(5, 3.8, ['#b5344f', '#cf4862'], '#f5a5b2', 6),
+  matcha: SC(0, 0, 10, '#f3efe4') + C(0, 0, 8.2, '#6ea342') + E(-2, -2, 3.4, 2, '#99c968', -25),
+  miso: mash('#b97332', '#8f521d', '#dfa05e'),
+  guava: G(0, 0, 1, S('M-9-5H9V5H-9Z', '#9e2638') + P('M-8-4H8V1H-8Z', '#bf3a4d') + L('M-6-2H6', '#e07a85', 0.9), -12),
+  sake: SC(0, 0, 9.5, '#f4f0e8') + C(0, 0, 7.2, '#ecebd8') + C(0, 0, 4.5, 'none', 'stroke="#3b5e8c" stroke-width="1.4"'),
   mint: mint(0, 1, 1.7), plate: ''
 };
 
@@ -161,7 +178,30 @@ const BIG = {
   caprese: Array.from({ length: 10 }, (_, i) => { const a = (i * Math.PI) / 5; return G(Math.cos(a) * 13, Math.sin(a) * 13, 1, i % 2 ? SC(0, 0, 6.8, '#efe3c8') + C(0, 0, 6, '#fffaf0') + E(-1.6, -2, 2.4, 1.2, '#fff') : SC(0, 0, 6.8, '#d83a2b') + C(0, 0, 5.7, '#f0634d') + [0, 120, 240].map((r) => G(0, 0, 1, E(0, -2.9, 1.7, 1.2, '#fba08a'), r)).join(''), i * 36); }).join('') + mint(0, 1, 1.35),
   avocadotoast: G(-1, 1, 1.75, FOOD.toast) + P('M-14 15.5V-3C-17-6-15-12-10-12H9C14-12 15.5-6 12.5-3V15.5Z', '#a4c558') + L('M-9-1C-6-6 2-7 7-3M-8 6C-4 9 3 10 8 6', '#cbe08c', 2) + G(-1, 3, 0.86, FOOD.egg) + many(7, 11, (x, y) => C(x, y + 3, 0.6, '#5c7f35')),
   ricottatoast: G(-1, 1, 1.75, FOOD.toast) + P(blob(12.4, 11.6, 5, 0.08), '#fffaf0', 'transform="translate(-1 3)"') + L('M-9-1C-6-5 1-6 6-3', '#e9dfca', 1.6) + G(-1, 3, 1.12, FOOD.tomato) + mint(0, 2, 0.75),
-  custard: SC(0, 0, 18, '#b8661f') + C(0, 0, 15.5, '#f0b550') + C(0, -0.5, 11, '#a85717') + E(-4, -4, 4, 2, '#d68a42', -30)
+  custard: SC(0, 0, 18, '#b8661f') + C(0, 0, 15.5, '#f0b550') + C(0, -0.5, 11, '#a85717') + E(-4, -4, 4, 2, '#d68a42', -30),
+  onigiri: S('M0-19C4-19 18 5 18 12C18 17 12 18 0 18S-18 17-18 12C-18 5-4-19 0-19Z', '#f8f2e4') + many(16, 12, (x, y, i) => E(x, y + 1, 1.4, 0.7, '#e2d5bc', i * 61)) + P('M-10 3H10V18H-10Z', '#233528') + L('M-8 7H8M-8 12H8', '#334c3a', 0.9),
+  sushi: [[-10, -8, '#f0845a', '#fbc0a0'], [10, -8, '#d93f46', '#f79a9d']].map(([x, y, a, b]) => G(x, y, 1, S('M-8-4H8Q10-4 10 0T8 4H-8Q-10 4-10 0T-8-4Z', '#f7f0e0') + P('M-9-4.5C-4-6.5 4-6.5 9-4.5C10-2 10 2 9 3.5C4 5-4 5-9 3.5Z', a) + L('M-5-3-3 2M0-3.5 2 2.5M5-3 6.5 2', b, 1))).join('')
+    + [[-8, 9, '#f0845a'], [8, 9, '#58a64c']].map(([x, y, c]) => G(x, y, 1, SC(0, 0, 7.2, '#24382a') + C(0, 0, 5.7, '#f8f2e4') + C(0, 0, 2.7, c))).join(''),
+  dango: [-7, 7].map((x) => G(x, 0, 1, L('M0 19V-18', '#cfa56b', 1.8) + SC(0, -10, 5.6, '#f2a4b0') + SC(0, 0, 5.6, '#faf4e6') + SC(0, 10, 5.6, '#7cb85c') + C(-1.8, -11.5, 1.5, '#ffd4dc') + C(-1.8, -1.5, 1.5, '#ffffff') + C(-1.8, 8.5, 1.5, '#b2df94'), -14)).join(''),
+  mochi: [[-9, -6, '#faf4e6', '#ffffff'], [9, -5, '#f7bfd0', '#ffe3ec'], [0, 8, '#8ec46a', '#c3e6a8']].map(([x, y, a, b]) => G(x, y, 1, SC(0, 0, 8.5, a) + E(-2.5, -2.8, 3, 1.6, b, -25))).join(''),
+  gyoza: [[-8, -7, -25], [8, -4, 15], [-1, 8, -5]].map(([x, y, r]) => G(x, y, 1, S('M-11 2C-9-6 9-6 11 2 7 6-7 6-11 2Z', '#f3deb0') + P('M-8 1C-5-3 5-3 8 1 4 4-4 4-8 1Z', '#c97e38') + L('M-9 0Q-6-3-3-1T3-1 9 0', '#fff2d0', 1.1), r)).join(''),
+  katsu: S('M-17 0C-17-9-8-13 0-13S17-9 17 0 9 13 0 13-17 9-17 0Z', '#c97b2c') + P('M-15-1C-14-8-7-11 0-11S14-8 15-1 8 11 0 11-15 7-15-1Z', '#e49f46') + L('M-9-10V10M-3-11V11M3-11V11M9-10V10', '#8f4d18', 1.4) + many(14, 13, (x, y) => C(x, y, 0.7, '#f8d288')),
+  omurice: S('M-19 0C-18-11-8-13 0-13S18-11 19 0 10 13 0 13-18 11-19 0Z', '#f7c544') + L('M-14-4C-8-9 6-9 13-4', '#fde79c', 2) + L('M-13 2-8-4-3 3 3-4 8 3 13-3', '#d83a2b', 2.4),
+  paoqueijo: [[-9, -7], [9, -6], [-7, 8], [8, 8]].map(([x, y]) => SC(x, y, 7.6, '#e6b86a') + C(x - 1, y - 1, 6.2, '#f5d48d') + E(x - 2, y - 2.4, 2.4, 1.3, '#fff0c4', -25) + L(`M${x - 3} ${y + 1}q3-2 6 0`, '#c78c38', 1)).join(''),
+  coxinha: [[-8, 1, -20], [8, 0, 22]].map(([x, y, r]) => G(x, y, 1, S('M0-14C5-5 10 2 9 9 8 14-8 14-9 9-10 2-5-5 0-14Z', '#cf8432') + P('M0-11C4-4 7.5 2 7 8 6 11-6 11-7 8-7.5 2-4-4 0-11Z', '#e6a34a') + many(8, 6, (a, b) => C(a, b + 3, 0.65, '#f9d48b')), r)).join(''),
+  pastel: G(0, 0, 1, S('M-18-11H18V11H-18Z', '#d6923c') + R(-15, -8, 30, 16, 2, '#f2bd62') + L('M-17-9H17M-17 9H17M-16-10V10M16-10V10', '#b87224', 1.2) + E(-5, -2, 5, 3, '#fbe09a', -15) + E(6, 2, 4, 2.5, '#fbe09a', 10), -14),
+  feijoada: C(0, 0, 19, '#3d252b') + many(18, 16, (x, y, i) => E(x, y, 2.4, 1.6, pick(['#593840', '#2b181d'], i), i * 47)) + G(-7, -4, 0.65, FOOD.bacon) + G(8, 6, 0.72, FOOD.orange),
+  pie: SC(0, 0, 21, '#c9883c') + C(0, 0, 17.5, '#d96932') + [-10, -3, 4, 11].map((t) => L(`M${t}-16V16M-16 ${t}H16`, '#eab362', 2.4)).join('') + C(0, 0, 19.5, 'none', 'stroke="#dca04e" stroke-width="3"'),
+  donut: SC(0, 0, 19, '#d69044') + C(0, 0, 16.5, '#f29cb5') + C(0, 0, 7, '#f5efe6') + many(16, 13, (x, y, i) => Math.hypot(x, y) > 8.5 ? R(x - 1.5, y - 0.6, 3, 1.2, 0.6, pick(['#fff5c4', '#72c4f0', '#8bd672', '#ffffff'], i), i * 50) : ''),
+  cookies: [[-9, -6], [9, -5], [0, 9]].map(([x, y]) => SC(x, y, 8.2, '#d89b52') + C(x, y, 7, '#e8b36d') + [[-3, -2], [2.5, -1], [-1, 3], [3, 2.5]].map(([a, b]) => C(x + a, y + b, 1.1, '#5a3322')).join('')).join(''),
+  castella: [-7, 7].map((y) => G(0, y, 1, S('M-17-5H17V5H-17Z', '#f6d474') + P('M-17-5H17V-2H-17Z', '#a85a24') + P('M-17 3H17V5H-17Z', '#c97e38'), -10)).join(''),
+  cheesecake: SC(0, 0, 19, '#e09a3c') + C(0, 0, 17, '#fae4a2') + E(-4, -5, 6, 3, '#fff7d6', -25),
+  shortcake: SC(0, 0, 20, '#fffaf0') + C(0, 0, 18.5, '#fffdf7') + Array.from({ length: 6 }, (_, i) => { const a = (i * Math.PI) / 3; return G(Math.cos(a) * 11, Math.sin(a) * 11, 0.52, FOOD.strawberry); }).join('') + mint(0, 0, 0.9),
+  quindim: SC(0, 0, 17, '#e09218') + C(0, 0, 14.5, '#f9bc2c') + C(0, 0, 10, '#ffd44c') + E(-4, -4, 4, 2, '#fff0a4', -30),
+  beijinho: [[-9, -6], [9, -5], [0, 8]].map(([x, y]) => SC(x, y, 7.6, '#f2ebd9') + C(x, y, 6.4, '#fffdf6') + C(x, y - 0.5, 1.3, '#6b3f28')).join(''),
+  pacoca: [[-9, -6, -15], [9, -5, 18], [0, 8, -6]].map(([x, y, r]) => G(x, y, 1, S('M-6-7H6V7H-6Z', '#c98a4b') + P('M-5-6H5V6H-5Z', '#ddb07a') + many(8, 5, (a, b) => C(a, b, 0.7, '#9e622c')), r)).join(''),
+  romeujulieta: G(-8, 0, 1.15, FOOD.freshcheese) + G(9, 1, 1.2, FOOD.guava),
+  sake: G(-7, 2, 1, S('M-5-14H5L8 12Q8 16 0 16T-8 12Z', '#e9e2d4') + R(-7.5, -2, 15, 4, 1, '#3b5e8c') + E(0, -14, 5, 2, '#f7f3eb')) + G(10, 7, 1, SC(0, 0, 8.5, '#f4f0e8') + C(0, 0, 6.5, '#ecebd8') + C(0, 0, 4, 'none', 'stroke="#3b5e8c" stroke-width="1.3"'))
 };
 
 /* ---------- louça ---------- */
@@ -186,40 +226,61 @@ const glass = (liq, creamy, garnish) => {
 const goblet = (liq, garnish) => E(32, 57, 9, 1.8, '#000', 0, 'opacity=".25"') + P('M18.5 21H45.5C45.5 32 40 38 32 38S18.5 32 18.5 21Z', liq) + R(25, 23, 6.5, 6.5, 1.5, '#fff', 14, 'opacity=".35"') + G(35.5, 27, 0.42, FOOD.orange) + `<path class="dp-glass" d="M19 10H45C47.5 28 42 38 32 38S16.5 28 19 10ZM32 38V55M24 56H40"/>` + G(45, 13, 0.7, garnish);
 const tumbler = (liq, garnish) => E(32, 52, 14, 2.2, '#000', 0, 'opacity=".25"') + P('M17.3 25H46.7L44.5 48Q44.2 51 41 51H23Q19.8 51 19.5 48Z', liq) + R(21.5, 26, 9, 9, 2, '#fff', 12, 'opacity=".5"') + R(33, 29, 8.5, 8.5, 2, '#fff', -16, 'opacity=".4"') + G(29, 42, 0.55, FOOD.lemon) + '<path class="dp-glass" d="M16 15H48L44.8 48.5Q44.5 52 41 52H23Q19.5 52 19.2 48.5Z"/>' + G(46, 17, 0.78, garnish);
 
-const one = { orange: citrus('#ee8a1d', '#fde2ae', '#f9a732')(0, 0, 10), lemon: citrus('#6faf3b', '#eef6cd', '#b3d765')(0, 0, 10), strawberry: G(0, 1, 1.25, S('M0 7C-4 5-7 0-5.5-3.5-3.5-6 3.5-6 5.5-3.5 7 0 4 5 0 7Z', '#e23b44') + P('M-4.5-4.5Q0-2 4.5-4.5 2-7 0-6-2-7-4.5-4.5Z', '#5dae4d')), mint: G(-1, 0, 1.5, mint(0, 1)), banana: slice(0, 0, 8.5, '#efcd66', '#fdf0bd', () => C(0, 0, 1.5, '#d8b868')) };
-const LIQUID = { orange: '#f9a028', lemon: '#dfe9a0', mint: '#cfe6a8', leaf: '#74ad45', strawberry: '#e0567c', berries: '#c23c6b', banana: '#f3dc9a', mango: '#fbb12f', pineapple: '#fbc93e', avocado: '#b3cc72', chocolate: '#8a5a40', coffee: ['#d9b48c', '#7d4d30'], tea: '#c0304c', milk: '#fbf6ec', watermelon: '#ef5f62', grapes: '#7c4a9c', wine: '#9c2747', apple: '#e8c35a', melon: '#f28e52', carrot: '#f2892f', beet: '#a52a5c' };
+const one = { orange: citrus('#ee8a1d', '#fde2ae', '#f9a732')(0, 0, 10), lemon: citrus('#6faf3b', '#eef6cd', '#b3d765')(0, 0, 10), strawberry: G(0, 1, 1.25, S('M0 7C-4 5-7 0-5.5-3.5-3.5-6 3.5-6 5.5-3.5 7 0 4 5 0 7Z', '#e23b44') + P('M-4.5-4.5Q0-2 4.5-4.5 2-7 0-6-2-7-4.5-4.5Z', '#5dae4d')), mint: G(-1, 0, 1.5, mint(0, 1)), banana: slice(0, 0, 8.5, '#efcd66', '#fdf0bd', () => C(0, 0, 1.5, '#d8b868')), peach: slice(0, 0, 9, '#e86f58', '#fcc894', () => C(0, 0, 2.2, '#b5563c')) };
+const LIQUID = { orange: '#f9a028', lemon: '#dfe9a0', mint: '#cfe6a8', leaf: '#74ad45', strawberry: '#e0567c', berries: '#c23c6b', banana: '#f3dc9a', mango: '#fbb12f', pineapple: '#fbc93e', avocado: '#b3cc72', chocolate: '#8a5a40', coffee: ['#d9b48c', '#7d4d30'], tea: '#c0304c', milk: '#fbf6ec', watermelon: '#ef5f62', grapes: '#7c4a9c', wine: '#9c2747', apple: '#e8c35a', melon: '#f28e52', carrot: '#f2892f', beet: '#a52a5c', matcha: '#7cb552', peach: '#f8a578', tomato: '#d94836', coconut: '#f7f2e8', sake: '#f3f1e2' };
 
 /* ---------- o que desenhar para cada alimento e cada nome ---------- */
 const FOOD_IDS = {
-  poultry: 'frango_peito', drumstick: 'frango_coxa', meat: 'alcatra', mince: 'patinho blend', beefcubes: 'acem', bacon: 'bacon calabresa', ham: 'presunto peito_peru',
-  salmon: 'salmao', fish: 'tilapia sardinha', tuna: 'atum', shrimp: 'camarao', egg: 'ovo', whites: 'clara', milk: 'leite leite_desnatado bebida_aveia leite_condensado creme_leite',
-  cream: 'iogurte iogurte_grego cottage requeijao ricota sorvete', oats: 'aveia', granola: 'granola', berries: 'acai frutas_vermelhas', shavings: 'chia cacau', freshcheese: 'queijo_minas mussarela', cheese: 'parmesao', tofu: 'tofu', butter: 'manteiga',
-  powder: 'whey', beans: 'feijao', blackbeans: 'feijao_preto', chickpea: 'grao_bico', lentil: 'lentilha', pea: 'ervilha', greenbeans: 'vagem', rice: 'arroz', brownrice: 'arroz_integral', quinoa: 'quinoa',
-  pasta: 'macarrao', wholepasta: 'macarrao_integral', baguette: 'pao_frances pao_hamburguer', toast: 'pao_integral', flatbread: 'tapioca tortilha', corn: 'milho', couscous: 'cuscuz', popcorn: 'pipoca',
+  poultry: 'frango_peito', drumstick: 'frango_coxa', pork: 'lombo_suino costela_suina', meat: 'alcatra carne_seca picanha', mince: 'patinho blend', beefcubes: 'acem', bacon: 'bacon calabresa', ham: 'presunto peito_peru',
+  salmon: 'salmao', fish: 'tilapia sardinha cavala peixe_branco katsuobushi', sashimi: 'atum_fresco', tuna: 'atum', shrimp: 'camarao', squid: 'lula', crab: 'caranguejo lagosta', shell: 'marisco',
+  egg: 'ovo', whites: 'clara', milk: 'leite leite_desnatado bebida_aveia leite_condensado creme_leite',
+  cream: 'iogurte iogurte_grego cottage requeijao ricota sorvete cream_cheese', oats: 'aveia', granola: 'granola', berries: 'acai frutas_vermelhas', shavings: 'chia cacau', freshcheese: 'queijo_minas mussarela queijo_coalho', cheese: 'parmesao',
+  tofu: 'tofu', aburaage: 'tofu_frito', butter: 'manteiga',
+  powder: 'whey farinha_arroz polvilho agar', farofa: 'farinha_rosca fuba', beans: 'feijao feijao_fradinho feijao_verde', blackbeans: 'feijao_preto', azuki: 'feijao_azuki', chickpea: 'grao_bico', lentil: 'lentilha', pea: 'ervilha', greenbeans: 'vagem',
+  rice: 'arroz arroz_japones', brownrice: 'arroz_integral', quinoa: 'quinoa',
+  pasta: 'macarrao', wholepasta: 'macarrao_integral', udon: 'udon', baguette: 'pao_frances pao_hamburguer', toast: 'pao_integral pao_forma', flatbread: 'tapioca tortilha', corn: 'milho milho_canjica', couscous: 'cuscuz', popcorn: 'pipoca',
   potato: 'batata', cassava: 'mandioca', sweetpotato: 'batata_doce', leaf: 'alface rucula espinafre couve repolho', tomato: 'tomate', sauce: 'molho_tomate', onion: 'cebola', garlic: 'alho', carrot: 'cenoura', pumpkincubes: 'abobora', beet: 'beterraba',
-  broccoli: 'brocolis', cucumber: 'pepino', zucchini: 'abobrinha', pepper: 'pimentao', mushroom: 'cogumelo', olive: 'azeitona', herb: 'ervas', ginger: 'gengibre', banana: 'banana', apple: 'maca', strawberry: 'morango', melon: 'mamao', mango: 'manga',
-  pineapple: 'abacaxi', watermelon: 'melancia', grapes: 'uva', orange: 'laranja suco_laranja', lemon: 'limao', avocado: 'abacate', coconut: 'leite_coco', peanutbutter: 'pasta_amendoim', nuts: 'castanhas', honey: 'mel', chocolate: 'chocolate_amargo chocolate_leite',
+  radish: 'nabo', scallion: 'alho_poro', bamboo: 'broto_bambu', nori: 'nori',
+  broccoli: 'brocolis', cucumber: 'pepino', zucchini: 'abobrinha', pepper: 'pimentao', mushroom: 'cogumelo', olive: 'azeitona', herb: 'ervas', ginger: 'gengibre', banana: 'banana', apple: 'maca', strawberry: 'morango', melon: 'mamao melao', mango: 'manga',
+  pineapple: 'abacaxi', watermelon: 'melancia', grapes: 'uva uva_passa', orange: 'laranja suco_laranja', lemon: 'limao', peach: 'pessego', plum: 'ameixa', avocado: 'abacate', coconut: 'leite_coco coco_ralado',
+  peanutbutter: 'pasta_amendoim', nuts: 'castanhas castanha_portuguesa amendoim castanha_caju', honey: 'mel', chocolate: 'chocolate_amargo chocolate_leite', guava: 'goiabada',
+  miso: 'misso', matcha: 'matcha', sake: 'saque',
   coffee: 'cafe', tea: 'cha', mint: 'cachaca', wine: 'vinho'
 };
 const ART_OF = Object.fromEntries(Object.entries(FOOD_IDS).flatMap(([art, ids]) => ids.split(' ').map((id) => [id, art])));
 
 /** Nome manda mais que ingrediente: [regra, louça, alimentos fixos ('' usa os ingredientes), cor do fundo]. */
 const RULES = [
+  [/onigiri/, 'big', 'onigiri'], [/sushi|kappamaki|tekkamaki|futomaki/, 'big', 'sushi'], [/dango/, 'big', 'dango'], [/sopa doce.*azuki|oshiruko/, 'bowl', 'azuki cream', '#4e2730'], [/mochi/, 'big', 'mochi'],
+  [/guioza|gyoza/, 'big', 'gyoza'], [/tonkatsu|katsu ao alho/, 'big', 'katsu'], [/omurice/, 'big', 'omurice'], [/p[aã]o de queijo/, 'big', 'paoqueijo'], [/coxinha/, 'big', 'coxinha'], [/pastel/, 'big', 'pastel'],
+  [/feijoada/, 'bowl', 'feijoada', '#342026'], [/cheesecake/, 'big', 'cheesecake'], [/shortcake/, 'big', 'shortcake'], [/castella/, 'big', 'castella'],
+  [/donut/, 'big', 'donut'], [/biscoito|cookie|senbei/, 'big', 'cookies'], [/quindim/, 'big', 'quindim'], [/beijinho/, 'big', 'beijinho'], [/pa[cç]oca/, 'big', 'pacoca'], [/romeu e julieta/, 'big', 'romeujulieta'],
+  [/torta|empad[aã]o|zwiebelkuchen/, 'big', 'pie'], [/saqu[eê]|mata-orochi|kuchikamizake/, 'big', 'sake'],
+  [/pudim de chia/, 'bowl', 'strawberry shavings', '#8a6250'], [/pudim|purin/, 'big', 'custard'],
+  [/gratinado/, 'big', 'gratin'], [/hambagu/, 'plate', 'mince sauce'], [/rabanada|french toast|torrada de mel/, 'plate', 'toast honey'],
   [/pizza/, 'big', 'pizza'], [/hamb.*(gr[aã]o|lentilha|vegg|veget)/, 'big', 'veggieburger'], [/hamb.*frango/, 'big', 'chickenburger'], [/burg.*bacon/, 'big', 'baconburger'], [/x-|hamb[uú]rg|burger/, 'big', 'burger'],
-  [/taco/, 'big', 'taco'], [/wrap|burrito/, 'big', 'wrap'], [/misto quente/, 'big', 'toastie'], [/sandu.*atum/, 'big', 'tunasandwich'], [/sandu.*peru/, 'big', 'turkeysandwich'], [/sandu[ií]che/, 'big', 'sandwich'],
+  [/taco/, 'big', 'taco'], [/wrap|burrito/, 'big', 'wrap'], [/misto quente/, 'big', 'toastie'], [/sandu.*atum/, 'big', 'tunasandwich'], [/sandu.*peru/, 'big', 'turkeysandwich'], [/sandu[ií]che|bauru/, 'big', 'sandwich'],
   [/tapioca/, 'big', 'tapioca'], [/crepioca.*queijo/, 'big', 'cheesecrepe'], [/crepioca|crepe/, 'big', 'crepioca'], [/omelete.*clara/, 'big', 'whiteomelet'], [/omelete/, 'big', 'omelet'], [/panqueca/, 'big', 'pancakes'],
-  [/bolo de caneca/, 'big', 'mugcake'], [/\bbolo\b/, 'big', 'cake'], [/lasanha/, 'big', 'lasagna'], [/escondidinho/, 'big', 'gratin'], [/t[aá]bua/, 'big', 'board'], [/morango.*chocolate/, 'big', 'chocostraw'], [/banana assada/, 'big', 'bakedbanana'], [/pudim de leite/, 'big', 'custard'],
-  [/caf[eé] gelado/, 'glass', 'coffee'], [/ch[aá] gelado/, 'glass', 'tea lemon'], [/^ch[aá]\b/, 'big', 'mugtea'], [/^caf[eé]\b(?!.*(p[aã]o|torrada))/, 'big', 'mugcoffee'],
-  [/milkshake/, 'glass+', 'chocolate'], [/vitamina|smoothie/, 'glass+', ''], [/caipirinha/, 'tumbler', 'lemon'], [/mojito/, 'glass', 'mint lemon'], [/limonada/, 'glass', 'lemon'], [/[aá]gua saborizada/, 'glass', 'mint orange', '#c4e4ea'], [/sangria/, 'goblet', 'wine orange'], [/suco verde/, 'glass', 'leaf lemon'], [/suco/, 'glass', ''],
+  [/bolo de caneca/, 'big', 'mugcake'], [/\bbolo\b/, 'big', 'cake'], [/lasanha/, 'big', 'lasagna'], [/escondidinho/, 'big', 'gratin'], [/t[aá]bua/, 'big', 'board'], [/morango.*chocolate/, 'big', 'chocostraw'], [/banana assada/, 'big', 'bakedbanana'],
+  [/chocolate quente/, 'big', 'mugcoffee'], [/caf[eé] gelado/, 'glass', 'coffee'], [/ch[aá] gelado/, 'glass', 'tea lemon'], [/^ch[aá]\b/, 'big', 'mugtea'], [/^caf[eé]\b(?!.*(p[aã]o|torrada))/, 'big', 'mugcoffee'],
+  [/milkshake/, 'glass+', 'chocolate'], [/smoothie.*match[aá]/, 'glass+', 'matcha'], [/leite quente/, 'glass+', 'milk'], [/leite batido.*morango|prel[uú]dio/, 'glass+', 'strawberry'], [/leite batido.*mel[aã]o/, 'glass+', 'melon'], [/batida.*coco/, 'glass+', 'coconut'], [/vitamina|smoothie/, 'glass+', ''],
+  [/caipirinha.*morango/, 'tumbler', 'strawberry'], [/caipirinha/, 'tumbler', 'lemon'], [/mojito/, 'glass', 'mint lemon'], [/limonada/, 'glass', 'lemon'], [/[aá]gua saborizada/, 'glass', 'mint orange', '#c4e4ea'], [/sangria/, 'goblet', 'wine orange'],
+  [/suco verde/, 'glass', 'leaf lemon'], [/suco.*tomate/, 'glass', 'tomato lemon'], [/suco dourado/, 'glass', 'mango'], [/suco.*vegetais/, 'glass', 'carrot leaf'], [/n[eé]ctar.*p[eê]ssego/, 'glass', 'peach'], [/suco/, 'glass', ''],
+  [/missoshiru/, 'soup', 'tofu scallion nori', '#c9954c'], [/sukiyaki/, 'soup', 'meat tofu mushroom', '#7a3f28'], [/nabe.*frutos/, 'soup', 'shrimp fish tofu', '#d8a45c'], [/nabe.*cogumelo/, 'soup', 'mushroom poultry tofu', '#b88848'],
+  [/caldo.*bolinho|suiton/, 'soup', 'poultry carrot radish', '#d9b468'], [/ensopado.*peixe/, 'soup', 'fish egg scallion', '#d8ae64'], [/vaca atolada/, 'soup', 'beefcubes cassava herb', '#9c4e30'], [/caldo de mandioca/, 'soup', 'cassava meat herb', '#ebd494'],
   [/caldo verde/, 'soup', 'greens bacon', '#c5cf83'], [/creme de ab/, 'soup', 'swirl herb', '#ee9438'], [/creme de er/, 'soup', 'swirl pea', '#8dbb52'], [/canja/, 'soup', 'shredded rice carrot', '#f1cf72'], [/sopa de feij/, 'soup', 'penne beans herb', '#8d4a32'], [/sopa de lent/, 'soup', 'lentil carrot herb', '#b57a3c'], [/sopa|caldo|creme de/, 'soup', '', '#e8ae52'],
-  [/strogonoff/, 'plate', 'stroganoff rice potato'], [/curry/, 'bowl', 'chickpea coconut herb', '#eab043'], [/moqueca/, 'bowl', 'fish pepper herb', '#f0a03c'], [/carne de panela/, 'bowl', 'beefcubes potato carrot', '#b8713f'], [/tropeiro/, 'plate', 'farofa beans bacon'], [/xadrez/, 'plate', 'shredded pepper rice'],
-  [/a[cç]a[ií]/, 'bowl', 'banana granola', '#54264f'], [/mousse/, 'bowl', 'mousse', '#7a4a34'], [/brigadeiro/, 'bowl', 'sprinkles', '#5f3526'], [/pudim de chia/, 'bowl', 'strawberry shavings', '#8a6250'], [/nice cream|sorvete/, 'bowl', 'icecream', '#bcd6dc'],
+  [/yakiudon/, 'nest', 'udon pork leaf'], [/kitsune udon/, 'bowl', 'udon aburaage scallion', '#c89448'], [/tsukimi udon|lua cheia/, 'bowl', 'udon egg nori', '#c89448'], [/tempura udon/, 'bowl', 'udon shrimp scallion', '#c89448'], [/curry udon/, 'bowl', 'udon pork scallion', '#cf8f35'], [/udon/, 'bowl', 'udon scallion', '#c89448'],
+  [/strogonoff/, 'plate', 'stroganoff rice potato'], [/p[aã]o de curry/, 'plate', 'baguette butter'], [/curry.*gr[aã]o/, 'bowl', 'chickpea coconut herb', '#eab043'], [/curry/, 'bowl', 'rice potato carrot', '#d8922c'], [/moqueca.*camar/, 'bowl', 'shrimp pepper herb', '#e88a2e'], [/moqueca/, 'bowl', 'fish pepper herb', '#f0a03c'], [/bob[oó]|vatap[aá]/, 'bowl', 'shrimp cassava herb', '#e8922c'], [/carne de panela/, 'bowl', 'beefcubes potato carrot', '#b8713f'], [/tropeiro/, 'plate', 'farofa beans bacon'], [/xadrez/, 'plate', 'shredded pepper rice'],
+  [/kaisendon|tigela do pescador/, 'bowl', 'salmon sashimi shrimp', '#f3ead6'], [/katsudon/, 'bowl', 'pork egg rice', '#e5c68a'], [/oyakodon/, 'bowl', 'poultry egg scallion', '#e8ca8e'], [/tamagodon/, 'bowl', 'egg scallion rice', '#edd69a'], [/tendon/, 'bowl', 'shrimp pumpkincubes rice', '#f0dfc2'],
+  [/anmitsu/, 'bowl', 'azuki strawberry peach', '#f0dfc2'], [/arroz doce/, 'bowl', 'rice cinnamon', '#f7eed8'], [/canjica/, 'bowl', 'corn nuts cinnamon', '#f5e8cc'], [/curau/, 'bowl', 'corn cinnamon', '#f4cc48'], [/cocada/, 'bowl', 'coconut', '#f7edd6'],
+  [/a[cç]a[ií]/, 'bowl', 'banana granola', '#54264f'], [/mousse.*lim[aã]o/, 'bowl', 'lemon cream', '#e9f2c4'], [/mousse/, 'bowl', 'mousse', '#7a4a34'], [/brigadeiro/, 'bowl', 'sprinkles', '#5f3526'], [/sorvete.*match/, 'bowl', 'matcha', '#d2e6b8'], [/nice cream|sorvete/, 'bowl', 'icecream', '#bcd6dc'],
   [/overnight/, 'bowl', 'mango shavings', '#f1e4c8'], [/mingau/, 'bowl', 'banana cinnamon', '#ecd9b0'], [/iogurte com mel/, 'bowl', 'nuts honey', '#fdf9ef'], [/iogurte|cottage/, 'bowl', '', '#fdf9ef'], [/salada de frutas com aveia/, 'bowl', 'oats apple banana', '#fbd9a6'], [/salada de frutas|bowl de frutas/, 'bowl', '', '#f6e3b8'], [/pipoca/, 'bowl', 'heap', '#f3d58a'],
   [/patinho mo[ií]do/, 'plate', 'mince brownrice carrot'], [/^salada caesar/, 'bowl', 'poultry cheese toast', '#6fb04f'], [/caprese/, 'big', 'caprese'], [/poke/, 'bowl', 'salmon avocado cucumber', '#f3ead6'], [/bowl de quinoa/, 'bowl', 'chickpea tomato leaf', '#e2c890'], [/^salada/, 'bowl', '', '#6fb04f'],
   [/torrada.*abacate|avocado toast/, 'big', 'avocadotoast'], [/torrada.*(ricota|cottage)/, 'big', 'ricottatoast'],
   [/guacamole/, 'plate', 'guacamole chips'], [/homus/, 'plate', 'hummus sticks'], [/bruschetta/, 'big', 'bruschetta'], [/espetinho/, 'big', 'skewers'], [/passarinho/, 'plate', 'drumstick drumstick lemon'], [/r[uú]stica/, 'plate', 'potato potato herb'],
   [/ovos cozidos/, 'plate', 'boiledegg apple'], [/ovos mexidos/, 'plate', 'scramble toast'], [/pur[eê] de ab/, 'plate', 'salmon pumpkin broccoli'], [/espaguete de abob/, 'plate', 'poultry zucchini tomato'], [/bolonhesa/, 'nest', 'wholepasta ragu'], [/ao sugo/, 'nest', 'pasta sauce'], [/carbonara/, 'nest', 'pasta bacon'], [/ao alho/, 'nest', 'pasta garlic'], [/talharim|macarr[aã]o.*camar/, 'nest', 'pasta shrimp'], [/penne/, 'nest', 'penne poultry broccoli'],
-  [/espaguete|macarr|talharim/, 'plate', ''], [/risoto.*cogu/, 'nest', 'rice mushroom'], [/mix de cast/, 'bowl', 'nuts apple', '#d9b784'], [/com pasta de amendoim/, 'plate', 'bananas peanutbutter'], [/p[aã]o franc.*caf/, 'plate', 'baguette coffee freshcheese']
+  [/espaguete|macarr|talharim/, 'plate', ''], [/risoto.*cogu/, 'nest', 'rice mushroom'], [/risoto/, 'nest', 'rice cheese'], [/mix de cast/, 'bowl', 'nuts apple', '#d9b784'], [/com pasta de amendoim/, 'plate', 'bananas peanutbutter'], [/p[aã]o franc.*caf/, 'plate', 'baguette coffee freshcheese'],
+  [/baguete|p[aã]ozinho|p[aã]o doce|p[aã]o de curry|anpan/, 'plate', 'baguette butter'], [/sashimi.*atum/, 'plate', 'sashimi radish'], [/sashimi.*salm/, 'plate', 'salmon radish'], [/sashimi.*lula/, 'plate', 'squid radish'], [/sashimi|carpaccio/, 'plate', 'fish radish']
 ];
 Object.assign(FOOD, {
   greens: many(12, 9, (x, y, i) => L(`M${n1(x - 2.5)} ${n1(y)}q2.5-2.5 5 0`, pick(['#3f8a45', '#5aa852'], i), 1.5)), swirl: L('M-9 2C-8-8 8-8 8 0S-4 8-4 1 3-3 3 1', '#fff6e2', 2),
@@ -277,7 +338,7 @@ function draw({ vessel, keys, base, seed }) {
   if (vessel === 'soup') return soup(base, GLAZES[seed % 5]) + (a === 'swirl' ? G(31, 32, 1.5, FOOD.swirl) + G(35, 30, 0.85, FOOD[b]) : arrange(keys, seed, 10, [1.3, 1, 0.88]));
   if (/glass|tumbler|goblet/.test(vessel)) {
     const gar = vessel === 'glass+' && b !== 'pineapple' ? a : b || a; const garnish = one[gar] || FOOD[gar] || ''; const liq = base || LIQUID[a] || '#f3dc9a';
-    return VESSEL.tray + (vessel === 'tumbler' ? tumbler('#dfe9b0', one.lemon) : vessel === 'goblet' ? goblet(liq, garnish) : glass(liq, vessel === 'glass+', /coffee/.test(gar) ? '' : garnish) + (/mint/.test(a + b) ? mint(30, 32, 0.8) + mint(34, 44, 0.8) : ''));
+    return VESSEL.tray + (vessel === 'tumbler' ? tumbler(liq || '#dfe9b0', garnish || one.lemon) : vessel === 'goblet' ? goblet(liq, garnish) : glass(liq, vessel === 'glass+', /coffee/.test(gar) ? '' : garnish) + (/mint/.test(a + b) ? mint(30, 32, 0.8) + mint(34, 44, 0.8) : ''));
   }
   return VESSEL.plate + arrange(keys, seed, keys.length === 3 ? 13.4 : 12.8, [2, 1.52, 1.34]);
 }

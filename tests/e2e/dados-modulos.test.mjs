@@ -74,7 +74,7 @@ test('backup torto em state.mods não derruba telas; notícias abertas contam co
 
   const news = () => page.evaluate(async () => (await import('./js/services/dayPlan.js')).dayItems().find((i) => i.key === 'news').done);
   assert.equal(await news(), false);
-  await page.click('.area-tile[data-action="switch-tab"][data-tab="07"]');
+  await page.click('.area-tile[data-action="goto-tab-sub"][data-sub="extras"]');
   await page.locator('[data-sub="noticias"]').first().evaluate((el) => el.click());
   assert.equal(await news(), true);
   assert.deepEqual(errors, []);

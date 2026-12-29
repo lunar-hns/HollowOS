@@ -1272,11 +1272,17 @@ function handleHardwareBack() {
     return true;
   }
   if (tab === '07' && state.subTabs.vida && state.subTabs.vida !== 'hoje') {
-    const wasNoticias = state.subTabs.vida === 'noticias';
-    state.subTabs.vida = 'hoje';
-    if (wasNoticias || (state.ui.navMode !== 'tabs' && state.ui.vidaReturnTo !== 'vida')) {
-      resetAllSubViews();
-      state.activeTab = '01';
+    const curSub = state.subTabs.vida;
+    const ret = state.ui.vidaReturnTo;
+    if ((ret === 'organizacao' || ret === 'extras') && curSub !== ret && curSub !== 'noticias') {
+      state.subTabs.vida = ret;
+      state.ui.vidaReturnTo = 'home';
+    } else {
+      state.subTabs.vida = 'hoje';
+      if ((curSub === 'noticias' && ret !== 'vida') || curSub === 'organizacao' || curSub === 'extras' || (state.ui.navMode !== 'tabs' && ret !== 'vida')) {
+        resetAllSubViews();
+        state.activeTab = '01';
+      }
     }
     playSfx('tap_soft');
     saveState({ notify: false });

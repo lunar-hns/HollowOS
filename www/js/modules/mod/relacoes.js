@@ -10,7 +10,9 @@ import {
   splitPeople, turningAge, unmarkTalk
 } from '../../services/models/relacoes.js';
 import { addBtn, adds, byId, empty, field, input, num, openForm, select, suggest, val } from '../formKit.js';
-import { renderVidaHeader } from '../vidaShell.js';
+import { renderEuHubBar, renderVidaHeader } from '../vidaShell.js';
+import { affinityMeta, normalizeProfile, sortedBadges, whatsappUrl } from '../../services/models/profileKit.js';
+import { createProfileHandlers, renderProfileHero, renderProfileMuralAndQa, renderProfileTraitsAndFavs } from '../profileKitUi.js';
 import { block, checkRow, goTo, quickAdd, takeQuick } from './viagens.js';
 
 const MOMENTS_SHOWN = 30;
@@ -48,16 +50,28 @@ function dateLabel(p, d, today) {
 function personRow({ p, date }, today) {
   const pending = (p.pending || []).filter((i) => !i.done).length;
   const next = date ? null : personDates(p, today)[0];
-  const meta = [p.relation === p.name ? '' : esc(p.relation || ''), next ? `${esc(next.label.toLowerCase())} ${countdownLabel(next.days)}` : '', pending ? plural(pending, 'combinado', 'combinados') : ''].filter(Boolean).join(' · ');
+  const prof = normalizeProfile(p.profile);
+  const av = safeImageUrl(prof.avatar);
+  const pinned = sortedBadges(prof.badges).filter((b) => b.pinned).slice(0, 2);
+  const wa = whatsappUrl(prof.phone);
+  const aff = prof.affinity > 0 ? affinityMeta(prof.affinity) : null;
+  const meta = [p.relation === p.name ? '' : esc(p.relation || ''), aff ? `Nv.${aff.level}` : '', next ? `${esc(next.label.toLowerCase())} ${countdownLabel(next.days)}` : '', pending ? plural(pending, 'combinado', 'combinados') : ''].filter(Boolean).join(' · ');
   return `
     <article class="card rel-person">
-      <button type="button" class="vj-main" data-action="relacoes-open" data-id="${esc(p.id)}">
-        <span class="small bold">${esc(p.name)}</span>
-        ${meta ? `<span class="tiny muted">${meta}</span>` : ''}
-        ${date ? `<span class="tiny primary">${dateLabel(p, date, today)}</span>` : ''}
-        ${contactLabel(p, today)}
+      <button type="button" class="vj-main rel-person-hit" data-action="relacoes-open" data-id="${esc(p.id)}">
+        <span class="pk-avatar-xs">${av ? `<img src="${esc(av)}" alt="">` : icon('user', 15)}</span>
+        <span class="col flex-1" style="gap:2px;min-width:0">
+          <span class="small bold trunc-1">${esc(p.name)}</span>
+          ${meta ? `<span class="tiny muted trunc-1">${meta}</span>` : ''}
+          ${pinned.length ? `<span class="pk-row-badges">${pinned.map((b) => `<span class="pk-badge-mini" data-tone="${esc(b.tone)}">${esc(b.label)}</span>`).join('')}</span>` : ''}
+          ${date ? `<span class="tiny primary">${dateLabel(p, date, today)}</span>` : ''}
+          ${contactLabel(p, today)}
+        </span>
       </button>
-      ${talkBtn(p, today)}
+      <div class="row" style="gap:4px;flex-shrink:0">
+        ${wa ? `<a class="btn btn-icon pk-wa-ico" href="${esc(wa)}" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp de ${esc(p.name)}">${icon('message', 15)}</a>` : ''}
+        ${talkBtn(p, today)}
+      </div>
     </article>`;
 }
 
@@ -113,6 +127,7 @@ function renderList() {
   return `
     <section class="panel" id="rel-list">
       ${renderVidaHeader('relacoes', { pencil: false, actions: addBtn('relacoes-add', 'Pessoa') })}
+      ${renderEuHubBar('relacoes')}
       ${group('Agora', near)}
       ${group(near.length ? 'Outras pessoas' : 'Pessoas', rest)}
       ${list.length ? `
@@ -138,6 +153,7 @@ function renderPerson(p) {
   const giftSoon = (nextGiftDate(p, today)?.days ?? 99) <= 14;
   const moments = allMoments([p]);
   const tastes = [['Gosta', p.likes], ['Não gosta', p.dislikes], ['Restrição alimentar', p.food]].filter(([, v]) => v);
+  const prof = normalizeProfile(p.profile, { headline: p.relation || '' });
   return `
     <section class="panel" id="rel-person-${id}">
       <div class="between mb-3 vj-head">
@@ -145,20 +161,28 @@ function renderPerson(p) {
         <div class="sec-title flex-1 vj-title">${esc(p.name)}</div>
         <button type="button" class="btn btn-icon" data-action="relacoes-edit" aria-label="Editar pessoa">${icon('edit', 15)}</button>
       </div>
+      ${renderProfileHero({
+        name: p.name,
+        subtitle: p.relation || '',
+        profile: prof,
+        kind: 'person',
+        fallbackIcon: 'user',
+        editAction: 'rel-pk-look',
+        extraActionsHtml: talkBtn(p, today),
+        showAffinity: true,
+        affinityAction: 'rel-pk-affinity'
+      })}
+      ${(contactLabel(p, today) || Number(p.everyDays) || p.notes) ? `
       <div class="card col mb-3">
-        <div class="rel-top">
-          <span class="flex-1 col" style="gap:3px">
-            ${p.relation ? `<span class="small">${esc(p.relation)}</span>` : ''}
-            ${contactLabel(p, today)}
-            ${Number(p.everyDays) ? `<span class="tiny muted">Lembrete a cada ${plural(p.everyDays, 'dia', 'dias')}</span>` : ''}
-          </span>
-          ${talkBtn(p, today)}
-        </div>
+        ${contactLabel(p, today)}
+        ${Number(p.everyDays) ? `<span class="tiny muted">Lembrete a cada ${plural(p.everyDays, 'dia', 'dias')}</span>` : ''}
         ${p.notes ? `<p class="small muted rel-notes">${esc(p.notes)}</p>` : ''}
-      </div>
+      </div>` : ''}
+      ${renderProfileTraitsAndFavs({ profile: prof, prefix: 'rel-pk', showFavorites: true })}
       ${tastes.length ? `<button type="button" class="card rel-tastes mb-3" data-action="relacoes-tastes">
         ${tastes.map(([k, v]) => `<span><span class="tiny muted">${k}</span><span class="small rel-line">${esc(v)}</span></span>`).join('')}
       </button>` : ''}
+      ${renderProfileMuralAndQa({ profile: prof, prefix: 'rel-pk', includePhotos: true })}
       ${block(`rel-pend-${id}`, 'Combinados', left ? plural(left, 'pendente', 'pendentes') : pending.length ? 'Tudo certo' : '', `
         ${pending.length ? `<div>${pending.map((i) => checkRow({ item: i, attrs: `data-id="${esc(i.id)}"`, toggle: 'relacoes-pend-check', edit: 'relacoes-pend' })).join('')}</div>` : ''}
         ${quickAdd('relacoes-quick', 'pending', 'Ex: devolver o livro')}`, left > 0, !pending.length)}
@@ -297,6 +321,19 @@ function setTalk(p, on, iso) {
   else unmarkTalk(p, iso);
 }
 
+const REL_PROFILE = createProfileHandlers({
+  prefix: 'rel-pk',
+  kind: 'person',
+  getProfile: () => {
+    const p = people().find((x) => x.id === state.ui.openPersonId);
+    return p ? normalizeProfile(p.profile, { headline: p.relation || '' }) : null;
+  },
+  setProfile: (next) => {
+    const p = peopleLive().find((x) => x.id === state.ui.openPersonId);
+    if (p) p.profile = next;
+  }
+});
+
 export const relacoesModule = {
   id: 'relacoes',
   label: 'Relações',
@@ -321,6 +358,7 @@ export const relacoesModule = {
   },
   agenda: (iso, days) => peopleAgenda(people(), iso, days),
   actions: {
+    ...REL_PROFILE.actions,
     'relacoes-add': (_, render) => openPersonForm(null, render),
     'relacoes-open': (el, render) => goTo('openPersonId', el.dataset.id || '', render),
     'relacoes-edit': withPerson((p, el, render) => openPersonForm(p, render)),
@@ -376,5 +414,8 @@ export const relacoesModule = {
       saveState({ notify: false });
       render();
     }
+  },
+  changes: {
+    ...REL_PROFILE.changes
   }
 };

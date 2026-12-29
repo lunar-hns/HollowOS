@@ -19,7 +19,7 @@ import { suggest } from './formKit.js';
 import { isHidden } from '../services/registry.js';
 import { playSfx } from '../services/sound.js';
 import { reflectAutocuidadoToRoutines } from '../services/sync.js';
-import { renderVidaHeader, renderVidaHub, vidaSub, vidaEdit, editOnly, VIDA_TABS, VIDA_WORDS } from './vidaShell.js';
+import { renderVidaHeader, renderVidaHub, renderScopedHub, vidaSub, vidaEdit, editOnly, VIDA_TABS, VIDA_WORDS } from './vidaShell.js';
 
 const EVENT_OCCASIONS = ['Encontro', 'Amigos', 'Família', 'Aniversário', 'Presente', 'Viagem', 'Compromisso', 'Outro'];
 /** O tipo antigo (Passeio, Viagem…) sai da ocasião: não se pergunta duas vezes. */
@@ -171,12 +171,33 @@ function renderEventosSubTab() {
   `;
 }
 
+const ORG_HUB_ITEMS = [
+  { id: 'casa', label: 'Casa', ico: 'home', tone: 'violet', sub: 'Limpeza, compras e manutenção' },
+  { id: 'dinheiro', label: 'Dinheiro', ico: 'wallet', tone: 'lime', sub: 'Contas, orçamento e gastos' },
+  { id: 'documentos', label: 'Arquivos', ico: 'archive', tone: 'sky', sub: 'Documentos, contratos e garantias' },
+  { id: 'viagens', label: 'Viagens', ico: 'plane', tone: 'amber', sub: 'Roteiros, malas e hospedagem' }
+];
+
+const EXTRAS_HUB_ITEMS = [
+  { id: 'noticias', label: 'Notícias', ico: 'globe', tone: 'sky', sub: 'Manchetes do dia e clima' },
+  { id: 'conquistas', label: 'Conquistas', ico: 'trophy', tone: 'amber', sub: 'Medalhas e marcos alcançados' },
+  { id: 'dados', label: 'Dados & Revisão', ico: 'barChart', tone: 'emerald', sub: 'Histórico, gráficos e revisão da semana' }
+];
+
+function allVidaStatus() {
+  return { ...gestaoStatus(), bemestar: bemEstarStatus(), ...modulesStatus() };
+}
+
 export function renderVida(render = () => {}) {
   const sub = vidaSub();
   if (sub === 'hoje') return renderVidaTodaySubTab();
+  if (sub === 'organizacao') return renderScopedHub('Organização', 'violet', ORG_HUB_ITEMS, allVidaStatus());
+  if (sub === 'extras') return renderScopedHub('Extras', 'amber', EXTRAS_HUB_ITEMS, allVidaStatus());
   const mod = getModule(sub);
   if (mod?.render) return mod.render(render);
-  if (sub === 'noticias') return renderNoticiasSection(render, { action: 'go-home' });
+  if (sub === 'noticias') {
+    return renderNoticiasSection(render, state.ui.vidaReturnTo === 'vida' ? { action: 'vida-sub' } : { action: 'go-home' });
+  }
   if (sub === 'bemestar') return renderBemEstar();
   if (GESTAO_RENDERERS[sub]) return GESTAO_RENDERERS[sub]();
   if (sub === 'dados') return renderDadosSection();
@@ -735,8 +756,13 @@ const CLICK_ACTIONS = {
   ...BEMESTAR_ACTIONS,
   ...DADOS_ACTIONS,
   'vida-sub': (el, render) => {
-    if (el.dataset.sub !== 'hoje' && state.activeTab === '07' && vidaSub() === 'hoje') {
-      state.ui.vidaReturnTo = 'vida';
+    const cur = vidaSub();
+    if (el.dataset.sub !== 'hoje' && state.activeTab === '07') {
+      if (cur === 'hoje') state.ui.vidaReturnTo = 'vida';
+      else if (cur === 'organizacao' || cur === 'extras') state.ui.vidaReturnTo = cur;
+    }
+    if (el.dataset.sub === 'organizacao' || el.dataset.sub === 'extras') {
+      state.ui.vidaReturnTo = 'home';
     }
     openSection(el.dataset.sub, el.dataset.id || '', render);
   },

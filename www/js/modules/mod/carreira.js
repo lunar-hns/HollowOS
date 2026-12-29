@@ -10,12 +10,15 @@ import { playSfx } from '../../services/sound.js';
 import { modData, modView } from '../../services/registry.js';
 import { countdownLabel, daysBetween } from '../../services/lifeModel.js';
 import { MAX_FOCUS, STAGES, careerAgenda, careerStatus, careerToday, counterWeek, doneTasks, focusLeft, focusLeftDate, focusToday, focusWith, jobActive, jobName, jobNext, moveStage, openTasks, sortJobs, weekSummary, winsText } from '../../services/models/carreira.js';
-import { openSelectSheet } from '../../ui.js';
+import { openModal, closeModal, openSelectSheet } from '../../ui.js';
 import { byId, field, input, num, openForm, select, val } from '../formKit.js';
 import { weekKeyFor } from '../revisao.js';
-import { renderVidaHeader } from '../vidaShell.js';
+import { renderEuHubBar, renderVidaHeader } from '../vidaShell.js';
+import { safeImageUrl } from '../../utils.js';
+import { CAREER_STATUSES, mergeLinkedInData, normalizeCareerProfile, parseLinkedInCsvFiles, parseLinkedInText } from '../../services/models/linkedinImport.js';
+import { buildResumeData, renderResumeHtml, renderResumeText } from '../../services/models/resumeBuilder.js';
 
-const DEFAULTS = { focus: { date: '', items: [] }, counters: [], tasks: [], jobs: [], wins: [], weeks: {} };
+const DEFAULTS = { focus: { date: '', items: [] }, counters: [], tasks: [], jobs: [], wins: [], weeks: {}, profile: {} };
 const CLOSING = [['moved', 'O que andou'], ['stuck', 'O que travou'], ['next', 'Próxima semana']];
 
 const view = () => modView('carreira', DEFAULTS);
@@ -224,23 +227,422 @@ function renderClosing(c) {
       </details>`).join('')}`);
 }
 
+/* ==================== PERFIL PROFISSIONAL (ESTILO LINKEDIN) & PAINÉIS ==================== */
+function careerProfileView(c) {
+  return normalizeCareerProfile({
+    name: state.profile?.name || '',
+    location: state.userCity || '',
+    ...(c.profile || {})
+  });
+}
+
+function renderLinkedInHero(c) {
+  const p = careerProfileView(c);
+  const avatar = safeImageUrl(state.mods?.eu?.profile?.avatar || state.profile?.avatarUrl || '');
+  const liHref = safeHref(p.linkedinUrl);
+  const portHref = safeHref(p.portfolioUrl);
+  return `
+    <div class="car-li-hero mb-3">
+      <div class="car-li-banner">
+        <button type="button" class="pk-cover-edit" data-action="carreira-perfil" aria-label="Editar perfil profissional">${icon('edit', 13)} <span>Editar perfil</span></button>
+      </div>
+      <div class="car-li-body">
+        <div class="between" style="align-items:flex-end;gap:8px">
+          <div class="car-li-avatar">${avatar ? `<img src="${esc(avatar)}" alt="">` : icon('briefcase', 24)}</div>
+          <div class="row-wrap" style="gap:6px;justify-content:flex-end">
+            <button type="button" class="btn btn-xs btn-ghost" data-action="carreira-import-li">${icon('upload', 12)} LinkedIn</button>
+            <button type="button" class="btn btn-xs btn-primary" data-action="carreira-cv">${icon('file', 12)} Currículo</button>
+          </div>
+        </div>
+        <strong class="pk-name mt-1">${esc(p.name || 'Seu perfil profissional')}</strong>
+        ${p.headline ? `<div class="small muted">${esc(p.headline)}</div>` : '<div class="tiny dim">Adicione seu cargo ou objetivo profissional</div>'}
+        <div class="row-wrap mt-1" style="gap:6px;align-items:center">
+          <span class="badge badge-cyan">${esc(p.status)}</span>
+          ${p.location ? `<span class="tiny muted">${icon('mapPin', 11)} ${esc(p.location)}</span>` : ''}
+          ${liHref ? `<a class="tiny primary" href="${esc(liHref)}" target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>` : ''}
+          ${portHref ? `<a class="tiny primary" href="${esc(portHref)}" target="_blank" rel="noopener noreferrer">Portfólio ↗</a>` : ''}
+        </div>
+        ${p.about ? `<p class="tiny muted mt-2 car-text">${esc(p.about)}</p>` : ''}
+      </div>
+    </div>`;
+}
+
+function renderCareerDashboards(c, today) {
+  const focus = focusToday(c, today);
+  const focusDone = focus.filter((f) => f.done).length;
+  const openT = openTasks(c).length;
+  const doneT = doneTasks(c).length;
+  const winsN = (c.wins || []).length;
+  const activeJobs = (c.jobs || []).filter((j) => j && jobActive(j));
+  const pipelineStages = ['Quero', 'Enviei', 'Entrevista', 'Proposta'];
+  const maxPipe = Math.max(1, ...pipelineStages.map((st) => activeJobs.filter((j) => j.stage === st).length));
+  const projects = (state.projects || []).filter((p) => p.status === 'Ativo');
+  const courses = state.courses || [];
+
+  return `
+    <div class="car-kpi-grid mb-3" aria-label="Painel de carreira">
+      <div class="car-kpi"><span class="tiny muted">Focos hoje</span><strong class="mono">${focusDone}/${focus.length || MAX_FOCUS}</strong></div>
+      <div class="car-kpi"><span class="tiny muted">Entregas</span><strong class="mono">${openT}</strong><span class="tiny dim">${doneT} feitas</span></div>
+      <div class="car-kpi"><span class="tiny muted">Vagas ativas</span><strong class="mono">${activeJobs.length}</strong></div>
+      <div class="car-kpi"><span class="tiny muted">Conquistas</span><strong class="mono">${winsN}</strong></div>
+    </div>
+
+    ${activeJobs.length ? `
+      <div class="card col mb-3" style="gap:6px">
+        <div class="between"><span class="tiny mono primary bold">FUNIL DE VAGAS</span><span class="tiny muted">${activeJobs.length} ativas</span></div>
+        <div class="car-pipe">
+          ${pipelineStages.map((st) => {
+            const count = activeJobs.filter((j) => j.stage === st).length;
+            const pct = Math.round((count / maxPipe) * 100);
+            return `
+              <div class="car-pipe-col">
+                <div class="car-pipe-bar"><i style="height:${count ? Math.max(18, pct) : 4}%"></i></div>
+                <strong class="tiny mono">${count}</strong>
+                <span class="tiny muted">${st}</span>
+              </div>`;
+          }).join('')}
+        </div>
+      </div>` : ''}
+
+    ${(projects.length || courses.length) ? `
+      <div class="grid-2 mb-3" style="gap:8px">
+        <button type="button" class="card col car-link-card" data-action="switch-tab" data-tab="06">
+          <div class="between"><span class="tiny mono primary">PROJETOS</span>${icon('folder', 13)}</div>
+          <strong class="small">${projects.length} ${projects.length === 1 ? 'ativo' : 'ativos'}</strong>
+          <span class="tiny muted trunc-1">${projects.length ? esc(projects.map((p) => p.name).join(', ')) : 'Abrir projetos'}</span>
+        </button>
+        <button type="button" class="card col car-link-card" data-action="switch-tab" data-tab="03">
+          <div class="between"><span class="tiny mono primary">ESTUDOS</span>${icon('graduation', 13)}</div>
+          <strong class="small">${courses.length} ${courses.length === 1 ? 'curso' : 'cursos'}</strong>
+          <span class="tiny muted trunc-1">${courses.length ? esc(courses.map((x) => x.name).join(', ')) : 'Abrir estudos'}</span>
+        </button>
+      </div>` : ''}`;
+}
+
+function renderLinkedInSections(c) {
+  const p = careerProfileView(c);
+  const expBody = `
+    ${p.experiences.map((e) => `
+      <button type="button" class="diet-pick-row" data-action="carreira-exp" data-id="${esc(e.id)}">
+        <span class="flex-1" style="min-width:0;text-align:left">
+          <strong class="small" style="display:block">${esc(e.role)}</strong>
+          <span class="tiny muted" style="display:block">${esc([e.company, e.period].filter(Boolean).join(' · '))}</span>
+          ${e.summary ? `<span class="tiny dim trunc-1" style="display:block">${esc(e.summary)}</span>` : ''}
+        </span>
+      </button>`).join('') || '<p class="tiny muted">Nenhuma experiência adicionada ainda.</p>'}
+    ${wideBtn('carreira-exp', 'Experiência')}`;
+
+  const eduBody = `
+    ${p.education.map((e) => `
+      <button type="button" class="diet-pick-row" data-action="carreira-edu" data-id="${esc(e.id)}">
+        <span class="flex-1" style="min-width:0;text-align:left">
+          <strong class="small" style="display:block">${esc(e.degree || e.school)}</strong>
+          <span class="tiny muted" style="display:block">${esc([e.degree ? e.school : '', e.period].filter(Boolean).join(' · '))}</span>
+        </span>
+      </button>`).join('') || '<p class="tiny muted">Nenhuma formação registrada ainda.</p>'}
+    <div class="car-two">
+      ${wideBtn('carreira-edu', 'Formação')}
+      ${(state.courses || []).length ? '<button type="button" class="btn btn-ghost car-wide" data-action="carreira-pull-courses">Puxar dos Cursos</button>' : ''}
+    </div>`;
+
+  const skillsBody = `
+    ${p.skills.length ? `
+      <div class="row-wrap" style="gap:6px">
+        ${p.skills.map((s) => `<button type="button" class="fill-chip on" data-action="carreira-skill-del" data-skill="${esc(s)}" title="Remover">${esc(s)} ✕</button>`).join('')}
+      </div>` : '<p class="tiny muted">Adicione competências técnicas e comportamentais.</p>'}
+    <div class="row" style="gap:6px">
+      <input class="input flex-1" id="car-skill-inp" maxlength="48" placeholder="Ex: JavaScript, Gestão, Excel" aria-label="Nova competência">
+      <button type="button" class="btn btn-sm btn-primary" data-action="carreira-skill-add">+</button>
+    </div>`;
+
+  const extraBody = `
+    ${p.certifications.length ? `<div class="label mb-0">Certificações</div>${p.certifications.map((x) => `<button type="button" class="diet-pick-row" data-action="carreira-cert" data-id="${esc(x.id)}"><span class="flex-1" style="text-align:left"><strong class="small" style="display:block">${esc(x.name)}</strong><span class="tiny muted">${esc([x.issuer, x.date].filter(Boolean).join(' · '))}</span></span></button>`).join('')}` : ''}
+    ${p.languages.length ? `<div class="label mb-0 mt-1">Idiomas</div><div class="row-wrap" style="gap:6px">${p.languages.map((l) => `<button type="button" class="fill-chip" data-action="carreira-lang" data-id="${esc(l.id)}">${esc(l.name)}${l.level ? ` · ${esc(l.level)}` : ''}</button>`).join('')}</div>` : ''}
+    <div class="car-two">
+      ${wideBtn('carreira-cert', 'Certificação')}
+      ${wideBtn('carreira-lang', 'Idioma')}
+    </div>`;
+
+  return `
+    ${more('exp', 'Experiências', p.experiences.length || 'vazio', expBody)}
+    ${more('edu', 'Formação', p.education.length || 'vazio', eduBody)}
+    ${more('skills', 'Competências', p.skills.length || 'vazio', skillsBody)}
+    ${more('certs', 'Certificações e Idiomas', (p.certifications.length + p.languages.length) || 'vazio', extraBody)}`;
+}
+
+function ensureProfileLive() {
+  const c = data();
+  c.profile = normalizeCareerProfile(c.profile);
+  return c.profile;
+}
+
+function openCareerProfileModal(render) {
+  const p = careerProfileView(view());
+  openModal(
+    'Perfil profissional',
+    `
+      ${field('Nome completo', input('cp-name', p.name, 'maxlength="80"'))}
+      ${field('Título / Headline', input('cp-head', p.headline, 'maxlength="140" placeholder="Ex: Desenvolvedor Front-end | UX"'))}
+      ${field('Situação', select('cp-stat', CAREER_STATUSES, p.status))}
+      ${field('Cidade / Localidade (opcional)', input('cp-loc', p.location, 'maxlength="80"'))}
+      <div class="grid-2 foco-two">
+        ${field('E-mail (opcional)', input('cp-mail', p.email, 'type="email" maxlength="90"'))}
+        ${field('Telefone (opcional)', input('cp-tel', p.phone, 'type="tel" maxlength="30"'))}
+      </div>
+      ${field('LinkedIn (opcional)', input('cp-li', p.linkedinUrl, 'inputmode="url" placeholder="https://linkedin.com/in/..."'))}
+      ${field('Portfólio / Site (opcional)', input('cp-port', p.portfolioUrl, 'inputmode="url" placeholder="https://..."'))}
+      ${field('Sobre / Resumo profissional (opcional)', `<textarea class="textarea" id="cp-about" rows="4" maxlength="1500">${esc(p.about)}</textarea>`, true)}
+    `,
+    `<button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
+     <button type="button" class="btn btn-primary" id="cp-save">Salvar</button>`
+  );
+  byId('cp-save').onclick = () => {
+    const li = val('cp-li');
+    const port = val('cp-port');
+    if (li && !safeHref(li)) return toast('Confira o link do LinkedIn.', 'amber');
+    if (port && !safeHref(port)) return toast('Confira o link do portfólio.', 'amber');
+    const prof = ensureProfileLive();
+    Object.assign(prof, {
+      name: val('cp-name'),
+      headline: val('cp-head'),
+      status: val('cp-stat'),
+      location: val('cp-loc'),
+      email: val('cp-mail'),
+      phone: val('cp-tel'),
+      linkedinUrl: li,
+      portfolioUrl: port,
+      about: val('cp-about')
+    });
+    haptic('success');
+    playSfx('task_complete');
+    saveState();
+    closeModal();
+    render();
+  };
+}
+
+function openExpModal(item, render) {
+  const prof = ensureProfileLive();
+  openForm({
+    title: item ? 'Editar experiência' : 'Nova experiência',
+    list: prof.experiences, item, make: {}, render,
+    body: `
+      ${field('Cargo', input('ce-r', item?.role, 'maxlength="90"'))}
+      ${field('Empresa (opcional)', input('ce-c', item?.company, 'maxlength="80"'))}
+      ${field('Período (opcional)', input('ce-p', item?.period, 'maxlength="50" placeholder="Ex: Jan 2023 – Atual"'))}
+      ${field('Principais entregas / descrição (opcional)', `<textarea class="textarea" id="ce-s" rows="3" maxlength="800">${esc(item?.summary || '')}</textarea>`, true)}`,
+    read: () => (val('ce-r') ? { role: val('ce-r'), title: val('ce-r'), company: val('ce-c'), period: val('ce-p'), current: /atual|present/i.test(val('ce-p')), summary: val('ce-s') } : 'Informe o cargo.')
+  });
+}
+
+function openEduModal(item, render) {
+  const prof = ensureProfileLive();
+  openForm({
+    title: item ? 'Editar formação' : 'Nova formação',
+    list: prof.education, item, make: {}, render,
+    body: `
+      ${field('Curso / Grau', input('ced-d', item?.degree, 'maxlength="90" placeholder="Ex: Sistemas de Informação"'))}
+      ${field('Instituição', input('ced-s', item?.school, 'maxlength="90"'))}
+      ${field('Período (opcional)', input('ced-p', item?.period, 'maxlength="40" placeholder="Ex: 2021 – 2025"'), true)}`,
+    read: () => (val('ced-d') || val('ced-s') ? { degree: val('ced-d'), school: val('ced-s'), title: val('ced-d') || val('ced-s'), period: val('ced-p') } : 'Informe o curso ou instituição.')
+  });
+}
+
+function openCertModal(item, render) {
+  const prof = ensureProfileLive();
+  openForm({
+    title: item ? 'Editar certificação' : 'Nova certificação',
+    list: prof.certifications, item, make: {}, render,
+    body: `
+      ${field('Nome', input('cc-n', item?.name, 'maxlength="100"'))}
+      ${field('Emissor (opcional)', input('cc-i', item?.issuer, 'maxlength="80"'))}
+      ${field('Data (opcional)', input('cc-d', item?.date, 'maxlength="30" placeholder="Ex: 2025"'), true)}`,
+    read: () => (val('cc-n') ? { name: val('cc-n'), title: val('cc-n'), issuer: val('cc-i'), date: val('cc-d') } : 'Informe o nome.')
+  });
+}
+
+function openLangModal(item, render) {
+  const prof = ensureProfileLive();
+  openForm({
+    title: item ? 'Editar idioma' : 'Novo idioma',
+    list: prof.languages, item, make: {}, render,
+    body: `
+      ${field('Idioma', input('cl-n', item?.name, 'maxlength="40" placeholder="Ex: Inglês"'))}
+      ${field('Nível (opcional)', select('cl-l', ['Básico', 'Intermediário', 'Avançado', 'Fluente', 'Nativo'], item?.level || 'Intermediário'), true)}`,
+    read: () => (val('cl-n') ? { name: val('cl-n'), title: val('cl-n'), level: val('cl-l') } : 'Informe o idioma.')
+  });
+}
+
+function openLinkedInImportModal(render) {
+  let pendingFiles = {};
+  openModal(
+    'Importar do LinkedIn',
+    `
+      <div class="col" style="gap:12px">
+        <p class="tiny muted">100% offline e privado: envie os arquivos CSV da exportação do LinkedIn (Profile, Positions, Education, Skills, Certifications, Languages) ou cole o texto copiado do seu perfil/PDF.</p>
+        <label class="btn btn-sm btn-cyan eu-wide" style="cursor:pointer">
+          ${icon('upload', 13)} Escolher CSV(s) do LinkedIn
+          <input type="file" accept=".csv,text/csv" multiple class="hidden" id="li-csv-files">
+        </label>
+        <div class="tiny muted" id="li-csv-status"></div>
+        ${field('Ou cole o texto do perfil / PDF do LinkedIn', '<textarea class="textarea" id="li-raw-txt" rows="6" placeholder="Cole aqui seu perfil do LinkedIn (Nome, Título, Sobre, Experiência, Formação, Competências...)"></textarea>', true)}
+      </div>
+    `,
+    `<button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
+     <button type="button" class="btn btn-primary" id="li-import-go">Importar</button>`,
+    { noAutoFocus: true }
+  );
+
+  byId('li-csv-files').onchange = async (e) => {
+    const files = Array.from(e.target.files || []);
+    pendingFiles = {};
+    for (const f of files) {
+      pendingFiles[f.name] = await f.text();
+    }
+    byId('li-csv-status').textContent = files.length ? `${files.length} arquivo(s) pronto(s): ${files.map((f) => f.name).join(', ')}` : '';
+  };
+
+  byId('li-import-go').onclick = () => {
+    const text = val('li-raw-txt');
+    const hasCsv = Object.keys(pendingFiles).length > 0;
+    if (!hasCsv && !text) return toast('Selecione um CSV ou cole o texto do perfil.', 'amber');
+
+    const prev = structuredClone(ensureProfileLive());
+    const fromCsv = hasCsv ? parseLinkedInCsvFiles(pendingFiles, (p) => uid(p)) : null;
+    const fromTxt = text ? parseLinkedInText(text, (p) => uid(p)) : null;
+    let merged = prev;
+    const totalAdded = { experiences: 0, education: 0, skills: 0, certifications: 0, languages: 0 };
+    [fromCsv, fromTxt].filter(Boolean).forEach((chunk) => {
+      const res = mergeLinkedInData(merged, chunk);
+      merged = res.next;
+      Object.keys(totalAdded).forEach((k) => { totalAdded[k] += res.added[k]; });
+    });
+
+    data().profile = merged;
+    haptic('success');
+    playSfx('task_complete');
+    saveState();
+    closeModal();
+    render();
+    const parts = [
+      totalAdded.experiences && `${totalAdded.experiences} exp.`,
+      totalAdded.education && `${totalAdded.education} formação`,
+      totalAdded.skills && `${totalAdded.skills} competências`,
+      totalAdded.certifications && `${totalAdded.certifications} cert.`,
+      totalAdded.languages && `${totalAdded.languages} idiomas`
+    ].filter(Boolean);
+    toastUndo(parts.length ? `Importado: ${parts.join(', ')}.` : 'Perfil atualizado do LinkedIn.', () => {
+      data().profile = prev;
+      saveState();
+      render();
+    });
+  };
+}
+
+function openResumeModal() {
+  let template = 'modern';
+  const opts = { includeProjects: true, includeCourses: true, includeWins: true, includeAccessibility: false };
+  const readCv = () => buildResumeData(state, opts);
+
+  const paint = () => {
+    const cv = readCv();
+    const prev = byId('cv-preview');
+    if (!prev) return;
+    prev.innerHTML = `
+      <div class="cv-mini-head">
+        <strong>${esc(cv.name)}</strong>
+        ${cv.headline ? `<span class="tiny primary">${esc(cv.headline)}</span>` : ''}
+        <span class="tiny muted">${esc([cv.location, cv.email, cv.phone].filter(Boolean).join(' · ') || 'Preencha seu perfil profissional')}</span>
+      </div>
+      <div class="tiny muted mt-2">
+        ${[
+          cv.experiences.length && `${cv.experiences.length} exp.`,
+          cv.education.length && `${cv.education.length} formação`,
+          cv.skills.length && `${cv.skills.length} competências`,
+          cv.projects.length && `${cv.projects.length} projetos`,
+          cv.courses.length && `${cv.courses.length} cursos`,
+          cv.wins.length && `${cv.wins.length} conquistas`,
+          cv.accessibilityBadges.length && `${cv.accessibilityBadges.length} inclusão/PCD`
+        ].filter(Boolean).join(' · ') || 'Adicione dados em Carreira para enriquecer o currículo.'}
+      </div>`;
+  };
+
+  openModal(
+    'Criar Currículo',
+    `
+      <div class="col" style="gap:10px">
+        <div class="seg-control" role="radiogroup" aria-label="Estilo do currículo">
+          <button type="button" class="seg-option active" data-cv-tpl="modern">Moderno</button>
+          <button type="button" class="seg-option" data-cv-tpl="minimal">Minimalista</button>
+        </div>
+        <div class="col" style="gap:6px">
+          <label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" id="cv-o-prj" checked><span class="small">Incluir Projetos ativos/concluídos</span></label>
+          <label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" id="cv-o-crs" checked><span class="small">Incluir Cursos de Estudos</span></label>
+          <label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" id="cv-o-win" checked><span class="small">Incluir Conquistas do trabalho</span></label>
+          <label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" id="cv-o-pcd"><span class="small">Incluir badges de inclusão / PCD do perfil Eu</span></label>
+        </div>
+        <div class="card" id="cv-preview"></div>
+      </div>
+    `,
+    `<button type="button" class="btn btn-ghost" id="cv-copy">${icon('copy', 13)} Texto</button>
+     <button type="button" class="btn btn-ghost" id="cv-dl">${icon('download', 13)} HTML</button>
+     <button type="button" class="btn btn-primary" id="cv-print">${icon('printer', 13)} PDF</button>`,
+    { noAutoFocus: true }
+  );
+
+  paint();
+  document.querySelectorAll('[data-cv-tpl]').forEach((b) => {
+    b.onclick = () => {
+      template = b.dataset.cvTpl;
+      document.querySelectorAll('[data-cv-tpl]').forEach((x) => x.classList.toggle('active', x.dataset.cvTpl === template));
+    };
+  });
+  [['cv-o-prj', 'includeProjects'], ['cv-o-crs', 'includeCourses'], ['cv-o-win', 'includeWins'], ['cv-o-pcd', 'includeAccessibility']].forEach(([id, k]) => {
+    byId(id).onchange = (e) => { opts[k] = e.target.checked; paint(); };
+  });
+  byId('cv-copy').onclick = () => safeCopy(renderResumeText(readCv()), 'Currículo copiado em texto!');
+  byId('cv-dl').onclick = () => {
+    const cv = readCv();
+    const html = renderResumeHtml(cv, template);
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `curriculo-${(cv.name || 'hollowos').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.html`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast('Currículo HTML baixado!', 'emerald');
+  };
+  byId('cv-print').onclick = () => {
+    const html = renderResumeHtml(readCv(), template);
+    const w = window.open('', '_blank');
+    if (w) {
+      w.document.open();
+      w.document.write(html);
+      w.document.close();
+      setTimeout(() => w.print(), 250);
+    } else {
+      toast('Permita pop-ups ou use o botão HTML para salvar em PDF.', 'amber');
+    }
+  };
+}
+
 /* ==================== PÁGINA ==================== */
 function renderCarreira() {
   const today = todayISO();
   const c = view();
-  const projects = (state.projects || []).filter((p) => p.status === 'Ativo');
   return `
     <section class="panel car">
       ${renderVidaHeader('carreira', { pencil: false })}
+      ${renderEuHubBar('carreira')}
+      ${renderLinkedInHero(c)}
+      ${renderCareerDashboards(c, today)}
       ${renderToday(c, today)}
       ${renderTasks(c, today)}
       ${renderJobs(c, today)}
+      ${renderLinkedInSections(c)}
       ${renderWins(c)}
       ${renderClosing(c)}
-      <button type="button" class="diet-pick-row mt-3" data-action="switch-tab" data-tab="06">
-        <span class="hub-tile-ico" aria-hidden="true">${icon('folder', 15)}</span>
-        <span class="flex-1"><span class="small bold" style="display:block">Projetos</span><span class="tiny muted trunc-1" style="display:block">${projects.length ? esc(projects.map((p) => p.name).join(', ')) : 'Nenhum ativo'}</span></span>${icon('chevronRight', 14)}
-      </button>
       ${c.counters.length < 4 ? '<button type="button" class="btn btn-ghost car-wide mt-2" data-action="carreira-contador">+ Contador do dia</button>' : ''}
     </section>`;
 }
@@ -263,6 +665,47 @@ export const carreiraModule = {
   },
   agenda: (today, days) => careerAgenda(view(), today, days),
   actions: {
+    'carreira-perfil': (_, render) => openCareerProfileModal(render),
+    'carreira-import-li': (_, render) => openLinkedInImportModal(render),
+    'carreira-cv': () => openResumeModal(),
+    'carreira-exp': (el, render) => openExpModal(ensureProfileLive().experiences.find((x) => x.id === el.dataset.id), render),
+    'carreira-edu': (el, render) => openEduModal(ensureProfileLive().education.find((x) => x.id === el.dataset.id), render),
+    'carreira-cert': (el, render) => openCertModal(ensureProfileLive().certifications.find((x) => x.id === el.dataset.id), render),
+    'carreira-lang': (el, render) => openLangModal(ensureProfileLive().languages.find((x) => x.id === el.dataset.id), render),
+    'carreira-pull-courses': (_, render) => {
+      const prof = ensureProfileLive();
+      const have = new Set(prof.education.map((e) => e.degree.toLowerCase()));
+      let added = 0;
+      (state.courses || []).forEach((crs) => {
+        if (!crs.name || have.has(crs.name.toLowerCase())) return;
+        have.add(crs.name.toLowerCase());
+        prof.education.push({ id: uid('edu'), degree: crs.name, school: 'Curso / Estudos', period: '' });
+        added++;
+      });
+      if (!added) return toast('Seus cursos já estão na formação.', '');
+      playSfx('pop');
+      saveState();
+      render();
+      toast(`${added} ${added === 1 ? 'curso importado' : 'cursos importados'}.`, 'emerald');
+    },
+    'carreira-skill-add': (_, render) => {
+      const s = val('car-skill-inp');
+      if (!s) return byId('car-skill-inp')?.focus();
+      const prof = ensureProfileLive();
+      if (!prof.skills.some((x) => x.toLowerCase() === s.toLowerCase())) {
+        prof.skills.push(s);
+        playSfx('pop');
+        saveState();
+      }
+      render();
+    },
+    'carreira-skill-del': (el, render) => {
+      const prof = ensureProfileLive();
+      prof.skills = prof.skills.filter((s) => s !== el.dataset.skill);
+      playSfx('uncheck');
+      saveState();
+      render();
+    },
     'carreira-foco-add': (_, render) => {
       const text = val('car-f');
       if (!text) return byId('car-f')?.focus();

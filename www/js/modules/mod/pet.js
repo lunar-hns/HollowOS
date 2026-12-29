@@ -11,7 +11,9 @@ import {
 } from '../../services/models/pet.js';
 import { byId, empty, field, input, num, openForm, select, val } from '../formKit.js';
 import { fillChips, moreAdd, openRadarForm } from '../saude.js';
-import { caresOf, lateCares, renderVidaHeader } from '../vidaShell.js';
+import { caresOf, lateCares, renderEuHubBar, renderVidaHeader } from '../vidaShell.js';
+import { normalizeProfile } from '../../services/models/profileKit.js';
+import { createProfileHandlers, renderProfileHero, renderProfileMuralAndQa, renderProfileTraitsAndFavs } from '../profileKitUi.js';
 import { appendTo, checkBtn, daysField, feedback, readDays, renderCareRow, toggleRadar } from './autocuidado.js';
 
 const ID = 'pet';
@@ -190,10 +192,11 @@ function render() {
   const p = pick(all);
   const shared = renderShared(today);
   if (!p) {
-    return `<section class="panel">${renderVidaHeader(ID, { pencil: false })}${empty('Nenhum pet por aqui', 'Só o nome já basta.', 'pet-add', 'Pet')}<div class="mt-3">${shared.due}${shared.next}</div></section>`;
+    return `<section class="panel">${renderVidaHeader(ID, { pencil: false })}${renderEuHubBar(ID)}${empty('Nenhum pet por aqui', 'Só o nome já basta.', 'pet-add', 'Pet')}<div class="mt-3">${shared.due}${shared.next}</div></section>`;
   }
   const weight = sortWeights(p).pop();
   const health = renderHealth(p, today);
+  const prof = normalizeProfile(p.profile, { avatar: p.photo || '', coverBg: 'amber', headline: [petAge(p.birth, today), weight ? kg(weight.kg) : '', p.species || ''].filter(Boolean).join(' · ') });
   const blocks = [
     ['pet-health-add', 'Vacina, remédio ou consulta', health.block], ['pet-weight-add', 'Peso', renderWeight(p)],
     ['pet-money-add', 'Gasto', renderSpending(p, all.length === 1, today)], ['pet-diary-add', 'Diário', renderDiary(p)], ['pet-sheet-edit', 'Ficha', renderSheet(p)]
@@ -201,6 +204,7 @@ function render() {
   return `
     <section class="panel">
       ${renderVidaHeader(ID, { pencil: false, actions: '<button type="button" class="btn btn-sm btn-ghost" data-action="pet-add">+ Pet</button>' })}
+      ${renderEuHubBar(ID)}
       ${all.length > 1 ? `
         <div class="pet-chips mb-3" role="group" aria-label="Escolher animal">
           ${all.map((x) => {
@@ -208,16 +212,22 @@ function render() {
             return `<button type="button" class="pet-chip ${x.id === p.id ? 'on' : ''}" data-action="pet-pick" data-id="${esc(x.id)}" aria-pressed="${x.id === p.id}">${avatar(x, 28)}<span class="trunc-1">${esc(x.name)}</span>${g.total ? `<span class="tiny mono">${g.done}/${g.total}</span>` : ''}</button>`;
           }).join('')}
         </div>` : ''}
-      <button type="button" class="card pet-card mb-3" data-action="pet-edit" data-id="${esc(p.id)}" aria-label="Editar ${esc(p.name)}">
-        ${avatar(p, 72)}
-        <span class="col" style="gap:3px;min-width:0">
-          <span class="bold ac-name pet-name">${esc(p.name)}</span>
-          <span class="tiny muted">${[petAge(p.birth, today), weight ? kg(weight.kg) : ''].filter(Boolean).join(' · ') || esc(p.species || '')}</span>
-        </span>
-      </button>
+      ${renderProfileHero({
+        name: p.name,
+        subtitle: [petAge(p.birth, today), weight ? kg(weight.kg) : ''].filter(Boolean).join(' · ') || p.species || '',
+        profile: prof,
+        kind: 'pet',
+        fallbackIcon: 'paw',
+        editAction: 'pet-pk-look',
+        extraActionsHtml: `<button type="button" class="btn btn-xs btn-ghost pet-card" data-action="pet-edit" data-id="${esc(p.id)}" aria-label="Editar ${esc(p.name)}">${icon('sliders', 13)} Dados</button>`,
+        showAffinity: true,
+        affinityAction: 'pet-pk-affinity'
+      })}
+      ${renderProfileTraitsAndFavs({ profile: prof, prefix: 'pet-pk', showFavorites: true })}
       ${health.top}
       ${renderToday(p, today)}
       ${shared.due}
+      ${renderProfileMuralAndQa({ profile: prof, prefix: 'pet-pk', includePhotos: true })}
       ${blocks.map(([, , html]) => html).join('')}
       ${shared.next}
       ${moreAdd('pet-mais', blocks.filter(([, , html]) => !html).map(([action, name]) => [action, name]))}
@@ -359,6 +369,21 @@ const edit = (key, open) => (el, render) => {
 };
 const add = (open) => (_, render) => { const p = current(); if (p) open(p, null, render); };
 
+const PET_PROFILE = createProfileHandlers({
+  prefix: 'pet-pk',
+  kind: 'pet',
+  getProfile: () => {
+    const p = pick(pets());
+    return p ? normalizeProfile(p.profile, { avatar: p.photo || '', coverBg: 'amber' }) : null;
+  },
+  setProfile: (next) => {
+    const p = current();
+    if (!p) return;
+    p.profile = next;
+    if (next.avatar !== (p.photo || '')) p.photo = next.avatar || '';
+  }
+});
+
 export const petModule = {
   id: ID,
   label: 'Pet',
@@ -395,6 +420,7 @@ export const petModule = {
     ];
   }),
   actions: {
+    ...PET_PROFILE.actions,
     'pet-add': (_, render) => openPetForm(null, render),
     'pet-edit': (_, render) => { const p = current(); if (p) openPetForm(p, render); },
     'pet-pick': (el, render) => { state.ui.petId = el.dataset.id; feedback(false, render); },
@@ -449,5 +475,8 @@ export const petModule = {
     'pet-diary-add': add(openDiaryForm),
     'pet-diary-edit': edit('diary', openDiaryForm),
     'pet-sheet-edit': (_, render) => { const p = current(); if (p) openSheetForm(p, render); }
+  },
+  changes: {
+    ...PET_PROFILE.changes
   }
 };

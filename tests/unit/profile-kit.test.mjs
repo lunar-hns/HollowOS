@@ -1,0 +1,53 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  MAX_PINNED_BADGES,
+  affinityMeta,
+  mapsQueryUrl,
+  normalizePhoneDigits,
+  normalizeProfile,
+  sortedBadges,
+  togglePinBadge,
+  whatsappUrl
+} from '../../www/js/services/models/profileKit.js';
+
+test('profileKit: normaliza perfil vazio com padrões seguros e mantém badges/favoritos', () => {
+  const p = normalizeProfile({
+    coverBg: 'sakura',
+    affinity: 14,
+    badges: [
+      { id: 'b1', label: 'Autismo (TEA)', category: 'neuro', tone: 'sky', pinned: true },
+      { id: 'b2', label: '', pinned: false }
+    ],
+    favorites: { love: ['Café', ''], like: ['Chuva'], dislike: ['Barulho'] }
+  });
+  assert.equal(p.coverBg, 'sakura');
+  assert.equal(p.affinity, 10, 'limita afinidade a 10');
+  assert.deepEqual(p.badges.map((b) => b.label), ['Autismo (TEA)']);
+  assert.deepEqual(p.favorites, { love: ['Café'], like: ['Chuva'], dislike: ['Barulho'] });
+});
+
+test('profileKit: fixar badges respeita o limite máximo e ordena fixadas primeiro', () => {
+  let badges = ['A', 'B', 'C', 'D', 'E'].map((label, i) => ({ id: `b${i}`, label, pinned: i < MAX_PINNED_BADGES }));
+  const over = togglePinBadge(badges, 'b4');
+  assert.equal(over.limited, true);
+  assert.equal(over.badges.find((b) => b.id === 'b4').pinned, false);
+
+  const unpin = togglePinBadge(badges, 'b0');
+  assert.equal(unpin.limited, false);
+  const pinE = togglePinBadge(unpin.badges, 'b4');
+  assert.equal(pinE.limited, false);
+  badges = sortedBadges(pinE.badges);
+  assert.equal(badges.slice(0, MAX_PINNED_BADGES).every((b) => b.pinned), true);
+  assert.equal(badges.at(-1).id, 'b0');
+});
+
+test('profileKit: telefone, WhatsApp, mapa e afinidade estilo Rune Factory', () => {
+  assert.equal(normalizePhoneDigits('(11) 98888-7777'), '5511988887777');
+  assert.equal(normalizePhoneDigits('+351 912 345 678'), '351912345678');
+  assert.equal(normalizePhoneDigits('123'), '');
+  assert.equal(whatsappUrl('(41) 99999-1234'), 'https://wa.me/5541999991234');
+  assert.equal(whatsappUrl('abc'), '');
+  assert.ok(mapsQueryUrl('Curitiba, PR').includes('Curitiba'));
+  assert.deepEqual(affinityMeta(6), { level: 6, max: 10, hearts: 3, label: 'Muito próximo' });
+});

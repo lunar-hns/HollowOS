@@ -47,7 +47,8 @@ export const VIDA_TABS = VIDA_GROUPS.flatMap((g) => g.tabs);
 /** Seções antigas que viraram um módulo: links e estado salvo continuam funcionando. */
 export const VIDA_ALIASES = {
   financas: 'dinheiro', gastos: 'dinheiro', cuidados: 'saude', tracker: 'saude',
-  pessoas: 'relacoes', estantes: 'biblioteca', autoconhecimento: 'eu'
+  pessoas: 'relacoes', estantes: 'biblioteca', autoconhecimento: 'eu',
+  arquivos: 'documentos', perfil: 'eu', pets: 'pet'
 };
 /** Outras palavras que a pessoa pode digitar na busca para chegar na seção. */
 export const VIDA_WORDS = {
@@ -80,14 +81,71 @@ export const lateCares = (sub) => caresOf(sub).filter((r) => {
   return last && daysBetween(last, todayISO()) > r.intervalDays;
 }).length;
 
+/* ---------- barra do Hub Eu (Eu · Carreira · Relações · Pets) ---------- */
+export const EU_HUB_TABS = [
+  { id: 'eu', label: 'Eu', ico: 'user' },
+  { id: 'carreira', label: 'Carreira', ico: 'briefcase' },
+  { id: 'relacoes', label: 'Relações', ico: 'users' },
+  { id: 'pet', label: 'Pets', ico: 'paw' }
+];
+
+export function renderEuHubBar(active) {
+  return `
+    <div class="eu-hub-bar mb-3" role="tablist" aria-label="Seções de Eu">
+      ${EU_HUB_TABS.map((t) => `
+        <button
+          type="button"
+          role="tab"
+          aria-selected="${t.id === active}"
+          class="eu-hub-pill ${t.id === active ? 'active' : ''}"
+          data-action="vida-sub"
+          data-sub="${t.id}"
+        >${icon(t.ico, 13)}<span>${t.label}</span></button>`).join('')}
+    </div>`;
+}
+
+/** Hub dedicado da tela inicial (Organização ou Extras). */
+export function renderScopedHub(title, tone, items, status) {
+  const backBtn = `<button type="button" class="btn btn-icon" data-action="go-home" aria-label="Voltar para Hoje">${icon('chevronLeft', 18)}</button>`;
+  return `
+    <section class="panel panel-hero" data-tone="${tone}">
+      <div class="between mb-3" style="gap:8px">
+        <div class="row" style="gap:8px;min-width:0">
+          ${backBtn}
+          <div class="sec-title">${esc(title)}</div>
+        </div>
+        <button type="button" class="btn btn-icon" data-action="vida-search" aria-label="Buscar" title="Buscar">${icon('search', 16)}</button>
+      </div>
+      <div class="col" style="gap:8px">
+        ${items.map((it) => {
+          const st = status[it.id] || {};
+          return `
+            <button type="button" class="diet-pick-row scoped-hub-row" data-tone="${it.tone || tone}" data-action="vida-sub" data-sub="${it.id}">
+              <span class="hub-tile-ico" aria-hidden="true">${icon(it.ico, 16)}</span>
+              <span class="flex-1" style="min-width:0;text-align:left">
+                <strong class="small trunc-1" style="display:block">${esc(it.label)}</strong>
+                <span class="tiny muted trunc-1" style="display:block">${esc(st.text || it.sub || '')}</span>
+              </span>
+              ${st.badge ? `<span class="pending-badge">${st.badge}</span>` : ''}
+              <span class="dim" aria-hidden="true">${icon('chevronRight', 15)}</span>
+            </button>`;
+        }).join('')}
+      </div>
+    </section>`;
+}
+
 /* ---------- cabeçalho das seções ---------- */
 export function renderVidaHeader(sub, { pencil = true, actions = '' } = {}) {
   const tab = VIDA_TABS.find((t) => t.id === sub);
-  const backToHome = state.ui.navMode !== 'tabs' && state.ui.vidaReturnTo !== 'vida';
+  const ret = state.ui.vidaReturnTo;
+  const backToScoped = (ret === 'organizacao' || ret === 'extras') && sub !== ret;
+  const backToHome = !backToScoped && state.ui.navMode !== 'tabs' && ret !== 'vida';
   const backBtn = tab
-    ? (backToHome
-        ? `<button type="button" class="btn btn-icon" data-action="go-home" aria-label="Voltar para Hoje">${icon('chevronLeft', 18)}</button>`
-        : `<button type="button" class="btn btn-icon" data-action="vida-sub" data-sub="hoje" aria-label="Voltar para Vida">${icon('chevronLeft', 18)}</button>`)
+    ? (backToScoped
+        ? `<button type="button" class="btn btn-icon" data-action="vida-sub" data-sub="${esc(ret)}" aria-label="Voltar">${icon('chevronLeft', 18)}</button>`
+        : backToHome
+          ? `<button type="button" class="btn btn-icon" data-action="go-home" aria-label="Voltar para Hoje">${icon('chevronLeft', 18)}</button>`
+          : `<button type="button" class="btn btn-icon" data-action="vida-sub" data-sub="hoje" aria-label="Voltar para Vida">${icon('chevronLeft', 18)}</button>`)
     : (state.ui.navMode !== 'tabs' ? `<button type="button" class="btn btn-icon" data-action="go-home" aria-label="Voltar para Hoje">${icon('chevronLeft', 18)}</button>` : '');
   return `
     <div class="between mb-3" style="gap:8px">

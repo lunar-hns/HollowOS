@@ -48,6 +48,18 @@ const ROWS = [
   ['atum', 'Atum em água (lata)', 'g', 0, 116, 25.5, 0, 1, 0, 'm', 'protein', 'Mercearia'],
   ['sardinha', 'Sardinha em lata', 'g', 0, 208, 24.6, 0, 11.5, 0, 'm', 'protein omega3 calcium', 'Mercearia'],
   ['camarao', 'Camarão', 'g', 0, 99, 24, 0.2, 0.3, 0, 'm', 'protein', 'Peixaria'],
+  ['lombo_suino', 'Lombo suíno', 'g', 0, 195, 27.3, 0, 8.8, 0, 'm', 'protein', 'Açougue'],
+  ['costela_suina', 'Costelinha suína', 'g', 0, 290, 24, 0, 21, 0, 'm', 'protein', 'Açougue'],
+  ['carne_seca', 'Carne-seca dessalgada', 'g', 0, 269, 36.9, 0, 13.5, 0, 'm', 'protein iron', 'Açougue'],
+  ['picanha', 'Picanha bovina', 'g', 0, 268, 26.5, 0, 17.8, 0, 'm', 'protein iron', 'Açougue'],
+  ['lula', 'Lula', 'g', 0, 92, 15.6, 3.1, 1.4, 0, 'm', 'protein', 'Peixaria'],
+  ['caranguejo', 'Carne de caranguejo / siri', 'g', 0, 87, 18.1, 0, 1.1, 0, 'm', 'protein', 'Peixaria'],
+  ['lagosta', 'Lagosta', 'g', 0, 89, 19, 0, 0.9, 0, 'm', 'protein', 'Peixaria'],
+  ['cavala', 'Cavala / peixe azul', 'g', 0, 205, 19, 0, 13.9, 0, 'm', 'protein omega3', 'Peixaria'],
+  ['atum_fresco', 'Atum fresco (postas / sashimi)', 'g', 0, 132, 28.2, 0, 1.3, 0, 'm', 'protein omega3', 'Peixaria'],
+  ['peixe_branco', 'Peixe branco (robalo / pargo / linguado)', 'g', 0, 105, 21.5, 0, 1.7, 0, 'm', 'protein', 'Peixaria'],
+  ['marisco', 'Marisco / abalone / vieira', 'g', 0, 105, 17.1, 6, 0.8, 0, 'm', 'protein iron', 'Peixaria'],
+  ['katsuobushi', 'Flocos de bonito seco (katsuobushi)', 'g', 0, 345, 77, 0.5, 2.9, 0, 'm', 'protein', 'Mercearia'],
 
   /* Ovos e laticínios */
   ['ovo', 'Ovo', 'un', 50, 146, 13.3, 0.6, 9.5, 0, 'a', 'protein', 'Hortifrúti'],
@@ -63,6 +75,8 @@ const ROWS = [
   ['requeijao', 'Requeijão', 'g', 0, 257, 9.6, 2.4, 23.4, 0, 'a l', '', 'Laticínios'],
   ['cottage', 'Queijo cottage', 'g', 0, 98, 11, 3.4, 4.3, 0, 'a l', 'protein calcium', 'Laticínios'],
   ['ricota', 'Ricota', 'g', 0, 140, 12.6, 3.8, 8.1, 0, 'a l', 'protein calcium', 'Laticínios'],
+  ['queijo_coalho', 'Queijo coalho', 'g', 0, 318, 22.5, 1.5, 24.6, 0, 'a l', 'calcium', 'Laticínios'],
+  ['cream_cheese', 'Cream cheese', 'g', 0, 342, 6.2, 4.1, 34.2, 0, 'a l', '', 'Laticínios'],
   ['manteiga', 'Manteiga', 'g', 0, 726, 0.4, 0.1, 82.4, 0, 'a l', '', 'Laticínios'],
   ['creme_leite', 'Creme de leite', 'g', 0, 221, 1.5, 4.5, 22.5, 0, 'a l', '', 'Laticínios'],
   ['leite_condensado', 'Leite condensado', 'g', 0, 313, 7.7, 57, 6.7, 0, 'a l', '', 'Mercearia'],
@@ -76,6 +90,10 @@ const ROWS = [
   ['lentilha', 'Lentilha cozida', 'g', 0, 116, 9, 20, 0.4, 7.9, '', 'fiber iron plantProtein', 'Mercearia'],
   ['ervilha', 'Ervilha', 'g', 0, 84, 5.4, 15, 0.4, 5.5, '', 'fiber plantProtein', 'Mercearia'],
   ['tofu', 'Tofu firme', 'g', 0, 120, 13, 2, 7, 1, '', 'plantProtein calcium', 'Hortifrúti'],
+  ['tofu_frito', 'Tofu frito (aburaage)', 'g', 0, 271, 17.2, 4.3, 20.2, 1.5, '', 'plantProtein calcium', 'Hortifrúti'],
+  ['feijao_azuki', 'Feijão azuki cozido (anko)', 'g', 0, 128, 7.5, 24.8, 0.1, 7.3, '', 'fiber iron plantProtein', 'Mercearia'],
+  ['feijao_fradinho', 'Feijão-fradinho cozido', 'g', 0, 116, 7.7, 20.8, 0.5, 6.5, '', 'fiber iron plantProtein', 'Mercearia'],
+  ['feijao_verde', 'Feijão-verde cozido', 'g', 0, 115, 7.5, 20.5, 0.5, 6, '', 'fiber plantProtein', 'Mercearia'],
 
   /* Cereais, pães e tubérculos */
   ['arroz', 'Arroz branco cozido', 'g', 0, 128, 2.5, 28.1, 0.2, 1.6, '', '', 'Mercearia'],
@@ -98,6 +116,14 @@ const ROWS = [
   ['mandioca', 'Mandioca cozida', 'g', 0, 125, 0.6, 30.1, 0.3, 1.6, '', 'energy', 'Hortifrúti'],
   ['milho', 'Milho verde', 'g', 0, 86, 3.3, 19, 1.4, 2.7, '', 'fiber', 'Mercearia'],
   ['pipoca', 'Milho de pipoca (estourado)', 'g', 0, 400, 12, 72, 8, 13, '', 'fiber', 'Mercearia'],
+  ['arroz_japones', 'Arroz japonês cozido (gohan)', 'g', 0, 130, 2.4, 28.7, 0.2, 0.4, '', 'energy', 'Mercearia'],
+  ['udon', 'Macarrão udon cozido', 'g', 0, 105, 2.6, 21.6, 0.4, 0.8, 'g', 'energy', 'Mercearia'],
+  ['farinha_arroz', 'Farinha de arroz glutinoso (mochiko)', 'g', 0, 366, 6, 80.1, 1.4, 2.4, '', 'energy', 'Mercearia'],
+  ['polvilho', 'Polvilho (doce / azedo)', 'g', 0, 351, 0.4, 86.8, 0.2, 0.5, '', 'energy', 'Mercearia'],
+  ['pao_forma', 'Pão de forma (fatia)', 'un', 25, 266, 8.4, 50, 3.4, 2.5, 'g', 'energy', 'Padaria'],
+  ['farinha_rosca', 'Farinha de rosca / panko', 'g', 0, 395, 13.4, 72, 5.3, 4.5, 'g', '', 'Mercearia'],
+  ['milho_canjica', 'Milho para canjica cozido', 'g', 0, 114, 2.7, 24.8, 0.5, 2.8, '', 'complexCarb fiber', 'Mercearia'],
+  ['fuba', 'Fubá de milho', 'g', 0, 353, 7.2, 78.9, 1.9, 4.7, '', 'energy', 'Mercearia'],
 
   /* Verduras e legumes */
   ['alface', 'Alface', 'g', 0, 11, 1.3, 1.7, 0.2, 1.8, '', 'hydration', 'Hortifrúti'],
@@ -120,6 +146,10 @@ const ROWS = [
   ['azeitona', 'Azeitona', 'g', 0, 145, 1, 3.8, 15.3, 3.3, '', 'goodFat', 'Mercearia'],
   ['ervas', 'Ervas frescas (salsa, manjericão, hortelã)', 'g', 0, 36, 3, 6, 0.8, 3.3, '', '', 'Hortifrúti'],
   ['gengibre', 'Gengibre', 'g', 0, 80, 1.8, 18, 0.8, 2, '', '', 'Hortifrúti'],
+  ['nabo', 'Nabo / daikon', 'g', 0, 24, 0.9, 5.3, 0.1, 1.8, '', 'vitC hydration', 'Hortifrúti'],
+  ['alho_poro', 'Alho-poró / cebolinha (negi)', 'g', 0, 45, 1.5, 9.8, 0.3, 1.8, '', 'fiber', 'Hortifrúti'],
+  ['broto_bambu', 'Broto de bambu', 'g', 0, 27, 2.6, 5.2, 0.3, 2.2, '', 'fiber potassium', 'Hortifrúti'],
+  ['nori', 'Alga nori', 'g', 0, 200, 35, 15, 1.5, 7, '', 'iron fiber', 'Mercearia'],
 
   /* Frutas */
   ['banana', 'Banana', 'un', 70, 98, 1.3, 26, 0.1, 2, '', 'potassium energy', 'Hortifrúti'],
@@ -137,6 +167,12 @@ const ROWS = [
   ['abacate', 'Abacate', 'g', 0, 96, 1.2, 6, 8.4, 6.3, '', 'goodFat fiber potassium', 'Hortifrúti'],
   ['acai', 'Polpa de açaí sem açúcar', 'g', 0, 58, 0.8, 6.2, 3.9, 2.6, '', 'antioxidant', 'Congelados'],
   ['leite_coco', 'Leite de coco', 'ml', 0, 166, 1.6, 3, 17, 0, '', '', 'Mercearia'],
+  ['pessego', 'Pêssego', 'g', 0, 39, 0.9, 9.5, 0.3, 1.5, '', 'vitC vitA', 'Hortifrúti'],
+  ['ameixa', 'Ameixa / umeboshi', 'g', 0, 46, 0.7, 11.4, 0.3, 1.4, '', 'antioxidant', 'Hortifrúti'],
+  ['melao', 'Melão', 'g', 0, 34, 0.8, 8.2, 0.2, 0.9, '', 'hydration vitC', 'Hortifrúti'],
+  ['uva_passa', 'Uva-passa', 'g', 0, 299, 3.1, 79.2, 0.5, 3.7, '', 'energy potassium', 'Mercearia'],
+  ['castanha_portuguesa', 'Castanha portuguesa cozida', 'g', 0, 196, 2, 44.2, 1.4, 5.1, '', 'complexCarb fiber', 'Hortifrúti'],
+  ['coco_ralado', 'Coco ralado', 'g', 0, 406, 3.7, 23.7, 35.5, 9, '', 'fiber', 'Mercearia'],
 
   /* Gorduras, oleaginosas e sementes */
   ['azeite', 'Azeite de oliva', 'g', 0, 884, 0, 0, 100, 0, '', 'goodFat', 'Mercearia'],
@@ -144,6 +180,9 @@ const ROWS = [
   ['pasta_amendoim', 'Pasta de amendoim', 'g', 0, 589, 25, 20, 50, 8, '', 'goodFat plantProtein', 'Mercearia'],
   ['castanhas', 'Mix de castanhas', 'g', 0, 600, 18, 22, 52, 7, '', 'goodFat', 'Mercearia'],
   ['chia', 'Chia', 'g', 0, 486, 16.5, 42, 30.7, 34.4, '', 'fiber omega3', 'Mercearia'],
+  ['amendoim', 'Amendoim torrado', 'g', 0, 585, 25.8, 16.1, 49.2, 8.5, '', 'goodFat plantProtein', 'Mercearia'],
+  ['castanha_caju', 'Castanha-de-caju', 'g', 0, 574, 18.2, 30.2, 46.4, 3.3, '', 'goodFat', 'Mercearia'],
+  ['azeite_dende', 'Azeite de dendê', 'g', 0, 884, 0, 0, 100, 0, '', 'vitA', 'Mercearia'],
 
   /* Doces, temperos e bebidas */
   ['mel', 'Mel', 'g', 0, 309, 0, 84, 0, 0, 'a', 'energy', 'Mercearia'],
@@ -161,7 +200,14 @@ const ROWS = [
   ['cha', 'Chá (infusão)', 'ml', 0, 1, 0, 0.2, 0, 0, '', 'hydration', 'Mercearia'],
   ['agua', 'Água / água com gás', 'ml', 0, 0, 0, 0, 0, 0, '', 'hydration', 'Mercearia'],
   ['cachaca', 'Cachaça', 'ml', 0, 231, 0, 0, 0, 0, 'k', '', 'Bebidas'],
-  ['vinho', 'Vinho tinto', 'ml', 0, 85, 0.1, 2.6, 0, 0, 'k', '', 'Bebidas']
+  ['vinho', 'Vinho tinto', 'ml', 0, 85, 0.1, 2.6, 0, 0, 'k', '', 'Bebidas'],
+  ['misso', 'Missô (pasta de soja)', 'g', 0, 199, 11.7, 26.5, 6, 5.4, '', 'probiotic', 'Mercearia'],
+  ['curry_po', 'Curry em pó / roux de curry', 'g', 0, 325, 12.7, 58.2, 13.8, 33.2, '', 'antioxidant', 'Mercearia'],
+  ['matcha', 'Matchá (chá verde em pó)', 'g', 0, 324, 29.6, 38.5, 5.3, 38.5, '', 'antioxidant', 'Mercearia'],
+  ['vinagre_arroz', 'Vinagre de arroz', 'ml', 0, 18, 0, 4.5, 0, 0, '', '', 'Mercearia'],
+  ['agar', 'Ágar-ágar / gelatina vegetal', 'g', 0, 306, 6.2, 80.9, 0.3, 7.7, '', 'fiber', 'Mercearia'],
+  ['saque', 'Saquê japonês', 'ml', 0, 134, 0.5, 5, 0, 0, 'k', '', 'Bebidas'],
+  ['goiabada', 'Goiabada', 'g', 0, 272, 0.4, 68, 0.1, 3.2, '', 'energy', 'Mercearia']
 ];
 
 export const FOODS = Object.fromEntries(ROWS.map(([id, n, u, gu, k, p, c, f, fb, fl, b, s]) => [id, {
@@ -205,7 +251,9 @@ export const RAW_BUY = {
   arroz: [0.4, 'Arroz branco'], arroz_integral: [0.4, 'Arroz integral'], feijao: [0.4, 'Feijão carioca'], feijao_preto: [0.4, 'Feijão preto'],
   grao_bico: [0.45, 'Grão-de-bico'], lentilha: [0.4, 'Lentilha'], quinoa: [0.35, 'Quinoa'], macarrao: [0.45, 'Macarrão'], macarrao_integral: [0.45, 'Macarrão integral'],
   cuscuz: [0.4, 'Flocão de milho (cuscuz)'], cafe: [0.1, 'Café em pó', 'g'], pipoca: [1, 'Milho de pipoca'],
-  batata: [1, 'Batata inglesa'], batata_doce: [1, 'Batata-doce'], mandioca: [1, 'Mandioca']
+  batata: [1, 'Batata inglesa'], batata_doce: [1, 'Batata-doce'], mandioca: [1, 'Mandioca'],
+  arroz_japones: [0.4, 'Arroz japonês'], udon: [0.45, 'Macarrão udon'], feijao_azuki: [0.4, 'Feijão azuki'],
+  feijao_fradinho: [0.4, 'Feijão-fradinho'], feijao_verde: [0.4, 'Feijão-verde'], milho_canjica: [0.45, 'Milho para canjica']
 };
 
 const NAME_HINTS = [
@@ -226,7 +274,10 @@ const NAME_HINTS = [
   [/br[oó]colis|legume/i, 'brocolis'], [/salada|alface|folhas/i, 'alface'], [/tomate/i, 'tomate'], [/cenoura/i, 'cenoura'],
   [/espinafre/i, 'espinafre'], [/couve/i, 'couve'], [/abobrinha/i, 'abobrinha'], [/ab[oó]bora/i, 'abobora'],
   [/pasta de amendoim|amendoim/i, 'pasta_amendoim'], [/castanha/i, 'castanhas'], [/chia/i, 'chia'], [/azeite/i, 'azeite'],
-  [/[oó]leo/i, 'oleo'], [/mel\b/i, 'mel'], [/caf[eé]/i, 'cafe'], [/ch[aá]\b/i, 'cha']
+  [/[oó]leo/i, 'oleo'], [/mel\b/i, 'mel'], [/caf[eé]/i, 'cafe'], [/ch[aá]\b/i, 'cha'],
+  [/lombo/i, 'lombo_suino'], [/picanha/i, 'picanha'], [/carne.?seca/i, 'carne_seca'], [/lula/i, 'lula'],
+  [/udon/i, 'udon'], [/miss[oô]/i, 'misso'], [/match[aá]/i, 'matcha'], [/polvilho/i, 'polvilho'],
+  [/fub[aá]/i, 'fuba'], [/goiabada/i, 'goiabada'], [/saqu[eê]/i, 'saque'], [/dend[eê]/i, 'azeite_dende']
 ];
 
 /** Tenta reconhecer um ingrediente escrito à mão ("Peito de frango grelhado") na base. */

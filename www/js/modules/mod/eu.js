@@ -16,9 +16,11 @@ import { HORIZONS, LIFE_AREAS, deltaLabel, isFoodOrWeight, letterReady, lifeChec
 import { adds, byId, field, input, openForm, removeWithUndo, suggest, val } from '../formKit.js';
 import { renderScale } from '../bemestar.js';
 import { weekKeyFor } from '../revisao.js';
-import { renderVidaHeader } from '../vidaShell.js';
+import { renderEuHubBar, renderVidaHeader } from '../vidaShell.js';
+import { normalizeProfile } from '../../services/models/profileKit.js';
+import { createProfileHandlers, renderProfileHero, renderProfileMuralAndQa, renderProfileTraitsAndFavs } from '../profileKitUi.js';
 
-const DEFAULTS = { checks: {}, photos: [], letters: [], pauses: [] };
+const DEFAULTS = { checks: {}, photos: [], letters: [], pauses: [], profile: {} };
 const MAX_PHOTOS = 40;
 const MOODS = ['Péssimo', 'Baixo', 'Neutro', 'Bom', 'Ótimo'];
 const COLORS = [['#40eac4', 'verde-água'], ['#38bdf8', 'azul'], ['#4ade80', 'verde'], ['#f59e0b', 'âmbar'], ['#a855f7', 'roxo'], ['#fb7185', 'rosa']];
@@ -371,9 +373,36 @@ function openPause(item, render) {
   });
 }
 
+function euProfileView() {
+  return normalizeProfile(view().profile, {
+    avatar: state.profile?.avatarUrl || '',
+    location: state.userCity || '',
+    headline: topMantra()?.content || ''
+  });
+}
+
+function setEuProfile(next) {
+  data().profile = next;
+  if (next.avatar !== (state.profile?.avatarUrl || '')) {
+    state.profile = state.profile || {};
+    state.profile.avatarUrl = next.avatar || '';
+  }
+  if (next.location && next.location !== state.userCity) {
+    state.userCity = next.location;
+  }
+}
+
+const EU_PROFILE = createProfileHandlers({
+  prefix: 'eu-pk',
+  kind: 'eu',
+  getProfile: () => euProfileView(),
+  setProfile: setEuProfile
+});
+
 /* ==================== PÁGINA ==================== */
 function renderEu() {
   const v = view();
+  const prof = euProfileView();
   const m = topMantra();
   const answer = reflections().find((r) => r.date === todayISO());
   const past = reflections().filter((r) => r !== answer);
@@ -385,6 +414,16 @@ function renderEu() {
   return `
     <section class="panel eu">
       ${renderVidaHeader('eu', { pencil: false })}
+      ${renderEuHubBar('eu')}
+      ${renderProfileHero({
+        name: state.profile?.name || 'Meu perfil',
+        subtitle: m ? `“${m.content}”` : '',
+        profile: prof,
+        kind: 'eu',
+        fallbackIcon: 'user',
+        editAction: 'eu-pk-look'
+      })}
+      ${renderProfileTraitsAndFavs({ profile: prof, prefix: 'eu-pk', showFavorites: true })}
       ${m ? `<button type="button" class="eu-quote mb-3" data-action="eu-bloco" data-id="${esc(m.id)}" aria-label="Editar frase">“${esc(m.content)}”</button>` : ''}
       ${renderLife()}
       ${renderMood()}
@@ -393,6 +432,7 @@ function renderEu() {
         <span class="small bold">${esc(answer?.prompt || promptOfDay())}</span>
         ${answer ? `<span class="small muted eu-text">${esc(answer.answer)}</span>` : '<span class="small primary">Responder</span>'}
       </button>
+      ${renderProfileMuralAndQa({ profile: prof, prefix: 'eu-pk', includePhotos: false })}
       ${renderBoard()}
       ${past.length ? more('reflexoes', 'Reflexões', past.length, `<div class="list-stack">${past.slice(0, 60).map((r) => `
         <button type="button" class="diet-pick-row" data-action="eu-refletir" data-id="${esc(r.id)}"><span class="flex-1"><span class="tiny muted" style="display:block">${fmtShortDate(r.date)} · ${esc(r.prompt)}</span><span class="small eu-text">${esc(r.answer)}</span></span></button>`).join('')}</div>`) : ''}
@@ -435,6 +475,7 @@ export const euModule = {
   agenda: (today, days) => view().letters.filter((l) => !l.openedOn && l.openOn >= today && l.openOn <= addDays(today, days))
     .map((l) => ({ id: `carta:${l.id}`, date: l.openOn, title: 'Carta para abrir', ico: 'mail', remind: true })),
   actions: {
+    ...EU_PROFILE.actions,
     'eu-nota': (el, render) => {
       const checks = data().checks;
       const week = thisWeek();
@@ -470,6 +511,7 @@ export const euModule = {
     }
   },
   changes: {
+    ...EU_PROFILE.changes,
     'eu-foto': async (el, render) => {
       const file = el.files?.[0];
       if (!file) return;

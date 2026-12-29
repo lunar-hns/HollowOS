@@ -503,3 +503,74 @@ button.est-rev-card { cursor: pointer; }
 .theme-tile.active .theme-tile-art { outline: 2px solid var(--accent); outline-offset: 2px; }
 .theme-tile.active .theme-tile-name { font-weight: 700; }
 .theme-tile-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ===== Hub Eu + ProfileKit (The Sims + Rune Factory: Azuma) + Carreira LinkedIn ===== */
+.eu-hub-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; padding: 3px; border-radius: var(--radius-md); background: var(--surface-2); border: 1px solid var(--border-subtle); }
+.eu-hub-pill { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 36px; padding: 4px 4px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; min-width: 0; }
+.eu-hub-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eu-hub-pill.active { background: var(--accent); color: var(--accent-fg); }
+
+.pk-hero { border-radius: var(--radius-lg); border: 1px solid var(--border-default); background: var(--surface-2); overflow: hidden; }
+.pk-cover { position: relative; height: 92px; overflow: hidden; }
+.pk-cover-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; pointer-events: none; }
+.pk-cover-scrim { position: absolute; inset: 0; z-index: 1; background: linear-gradient(180deg, rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.45)); pointer-events: none; }
+.pk-cover-edit { position: absolute; top: 8px; right: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 3px 10px; border-radius: var(--radius-pill); border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(0, 0, 0, 0.48); color: #fff; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; backdrop-filter: blur(6px); }
+.pk-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+.pk-avatar-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; margin-top: -32px; position: relative; z-index: 2; }
+.pk-avatar { width: 68px; height: 68px; border-radius: 50%; border: 3px solid var(--surface-2); background: var(--surface-3); color: var(--muted); display: grid; place-items: center; overflow: hidden; flex-shrink: 0; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28); }
+.pk-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.pk-avatar-xs { width: 36px; height: 36px; border-radius: 50%; background: var(--surface-3); color: var(--muted); display: grid; place-items: center; overflow: hidden; flex-shrink: 0; }
+.pk-avatar-xs img { width: 100%; height: 100%; object-fit: cover; }
+.pk-quick-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; padding-top: 34px; }
+.pk-wa-btn { display: inline-flex; align-items: center; gap: 4px; }
+.pk-wa-ico { color: var(--accent) !important; }
+.pk-identity { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pk-name { font-family: var(--display); font-size: 17px; line-height: 1.25; }
+.pk-sub { overflow-wrap: anywhere; }
+.pk-meta-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 2px; }
+.pk-loc-link { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--accent); text-decoration: none; }
+.pk-affinity { display: inline-flex; align-items: center; gap: 7px; align-self: flex-start; min-height: 30px; padding: 3px 10px; border-radius: var(--radius-pill); border: 1px solid var(--border-subtle); background: var(--surface-1); color: var(--text); font: inherit; cursor: pointer; }
+.pk-hearts { display: inline-flex; gap: 2px; }
+.pk-heart { color: var(--dim); display: inline-flex; }
+.pk-heart.on { color: #fb7185; }
+.pk-pinned { display: flex; flex-wrap: wrap; gap: 5px; }
+.pk-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: var(--radius-pill); border: 1px solid color-mix(in srgb, var(--tone, var(--accent)) 40%, var(--border-subtle)); background: color-mix(in srgb, var(--tone, var(--accent)) 14%, var(--surface-1)); color: var(--text); font-size: 11px; font-weight: 600; }
+.pk-badge svg { color: var(--tone-ink, var(--tone, var(--accent))); }
+.pk-card { gap: 8px; }
+.pk-badges-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.pk-badge-pill { display: inline-flex; align-items: center; border-radius: var(--radius-pill); border: 1px solid color-mix(in srgb, var(--tone, var(--accent)) 36%, var(--border-subtle)); background: color-mix(in srgb, var(--tone, var(--accent)) 10%, var(--surface-1)); overflow: hidden; }
+.pk-badge-hit { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 3px 8px 3px 10px; border: 0; background: none; color: var(--text); font: inherit; font-size: 11.5px; font-weight: 500; cursor: pointer; }
+.pk-badge-hit svg { color: var(--tone-ink, var(--tone, var(--accent))); }
+.pk-pin-dot { color: var(--accent); display: inline-flex; }
+.pk-badge-del { min-width: 26px; min-height: 32px; border: 0; background: none; color: var(--dim); font-size: 10px; cursor: pointer; padding: 0 7px 0 2px; }
+.pk-fav-rows { display: flex; flex-direction: column; gap: 6px; }
+.pk-fav-line { display: flex; align-items: baseline; gap: 8px; }
+.pk-fav-tag { flex-shrink: 0; font-family: var(--mono); font-size: 10px; font-weight: 700; text-transform: uppercase; padding: 2px 7px; border-radius: var(--radius-pill); }
+.pk-fav-tag.is-love { background: rgba(251, 113, 133, 0.16); color: #fb7185; }
+.pk-fav-tag.is-like { background: var(--accent-soft); color: var(--accent); }
+.pk-fav-tag.is-dislike { background: var(--surface-3); color: var(--muted); }
+.pk-qa-row { display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; cursor: pointer; }
+.pk-edit-prev { position: relative; height: 96px; border-radius: var(--radius-md); overflow: hidden; display: flex; align-items: flex-end; padding: 8px 12px; }
+.pk-edit-av { position: relative; z-index: 2; width: 54px; height: 54px; border-radius: 50%; border: 2px solid #fff; background: var(--surface-2); display: grid; place-items: center; overflow: hidden; color: var(--muted); }
+.pk-edit-av img { width: 100%; height: 100%; object-fit: cover; }
+.pk-theme-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.rel-person-hit { display: flex; align-items: center; gap: 10px; text-align: left; }
+.pk-row-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.pk-badge-mini { font-size: 10px; padding: 1px 6px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--tone, var(--accent)) 14%, var(--surface-1)); border: 1px solid color-mix(in srgb, var(--tone, var(--accent)) 32%, var(--border-subtle)); color: var(--text); }
+
+/* ===== Carreira estilo LinkedIn + Painéis ===== */
+.car-li-hero { border-radius: var(--radius-lg); border: 1px solid var(--border-default); background: var(--surface-2); overflow: hidden; }
+.car-li-banner { position: relative; height: 68px; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 34%, var(--surface-3)), var(--surface-1)); }
+.car-li-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 4px; }
+.car-li-avatar { width: 60px; height: 60px; margin-top: -30px; border-radius: 50%; border: 3px solid var(--surface-2); background: var(--surface-3); color: var(--accent); display: grid; place-items: center; overflow: hidden; position: relative; z-index: 2; }
+.car-li-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.car-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.car-kpi { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 8px 4px; border-radius: var(--radius-md); border: 1px solid var(--border-subtle); background: var(--surface-2); text-align: center; min-width: 0; }
+.car-kpi strong { font-size: 16px; color: var(--accent); }
+.car-pipe { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; align-items: end; padding-top: 4px; }
+.car-pipe-col { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.car-pipe-bar { width: 100%; height: 42px; border-radius: var(--radius-sm); background: var(--surface-1); display: flex; align-items: flex-end; overflow: hidden; padding: 2px; }
+.car-pipe-bar i { display: block; width: 100%; border-radius: 4px; background: var(--accent); }
+.car-link-card { gap: 3px; text-align: left; cursor: pointer; min-width: 0; }
+.cv-mini-head { display: flex; flex-direction: column; gap: 2px; }
+.scoped-hub-row { width: 100%; }

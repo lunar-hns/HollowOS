@@ -66,7 +66,7 @@ test('preencher: responder, adiar, "Não uso" esconde a seção, desfazer reméd
 test('cores por assunto acompanham o tema e a escolha vale na hora', async () => {
   const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
   const { page, errors } = await openApp(ctx, server.url);
-  const tone = () => page.locator('.area-tile[data-id="casa"] .area-ring').evaluate((el) => getComputedStyle(el).color);
+  const tone = () => page.locator('.area-tile[data-id="organizacao"] .area-ring').evaluate((el) => getComputedStyle(el).color);
   const seen = [];
   for (const [themeId, tones] of [['obsidian', 'suaves'], ['ember', 'suaves'], ['obsidian', 'vivas'], ['ember', 'vivas']]) {
     await page.evaluate(async ([id, t]) => {

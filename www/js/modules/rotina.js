@@ -708,12 +708,15 @@ function renderDayPanel(today, items) {
   const tarefasTotal = (stats.tarefas?.total || 0) + (stats.habitos?.total || 0);
   const tarefasPct = tarefasTotal ? Math.round((((stats.tarefas?.sum || 0) + (stats.habitos?.sum || 0)) / tarefasTotal) * 100) : 0;
 
-  const casaOnlyItems = items.filter((i) => areaOf(i) === 'casa' && i.mod !== 'dinheiro');
-  const casaPending = casaOnlyItems.filter((i) => !i.done).length;
-  const casaPct = casaOnlyItems.length ? Math.round((casaOnlyItems.filter((i) => i.done).length / casaOnlyItems.length) * 100) : 0;
+  const orgItems = items.filter((i) => areaOf(i) === 'casa' || i.mod === 'viagens');
+  const orgPending = orgItems.filter((i) => !i.done).length;
+  const orgPct = orgItems.length ? Math.round((orgItems.filter((i) => i.done).length / orgItems.length) * 100) : 0;
 
-  const dinheiroPending = items.filter((i) => i.mod === 'dinheiro' && !i.done).length;
-  const vidaPending = items.filter((i) => areaOf(i) === 'lazer' && i.mod !== 'biblioteca' && !i.done).length;
+  const euItems = items.filter((i) => ['eu', 'carreira', 'relacoes', 'pet'].includes(i.mod));
+  const euPending = euItems.filter((i) => !i.done).length;
+  const euPct = euItems.length ? Math.round((euItems.filter((i) => i.done).length / euItems.length) * 100) : 0;
+
+  const extrasPending = items.filter((i) => (i.kind === 'news' || i.mod === 'conquistas') && !i.done).length;
 
   const area = openArea();
   let areaBodyHtml = '';
@@ -792,14 +795,14 @@ function renderDayPanel(today, items) {
         ${renderHomeSessionTile({ label: 'Treino', ico: 'dumbbell', tone: 'amber', pending: treinoPending, attrs: 'data-action="switch-tab" data-tab="04"' })}
         ${renderHomeSessionTile({ label: 'Dieta', ico: 'utensils', tone: 'orange', pending: dietaPending, pct: dietaPct, attrs: 'data-action="switch-tab" data-tab="02"' })}
         ${renderHomeSessionTile({ label: 'Mente', ico: 'compass', tone: 'sky', attrs: 'data-action="switch-tab" data-tab="08"' })}
-        ${renderHomeSessionTile({ label: 'Estudos', ico: 'graduation', tone: 'sky', pending: estudosPending, attrs: 'data-action="switch-tab" data-tab="03"' })}
-        ${renderHomeSessionTile({ label: 'Projetos', ico: 'folder', tone: 'violet', pending: projetosPending, attrs: 'data-action="switch-tab" data-tab="06"' })}
         ${renderHomeSessionTile({ label: 'Cadernos', ico: 'notebook', tone: 'amber', attrs: 'data-action="switch-tab" data-tab="05"' })}
+        ${renderHomeSessionTile({ label: 'Projetos', ico: 'folder', tone: 'violet', pending: projetosPending, attrs: 'data-action="switch-tab" data-tab="06"' })}
         ${renderHomeSessionTile({ label: 'Biblioteca', ico: 'book', tone: 'pink', pending: bibPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="biblioteca"' })}
+        ${renderHomeSessionTile({ label: 'Estudos', ico: 'graduation', tone: 'sky', pending: estudosPending, attrs: 'data-action="switch-tab" data-tab="03"' })}
+        ${renderHomeSessionTile({ label: 'Eu', ico: 'user', tone: 'amber', pending: euPending, pct: euPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="eu"' })}
+        ${renderHomeSessionTile({ label: 'Organização', ico: 'archive', tone: 'violet', pending: orgPending, pct: orgPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="organizacao"' })}
+        ${renderHomeSessionTile({ label: 'Extras', ico: 'sparkles', tone: 'sky', pending: extrasPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="extras"' })}
         ${renderHomeSessionTile({ label: 'Tarefas', ico: 'check', tone: 'emerald', pending: tarefasPending, pct: tarefasPct, active: area?.id === 'tarefas', pressed: area?.id === 'tarefas', attrs: 'data-action="home-area" data-id="tarefas"' })}
-        ${renderHomeSessionTile({ label: 'Casa', ico: 'home', tone: 'violet', pending: casaPending, pct: casaPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="casa"' })}
-        ${renderHomeSessionTile({ label: 'Dinheiro', ico: 'wallet', tone: 'lime', pending: dinheiroPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="dinheiro"' })}
-        ${renderHomeSessionTile({ label: 'Vida', ico: 'users', tone: 'pink', pending: vidaPending, attrs: 'data-action="switch-tab" data-tab="07"' })}
       </div>
       ${areaBodyHtml}
     </section>`;
