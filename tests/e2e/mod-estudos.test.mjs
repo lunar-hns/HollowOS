@@ -189,7 +189,7 @@ test('sem curso, Semana não promete dias de estudo; cartão novo já vem com a 
   await page.evaluate(async () => {
     const { state } = await import('./js/state.js');
     const d = new Date(Date.now() + 6 * 864e5);
-    state.ui.onboardingSeen = true; state.activeTab = '03'; state.courses = [];
+    state.ui.onboardingSeen = true; state.activeTab = '03'; state.subTabs.studies = 'hoje'; state.courses = [];
     state.mods = { ...state.mods, estudos: { subjects: [{ id: 'bio', name: 'Biologia' }], exams: [{ id: 'e', type: 'Prova', sid: 'bio', done: '', date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }] } };
     (await import(document.querySelector('script[type=module]').getAttribute('src'))).render();
   });

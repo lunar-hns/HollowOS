@@ -145,7 +145,7 @@ export function collectNonRoutineDayItems(today = todayISO(), dayKey = todayDayP
   out.push({ key: 'water', sourceKind: 'water', ico: 'droplet', group: 'Água e sono', title: 'Beber água', sub: water.label, done: water.done, part: water.part, attrs: act('water-quick-inc') });
   out.push({ key: 'sleep', sourceKind: 'sleep', ico: 'moon', group: 'Água e sono', title: 'Anotar o sono', done: Number(state.tracker.sleepHours) > 0, nav: true, attrs: act('sleep-log-open') });
   if (!isHidden('bemestar')) habitsOn(today).forEach((h) => out.push({ key: `habit_${h.id}`, sourceKind: 'habit', refId: h.id, ico: h.ico, group: 'Hábitos', title: h.label, done: h.done, attrs: act('habit-toggle', { id: h.id }) }));
-  moduleItems(today).forEach((i) => out.push({ key: `${i.mod}_${i.id}`, sourceKind: 'mod', mod: i.mod, modId: i.id, open: !!i.open, tab: i.tab || '', ico: i.ico, group: i.label, title: i.title, sub: i.sub, time: i.time, shift: i.shift || '', late: i.late, done: !!i.done, part: i.part, nav: !!i.open, attrs: moduleItemAttrs(i) }));
+  moduleItems(today).forEach((i) => out.push({ key: `${i.mod}_${i.id}`, sourceKind: 'mod', mod: i.mod, modId: i.id, area: i.area || '', open: !!i.open, tab: i.tab || '', ico: i.ico, group: i.label, title: i.title, sub: i.sub, time: i.time, shift: i.shift || '', late: i.late, done: !!i.done, part: i.part, nav: !!i.open, attrs: moduleItemAttrs(i) }));
   return applyLite && state.ui.lowBattery ? out.filter(inLite) : out;
 }
 
