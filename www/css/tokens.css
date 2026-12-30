@@ -240,7 +240,6 @@
   --topbar-bg: rgba(var(--surface-0-rgb), calc(var(--glass-alpha) + 0.16));
 }
 
-:root[data-surface="glass"] .topbar,
 :root[data-surface="glass"] .main-nav,
 :root[data-surface="glass"] .mob-nav,
 :root[data-surface="glass"] .panel,
@@ -255,7 +254,6 @@
 }
 
 @media (min-width: 721px) {
-  :root[data-surface="glass"] .topbar,
   :root[data-surface="glass"] .modal-box {
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
@@ -263,10 +261,11 @@
 }
 
 :root[data-surface="glass"] .topbar {
+  background: rgba(var(--surface-0-rgb), 0.36);
   border-top: none;
   border-left: none;
   border-right: none;
-  border-bottom: 1px solid var(--border-default);
+  border-bottom: 1px solid color-mix(in srgb, var(--border-default) 55%, transparent);
 }
 
 :root[data-surface="glass"] .mob-nav {
@@ -326,7 +325,14 @@
   opacity: calc(var(--scrim-opacity, 0.45) * 0.65);
 }
 
-:root[data-mode="light"][data-surface="glass"] .topbar,
+:root[data-mode="light"][data-surface="glass"] .topbar {
+  background: rgba(255, 255, 255, 0.44);
+  border: none;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  outline: none;
+  box-shadow: none;
+}
+
 :root[data-mode="light"][data-surface="glass"] .main-nav,
 :root[data-mode="light"][data-surface="glass"] .panel,
 :root[data-mode="light"][data-surface="glass"] .modal-box,

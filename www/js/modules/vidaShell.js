@@ -113,7 +113,6 @@ export function renderScopedHub(title, tone, items, status) {
           ${backBtn}
           <div class="sec-title">${esc(title)}</div>
         </div>
-        <button type="button" class="btn btn-icon" data-action="vida-search" aria-label="Buscar" title="Buscar">${icon('search', 16)}</button>
       </div>
       <div class="col" style="gap:8px">
         ${items.map((it) => {
@@ -225,7 +224,7 @@ export function renderVidaHub(status = {}, items = [], fillCard = '') {
   };
   return `
     <section class="panel panel-hero life-panel">
-      ${renderVidaHeader('hoje', { actions: editing ? '' : `<button type="button" class="btn btn-icon" data-action="vida-search" aria-label="Buscar" title="Buscar">${icon('search', 16)}</button>` })}
+      ${renderVidaHeader('hoje')}
       ${editing
         ? '<p class="small muted mb-2">Toque para esconder o que não usa. Nada é apagado.</p>'
         : renderLifeWidget(status, items) + (mantra?.content ? `<p class="life-mantra">“${esc(mantra.content)}”</p>` : '')}

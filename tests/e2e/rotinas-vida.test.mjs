@@ -10,16 +10,21 @@ after(async () => { await browser?.close(); await server?.close(); });
 
 const st = (page, fn) => page.evaluate(`(async () => { const S = (await import('./js/state.js')).state; return (${fn})(S); })()`);
 
-test('Modo Hub Único: barra inferior oculta, busca global no topo, retorno direto para Hoje e toggle em Aparência', async () => {
+test('Modo Hub Único: sem topbar nem busca, retorno direto para Hoje, Clássico com Vida no meio e personalizador de ícone', async () => {
   const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
   const { page, errors } = await openApp(ctx, server.url);
 
   assert.equal(await page.locator('#mobile-nav').isVisible(), false, 'modo Hub oculta barra inferior');
-  assert.equal(await page.locator('#top-brand-slot .home-greet-wrap').isVisible(), true, 'modo Minimalista mostra perfil do usuário no topo');
-  await page.click('#top-actions-bar [data-action="vida-search"]');
-  assert.ok(await page.locator('#vs-out .fill-chip').count() >= 10, 'busca vazia já mostra atalhos das seções');
-  await page.click('#vs-out .fill-chip:has-text("Dinheiro")');
+  assert.equal(await page.locator('#app-topbar').isVisible(), false, 'modo Minimalista não exibe menu superior');
+  assert.equal(await page.locator('[data-action="vida-search"]').count(), 0, 'barra/botão de pesquisa removida');
+  assert.equal(await page.locator('.minimal-home-head .home-greet-wrap').isVisible(), true, 'modo Minimalista mostra saudação do usuário no topo da Home');
+  assert.equal(await page.locator('#top-music-btn .music-ico-idle svg').isVisible(), true, 'ícone de música parado mostra nota musical');
+
+  // Abrir Organização -> Dinheiro pela Home e voltar para Hoje
+  await page.click('.area-tile[data-sub="organizacao"]');
+  await page.click('.scoped-hub-row[data-sub="dinheiro"]');
   assert.equal(await st(page, (s) => `${s.activeTab}/${s.subTabs.vida}`), '07/dinheiro');
+  await page.click('#app-main [data-action="vida-sub"][data-sub="organizacao"]');
   await page.click('#app-main [data-action="go-home"]');
   assert.equal(await st(page, (s) => s.activeTab), '01', 'voltar devolve direto para Hoje');
 
@@ -30,17 +35,27 @@ test('Modo Hub Único: barra inferior oculta, busca global no topo, retorno dire
   await page.click('.hub-back-btn');
   assert.equal(await st(page, (s) => s.activeTab), '01');
 
-  // Trocar para Barra inferior (Clássico) em Configurações › Aparência reexibe #mobile-nav, logo HOLLOWOS e usuário centralizado separado
-  await page.click('#top-actions-bar [data-action="open-drive-modal"]');
+  // Trocar para Clássico em Configurações › Aparência: exibe topbar, Vida no meio de #mobile-nav e usuário centralizado separado
+  await page.click('.minimal-home-head [data-action="open-drive-modal"]');
   await page.click('[data-action="cfg-tab"][data-tab="aparencia"]');
   await page.click('[data-action="ui-nav-mode"][data-mode="tabs"]');
+  assert.equal(await page.locator('#app-topbar').isVisible(), true, 'modo Clássico exibe menu superior');
   assert.equal(await page.locator('#mobile-nav').isVisible(), true, 'modo Clássico reexibe #mobile-nav');
+  const mobLabels = await page.locator('#mobile-nav .mob-tab-lbl').allTextContents();
+  assert.deepEqual(mobLabels, ['Corpo', 'Vida', 'Foco'], 'ícone Vida fica no meio no modo Clássico');
   assert.equal(await page.locator('#top-brand-slot .brand-title').isVisible(), true, 'modo Clássico exibe logo HOLLOWOS no topo');
   assert.equal(await page.locator('.classic-user-bar .home-greet-wrap').isVisible(), true, 'modo Clássico mostra usuário separado e centralizado');
   assert.equal(await page.locator('#orb-hero-card .home-greet-wrap').count(), 0, 'widget Orb fica limpo sem o usuário dentro');
+
+  // Personalizador de ícone do app
+  await page.click('[data-action="open-app-icon-modal"]');
+  await page.click('[data-action="ui-app-icon-pick"][data-id="violet"]');
+  assert.equal(await st(page, (s) => s.ui.appIcon), 'violet', 'personalizador salva ícone escolhido');
+  await page.click('#modal-box [data-action="open-drive-modal"]');
+  await page.click('[data-action="cfg-tab"][data-tab="aparencia"]');
   await page.click('[data-action="ui-nav-mode"][data-mode="hub"]');
   assert.equal(await page.locator('#mobile-nav').isVisible(), false);
-  assert.equal(await page.locator('#top-brand-slot .home-greet-wrap').isVisible(), true);
+  assert.equal(await page.locator('#app-topbar').isVisible(), false);
 
   // Ocultar check-ins pela Home e reativar em Aparência
   await page.click('.modal-head [data-action="close-modal"]');
@@ -48,7 +63,7 @@ test('Modo Hub Único: barra inferior oculta, busca global no topo, retorno dire
   await page.click('.checkin-slot [data-action="checkins-hide"]');
   assert.equal(await page.locator('.checkin-slot').count(), 0, 'ocultar remove o bloco de check-ins');
   assert.equal(await page.locator('[data-action="checkins-reopen"]').count(), 0, 'ocultar também remove o pill Check-ins do Orb');
-  await page.click('#top-actions-bar [data-action="open-drive-modal"]');
+  await page.click('.minimal-home-head [data-action="open-drive-modal"]');
   await page.click('[data-action="cfg-tab"][data-tab="aparencia"]');
   await page.click('[data-action="ui-checkins-toggle"]');
   await page.click('.modal-head [data-action="close-modal"]');

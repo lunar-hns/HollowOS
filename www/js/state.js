@@ -431,9 +431,17 @@ export function normalizeState(parsed) {
       navOrder: Array.isArray(migrated.ui?.navOrder) && migrated.ui.navOrder.length
         ? migrated.ui.navOrder
         : defaults.ui.navOrder,
-      navGroupOrder: Array.isArray(migrated.ui?.navGroupOrder) && migrated.ui.navGroupOrder.length
-        ? migrated.ui.navGroupOrder
-        : defaults.ui.navGroupOrder,
+      navGroupOrder: (() => {
+        const raw = Array.isArray(migrated.ui?.navGroupOrder) && migrated.ui.navGroupOrder.length
+          ? migrated.ui.navGroupOrder
+          : defaults.ui.navGroupOrder;
+        const key = raw.join(',');
+        if (key === 'hoje,corpo,foco' || key === 'hoje,corpo,treino,dieta,mente,foco') {
+          return defaults.ui.navGroupOrder;
+        }
+        return raw;
+      })(),
+      appIcon: typeof migrated.ui?.appIcon === 'string' && migrated.ui.appIcon ? migrated.ui.appIcon : 'default',
       groupLastTab: {
         ...defaults.ui.groupLastTab,
         ...(migrated.ui?.groupLastTab || {})
@@ -577,7 +585,7 @@ const SYNCED_UI_KEYS = [
   'navMode', 'navOrder', 'navGroupOrder', 'themeId', 'themeMode', 'themeDarkId', 'themeLightId',
   'geometry', 'surface', 'glass', 'wallpaper', 'sessionBg', 'animations', 'customThemes',
   'activeSplitIds', 'onboardingSeen', 'autoTimer', 'showCompletedTasksToday',
-  'quickActions', 'hiddenMods', 'tones', 'hideCheckins'
+  'quickActions', 'hiddenMods', 'tones', 'hideCheckins', 'appIcon'
 ];
 
 function pickKeys(obj, keys) {

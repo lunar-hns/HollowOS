@@ -7,8 +7,10 @@
   z-index: 40;
   height: calc(var(--top-h) + var(--safe-top));
   padding: var(--safe-top) 16px 0;
-  background: var(--surface-0);
-  border-bottom: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--surface-0) 44%, transparent);
+  backdrop-filter: blur(14px) saturate(135%);
+  -webkit-backdrop-filter: blur(14px) saturate(135%);
+  border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 55%, transparent);
   display: flex;
   align-items: center;
   justify-content: space-between;

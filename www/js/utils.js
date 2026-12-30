@@ -2,16 +2,8 @@ import { logError } from './services/logger.js';
 /* -------------------- CONSTANTES GLOBAIS -------------------- */
 export const DAYS_PT = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 
-/* Navegação do modo Clássico: 3 grupos na barra inferior (Vida, Corpo e Foco) com submenus. */
+/* Navegação do modo Clássico: 3 grupos na barra inferior (Corpo, Vida no meio e Foco) com submenus. */
 export const NAV_GROUPS = [
-  {
-    id: 'hoje',
-    label: 'Vida',
-    short: 'Vida',
-    ico: 'sun',
-    defaultTab: '01',
-    tabs: [{ id: '01', label: 'Vida' }]
-  },
   {
     id: 'corpo',
     label: 'Corpo',
@@ -24,6 +16,14 @@ export const NAV_GROUPS = [
       { id: '02', label: 'Dieta' },
       { id: '08', label: 'Mente' }
     ]
+  },
+  {
+    id: 'hoje',
+    label: 'Vida',
+    short: 'Vida',
+    ico: 'sun',
+    defaultTab: '01',
+    tabs: [{ id: '01', label: 'Vida' }]
   },
   {
     id: 'foco',

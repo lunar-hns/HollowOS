@@ -151,6 +151,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(ApkUpdaterPlugin.class);
+        registerPlugin(AppIconPlugin.class);
         super.onCreate(savedInstanceState);
 
         try {
@@ -395,6 +396,76 @@ if (fs.existsSync(path.dirname(updaterDest)) && fs.existsSync(updaterSrc)) {
   console.log('[patch-android-manifest] ApkUpdaterPlugin.java copiado.');
 }
 
+/* ==================== PLUGIN PERSONALIZADOR DE ÍCONE DO APP ==================== */
+const appIconSrc = path.resolve(process.cwd(), 'android-src/AppIconPlugin.java');
+const appIconDest = path.resolve(process.cwd(), 'android/app/src/main/java/com/hollowns/hollowos/AppIconPlugin.java');
+if (fs.existsSync(path.dirname(appIconDest)) && fs.existsSync(appIconSrc)) {
+  fs.copyFileSync(appIconSrc, appIconDest);
+  console.log('[patch-android-manifest] AppIconPlugin.java copiado.');
+}
+
+const APP_ICON_SPECS = [
+  { id: 'default', alias: '.LauncherDefault', bg: '#090E12', bg2: '#13262E', fg: '#40EAC4' },
+  { id: 'light', alias: '.LauncherLight', bg: '#F4F7FB', bg2: '#DCE5F0', fg: '#0F172A' },
+  { id: 'mono', alias: '.LauncherMono', bg: '#0A0A0C', bg2: '#1C1C22', fg: '#F4F4F6' },
+  { id: 'violet', alias: '.LauncherViolet', bg: '#110A22', bg2: '#26144A', fg: '#A78BFA' },
+  { id: 'ember', alias: '.LauncherEmber', bg: '#1C0A0E', bg2: '#38121C', fg: '#FB7185' },
+  { id: 'gold', alias: '.LauncherGold', bg: '#161106', bg2: '#30220A', fg: '#FBBF24' },
+  { id: 'emerald', alias: '.LauncherEmerald', bg: '#061812', bg2: '#0F3326', fg: '#34D399' },
+  { id: 'sky', alias: '.LauncherSky', bg: '#071320', bg2: '#102B47', fg: '#38BDF8' }
+];
+const HOLLOW_VECTOR_PATH = 'M106,256a150,150 0,1 0,300 0a150,150 0,1 0,-300 0Z M188,244a92,92 0,1 0,184 0a92,92 0,1 0,-184 0Z M256,244a24,24 0,1 0,48 0a24,24 0,1 0,-48 0Z';
+
+const resRoot = path.resolve(process.cwd(), 'android/app/src/main/res');
+if (fs.existsSync(resRoot)) {
+  const drawableDir = path.join(resRoot, 'drawable');
+  const drawableV26Dir = path.join(resRoot, 'drawable-v26');
+  fs.mkdirSync(drawableDir, { recursive: true });
+  fs.mkdirSync(drawableV26Dir, { recursive: true });
+  for (const spec of APP_ICON_SPECS) {
+    const bgXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="512" android:viewportHeight="512">
+    <path android:fillColor="${spec.bg}" android:pathData="M0,0h512v512h-512z" />
+    <path android:fillColor="${spec.bg2}" android:fillAlpha="0.65" android:pathData="M256,140m-230,0a230,230 0,1 1,460 0a230,230 0,1 1,-460 0" />
+</vector>
+`;
+    const fgXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="512" android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.66" android:scaleY="0.66">
+        <path android:fillColor="${spec.fg}" android:fillType="evenOdd" android:pathData="${HOLLOW_VECTOR_PATH}" />
+    </group>
+</vector>
+`;
+    const compatXml = `<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="512" android:viewportHeight="512">
+    <path android:fillColor="${spec.bg}" android:pathData="M0,0h512v512h-512z" />
+    <path android:fillColor="${spec.bg2}" android:fillAlpha="0.65" android:pathData="M256,140m-230,0a230,230 0,1 1,460 0a230,230 0,1 1,-460 0" />
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.72" android:scaleY="0.72">
+        <path android:fillColor="${spec.fg}" android:fillType="evenOdd" android:pathData="${HOLLOW_VECTOR_PATH}" />
+    </group>
+</vector>
+`;
+    const adaptiveXml = `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_appicon_bg_${spec.id}" />
+    <foreground android:drawable="@drawable/ic_appicon_fg_${spec.id}" />
+    <monochrome android:drawable="@drawable/ic_hollow_mono" />
+</adaptive-icon>
+`;
+    fs.writeFileSync(path.join(drawableDir, `ic_appicon_bg_${spec.id}.xml`), bgXml, 'utf8');
+    fs.writeFileSync(path.join(drawableDir, `ic_appicon_fg_${spec.id}.xml`), fgXml, 'utf8');
+    fs.writeFileSync(path.join(drawableDir, `ic_appicon_${spec.id}.xml`), compatXml, 'utf8');
+    fs.writeFileSync(path.join(drawableV26Dir, `ic_appicon_${spec.id}.xml`), adaptiveXml, 'utf8');
+  }
+  console.log(`[patch-android-manifest] Gerados ${APP_ICON_SPECS.length} ícones adaptativos HollowOS.`);
+}
+
 /* ==================== FILEPROVIDER (CACHE DE ATUALIZAÇÕES APK) ==================== */
 const androidResDir = path.resolve(process.cwd(), 'android/app/src/main/res');
 const filePathsPath = path.join(androidResDir, 'xml/file_paths.xml');
@@ -445,5 +516,31 @@ if (fs.existsSync(manifestPath)) {
     xml = xml.replace('</application>', `${receiver}    </application>`);
     fs.writeFileSync(manifestPath, xml, 'utf8');
     console.log('[patch-android-manifest] Receiver do widget registrado no manifesto.');
+  }
+
+  // Activity aliases para troca de ícone nativo no Android (somente LauncherDefault ativo por padrão)
+  if (!xml.includes('android:name=".LauncherDefault"')) {
+    // Remove apenas o intent-filter LAUNCHER da MainActivity para evitar ícone duplicado na gaveta
+    xml = xml.replace(
+      /<intent-filter>\s*<action android:name="android\.intent\.action\.MAIN"\s*\/>\s*<category android:name="android\.intent\.category\.LAUNCHER"\s*\/>\s*<\/intent-filter>/,
+      ''
+    );
+    const aliasesXml = APP_ICON_SPECS.map((spec) => `
+        <activity-alias
+            android:name="${spec.alias}"
+            android:enabled="${spec.id === 'default' ? 'true' : 'false'}"
+            android:exported="true"
+            android:icon="@drawable/ic_appicon_${spec.id}"
+            android:roundIcon="@drawable/ic_appicon_${spec.id}"
+            android:label="@string/title_activity_main"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>`).join('\n');
+    xml = xml.replace('</application>', `${aliasesXml}\n    </application>`);
+    fs.writeFileSync(manifestPath, xml, 'utf8');
+    console.log(`[patch-android-manifest] ${APP_ICON_SPECS.length} activity-aliases de ícone registrados no manifesto.`);
   }
 }

@@ -57,7 +57,8 @@ export function createDefaultState() {
     ui: {
       navMode: 'hub', // 'hub' (tudo pela Hoje) | 'tabs' (barra inferior clássica)
       navOrder: ['01', '02', '03', '04', '05', '06', '07'],
-      navGroupOrder: ['hoje', 'corpo', 'treino', 'dieta', 'mente', 'foco'],
+      navGroupOrder: ['corpo', 'hoje', 'foco'],
+      appIcon: 'default',
       groupLastTab: { foco: '03' },
       routineEditMode: false,
       routineScreenOpen: false,

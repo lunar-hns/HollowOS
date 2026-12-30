@@ -13,6 +13,7 @@ import {
 } from '../utils.js';
 import { closeModal, openModal } from '../ui.js';
 import { playSfx } from '../services/sound.js';
+import { isMusicPlaying } from '../services/musicPlayer.js';
 import { haptic } from '../services/permissions.js';
 import { applyTaskSync, autocuidadoTurnItems, isAutocuidadoTargetDone, syncLabel, toggleAutocuidadoItem } from '../services/sync.js';
 import { icon } from '../icons.js';
@@ -521,10 +522,22 @@ function renderTodayStrip(today, items) {
   const offset = (circ * (1 - scoreToday / 100)).toFixed(2);
 
   const isClassic = state.ui.navMode === 'tabs';
+  const playing = isMusicPlaying();
   const showCheckinPill = !hasCheckins && !state.ui?.hideCheckins;
 
   return `
-    ${isClassic ? `<div class="classic-user-bar"><button type="button" class="classic-user-chip" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="eu" aria-label="Abrir perfil">${renderTopGreeting()}</button></div>` : ''}
+    ${isClassic
+      ? `<div class="classic-user-bar"><button type="button" class="classic-user-chip" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="eu" aria-label="Abrir perfil">${renderTopGreeting()}</button></div>`
+      : `<div class="minimal-home-head between">
+          ${renderTopGreeting()}
+          <div class="minimal-home-acts">
+            <button type="button" id="top-music-btn" class="btn btn-ghost btn-sm top-act-btn music-pill-btn ${playing ? 'is-playing' : ''}" data-action="open-music-modal" aria-label="Som e música" title="Som & Música">
+              <span class="music-ico-idle" aria-hidden="true">${icon('music', 16)}</span>
+              <span id="top-music-eq" class="eq-bars ${playing ? 'playing primary' : ''}" aria-hidden="true"><span></span><span></span><span></span></span>
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm top-act-btn" data-action="open-drive-modal" aria-label="Configurações" title="Configurações">${icon('settings', 16)}</button>
+          </div>
+        </div>`}
     <section class="panel panel-hero gh-widget orb-hero ${full ? 'is-full' : ''}" id="orb-hero-card">
 
       ${!quickMode ? `

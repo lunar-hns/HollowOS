@@ -94,6 +94,13 @@ import {
 import { isGoogleLoginConfigured } from './googleAuth.js';
 import { renderDonateCard, donateActions } from './donate.js';
 import {
+  APP_ICONS,
+  getAppIconById,
+  renderAppIconPreview,
+  applyAppIcon,
+  isNativeAppIconSupported
+} from './appIcons.js';
+import {
   getUpdaterState,
   onUpdaterChange,
   checkForUpdate,
@@ -476,6 +483,22 @@ function renderSettingsAparenciaTab() {
           </span>
           <span class="btn btn-xs btn-primary">Abrir</span>
         </button>
+      </div>
+
+      <!-- PERSONALIZADOR DE ÍCONE DO APP -->
+      <div class="settings-section">
+        ${(() => {
+          const curIc = getAppIconById(state.ui.appIcon);
+          return `
+            <button type="button" class="wp-entry-card" data-action="open-app-icon-modal">
+              ${renderAppIconPreview(curIc.id, 44)}
+              <span class="col flex-1" style="gap:2px;min-width:0;text-align:left">
+                <span class="small bold">Ícone do app</span>
+                <span class="tiny muted trunc-1">${esc(curIc.label)} · ${esc(curIc.sub)}</span>
+              </span>
+              <span class="btn btn-xs btn-primary">Trocar</span>
+            </button>`;
+        })()}
       </div>
 
       <div class="settings-section between">
@@ -1163,6 +1186,64 @@ const CLICK_ACTIONS = {
     saveState();
     render();
     openSettingsModal(render);
+  },
+  'open-app-icon-modal': (_, render) => {
+    const curIc = getAppIconById(state.ui.appIcon);
+    const nativeNote = isNativeAppIconSupported()
+      ? 'Altera o ícone real na tela inicial do Android e a marca no app.'
+      : 'Atualiza o ícone do app no navegador/atalho e a marca interna (no APK Android troca também o ícone da tela inicial).';
+    openModal(
+      'Personalizar ícone',
+      `
+        <div class="col" style="gap:14px">
+          <div class="app-icon-stage">
+            <div class="app-icon-dock-mock">
+              ${renderAppIconPreview(curIc.id, 72)}
+              <span class="app-icon-dock-name">HollowOS</span>
+            </div>
+            <div class="tiny muted" style="text-align:center">${esc(curIc.label)} · ${esc(curIc.sub)}</div>
+          </div>
+
+          <div class="app-icon-grid" role="radiogroup" aria-label="Estilos de ícone do app">
+            ${APP_ICONS.map((ic) => {
+              const active = ic.id === curIc.id;
+              return `
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked="${active}"
+                  class="app-icon-tile ${active ? 'active' : ''}"
+                  data-action="ui-app-icon-pick"
+                  data-id="${esc(ic.id)}"
+                >
+                  ${renderAppIconPreview(ic.id, 52)}
+                  <span class="app-icon-lbl trunc-1">${esc(ic.label)}</span>
+                </button>`;
+            }).join('')}
+          </div>
+
+          <p class="tiny muted">${esc(nativeNote)}</p>
+        </div>
+      `,
+      '<button type="button" class="btn btn-primary w-full" data-action="open-drive-modal">Voltar</button>',
+      { noAutoFocus: true, preserveScroll: true }
+    );
+    render();
+  },
+  'ui-app-icon-pick': async (el, render) => {
+    const nextId = el.dataset.id || 'default';
+    state.ui.appIcon = nextId;
+    playSfx('click');
+    saveState();
+    const res = await applyAppIcon(nextId);
+    render();
+    CLICK_ACTIONS['open-app-icon-modal'](el, render);
+    toast(
+      res.native
+        ? `Ícone alterado para ${res.label}! O Android atualiza na tela inicial em instantes.`
+        : `Ícone ${res.label} aplicado!`,
+      'emerald'
+    );
   },
   'cfg-sections-modal': (_, render) => {
     const draw = () => {

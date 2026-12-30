@@ -232,33 +232,15 @@ test('eventos: dia num toque e apagar com desfazer sem o lápis', async () => {
   await ctx.close();
 });
 
-test('busca na Vida: sem acento, abre a pessoa, o documento e a seção; meta conclui no último passo', async () => {
+test('metas na Vida: conclui no último passo e desfaz corretamente', async () => {
   const ctx = await browser.newContext({ viewport: { width: 393, height: 800 } });
   const { page, errors } = await openApp(ctx, server.url);
-  const home = () => page.evaluate(async () => {
-    (await import('./js/ui.js')).closeModal();
+  await page.evaluate(async () => {
     const { state } = await import('./js/state.js');
-    state.activeTab = '07'; state.subTabs.vida = 'hoje';
-    state.vida.people = [{ id: 'p1', name: 'Mãe <b>', relation: 'Família', birthday: '' }];
-    state.vida.documents = [{ id: 'd1', name: 'Garantia da geladeira', type: 'Garantia', expires: '', place: '' }];
+    state.activeTab = '07'; state.subTabs.vida = 'metas';
     state.vida.goals = [{ id: 'g1', title: 'Arrumar', area: 'Casa', done: false, steps: [{ id: 'a', text: 'Um', done: true }, { id: 'b', text: 'Dois', done: false }] }];
     (await import(document.querySelector('script[type=module]').getAttribute('src'))).render();
   });
-  const find = async (q) => { await home(); await page.click('[data-action="vida-search"]'); await page.fill('#vs-q', q); };
-  await find('mae');
-  await page.locator('#vs-out [data-hit]', { hasText: 'Mãe <b>' }).click();
-  assert.ok(await page.isVisible('#rel-person-p1'));
-  await find('geladeira');
-  await page.press('#vs-q', 'Enter');
-  assert.equal(await page.inputValue('#vg-n'), 'Garantia da geladeira');
-  await page.evaluate(async () => (await import('./js/ui.js')).closeModal());
-  await find('remedio');
-  await page.click('#vs-out [data-hit]');
-  assert.equal(await page.evaluate(async () => (await import('./js/state.js')).state.subTabs.vida), 'saude');
-  await find('zzz');
-  assert.ok((await page.textContent('#vs-out')).includes('Nada com esse nome'));
-  await find('arrumar');
-  await page.press('#vs-q', 'Enter');
   await page.click('.meta-next [data-action="vg-goal-check"]');
   const done = () => page.evaluate(async () => { const g = (await import('./js/state.js')).state.vida.goals[0]; return [g.done, g.steps[1].done]; });
   assert.deepEqual(await done(), [true, true]);

@@ -8,6 +8,7 @@ import { openModal, closeModal, dismissModal, isModalOpen, closePickerSheet, isP
 import { applyThemePreferences, openSettingsModal, handleSettingsClick, handleSettingsChange, handleSettingsInput, exportBackupJson } from './services/settings.js';
 import { handleSessionClick, session, restoreActiveSessionIfAny, applyPendingWidgetState } from './services/session.js';
 import { scheduleStartupUpdateCheck, dismissUpdate } from './services/updater.js';
+import { applyAppIconWeb, getAppIconById } from './services/appIcons.js';
 import { refreshRoutineWidget } from './services/routineWidget.js';
 import { startNotificationScheduler, scheduleNativeRemindersSoon, onNotificationOpen } from './services/notifications.js';
 import { handlePermissionsClick, haptic, isNativeAndroid, requestInitialMobilePermissions, requestPhotosPermission } from './services/permissions.js';
@@ -22,7 +23,7 @@ import {
   isMusicPlaying
 } from './services/musicPlayer.js';
 import { kitchen, closeKitchenMode, handleKitchenClick, handleKitchenChange } from './services/kitchen.js';
-import { renderTrackerAndRoutines, renderTopGreeting, handleRotinaClick, handleRotinaChange, renderRoutineDock, bindRoutineTouchDrag } from './modules/rotina.js';
+import { renderTrackerAndRoutines, handleRotinaClick, handleRotinaChange, renderRoutineDock, bindRoutineTouchDrag } from './modules/rotina.js';
 import { renderCorpoGeral, handleCorpoGeralClick } from './modules/corpoGeral.js';
 import { renderNoticiasSection, handleNoticiasClick, startDailyNewsScheduler } from './modules/noticias.js';
 import { handleSaudeClick } from './modules/saude.js';
@@ -104,9 +105,9 @@ function renderTopbarBrand() {
   const topbar = document.getElementById('app-topbar');
   const isClassic = state.ui.navMode === 'tabs';
   const isImmersiveProfile = state.activeTab === '07' && IMMERSIVE_VIDA_SUBS.has(state.subTabs?.vida || '');
-  const hideTopbar = isImmersiveProfile;
+  const hideTopbar = !isClassic || isImmersiveProfile;
   topbar?.classList.toggle('is-hidden', hideTopbar);
-  topbar?.classList.toggle('is-minimal', !isClassic && !hideTopbar);
+  topbar?.classList.remove('is-minimal');
   document.body.classList.toggle('no-topbar', hideTopbar);
   const actBar = document.getElementById('top-actions-bar');
   if (hideTopbar) {
@@ -117,14 +118,12 @@ function renderTopbarBrand() {
   const slot = document.getElementById('top-brand-slot');
   if (!slot) return;
   topbar?.classList.remove('is-home');
-  if (!isClassic) {
-    slot.innerHTML = `${renderTopGreeting()}<span id="drive-sync-badge" class="tiny mono hide-mob"></span>`;
-    return;
-  }
   const hour = new Date().getHours();
   const shift = hour >= 5 && hour < 12 ? 'Manhã' : (hour >= 12 && hour < 18 ? 'Tarde' : 'Noite');
+  const appIc = state.ui.appIcon && state.ui.appIcon !== 'default' ? getAppIconById(state.ui.appIcon) : null;
+  const markStyle = appIc ? ` style="color:${esc(appIc.fg)}"` : '';
   slot.innerHTML = `
-    <div class="brand-mark" aria-hidden="true">
+    <div class="brand-mark" aria-hidden="true"${markStyle}>
       <svg width="22" height="22" viewBox="106 106 300 300" fill="currentColor">
         <path fill-rule="evenodd" d="M106 256a150 150 0 1 0 300 0a150 150 0 1 0-300 0Z M188 244a92 92 0 1 0 184 0a92 92 0 1 0-184 0Z M256 244a24 24 0 1 0 48 0a24 24 0 1 0-48 0Z"/>
       </svg>
@@ -144,7 +143,6 @@ function renderTopActions() {
   if (!bar) return;
   const playing = isMusicPlaying();
   bar.innerHTML = `
-    <button type="button" class="btn btn-ghost btn-sm top-act-btn" data-action="vida-search" aria-label="Buscar no app" title="Buscar">${icon('search', 15)}</button>
     <button type="button" id="top-music-btn" class="btn btn-ghost btn-sm top-act-btn music-pill-btn ${playing ? 'is-playing' : ''}" data-action="open-music-modal" aria-label="Som e música" title="Som & Música">
       <span class="music-ico-idle" aria-hidden="true">${icon('music', 15)}</span>
       <span id="top-music-eq" class="eq-bars ${playing ? 'playing primary' : ''}" aria-hidden="true"><span></span><span></span><span></span></span>
@@ -1135,6 +1133,7 @@ window.addEventListener('online', () => quietSyncDrive(render));
 checkRollover();
 audioManager.init();
 applyThemePreferences();
+applyAppIconWeb(state.ui.appIcon);
 initSwipeEngine();
 initThemedSelects();
 initKeyboardFit();
