@@ -579,7 +579,7 @@ body.no-topbar .main-nav { top: var(--safe-top); }
 }
 .minimal-home-head .user-avatar-sm,
 .minimal-home-head .user-avatar-initials {
-  border-radius: var(--radius-sm);
+  border-radius: 50%;
 }
 .minimal-home-acts {
   display: inline-flex;
@@ -679,7 +679,7 @@ body.no-topbar .main-nav { top: var(--safe-top); }
 }
 .classic-user-chip .user-avatar-sm,
 .classic-user-chip .user-avatar-initials {
-  border-radius: var(--radius-sm);
+  border-radius: 50%;
 }
 .home-greet-wrap {
   display: flex;
