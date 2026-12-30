@@ -46,7 +46,7 @@
   /* --- Texto --- */
   --text: #ededef;
   --muted: #9a9aa3;
-  --dim: #6b6b74;
+  --dim: #8e8e98;
 
   /* --- Accent / Cor de Destaque Cirúrgica --- */
   --accent: #40eac4;
@@ -157,6 +157,12 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
+@media (min-width: 721px) {
+  :root {
+    --mob-nav-h: 0px;
+  }
+}
+
 /* Derivações automáticas de transparência do accent via color-mix() quando suportado */
 @supports (color: color-mix(in srgb, #fff 50%, transparent)) {
   :root {
@@ -240,6 +246,8 @@
 :root[data-surface="glass"] .panel,
 :root[data-surface="glass"] .modal-box,
 :root[data-surface="glass"] .music-mini-bar,
+:root[data-surface="glass"] .routine-dock,
+:root[data-surface="glass"] .session-mini-bar,
 :root[data-surface="glass"] .kpi-strip {
   background: rgba(var(--surface-1-rgb), max(var(--glass-alpha), 0.78));
   border: 1px solid var(--border-default);
@@ -323,7 +331,13 @@
 :root[data-mode="light"][data-surface="glass"] .panel,
 :root[data-mode="light"][data-surface="glass"] .modal-box,
 :root[data-mode="light"][data-surface="glass"] .music-mini-bar,
-:root[data-mode="light"][data-surface="glass"] .picker-sheet {
+:root[data-mode="light"][data-surface="glass"] .picker-sheet,
+:root[data-mode="light"][data-surface="glass"] .orb-hero,
+:root[data-mode="light"][data-surface="glass"] .checkin-slot,
+:root[data-mode="light"][data-surface="glass"] .day-panel,
+:root[data-mode="light"][data-surface="glass"] .routine-dock,
+:root[data-mode="light"][data-surface="glass"] .session-mini-bar,
+:root[data-mode="light"][data-surface="glass"] .hub-nav-bar {
   background: rgba(255, 255, 255, max(var(--glass-alpha), 0.80));
   border: 1px solid rgba(255, 255, 255, 0.85);
   outline: 1px solid rgba(15, 23, 42, 0.075);
@@ -334,6 +348,8 @@
   :root[data-mode="light"][data-surface="glass"] .topbar,
   :root[data-mode="light"][data-surface="glass"] .modal-box,
   :root[data-mode="light"][data-surface="glass"] .music-mini-bar,
+  :root[data-mode="light"][data-surface="glass"] .routine-dock,
+  :root[data-mode="light"][data-surface="glass"] .session-mini-bar,
   :root[data-mode="light"][data-surface="glass"] .mob-nav {
     backdrop-filter: blur(14px) saturate(160%);
     -webkit-backdrop-filter: blur(14px) saturate(160%);
@@ -372,7 +388,11 @@
 :root[data-mode="light"][data-surface="glass"] .diet-hero-stage,
 :root[data-mode="light"][data-surface="glass"] .mantra-banner,
 :root[data-mode="light"][data-surface="glass"] .routine-active-banner,
-:root[data-mode="light"][data-surface="glass"] .routine-compact-bar {
+:root[data-mode="light"][data-surface="glass"] .routine-compact-bar,
+:root[data-mode="light"][data-surface="glass"] .life-hero,
+:root[data-mode="light"][data-surface="glass"] .corpo-tracker-card,
+:root[data-mode="light"][data-surface="glass"] .rt-step-clean,
+:root[data-mode="light"][data-surface="glass"] .diet-tl-row {
   background: rgba(244, 247, 251, 0.78);
   border-color: rgba(15, 23, 42, 0.085);
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.82);

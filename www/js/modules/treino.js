@@ -1599,54 +1599,6 @@ function openLoadLogModal(exercise, render) {
   };
 }
 
-function openStretchRoutineModal(rt, render) {
-  openModal(
-    rt ? 'Editar Rotina' : 'Nova Rotina de Alongamento',
-    `<input class="input" id="fsr-n" value="${esc(rt ? rt.name : '')}" placeholder="Ex: Mobilidade de Ombros">`,
-    `<button type="button" class="btn btn-primary" id="fsr-save">Salvar</button>`
-  );
-  document.getElementById('fsr-save').onclick = () => {
-    const name = document.getElementById('fsr-n').value.trim();
-    if (!name) return;
-    if (rt) rt.name = name;
-    else state.workout.stretching.routines.push({ id: uid('str'), name, items: [] });
-    saveState();
-    closeModal();
-    render();
-  };
-}
-
-function openStretchItemModal(rt, item, render) {
-  openModal(
-    item ? 'Editar Movimento' : 'Novo Movimento',
-    `
-      <div class="grid-2">
-        <div class="field"><label class="label">Nome (PT)</label><input class="input" id="fsi-n" value="${esc(item ? item.name : '')}"></div>
-        <div class="field"><label class="label">Nome (EN)</label><input class="input" id="fsi-en" value="${esc(item ? resolveNameEn(item) : '')}"></div>
-      </div>
-      <div class="field"><label class="label">Duração (s)</label><input class="input" type="number" min="5" id="fsi-s" value="${esc(item ? item.durationSec : 45)}"></div>
-      <div class="field mb-0"><label class="label">Instrução</label><input class="input" id="fsi-no" value="${esc(item ? item.note : '')}"></div>
-    `,
-    `<button type="button" class="btn btn-primary" id="fsi-save">Salvar</button>`
-  );
-  document.getElementById('fsi-save').onclick = () => {
-    const name = document.getElementById('fsi-n').value.trim();
-    if (!name) return;
-    const payload = {
-      name,
-      nameEn: document.getElementById('fsi-en').value.trim(),
-      durationSec: Math.max(5, Number(document.getElementById('fsi-s').value) || 45),
-      note: document.getElementById('fsi-no').value.trim(),
-      demoKey: item?.demoKey || 'stretch'
-    };
-    if (item) Object.assign(item, payload);
-    else rt.items.push({ id: uid('si'), fdbId: '', mediaUrl: '', ...payload });
-    saveState();
-    closeModal();
-    render();
-  };
-}
-
 /* -------------------- EVENTOS -------------------- */
 const CLICK_ACTIONS = {
   'workout-open-group': (el, render) => {
@@ -1724,13 +1676,6 @@ const CLICK_ACTIONS = {
     state.ui.openWorkoutLoc = loc;
     state.ui.openWorkoutSplitId = el.dataset.sid || '';
     haptic('light');
-    playSfx('click');
-    render();
-  },
-  'workout-open-stretch': (_, render) => {
-    state.ui.openWorkoutGroupId = 'alongamento';
-    state.ui.openWorkoutLoc = 'alongamento';
-    state.ui.openWorkoutSplitId = '';
     playSfx('click');
     render();
   },
@@ -2031,49 +1976,6 @@ const CLICK_ACTIONS = {
       saveState();
       render();
     });
-  },
-  /* --- Alongamento --- */
-  'str-toggle-picker': (el, render) => {
-    state.ui.stretchPickerRoutineId = state.ui.stretchPickerRoutineId === el.dataset.rid ? '' : el.dataset.rid;
-    render();
-  },
-  'str-pick-from-pool': (el, render) => {
-    const rt = state.workout.stretching.routines.find(r => r.id === el.dataset.rid);
-    const raw = EXERCISE_POOL.find(p => p.id === el.dataset.pid);
-    if (!rt || !raw) return;
-    const item = resolvePoolItem(raw);
-    rt.items.push({ id: uid('si'), name: item.name, nameEn: item.nameEn || '', durationSec: 45, note: item.note || '', demoKey: item.demoKey || 'stretch', fdbId: item.fdbId || '', mediaUrl: item.mediaUrl || '' });
-    saveState();
-    render();
-    toast(`"${item.name}" adicionado!`, 'emerald');
-  },
-  'str-routine-add': (_, render) => openStretchRoutineModal(null, render),
-  'str-routine-edit': (el, render) => openStretchRoutineModal(state.workout.stretching.routines.find(r => r.id === el.dataset.id), render),
-  'str-routine-del': (el, render) => {
-    const before = state.workout.stretching.routines;
-    state.workout.stretching.routines = before.filter(r => r.id !== el.dataset.id);
-    saveState();
-    render();
-    toastUndo('Rotina removida', () => { state.workout.stretching.routines = before; saveState(); render(); });
-  },
-  'str-routine-run': (el) => {
-    const rt = state.workout.stretching.routines.find(r => r.id === el.dataset.id);
-    if (!rt?.items.length) return toast('Adicione movimentos primeiro.', 'amber');
-    closeModal();
-    startCustomSession({
-      mode: 'stretch',
-      refId: rt.id,
-      title: rt.name,
-      steps: rt.items.map(item => ({ id: item.id, kind: 'stretch-item', badge: 'Alongamento', title: item.name, rawName: item.name, note: item.note, demoKey: item.demoKey || 'stretch', mediaUrl: item.mediaUrl || '', demoItem: item, durationSec: Number(item.durationSec) || 45 }))
-    });
-  },
-  'str-item-add': (el, render) => { const rt = state.workout.stretching.routines.find(r => r.id === el.dataset.rid); if (rt) openStretchItemModal(rt, null, render); },
-  'str-item-edit': (el, render) => { const rt = state.workout.stretching.routines.find(r => r.id === el.dataset.rid); if (rt) openStretchItemModal(rt, rt.items.find(i => i.id === el.dataset.id), render); },
-  'str-item-del': (el, render) => { const rt = state.workout.stretching.routines.find(r => r.id === el.dataset.rid); if (!rt) return; const before = rt.items; rt.items = before.filter(i => i.id !== el.dataset.id); saveState(); render(); toastUndo('Movimento removido', () => { rt.items = before; saveState(); render(); }); },
-  'str-item-demo': (el, render) => {
-    const rt = state.workout.stretching.routines.find(r => r.id === el.dataset.rid);
-    const item = rt?.items.find(i => i.id === el.dataset.id);
-    if (item) openDemoModalWithRefetch(item, (newUrl) => { item.mediaUrl = newUrl; saveState(); render(); });
   }
 };
 

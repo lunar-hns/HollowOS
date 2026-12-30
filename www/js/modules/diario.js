@@ -1456,28 +1456,12 @@ const CLICK_ACTIONS = {
       render();
     });
   },
-  'diary-toggle-search': (_, render) => {
-    state.ui.diarySearchOpen = !state.ui.diarySearchOpen;
-    if (!state.ui.diarySearchOpen) state.ui.diarySearch = '';
-    playSfx('tap_soft');
-    render();
-    if (state.ui.diarySearchOpen) {
-      setTimeout(() => document.getElementById('diary-search-inp')?.focus(), 40);
-    }
-  },
   'diary-clear-filters': (_, render) => {
     state.ui.diarySearch = '';
     playSfx('tap_soft');
     render();
   },
-  'diary-del': (el, render) => deleteEntryWithUndo(el.dataset.id, render, false),
-  'diary-books-manage': (_, render) => {
-    bookDraft = null;
-    state.ui.editingBookId = '';
-    state.ui.diaryView = 'book-editor';
-    playSfx('panel_open');
-    render();
-  }
+  'diary-del': (el, render) => deleteEntryWithUndo(el.dataset.id, render, false)
 };
 
 export function handleDiarioClick(act, el, render) {
@@ -1531,24 +1515,6 @@ export function handleDiarioChange(act, el, render) {
 }
 
 export function handleDiarioInput(act, el) {
-  if (act === 'diary-find') {
-    state.ui.diaryFind = el.value;
-    document.getElementById('nb-shelf-grid')?.classList.toggle('hidden', !!el.value.trim());
-    const out = document.getElementById('diary-shelf-out');
-    if (out) out.innerHTML = renderShelfPages();
-    return true;
-  }
-
-  if (act === 'diary-search') {
-    state.ui.diarySearch = el.value;
-    const book = getOpenBook();
-    const listEl = document.getElementById('diary-list');
-    if (listEl && book) {
-      listEl.innerHTML = renderBookPagesListHtml(book);
-    }
-    return true;
-  }
-
   if (act === 'nb-draft-name') {
     const draft = ensureBookDraft();
     draft.name = el.value;

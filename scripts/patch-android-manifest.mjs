@@ -5,6 +5,10 @@
  * 2) Pedido nativo de permissões no primeiro boot + bridge HollowAndroidPerms na MainActivity.java
  * 3) Retorno da autorização do Google (escopo do Drive) para o plugin SocialLogin
  * 4) Widget de tela inicial do cronômetro da rotina (android-src/RoutineTimerWidget.java + <receiver>)
+ * 5) Plugin ApkUpdaterPlugin (atualização direta via GitHub Releases) + file_paths.xml
+ *
+ * Flags:
+ * - --strip-install-packages: remove REQUEST_INSTALL_PACKAGES do AndroidManifest.xml (build AAB do Google Play)
  *
  * Permissões declaradas:
  * - POST_NOTIFICATIONS (Android 13+ / API 33+): avisos de rotina e fim de cronômetro
@@ -17,10 +21,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+const stripInstallPackages = process.argv.includes('--strip-install-packages');
 const manifestPath = path.resolve(process.cwd(), 'android/app/src/main/AndroidManifest.xml');
 
 if (fs.existsSync(manifestPath)) {
   let xml = fs.readFileSync(manifestPath, 'utf8');
+  let changed = false;
 
   const REQUIRED_PERMISSIONS = [
     {
@@ -54,12 +60,31 @@ if (fs.existsSync(manifestPath)) {
     }
   ];
 
+  if (!stripInstallPackages) {
+    REQUIRED_PERMISSIONS.push({
+      name: 'android.permission.REQUEST_INSTALL_PACKAGES',
+      tag: '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />'
+    });
+  } else if (xml.includes('REQUEST_INSTALL_PACKAGES')) {
+    const stripped = xml.replace(
+      /[ \t]*<uses-permission\b[^>]*android\.permission\.REQUEST_INSTALL_PACKAGES[^>]*\/>\s*\r?\n?/g,
+      ''
+    );
+    if (stripped !== xml) {
+      xml = stripped;
+      changed = true;
+      console.log('[patch-android-manifest] REQUEST_INSTALL_PACKAGES removida do AndroidManifest.xml (--strip-install-packages).');
+    }
+  }
+
   const missingTags = REQUIRED_PERMISSIONS
     .filter(p => !xml.includes(p.name))
     .map(p => p.tag);
 
   if (missingTags.length === 0) {
-    console.log('[patch-android-manifest] Todas as permissões já estão declaradas.');
+    if (!changed) {
+      console.log('[patch-android-manifest] Todas as permissões já estão declaradas.');
+    }
   } else {
     const insertion = `\n    <!-- Permissões HollowOS (Android 13/14/15+ e compatibilidade) -->\n${missingTags.join('\n')}\n`;
     if (xml.includes('<application')) {
@@ -67,8 +92,12 @@ if (fs.existsSync(manifestPath)) {
     } else if (xml.includes('</manifest>')) {
       xml = xml.replace('</manifest>', `${insertion}</manifest>`);
     }
-    fs.writeFileSync(manifestPath, xml, 'utf8');
+    changed = true;
     console.log(`[patch-android-manifest] Injetadas ${missingTags.length} permissões em ${manifestPath}`);
+  }
+
+  if (changed) {
+    fs.writeFileSync(manifestPath, xml, 'utf8');
   }
 } else {
   console.log('[patch-android-manifest] Manifesto não encontrado em:', manifestPath);
@@ -121,6 +150,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(ApkUpdaterPlugin.class);
         super.onCreate(savedInstanceState);
 
         try {
@@ -355,6 +385,46 @@ const widgetDest = path.resolve(process.cwd(), 'android/app/src/main/java/com/ho
 if (fs.existsSync(path.dirname(widgetDest)) && fs.existsSync(widgetSrc)) {
   fs.copyFileSync(widgetSrc, widgetDest);
   console.log('[patch-android-manifest] RoutineTimerWidget.java copiado.');
+}
+
+/* ==================== PLUGIN AUTO-UPDATER APK ==================== */
+const updaterSrc = path.resolve(process.cwd(), 'android-src/ApkUpdaterPlugin.java');
+const updaterDest = path.resolve(process.cwd(), 'android/app/src/main/java/com/hollowns/hollowos/ApkUpdaterPlugin.java');
+if (fs.existsSync(path.dirname(updaterDest)) && fs.existsSync(updaterSrc)) {
+  fs.copyFileSync(updaterSrc, updaterDest);
+  console.log('[patch-android-manifest] ApkUpdaterPlugin.java copiado.');
+}
+
+/* ==================== FILEPROVIDER (CACHE DE ATUALIZAÇÕES APK) ==================== */
+const androidResDir = path.resolve(process.cwd(), 'android/app/src/main/res');
+const filePathsPath = path.join(androidResDir, 'xml/file_paths.xml');
+const apkUpdatesEntry = '    <cache-path name="apk_updates" path="updates/" />';
+
+if (fs.existsSync(androidResDir)) {
+  fs.mkdirSync(path.dirname(filePathsPath), { recursive: true });
+  if (!fs.existsSync(filePathsPath)) {
+    const freshFilePaths = `<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <external-path name="my_images" path="." />
+${apkUpdatesEntry}
+</paths>
+`;
+    fs.writeFileSync(filePathsPath, freshFilePaths, 'utf8');
+    console.log('[patch-android-manifest] file_paths.xml criado com cache-path apk_updates.');
+  } else {
+    let fpXml = fs.readFileSync(filePathsPath, 'utf8');
+    if (!fpXml.includes('name="apk_updates"')) {
+      if (fpXml.includes('</paths>')) {
+        fpXml = fpXml.replace('</paths>', `${apkUpdatesEntry}\n</paths>`);
+      } else if (/<paths\b[^>]*\/>/.test(fpXml)) {
+        fpXml = fpXml.replace(/<paths([^>]*)\/>/, `<paths$1>\n${apkUpdatesEntry}\n</paths>`);
+      }
+      fs.writeFileSync(filePathsPath, fpXml, 'utf8');
+      console.log('[patch-android-manifest] cache-path apk_updates adicionado em file_paths.xml.');
+    } else {
+      console.log('[patch-android-manifest] file_paths.xml já possui cache-path apk_updates.');
+    }
+  }
 }
 if (fs.existsSync(manifestPath)) {
   let xml = fs.readFileSync(manifestPath, 'utf8');

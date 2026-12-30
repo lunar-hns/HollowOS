@@ -2,16 +2,6 @@ import { logError } from './services/logger.js';
 /* -------------------- CONSTANTES GLOBAIS -------------------- */
 export const DAYS_PT = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 
-export const NAV_ITEMS = [
-  { id: '01', label: 'Hoje', short: 'Hoje', ico: 'sun' },
-  { id: '02', label: 'Dieta', short: 'Dieta', ico: 'utensils' },
-  { id: '03', label: 'Estudos', short: 'Estudos', ico: 'book' },
-  { id: '04', label: 'Treino', short: 'Treino', ico: 'dumbbell' },
-  { id: '05', label: 'Cadernos', short: 'Cadernos', ico: 'notebook' },
-  { id: '06', label: 'Projetos', short: 'Projetos', ico: 'folder' },
-  { id: '07', label: 'Vida', short: 'Vida', ico: 'compass' }
-];
-
 /* Navegação do modo Clássico: 3 grupos na barra inferior (Vida, Corpo e Foco) com submenus. */
 export const NAV_GROUPS = [
   {
@@ -61,12 +51,6 @@ export function getOrderedNavGroups(order = []) {
   return [...valid, ...missing].map(id => NAV_GROUPS.find(g => g.id === id));
 }
 
-export function getOrderedNavItems(order = []) {
-  const valid = Array.isArray(order) ? order.filter(id => NAV_ITEMS.some(n => n.id === id)) : [];
-  const missing = NAV_ITEMS.map(n => n.id).filter(id => !valid.includes(id));
-  return [...valid, ...missing].map(id => NAV_ITEMS.find(n => n.id === id));
-}
-
 /* -------------------- IDS & SEGURANÇA HTML -------------------- */
 export function uid(prefix = 'id') {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -112,13 +96,6 @@ export function extractYouTubeId(url) {
   const match = raw.match(
     /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
   );
-  return match ? match[1] : '';
-}
-
-/** Extrai ID de playlist do YouTube quando presente. */
-export function extractYouTubePlaylistId(url) {
-  const raw = String(url || '').trim();
-  const match = raw.match(/[?&]list=([a-zA-Z0-9_-]+)/);
   return match ? match[1] : '';
 }
 
@@ -300,24 +277,6 @@ export function fallbackCopy(text, successMsg = 'Copiado!') {
 }
 
 /* -------------------- HELPERS DE LISTAS & EVENTOS -------------------- */
-/** Converte linhas em subitens preservando status `done` de itens com mesmo texto. */
-export function parseLinesToSub(text, existing = []) {
-  const prevByText = new Map(
-    (existing || []).map(item => [String(item.text || '').trim().toLowerCase(), item])
-  );
-
-  return String(text || '')
-    .split('\n')
-    .map(line => line.trim())
-    .filter(Boolean)
-    .map(line => {
-      const prev = prevByText.get(line.toLowerCase());
-      return prev
-        ? { id: prev.id, text: line, done: !!prev.done }
-        : { id: uid('st'), text: line, done: false };
-    });
-}
-
 /** Executa a função associada à ação `act` dentro do mapa `actions`. */
 export function dispatchAction(actions, act, el, render) {
   const handler = actions[act];

@@ -29,6 +29,7 @@ import {
 } from './localBackup.js';
 import {
   esc,
+  safeHref,
   todayISO,
   fmtShortDate,
   toast,
@@ -92,6 +93,13 @@ import {
 } from './drive.js';
 import { isGoogleLoginConfigured } from './googleAuth.js';
 import { renderDonateCard, donateActions } from './donate.js';
+import {
+  getUpdaterState,
+  onUpdaterChange,
+  checkForUpdate,
+  startUpdate,
+  cancelUpdate
+} from './updater.js';
 
 export { applyThemePreferences };
 
@@ -164,6 +172,107 @@ function renderSettingsPerfilTab() {
   `;
 }
 
+function fmtUpdateMb(bytes) {
+  const n = Number(bytes) || 0;
+  if (n <= 0) return '';
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function renderUpdaterCardInner(u) {
+  const versionLabel = `v${esc(u.currentVersion || APP_VERSION)}`;
+  let badgeHtml = `<span class="tiny mono muted">${versionLabel}</span>`;
+  let statusHtml = '<div class="tiny muted">Verifique se há uma nova versão no GitHub Releases.</div>';
+
+  if (u.status === 'checking') {
+    badgeHtml = '<span class="badge">Verificando…</span>';
+    statusHtml = '<div class="tiny muted">Consultando GitHub Releases…</div>';
+  } else if (u.status === 'downloading') {
+    const pct = Math.max(0, Math.min(100, Math.round(Number(u.progress?.percent) || 0)));
+    const rec = fmtUpdateMb(u.progress?.received);
+    const tot = fmtUpdateMb(u.progress?.total);
+    const sizeText = rec && tot ? ` · ${rec} / ${tot}` : (rec ? ` · ${rec}` : '');
+    badgeHtml = `<span class="badge badge-cyan">${pct}%</span>`;
+    statusHtml = `
+      <div class="col" style="gap:6px">
+        <div class="tiny muted">Baixando v${esc(u.latestVersion || '')}${esc(sizeText)}</div>
+        <div style="height:6px;border-radius:999px;background:var(--border-subtle);overflow:hidden" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100">
+          <div style="height:100%;width:${pct}%;background:var(--primary);transition:width 150ms linear"></div>
+        </div>
+      </div>
+    `;
+  } else if (u.status === 'permission-required') {
+    badgeHtml = '<span class="badge badge-amber">Permissão</span>';
+    statusHtml = `<div class="tiny amber">${esc(u.error || 'Download pronto. Libere "Instalar apps desconhecidos" para concluir a atualização.')}</div>`;
+  } else if (u.status === 'installing') {
+    badgeHtml = '<span class="badge badge-emerald">Instalando</span>';
+    statusHtml = '<div class="tiny muted">Abrindo o instalador do Android…</div>';
+  } else if (u.status === 'available') {
+    badgeHtml = `<span class="badge badge-emerald">v${esc(u.latestVersion || '')}</span>`;
+    statusHtml = `
+      <div class="col" style="gap:4px">
+        <div class="tiny">Nova versão <strong>v${esc(u.latestVersion || '')}</strong> disponível (atual: ${versionLabel}).</div>
+        ${u.releaseNotes ? `<div class="tiny muted" style="white-space:pre-line">${esc(u.releaseNotes)}</div>` : ''}
+      </div>
+    `;
+  } else if (u.status === 'up-to-date') {
+    badgeHtml = '<span class="badge badge-emerald">Atualizado</span>';
+    statusHtml = `<div class="tiny muted">Você já está na versão mais recente (${versionLabel}).</div>`;
+  } else if (u.status === 'offline') {
+    badgeHtml = '<span class="badge badge-amber">Offline</span>';
+    statusHtml = `<div class="tiny amber">${esc(u.error || 'Sem conexão com a internet.')}</div>`;
+  } else if (u.status === 'rate-limited') {
+    badgeHtml = '<span class="badge badge-amber">Aguarde</span>';
+    statusHtml = `<div class="tiny amber">${esc(u.error || 'Limite temporário do GitHub atingido. Tente mais tarde.')}</div>`;
+  } else if (u.status === 'error') {
+    badgeHtml = '<span class="badge badge-amber">Erro</span>';
+    statusHtml = `<div class="tiny amber">${esc(u.error || 'Não foi possível verificar atualizações.')}</div>`;
+  }
+
+  const releaseHref = safeHref(u.releaseUrl) || `${GITHUB_URL}/releases`;
+  let actionsHtml;
+  if (u.status === 'downloading') {
+    actionsHtml = `
+      <button type="button" class="btn btn-xs btn-ghost" data-action="updater-cancel">Cancelar</button>
+    `;
+  } else if (u.status === 'permission-required') {
+    actionsHtml = `
+      <button type="button" class="btn btn-xs btn-primary" data-action="updater-install">${icon('download', 13)} Permitir e instalar</button>
+      <button type="button" class="btn btn-xs btn-ghost" data-action="updater-check">Verificar</button>
+    `;
+  } else if (u.status === 'available' || (u.status === 'error' && u.hasUpdate)) {
+    const canAutoInstall = u.platform === 'android' && u.canSelfUpdate && !u.isPlayStore && Boolean(u.apkAsset?.url);
+    const installLbl = canAutoInstall ? `Atualizar para v${esc(u.latestVersion || '')}` : `Baixar v${esc(u.latestVersion || '')}`;
+    actionsHtml = `
+      <button type="button" class="btn btn-xs btn-primary" data-action="updater-install">${icon('download', 13)} ${installLbl}</button>
+      <button type="button" class="btn btn-xs btn-ghost" data-action="updater-check">Verificar</button>
+      <a class="btn btn-xs btn-ghost" href="${esc(releaseHref)}" target="_blank" rel="noopener noreferrer">${icon('external', 12)} Release</a>
+    `;
+  } else {
+    actionsHtml = `
+      <button type="button" class="btn btn-xs btn-cyan" data-action="updater-check" ${u.status === 'checking' ? 'disabled' : ''}>${icon('refresh', 13)} ${u.status === 'checking' ? 'Verificando…' : 'Verificar agora'}</button>
+    `;
+  }
+
+  return `
+    <div class="between" style="gap:8px">
+      <div class="small bold">Atualizações</div>
+      ${badgeHtml}
+    </div>
+    ${statusHtml}
+    <div class="row-wrap" style="gap:6px">${actionsHtml}</div>
+  `;
+}
+
+function renderUpdaterCard() {
+  return `<div class="card col" id="updater-card" style="gap:8px">${renderUpdaterCardInner(getUpdaterState())}</div>`;
+}
+
+onUpdaterChange((u) => {
+  if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+  const card = document.getElementById('updater-card');
+  if (card) card.innerHTML = renderUpdaterCardInner(u);
+});
+
 function renderSettingsSobreTab() {
   return `
     <div class="col">
@@ -174,6 +283,8 @@ function renderSettingsSobreTab() {
         </div>
         <p class="small">Gratuito, sem conta, sem anúncios e sem rastreamento. Seus dados ficam no aparelho ou no seu Google Drive.</p>
       </div>
+
+      ${renderUpdaterCard()}
 
       <div class="card col">
         <div class="small bold">Achou um erro ou tem uma ideia?</div>
@@ -1280,6 +1391,25 @@ const CLICK_ACTIONS = {
     openSettingsModal(render);
   },
   ...donateActions,
+  'updater-check': async () => {
+    playSfx('click');
+    const st = await checkForUpdate({ force: true });
+    if (st.status === 'up-to-date') toast('Você já está na versão mais recente.', 'emerald');
+    else if (st.status === 'available') toast(`Nova versão v${st.latestVersion} disponível!`, 'emerald');
+    else if (st.status === 'offline') toast('Sem conexão com a internet.', 'amber');
+    else if (st.status === 'rate-limited') toast('Limite temporário do GitHub. Tente mais tarde.', 'amber');
+    else if (st.status === 'error') toast(st.error || 'Falha ao verificar atualizações.', 'rose');
+  },
+  'updater-install': async () => {
+    playSfx('click');
+    const res = await startUpdate();
+    if (res?.status === 'error') toast('Não foi possível iniciar a atualização.', 'rose');
+  },
+  'updater-cancel': async () => {
+    playSfx('click');
+    await cancelUpdate();
+    toast('Download cancelado.', '');
+  },
   'open-privacy': async () => {
     try {
       const html = await (await fetch('./privacidade.html')).text();

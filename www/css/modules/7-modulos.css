@@ -8,7 +8,7 @@
 
 /* Alvos de toque e espaço para o botão "+" não cobrir o fim da página. */
 @media (max-width: 720px) {
-  .container { padding-bottom: calc(var(--mob-nav-h) + var(--safe-bottom) + 92px); }
+  .container { padding-bottom: calc(var(--mob-nav-h) + var(--safe-bottom) + 20px); }
   body:has(#music-mini-bar:not(.hidden)) .container { padding-bottom: calc(var(--mob-nav-h) + var(--safe-bottom) + 152px); }
   :is(#app-main, .modal-box) :is(.btn, .btn-sm, .btn-xs):not(.btn-icon), #app-main .vida-details > summary { min-height: 40px; }
   :is(#app-main, .modal-box) .btn-icon { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
@@ -516,11 +516,13 @@ button.est-rev-card { cursor: pointer; }
 /* ===== Tema dinâmico de página inteira para perfis (Eu, Relações, Pets) ===== */
 :root[data-profile-theme="on"] {
   --accent: var(--profile-accent, #40eac4);
+  --accent-fg: #071014;
   --accent-soft: color-mix(in srgb, var(--profile-accent, #40eac4) 14%, transparent);
   --accent-line: color-mix(in srgb, var(--profile-accent, #40eac4) 38%, transparent);
 }
 :root[data-mode="light"][data-profile-theme="on"] {
   --accent: color-mix(in srgb, var(--profile-accent, #40eac4) 42%, #0b1220);
+  --accent-fg: #ffffff;
 }
 :root[data-profile-theme="on"] body {
   background-image: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--profile-accent, var(--accent)) 16%, transparent), transparent 54%);
@@ -610,7 +612,7 @@ button.est-rev-card { cursor: pointer; }
 .pk-fav-rows { display: flex; flex-direction: column; gap: 6px; }
 .pk-fav-line { display: flex; align-items: baseline; gap: 8px; }
 .pk-fav-tag { flex-shrink: 0; font-family: var(--mono); font-size: 10px; font-weight: 700; text-transform: uppercase; padding: 2px 7px; border-radius: var(--radius-pill); }
-.pk-fav-tag.is-love { background: rgba(251, 113, 133, 0.16); color: #fb7185; }
+.pk-fav-tag.is-love { background: var(--danger-soft); color: var(--danger); }
 .pk-fav-tag.is-like { background: var(--accent-soft); color: var(--accent); }
 .pk-fav-tag.is-dislike { background: var(--surface-3); color: var(--muted); }
 .pk-qa-item { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 8px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--surface-1); color: inherit; font: inherit; text-align: left; }
@@ -639,6 +641,10 @@ button.est-rev-card { cursor: pointer; }
 .wp-mode-bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; padding: 3px; border-radius: var(--radius-md); background: var(--surface-2); border: 1px solid var(--border-subtle); }
 .wp-mode-pill { min-height: 32px; padding: 4px 2px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wp-mode-pill.active { background: var(--accent); color: var(--accent-fg); }
+@media (max-width: 400px) {
+  .wp-mode-bar { gap: 2px; padding: 2px; }
+  .wp-mode-pill { font-size: 10px; padding: 4px 1px; letter-spacing: -0.01em; }
+}
 .wp-palettes-rail { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 4px; }
 .wp-palettes-rail::-webkit-scrollbar { display: none; }
 .wp-pal-orb { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 58px; flex-shrink: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }

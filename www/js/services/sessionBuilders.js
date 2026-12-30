@@ -69,16 +69,6 @@ export function getWorkoutModalityLabel(loc) {
   return LOC_META[loc]?.short || state.workout?.locations?.[loc]?.label || loc;
 }
 
-export const BLOCK_TYPE_LABELS = {
-  breathing: 'Respiração Guiada',
-  meditation_guided: 'Meditação Guiada (no App)',
-  meditation_video: 'Meditação (Vídeo YouTube)',
-  stretch_routine: 'Alongamento (Rotina)',
-  stretch_video: 'Alongamento (Playlist)',
-  workout_auto: 'Treino Físico',
-  mind_free: 'Silêncio / Timer Livre'
-};
-
 export const STUDY_MODES = {
   sprint: { label: 'Curto (15 + 3 min)', focusMin: 15, breakMin: 3, cycles: 2 },
   pomodoro: { label: 'Pomodoro (25m + 5m)', focusMin: 25, breakMin: 5, cycles: 2 },
@@ -505,10 +495,4 @@ export function getTodayDynamicItems(dayKey = todayDayPT(), isoDate = todayISO()
     ...it,
     assignment: resolveItemRoutineAssignment(it.itemKey, dayKey, isoDate)
   }));
-}
-
-export function getRoutedItemsForRoutine(routineId, dayKey = todayDayPT(), isoDate = todayISO()) {
-  return getTodayDynamicItems(dayKey, isoDate).filter(
-    it => it.assignment.routineId === routineId && it.assignment.source !== 'task'
-  );
 }

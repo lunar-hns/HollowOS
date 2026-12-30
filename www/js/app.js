@@ -2,12 +2,12 @@ import { quietSyncDrive, setDriveRenderFn } from './services/drive.js';
 import { logError, installGlobalErrorHandlers } from './services/logger.js';
 import { state, saveState, checkRollover, getStartupIssue, resolveStartupIssue, hydrateStateMedia, pruneUnusedMedia, setScoreProvider, onStateSaved, onStorageTrouble, restoreReserve } from './state.js';
 import { saveSnapshot, listSnapshots, getSnapshot, saveFile } from './services/localBackup.js';
-import { getOrderedNavGroups, getGroupForTab, NAV_GROUPS, todayISO, uid, esc, plural, toast, toastUndo } from './utils.js';
+import { getOrderedNavGroups, getGroupForTab, NAV_GROUPS, todayISO, esc, toast, toastUndo } from './utils.js';
 import { icon } from './icons.js';
 import { openModal, closeModal, dismissModal, isModalOpen, closePickerSheet, isPickerOpen, initThemedSelects, initKeyboardFit, formDraftTitle } from './ui.js';
-import { applyThemePreferences, handleSettingsClick, handleSettingsChange, handleSettingsInput, exportBackupJson } from './services/settings.js';
-import { handleSessionClick, session, restoreActiveSessionIfAny, startCustomSession, applyPendingWidgetState } from './services/session.js';
-import { buildBodyMindSteps, buildStudySteps, getWorkoutModalityLabel } from './services/sessionBuilders.js';
+import { applyThemePreferences, openSettingsModal, handleSettingsClick, handleSettingsChange, handleSettingsInput, exportBackupJson } from './services/settings.js';
+import { handleSessionClick, session, restoreActiveSessionIfAny, applyPendingWidgetState } from './services/session.js';
+import { scheduleStartupUpdateCheck, dismissUpdate } from './services/updater.js';
 import { refreshRoutineWidget } from './services/routineWidget.js';
 import { startNotificationScheduler, scheduleNativeRemindersSoon, onNotificationOpen } from './services/notifications.js';
 import { handlePermissionsClick, haptic, isNativeAndroid, requestInitialMobilePermissions, requestPhotosPermission } from './services/permissions.js';
@@ -37,7 +37,6 @@ import { renderVida, handleVidaClick, handleVidaChange } from './modules/vida.js
 import { handleFundosChange, handleFundosInput } from './modules/fundos.js';
 import { coverThemeOf } from './services/models/profileKit.js';
 import { LIFE_MODULES } from './modules/mod/index.js';
-import { homeQuickActions } from './modules/rotinaModais.js';
 import { awardText, checkAwards } from './modules/mod/conquistas.js';
 import { registerModules } from './services/registry.js';
 import { dayItems, scoreOf, addWaterMl, waterProgress } from './services/dayPlan.js';
@@ -45,7 +44,6 @@ import { bindListEnter } from './modules/vidaGestao.js';
 import { handleContatoClick } from './modules/contato.js';
 import { handleRevisaoClick } from './modules/revisao.js';
 import { morphInnerHTML } from './morph.js';
-import { handleTabConfigClick } from './services/tabConfig.js';
 
 /* -------------------- MAPA DE ABAS -------------------- */
 function renderRotinaTab() {
@@ -147,7 +145,8 @@ function renderTopActions() {
   const playing = isMusicPlaying();
   bar.innerHTML = `
     <button type="button" class="btn btn-ghost btn-sm top-act-btn" data-action="vida-search" aria-label="Buscar no app" title="Buscar">${icon('search', 15)}</button>
-    <button type="button" class="btn btn-ghost btn-sm top-act-btn music-pill-btn" data-action="open-music-modal" aria-label="Som e música" title="Som & Música">
+    <button type="button" id="top-music-btn" class="btn btn-ghost btn-sm top-act-btn music-pill-btn ${playing ? 'is-playing' : ''}" data-action="open-music-modal" aria-label="Som e música" title="Som & Música">
+      <span class="music-ico-idle" aria-hidden="true">${icon('music', 15)}</span>
       <span id="top-music-eq" class="eq-bars ${playing ? 'playing primary' : ''}" aria-hidden="true"><span></span><span></span><span></span></span>
       <span class="hide-md">Som</span>
     </button>
@@ -170,10 +169,6 @@ function updateClock() {
   const shift = hour >= 5 && hour < 12 ? 'Manhã' : (hour >= 12 && hour < 18 ? 'Tarde' : 'Noite');
   const shiftEl = document.getElementById('top-shift');
   if (shiftEl) shiftEl.textContent = shift;
-}
-
-function renderWaterWidget() {
-  // Hidratação agora vive no card interativo +500ml da tela Hoje (evita duplicação no cabeçalho)
 }
 
 let suppressNavClickUntil = 0;
@@ -421,189 +416,6 @@ function renderGroupSwitcher() {
   `;
 }
 
-/* -------------------- BOTÃO FLUTUANTE EXPANSÍVEL ESTILO WHATSAPP (FAB +) -------------------- */
-let fabMenuOpen = false;
-
-function getFabActions() {
-  const tab = state.activeTab;
-
-  if (tab === '01') {
-    if (state.ui.routineItemEditor || state.ui.openRoutineDetailId) return [];
-    return homeQuickActions();
-  }
-
-  if (tab === '02') {
-    return [
-      { action: 'meal-add', label: 'Nova refeição', ico: 'plus', tone: 'cyan' },
-      { action: 'diet-dish-new', label: 'Criar prato', ico: 'utensils', tone: 'amber' },
-      { action: 'shop-add', label: 'Item de compra', ico: 'check', tone: 'violet' }
-    ];
-  }
-
-  if (tab === '03') {
-    const items = [
-      { action: 'study-open-session', label: 'Iniciar foco', ico: 'play', tone: 'accent' },
-      { action: 'course-add', label: 'Novo curso', ico: 'book', tone: 'cyan' },
-      { action: 'extra-add', label: 'Estudo extra', ico: 'sparkles', tone: 'amber' },
-      { action: 'hobby-add', label: 'Novo hobby', ico: 'star', tone: 'violet' }
-    ];
-    if (state.ui.activeCourseId) {
-      items.unshift({ action: 'subject-add', label: 'Nova matéria', ico: 'layers', tone: 'accent', dataset: { cid: state.ui.activeCourseId } });
-    }
-    return items.slice(0, 5);
-  }
-
-  if (tab === '04') {
-    if (state.ui.workoutEditMode || state.ui.workoutView === 'exercises') return [];
-    if (state.ui.workoutView === 'contents') {
-      return [{ action: 'workout-link-add', label: 'Novo conteúdo', ico: 'link', tone: 'accent' }];
-    }
-    const openGroup = state.ui.openWorkoutGroupId || '';
-    const openLoc = state.ui.openWorkoutLoc || '';
-    const openSid = state.ui.openWorkoutSplitId || '';
-    if (openLoc && openSid) {
-      return [
-        { action: 'workout-start-open', label: 'Começar treino', ico: 'play', tone: 'accent' },
-        { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'violet' }
-      ];
-    }
-    if (openGroup) {
-      return [
-        { action: 'workout-start-today', label: 'Treino de hoje', ico: 'play', tone: 'accent' },
-        { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'violet' }
-      ];
-    }
-    return [
-      { action: 'workout-start-today', label: 'Começar treino de hoje', ico: 'play', tone: 'accent' },
-      { action: 'workout-open-exercises', label: 'Exercícios', ico: 'dumbbell', tone: 'cyan' },
-      { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'violet' }
-    ];
-  }
-
-  if (tab === '05') {
-    const dv = state.ui.diaryView || 'shelf';
-    if (dv === 'editor' || dv === 'book-editor') return [];
-    if (dv === 'book') {
-      return [
-        { action: 'diary-new-page', label: 'Nova página', ico: 'notebook', tone: 'accent', dataset: state.ui.openDiaryBookId ? { book: state.ui.openDiaryBookId } : {} },
-        { action: 'diary-book-edit-page', label: 'Personalizar capa', ico: 'edit', tone: 'violet' },
-        { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'amber' }
-      ];
-    }
-    return [
-      { action: 'diary-book-create-page', label: 'Novo caderno', ico: 'plus', tone: 'accent' },
-      { action: 'diary-new-page', label: 'Nova página', ico: 'notebook', tone: 'cyan' },
-      { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'amber' }
-    ];
-  }
-
-  if (tab === '06') {
-    if (state.ui.projectConfigOpen) return [];
-    const items = [
-      { action: 'inbox-add', label: 'Tarefa na Caixa', ico: 'check', tone: 'accent' },
-      { action: 'prj-config-new', label: 'Novo projeto', ico: 'folder', tone: 'cyan' },
-      { action: 'idea-add', label: 'Nova ideia', ico: 'sparkles', tone: 'amber' }
-    ];
-    return items;
-  }
-
-  if (tab === '07') {
-    return [
-      { action: 'ev-add', label: 'Novo evento', ico: 'calendar', tone: 'accent' },
-      { action: 'dinheiro-novo', label: 'Anotar gasto', ico: 'wallet', tone: 'amber', dataset: { type: 'saida' } },
-      { action: 'vg-goal-add', label: 'Nova meta', ico: 'target', tone: 'cyan' },
-      { action: 'media-search-add', label: 'Livro, filme, série…', ico: 'book', tone: 'cyan' },
-      { action: 'med-add', label: 'Novo remédio', ico: 'heart', tone: 'rose' },
-      { action: 'sleep-log-open', label: 'Registrar sono', ico: 'moon', tone: 'violet' }
-    ];
-  }
-
-  if (tab === '08') {
-    return [
-      { action: 'mind-breath-add', label: 'Nova respiração', ico: 'activity', tone: 'accent' },
-      { action: 'mind-video-add', label: 'Novo vídeo', ico: 'play', tone: 'cyan' },
-      { action: 'open-music-modal', label: 'Som & Música', ico: 'music', tone: 'violet' },
-      { action: 'sleep-log-open', label: 'Registrar sono', ico: 'moon', tone: 'amber' }
-    ];
-  }
-
-  return [];
-}
-
-function closeFabMenu() {
-  if (!fabMenuOpen) return;
-  fabMenuOpen = false;
-  const fab = document.getElementById('app-fab');
-  const menu = document.getElementById('fab-menu');
-  const backdrop = document.getElementById('fab-backdrop');
-  if (fab) {
-    fab.classList.remove('is-open');
-    fab.setAttribute('aria-expanded', 'false');
-  }
-  if (menu) menu.classList.add('hidden');
-  if (backdrop) backdrop.classList.add('hidden');
-}
-
-function openFabMenu() {
-  const actions = getFabActions();
-  if (!actions.length) return;
-  const fab = document.getElementById('app-fab');
-  const menu = document.getElementById('fab-menu');
-  const backdrop = document.getElementById('fab-backdrop');
-  if (!fab || !menu || !backdrop) return;
-
-  fabMenuOpen = true;
-  menu.innerHTML = actions.map((item, idx) => {
-    const attrs = item.dataset
-      ? Object.entries(item.dataset).filter(([, v]) => v).map(([k, v]) => `data-${k}="${esc(v)}"`).join(' ')
-      : '';
-    return `
-      <button
-        type="button"
-        role="menuitem"
-        class="fab-item fab-tone-${esc(item.tone || 'accent')}"
-        style="--fab-i:${actions.length - 1 - idx}"
-        data-action="${esc(item.action)}"
-        data-fab-item="1"
-        ${attrs}
-      >
-        <span class="fab-item-lbl">${esc(item.label)}</span>
-        <span class="fab-item-ico" aria-hidden="true">${icon(item.ico || 'plus', 17)}</span>
-      </button>
-    `;
-  }).join('');
-
-  fab.classList.add('is-open');
-  fab.setAttribute('aria-expanded', 'true');
-  backdrop.classList.remove('hidden');
-  menu.classList.remove('hidden');
-}
-
-function toggleFabMenu() {
-  if (fabMenuOpen) {
-    playSfx('panel_close');
-    closeFabMenu();
-  } else {
-    playSfx('panel_open');
-    openFabMenu();
-  }
-}
-
-function renderFab() {
-  const fab = document.getElementById('app-fab');
-  if (!fab) return;
-  const actions = getFabActions();
-  if (fabMenuOpen && actions.length) return; // redesenho em segundo plano (notícias, sincronização) não fecha o menu na cara
-  closeFabMenu();
-  if (!actions.length) {
-    fab.classList.add('hidden');
-    return;
-  }
-  Object.keys(fab.dataset).forEach((k) => { delete fab.dataset[k]; });
-  // O botão flutuante (+) foi removido da tela para nunca cobrir listas ou cards.
-  fab.classList.add('hidden');
-}
-
 let lastRenderedTabKey = '';
 
 /* Redesenhar via innerHTML destrói o campo em foco: guarda qual era (e o cursor) para devolver. */
@@ -681,7 +493,6 @@ export function render() {
   syncActiveProfileTheme();
   renderTopbarBrand();
   renderNav();
-  renderWaterWidget();
   refreshRoutineWidget(); // só envia ao Android se algo mudou
 
   const main = document.getElementById('app-main');
@@ -731,379 +542,7 @@ export function render() {
       window.scrollTo(0, prevScrollY);
     }
   }
-  renderFab();
   renderRoutineDock(session);
-}
-
-/* -------------------- MODAIS GLOBAIS DA TOPBAR: SELETOR DE TIMERS -------------------- */
-function openSessionPickerModal(step = 'root', ctx = {}) {
-  const renderModalContent = () => {
-    // PASSO 1: RAIZ (ROTINAS EM DESTAQUE NO TOPO + CATEGORIAS CLARAS SEM ALONGAMENTO)
-    if (step === 'root') {
-      const routineButtons = (state.routines || []).map(routine => {
-        const icoName = routine.icon || (/manh/i.test(routine.name) ? 'sun' : (/noit/i.test(routine.name) ? 'moon' : (/foco/i.test(routine.name) ? 'target' : 'layers')));
-        const breakTag = Number(routine.breakSec) > 0 ? ` · pausa ${routine.breakSec >= 60 ? `${Math.round(routine.breakSec / 60)}m` : `${routine.breakSec}s`}` : '';
-        return `
-          <button
-            type="button"
-            class="session-routine-hero-btn"
-            data-action="session-start-routine"
-            data-id="${esc(routine.id)}"
-          >
-            <span class="session-rt-ico">${icon(icoName, 18)}</span>
-            <span class="col flex-1" style="gap:1px;min-width:0;text-align:left">
-              <strong class="small trunc-1">${esc(routine.name)}</strong>
-              <span class="tiny dim">${plural(routine.tasks.length, 'item', 'itens')}${esc(breakTag)}</span>
-            </span>
-            <span class="tiny mono primary bold">${icon('play', 12)}</span>
-          </button>
-        `;
-      }).join('');
-
-      openModal(
-        'Iniciar Timer',
-        `
-          <div class="col" style="gap:14px">
-            <button type="button" class="rt-day-hero" data-action="session-start-dayrun">
-              <span class="rt-day-hero-ico">${icon('sparkles', 16)}</span>
-              <span class="col flex-1" style="gap:1px;min-width:0">
-                <strong class="small trunc-1">Resolver o dia</strong>
-                <span class="tiny muted trunc-1">Puxa tudo que falta hoje passo a passo</span>
-              </span>
-              <span class="tiny mono primary bold">${icon('play', 12)}</span>
-            </button>
-
-            <div class="col" style="gap:7px">
-              <div class="label mb-0">Rotinas</div>
-              <div class="col" style="gap:6px">
-                ${routineButtons || `<p class="tiny muted">Nenhuma rotina criada ainda.</p>`}
-              </div>
-            </div>
-
-            <div class="col" style="gap:7px">
-              <div class="label mb-0">Atividades</div>
-              <div class="session-mode-grid">
-                <button type="button" class="session-mode-card" id="sp-go-workout">
-                  <span class="sm-ico">${icon('dumbbell', 16)}</span>
-                  <div class="session-mode-body">
-                    <div class="session-mode-title">Treino</div>
-                  </div>
-                </button>
-
-                <button type="button" class="session-mode-card" id="sp-go-study">
-                  <span class="sm-ico">${icon('book', 16)}</span>
-                  <div class="session-mode-body">
-                    <div class="session-mode-title">Estudos</div>
-                  </div>
-                </button>
-
-                <button type="button" class="session-mode-card" id="sp-go-mind">
-                  <span class="sm-ico">${icon('sparkles', 16)}</span>
-                  <div class="session-mode-body">
-                    <div class="session-mode-title">Respiração & Mente</div>
-                  </div>
-                </button>
-
-                <button type="button" class="session-mode-card" id="sp-go-focus">
-                  <span class="sm-ico">${icon('clock', 16)}</span>
-                  <div class="session-mode-body">
-                    <div class="session-mode-title">Timer Livre</div>
-                  </div>
-                </button>
-              </div>
-            </div>
-          </div>
-        `,
-        '',
-        { noAutoFocus: true }
-      );
-
-      document.getElementById('sp-go-workout')?.addEventListener('click', () => { playSfx('tap_soft'); openSessionPickerModal('workout-group'); });
-      document.getElementById('sp-go-study')?.addEventListener('click', () => { playSfx('tap_soft'); openSessionPickerModal('study-course'); });
-      document.getElementById('sp-go-mind')?.addEventListener('click', () => { playSfx('tap_soft'); openSessionPickerModal('mind-pick'); });
-      document.getElementById('sp-go-focus')?.addEventListener('click', () => { playSfx('tap_soft'); openSessionPickerModal('focus-pick'); });
-      return;
-    }
-
-    // TREINO -> PASSO 1: ESCOLHER GRUPO
-    if (step === 'workout-group') {
-      const locs = state.workout?.locations || {};
-      const keys = Object.keys(locs);
-      openModal(
-        'Treino · Escolha o grupo',
-        `
-          <div class="col" style="gap:8px">
-            <button type="button" class="btn btn-xs btn-ghost" style="align-self:flex-start" id="sp-back">${icon('chevronLeft', 14)} Voltar</button>
-            ${keys.map(k => {
-              const loc = locs[k];
-              const lbl = loc?.label || getWorkoutModalityLabel(k);
-              const count = (loc?.splits || []).length;
-              return `
-                <button type="button" class="session-routine-hero-btn" data-sp-loc="${esc(k)}">
-                  <span class="session-rt-ico">${icon(loc?.icon || 'dumbbell', 18)}</span>
-                  <span class="col flex-1" style="gap:1px;min-width:0;text-align:left">
-                    <strong class="small trunc-1">${esc(lbl)}</strong>
-                    <span class="tiny dim">${plural(count, 'treino', 'treinos')}</span>
-                  </span>
-                  <span class="dim">${icon('chevronRight', 15)}</span>
-                </button>
-              `;
-            }).join('')}
-          </div>
-        `,
-        '',
-        { noAutoFocus: true }
-      );
-      document.getElementById('sp-back')?.addEventListener('click', () => { playSfx('tap_soft'); openSessionPickerModal('root'); });
-      document.querySelectorAll('[data-sp-loc]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          playSfx('tap_soft');
-          openSessionPickerModal('workout-split', { loc: btn.dataset.spLoc });
-        });
-      });
-      return;
-    }
-
-    // TREINO -> PASSO 2: ESCOLHER TREINO DO GRUPO
-    if (step === 'workout-split') {
-      const loc = ctx.loc || 'academia';
-      const locObj = state.workout?.locations?.[loc];
-      const splits = locObj?.splits || [];
-      openModal(
-        `${locObj?.label || getWorkoutModalityLabel(loc)} · Treino`,
-        `
-          <div class="col" style="gap:8px">
-            <button type="button" class="btn btn-xs btn-ghost" style="align-self:flex-start" id="sp-back">${icon('chevronLeft', 14)} Grupos</button>
-            ${splits.map(sp => `
-              <button type="button" class="session-routine-hero-btn" data-sp-split="${esc(sp.id)}">
-                <span class="session-rt-ico">${icon('play', 15)}</span>
-                <span class="col flex-1" style="gap:1px;min-width:0;text-align:left">
-                  <strong class="small trunc-1">${esc(sp.name)}</strong>
-                  <span class="tiny dim">${plural((sp.exercises || []).length, 'exercício', 'exercícios')}</span>
-                </span>
-                <span class="tiny mono primary bold">Iniciar</span>
-              </button>
-            `).join('') || `<p class="tiny muted">Nenhum treino neste grupo.</p>`}
-          </div>
-        `,
-        '',
-        { noAutoFocus: true }
-      );
-      document.getElementById('sp-back')?.addEventListener('click', () => { playSfx('tap_soft'); openSessionPickerModal('workout-group'); });
-      document.querySelectorAll('[data-sp-split]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const splitId = btn.dataset.spSplit;
-          const steps = buildBodyMindSteps([{ type: 'workout_auto', loc, splitId }]);
-          closeModal();
-          if (!steps.length) return toast('Este treino não tem exercícios ainda.', 'amber');
-          const sp = splits.find(s => s.id === splitId);
-          startCustomSession({
-            mode: 'workout',
-            refId: splitId,
-            title: sp ? sp.name : 'Treino',
-            steps
-          });
-        });
-      });
-      return;
-    }
-
-    // ESTUDOS -> PASSO 1: ESCOLHER CURSO OU FOCO LIVRE
-    if (step === 'study-course') {
-      const courses = state.courses || [];
-      openModal(
-        'Estudos · Escolha o assunto',
-        `
-          <div class="col" style="gap:8px">
-            <button type="button" class="btn btn-xs btn-ghost" style="align-self:flex-start" id="sp-back">${icon('chevronLeft', 14)} Voltar</button>
-            <button type="button" class="session-routine-hero-btn" data-sp-cid="">
-              <span class="session-rt-ico">${icon('sparkles', 16)}</span>
-              <span class="col flex-1" style="gap:1px;min-width:0;text-align:left">
-                <strong class="small">Estudo Livre</strong>
-                <span class="tiny dim">Sem curso vinculado</span>
-              </span>
-              <span class="dim">${icon('chevronRight', 15)}</span>
-            </button>
-            ${courses.map(c => `
-              <button type="button" class="session-routine-hero-btn" data-sp-cid="${esc(c.id)}">
-                <span class="session-rt-ico">${icon('book', 16)}</span>
-                <span class="col flex-1" style="gap:1px;min-width:0;text-align:left">
-                  <strong class="small trunc-1">${esc(c.name)}</strong>
-                  <span class="tiny dim">${plural((c.subjects || []).length, 'matéria', 'matérias')}</span>
-                </span>
-                <span class="dim">${icon('chevronRight', 15)}</span>
-              </button>
-            `).join('')}
-          </div>
-        `,
-        '',
-        { noAutoFocus: true }
-      );
-      document.getElementById('sp-back')?.addEventListener('click', () => { playSfx('tap_soft'); openSessionPickerModal('root'); });
-      document.querySelectorAll('[data-sp-cid]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          playSfx('tap_soft');
-          openSessionPickerModal('study-mode', { courseId: btn.dataset.spCid || '' });
-        });
-      });
-      return;
-    }
-
-    // ESTUDOS -> PASSO 2: ESCOLHER TEMPO / RITMO
-    if (step === 'study-mode') {
-      const course = (state.courses || []).find(c => c.id === ctx.courseId) || null;
-      const modes = [
-        { id: 'sprint', label: 'Sprint 15 min', sub: '15m foco + 3m pausa' },
-        { id: 'pomodoro', label: 'Pomodoro 25 min', sub: '25m foco + 5m pausa' },
-        { id: 'deep', label: 'Deep 50 min', sub: '50m foco + 10m pausa' },
-        { id: 'free', label: 'Cronômetro Livre', sub: 'Sem limite de tempo' }
-      ];
-      openModal(
-        `${course ? course.name : 'Estudo Livre'} · Ritmo`,
-        `
-          <div class="col" style="gap:8px">
-            <button type="button" class="btn btn-xs btn-ghost" style="align-self:flex-start" id="sp-back">${icon('chevronLeft', 14)} Assuntos</button>
-            ${modes.map(m => `
-              <button type="button" class="session-routine-hero-btn" data-sp-smode="${m.id}">
-                <span class="session-rt-ico">${icon('play', 15)}</span>
-                <span class="col flex-1" style="gap:1px;min-width:0;text-align:left">
-                  <strong class="small">${m.label}</strong>
-                  <span class="tiny dim">${m.sub}</span>
-                </span>
-                <span class="tiny mono primary bold">Iniciar</span>
-              </button>
-            `).join('')}
-          </div>
-        `,
-        '',
-        { noAutoFocus: true }
-      );
-      document.getElementById('sp-back')?.addEventListener('click', () => { playSfx('tap_soft'); openSessionPickerModal('study-course'); });
-      document.querySelectorAll('[data-sp-smode]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const steps = buildStudySteps({
-            courseId: ctx.courseId || '',
-            subjectId: '',
-            mode: btn.dataset.spSmode || 'pomodoro'
-          });
-          closeModal();
-          startCustomSession({
-            mode: 'study',
-            refId: ctx.courseId || 'free',
-            title: course ? course.name : 'Estudos',
-            steps
-          });
-        });
-      });
-      return;
-    }
-
-    // MENTE -> ESCOLHER PRÁTICA
-    if (step === 'mind-pick') {
-      const patterns = state.workout?.mind?.breathingPatterns || [];
-      openModal(
-        'Respiração & Mente',
-        `
-          <div class="col" style="gap:8px">
-            <button type="button" class="btn btn-xs btn-ghost" style="align-self:flex-start" id="sp-back">${icon('chevronLeft', 14)} Voltar</button>
-            <button type="button" class="session-routine-hero-btn" id="sp-mind-free">
-              <span class="session-rt-ico">${icon('sparkles', 16)}</span>
-              <span class="col flex-1" style="gap:1px;min-width:0;text-align:left">
-                <strong class="small">Meditação Livre</strong>
-                <span class="tiny dim">Cronômetro aberto</span>
-              </span>
-              <span class="tiny mono primary bold">Iniciar</span>
-            </button>
-            ${patterns.map(pat => `
-              <button type="button" class="session-routine-hero-btn" data-sp-pat="${esc(pat.id)}">
-                <span class="session-rt-ico">${icon('activity', 16)}</span>
-                <span class="col flex-1" style="gap:1px;min-width:0;text-align:left">
-                  <strong class="small trunc-1">${esc(pat.name)}</strong>
-                  <span class="tiny dim">${pat.inhale}·${pat.hold1}·${pat.exhale}${pat.hold2 ? `·${pat.hold2}` : ''} · ${pat.cycles} ciclos</span>
-                </span>
-                <span class="tiny mono primary bold">Iniciar</span>
-              </button>
-            `).join('')}
-          </div>
-        `,
-        '',
-        { noAutoFocus: true }
-      );
-      document.getElementById('sp-back')?.addEventListener('click', () => { playSfx('tap_soft'); openSessionPickerModal('root'); });
-      document.getElementById('sp-mind-free')?.addEventListener('click', () => {
-        closeModal();
-        startCustomSession({
-          mode: 'mind',
-          refId: 'free',
-          title: 'Meditação Livre',
-          steps: [{ id: 'mind_free', kind: 'mind-free', badge: 'Meditação', title: 'Meditação Livre', stopwatch: true }]
-        });
-      });
-      document.querySelectorAll('[data-sp-pat]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const pat = patterns.find(p => p.id === btn.dataset.spPat);
-          if (!pat) return;
-          closeModal();
-          startCustomSession({
-            mode: 'mind',
-            refId: pat.id,
-            title: pat.name,
-            steps: [{ id: pat.id, kind: 'breathing', badge: 'Respiração', title: pat.name, pattern: pat }]
-          });
-        });
-      });
-      return;
-    }
-
-    // TIMER LIVRE -> ESCOLHER DURAÇÃO
-    if (step === 'focus-pick') {
-      const presets = [
-        { min: 10, label: '10 minutos' },
-        { min: 15, label: '15 minutos' },
-        { min: 25, label: '25 minutos' },
-        { min: 45, label: '45 minutos' },
-        { min: 0, label: 'Cronômetro livre' }
-      ];
-      openModal(
-        'Timer Livre',
-        `
-          <div class="col" style="gap:8px">
-            <button type="button" class="btn btn-xs btn-ghost" style="align-self:flex-start" id="sp-back">${icon('chevronLeft', 14)} Voltar</button>
-            ${presets.map(p => `
-              <button type="button" class="session-routine-hero-btn" data-sp-min="${p.min}">
-                <span class="session-rt-ico">${icon('clock', 16)}</span>
-                <strong class="small flex-1" style="text-align:left">${p.label}</strong>
-                <span class="tiny mono primary bold">Iniciar</span>
-              </button>
-            `).join('')}
-          </div>
-        `,
-        '',
-        { noAutoFocus: true }
-      );
-      document.getElementById('sp-back')?.addEventListener('click', () => { playSfx('tap_soft'); openSessionPickerModal('root'); });
-      document.querySelectorAll('[data-sp-min]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const mins = Number(btn.dataset.spMin) || 0;
-          closeModal();
-          startCustomSession({
-            mode: 'focus',
-            refId: 'timer_free',
-            title: mins > 0 ? `Foco ${mins}m` : 'Timer Livre',
-            steps: [{
-              id: uid('ft'),
-              kind: 'routine',
-              title: mins > 0 ? `Foco · ${mins} min` : 'Foco Livre',
-              durationSec: mins * 60,
-              stopwatch: mins === 0
-            }]
-          });
-        });
-      });
-    }
-  };
-
-  renderModalContent();
 }
 
 /* -------------------- NAVEGAÇÃO: RESET DE SUB-PÁGINAS & BOTÃO VOLTAR MOBILE -------------------- */
@@ -1142,10 +581,6 @@ function resetAllSubViews() {
 }
 
 function handleHardwareBack() {
-  if (fabMenuOpen) {
-    closeFabMenu();
-    return true;
-  }
   if (isPickerOpen()) {
     closePickerSheet();
     return true;
@@ -1447,14 +882,11 @@ const GLOBAL_CLICK_ACTIONS = {
     saveState();
     render();
     toast(next.done ? `Água do dia completa: ${(next.goalMl / 1000).toFixed(1).replace('.', ',')} L` : `Água: ${next.label}`, next.done ? 'emerald' : '');
-  },
-  'open-session-picker': () => openSessionPickerModal(),
-  'fab-toggle': () => toggleFabMenu()
+  }
 };
 
 const CLICK_HANDLERS = [
   handlePermissionsClick,
-  handleTabConfigClick,
   handleSessionClick,
   handleKitchenClick,
   handleMusicClick,
@@ -1499,10 +931,6 @@ const INPUT_HANDLERS = [
 ];
 
 document.addEventListener('click', (event) => {
-  if (event.target?.id === 'fab-backdrop') {
-    closeFabMenu();
-    return;
-  }
   if (event.target?.id === 'modal-backdrop') {
     dismissModal();
     return;
@@ -1521,15 +949,6 @@ document.addEventListener('click', (event) => {
 
   const el = event.target.closest('[data-action]');
   if (!el) return;
-
-  if (el.dataset.fabItem === '1') {
-    closeFabMenu();
-    haptic('light');
-  } else if (el.dataset.fab === '1') {
-    haptic('medium');
-  } else if (fabMenuOpen) {
-    closeFabMenu();
-  }
 
   const act = el.dataset.action;
   // Abrir as notícias de hoje já conta como lidas (senão o dia nunca fecharia em 100%).
@@ -1591,9 +1010,7 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   if (event.key !== 'Escape') return;
-  if (fabMenuOpen) {
-    closeFabMenu();
-  } else if (isModalOpen()) {
+  if (isModalOpen()) {
     dismissModal();
   } else if (kitchen.active) {
     closeKitchenMode();
@@ -1736,6 +1153,13 @@ handleStartupIssue();
 setDriveRenderFn(render);
 // Depois da primeira tela: a sincronização não atrasa a abertura do app.
 setTimeout(() => quietSyncDrive(render), 1500);
+scheduleStartupUpdateCheck((info) => {
+  dismissUpdate(info.latestVersion);
+  toastUndo(`Nova versão v${info.latestVersion} disponível.`, () => {
+    state.ui.settingsTab = 'sobre';
+    openSettingsModal(render);
+  }, 'cyan', 'Atualizar');
+});
 
 /* Imagens grandes (wallpaper, avatar, capas) ficam no IndexedDB: devolve ao estado e redesenha. */
 async function pruneMediaSafely() {

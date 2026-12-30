@@ -43,11 +43,15 @@
   padding: 2px 7px;
   border-radius: var(--radius-pill);
   background: var(--orb-ring, var(--accent));
-  color: #070b0a;
+  color: var(--accent-fg);
   font-family: var(--mono);
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.08em;
+}
+
+:root[data-mode="light"] .workout-orb-today-tag {
+  background: color-mix(in srgb, var(--orb-ring, var(--accent)) 50%, #000);
 }
 
 .calm-orb-card {

@@ -198,9 +198,6 @@ export function renderCorpoGeral() {
   `;
 }
 
-/** Mantido por compatibilidade caso algum import antigo aponte para renderCorpoCuidados. */
-export const renderCorpoCuidados = () => renderCorpoGeral();
-
 export function handleCorpoGeralClick(act, el, render) {
   if (act === 'corpo-water-add') {
     const delta = Number(el.dataset.ml) || 0;
@@ -212,18 +209,6 @@ export function handleCorpoGeralClick(act, el, render) {
     playSfx(!prev.done && next.done ? 'task_complete' : 'water');
     render();
     if (!prev.done && next.done) toast(`Meta de água atingida: ${fmtL(next.goalMl)} L`, 'emerald');
-    return true;
-  }
-  if (act === 'corpo-water-set') {
-    const targetBlocks = Math.max(0, Math.min(12, Number(el.dataset.blocks) || 0));
-    const curBlocks = Math.floor(waterProgress(state.tracker).ml / 500);
-    const nextBlocks = targetBlocks === curBlocks ? Math.max(0, targetBlocks - 1) : targetBlocks;
-    state.tracker.waterMl = nextBlocks * 500;
-    state.tracker.waterBlocks = nextBlocks;
-    saveState();
-    haptic('light');
-    playSfx('water');
-    render();
     return true;
   }
   if (act === 'corpo-water-goal-open') {
@@ -268,20 +253,6 @@ export function handleCorpoGeralClick(act, el, render) {
       render();
       toast(`Sono registrado: ${dec(hours)}h`, 'emerald');
     }
-    return true;
-  }
-  if (act === 'corpo-cuidados-sub') {
-    const sub = el.dataset.sub || 'autocuidado';
-    if (sub === 'mente') {
-      state.activeTab = '08';
-    } else {
-      state.activeTab = '07';
-      state.subTabs.vida = sub === 'saude' ? 'saude' : 'autocuidado';
-      state.ui.vidaReturnTo = 'home';
-    }
-    saveState({ notify: false });
-    playSfx('click');
-    render();
     return true;
   }
   if (act === 'corpo-weight-quick') {

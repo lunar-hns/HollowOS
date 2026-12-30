@@ -44,8 +44,8 @@ jobs:
           fi
           echo "run=true" >> "$GITHUB_OUTPUT"
 
-  test:
-    name: Verificação e testes
+  fast-checks:
+    name: Lint, checagem estática e unidade
     needs: guard
     if: needs.guard.outputs.run == 'true'
     runs-on: ubuntu-latest
@@ -55,6 +55,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: 'npm'
 
       - name: Instalar dependências
         run: npm ci
@@ -68,25 +69,58 @@ jobs:
       - name: Testes de unidade
         run: npm test
 
+  e2e:
+    name: Testes ponta a ponta (Playwright)
+    needs: fast-checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Ler versão do Playwright
+        id: pw
+        run: echo "version=$(node -p "require('./node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache do Chromium (Playwright)
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ steps.pw.outputs.version }}
+
       - name: Instalar Chromium (Playwright)
+        if: steps.pw-cache.outputs.cache-hit != 'true'
         run: npx playwright install --with-deps chromium
 
+      - name: Garantir dependências de sistema do Chromium
+        if: steps.pw-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
+
       - name: Testes ponta a ponta
-        run: npm run test:e2e
+        run: node --test --test-concurrency=3 'tests/e2e/*.test.mjs'
 
   build:
     name: Compilar APK + Web PWA
-    needs: test
+    needs: fast-checks
     runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.meta.outputs.name }}
 
     steps:
       - name: Baixar código do repositório
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Ler versão do package.json
         id: meta
+        env:
+          INPUT_RELEASE: ${{ inputs.release }}
         run: |
           PKG_VER=$(node -p "require('./package.json').version")
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
@@ -99,19 +133,28 @@ jobs:
           else
             NAME="v${PKG_VER}-b${GITHUB_RUN_NUMBER}"
           fi
+          IS_RELEASE="false"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]] || { [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ "${INPUT_RELEASE}" = "true" ]; }; then
+            IS_RELEASE="true"
+          fi
           echo "version=${PKG_VER}" >> "$GITHUB_OUTPUT"
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
+          echo "is_release=${IS_RELEASE}" >> "$GITHUB_OUTPUT"
 
       - name: Configurar Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: 'npm'
 
       - name: Configurar Java JDK 21 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '21'
+
+      - name: Configurar cache do Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Instalar dependências Capacitor
         run: npm ci
@@ -122,7 +165,7 @@ jobs:
             npx cap add android
           fi
 
-      - name: Aplicar permissões Android 13+ no AndroidManifest.xml
+      - name: Aplicar permissões Android 13+ e plugins no projeto Android
         run: node scripts/patch-android-manifest.mjs
 
       - name: Aplicar ícones customizados HollowOS
@@ -150,30 +193,55 @@ jobs:
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Compilar APK assinado (release)
+      - name: Compilar APK assinado (GitHub Releases com auto-update)
         if: steps.signing.outputs.signed == 'true'
         working-directory: android
         env:
+          GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          # APK (instalação direta / GitHub) e AAB (Google Play) assinados com a mesma chave de upload.
-          ./gradlew assembleRelease bundleRelease --no-daemon \
+          ./gradlew assembleRelease --parallel --build-cache --no-daemon \
             -Pandroid.injected.signing.store.file="$RUNNER_TEMP/hollowos-release.jks" \
             -Pandroid.injected.signing.store.password="$KS_PASS" \
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="${KEY_PASS:-$KS_PASS}"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/app.apk"
-          cp app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/app.aab"
+
+      - name: Compilar AAB assinado para Google Play (sem REQUEST_INSTALL_PACKAGES)
+        if: steps.signing.outputs.signed == 'true' && steps.meta.outputs.is_release == 'true'
+        env:
+          GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          node scripts/patch-android-manifest.mjs --strip-install-packages
+          if grep -q 'REQUEST_INSTALL_PACKAGES' android/app/src/main/AndroidManifest.xml; then
+            echo "::error::REQUEST_INSTALL_PACKAGES ainda presente no AndroidManifest.xml antes do bundleRelease."
+            exit 1
+          fi
+          (
+            cd android
+            chmod +x gradlew
+            ./gradlew bundleRelease --parallel --build-cache --no-daemon \
+              -Pandroid.injected.signing.store.file="$RUNNER_TEMP/hollowos-release.jks" \
+              -Pandroid.injected.signing.store.password="$KS_PASS" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="${KEY_PASS:-$KS_PASS}"
+          )
+          cp android/app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/app.aab"
 
       - name: Compilar APK debug (sem keystore)
         if: steps.signing.outputs.signed != 'true'
         working-directory: android
+        env:
+          GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --parallel --build-cache --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/app.apk"
 
       - name: Remover keystore do runner
@@ -185,7 +253,7 @@ jobs:
           mkdir -p release-dist
           SUFFIX=$([ "${{ steps.signing.outputs.signed }}" = "true" ] && echo "" || echo "-debug")
           cp "$RUNNER_TEMP/app.apk" "release-dist/HollowOS-${{ steps.meta.outputs.name }}${SUFFIX}.apk"
-          # AAB só sai assinado: é o arquivo enviado ao Google Play Console.
+          # AAB só sai assinado em releases: é o arquivo enviado ao Google Play Console.
           if [ -f "$RUNNER_TEMP/app.aab" ]; then
             cp "$RUNNER_TEMP/app.aab" "release-dist/HollowOS-${{ steps.meta.outputs.name }}-play.aab"
           fi
@@ -198,12 +266,23 @@ jobs:
           path: release-dist/*
           retention-days: 30
 
+  release:
+    name: Publicar GitHub Release
+    needs: [ e2e, build ]
+    if: success() && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar Artifacts da Build
+        uses: actions/download-artifact@v4
+        with:
+          name: HollowOS-${{ needs.build.outputs.name }}
+          path: release-dist
+
       - name: Publicar GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || steps.meta.outputs.name }}
-          name: HollowOS ${{ steps.meta.outputs.name }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || needs.build.outputs.name }}
+          name: HollowOS ${{ needs.build.outputs.name }}
           generate_release_notes: true
           make_latest: true
           files: release-dist/*

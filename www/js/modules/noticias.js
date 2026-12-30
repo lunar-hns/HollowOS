@@ -531,15 +531,6 @@ const CLICK_ACTIONS = {
       toast(err.message || 'Falha no GPS.', 'amber');
     }
   },
-  'news-refresh-wx': (_, render) => {
-    liveWeatherState = { cityKey: '', loading: false, data: null, error: '' };
-    loadLiveWeather(render);
-  },
-  'news-refresh-events': (_, render) => {
-    state.news.todayEventsCache = { date: '', holidays: [], history: [] };
-    ensureTodayCalendarEvents(render);
-    toast('Atualizando...', '');
-  },
   'news-brief-view': (el, render) => {
     state.news.briefView = el.dataset.view === 'yesterday' ? 'yesterday' : 'today';
     activeReaderCat = 'Todas';
@@ -629,17 +620,6 @@ const CLICK_ACTIONS = {
     saveState();
     render();
   },
-  'news-cat-toggle': (el, render) => {
-    const cat = el.dataset.cat;
-    const list = state.news.selectedCategories || [];
-    const idx = list.indexOf(cat);
-    if (idx >= 0) list.splice(idx, 1);
-    else list.push(cat);
-    state.news.selectedCategories = list;
-    saveState();
-    render();
-  },
-  'news-cat-add': (_, render) => openCategoriesModal(render),
   'news-save-city': (_, render) => {
     const inp = document.getElementById('news-city-inp');
     if (inp) state.userCity = inp.value.trim();
@@ -656,16 +636,6 @@ const CLICK_ACTIONS = {
       saveState();
     }
     await runNewsBriefingFetch({ silent: false, render });
-  },
-  'news-clear-summary': (_, render) => {
-    if (state.news.briefView === 'yesterday') state.news.yesterdayBrief = null;
-    else {
-      state.news.todayBrief = null;
-      state.news.lastSummary = '';
-      state.news.feedItems = [];
-    }
-    saveState();
-    render();
   },
   'brief-edit': (el, render) => openBriefingModal(state.news.items.find(entry => entry.id === el.dataset.id), render)
 };

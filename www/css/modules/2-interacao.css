@@ -110,6 +110,11 @@
   color: #0b0b0d;
 }
 
+:root[data-mode="light"] .swipe-act-amber,
+:root[data-mode="light"] .swipe-row.swipe-armed .swipe-tray-left .swipe-act-amber {
+  color: #ffffff;
+}
+
 .swipe-act-danger {
   background: var(--danger);
   color: #ffffff;
@@ -487,6 +492,7 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
 .ex-load-pill {
   min-height: 30px;
   padding: 4px 9px;
+  font-family: var(--mono);
   font-size: 10.5px;
   border-color: var(--border-subtle);
   background: var(--surface-1);
@@ -871,11 +877,15 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
   padding: 7px 16px;
   border-radius: var(--radius-pill);
   background: var(--orb-ring, var(--accent));
-  color: #070b0a;
+  color: var(--accent-fg);
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 600;
   margin-top: 2px;
+}
+
+:root[data-mode="light"] .calm-orb-cta {
+  background: color-mix(in srgb, var(--orb-ring, var(--accent)) 50%, #000);
 }
 
 .calm-orb-tools {

@@ -26,7 +26,7 @@ import {
   renderDietHeader, renderDietToday, renderDietWeek, renderDietCatalog,
   handleDietPlannerClick, handleDietPlannerInput, handleDietPlannerChange, CLICK_FALLBACK
 } from './dietaPlanner.js';
-import { findDish, dayMeals, dishNutrition, normalizeUserDish, shoppingFromPlan, isBought, plain, BOUGHT_DAYS, WEEK_DAYS } from '../services/dietModel.js';
+import { findDish, dayMeals, shoppingFromPlan, isBought, plain, BOUGHT_DAYS, WEEK_DAYS } from '../services/dietModel.js';
 
 /* ==================== CALCULADORA DE MACROS & CATÁLOGO DE ALIMENTOS (BASE TACO) ==================== */
 export const FOOD_CATALOG = [
@@ -165,12 +165,6 @@ export function estimateMealNutrition(meal) {
   const planned = dayMeals(state, todayDayPT()).find((m) => m.meal.id === meal.id);
   if (planned?.dish) return { ironMg: 0, calciumMg: 0, potassiumMg: 0, vitCMg: 0, ...planned.nutrition };
   return { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fiberG: 0, ironMg: 0, calciumMg: 0, potassiumMg: 0, vitCMg: 0 };
-}
-
-export function estimateComboNutrition(combo) {
-  if (!combo) return { kcal: 0, proteinG: 0, carbsG: 0, fatG: 0, fiberG: 0, ironMg: 0, calciumMg: 0, potassiumMg: 0, vitCMg: 0 };
-  const dish = combo.source ? combo : normalizeUserDish(combo);
-  return { ironMg: 0, calciumMg: 0, potassiumMg: 0, vitCMg: 0, ...dishNutrition(dish, 1) };
 }
 
 function sumNutrition(list) {

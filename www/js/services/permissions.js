@@ -41,14 +41,6 @@ export function getAndroidNativeBridge() {
   }
 }
 
-export function isNativePlatform() {
-  try {
-    return !!window.Capacitor?.isNativePlatform?.() || !!getAndroidNativeBridge();
-  } catch (err) {
-    return false;
-  }
-}
-
 export function isNativeAndroid() {
   try {
     if (getAndroidNativeBridge()) return true;
@@ -129,10 +121,6 @@ let visibilityBound = false;
 export function isWakeLockSupported() {
   if (getNativeKeepAwake()) return true;
   return typeof navigator !== 'undefined' && 'wakeLock' in navigator && typeof navigator.wakeLock?.request === 'function';
-}
-
-export function isWakeLockActive() {
-  return wakeLockReasons.size > 0 && (!!webWakeLockSentinel || !!getNativeKeepAwake());
 }
 
 async function requestUnderlyingWakeLock() {
@@ -723,14 +711,6 @@ const CLICK_ACTIONS = {
   },
   'perm-req-loc': async (_, render) => {
     await requestLocationPermission();
-    openPermissionsModal(render, { preserveScroll: true });
-  },
-  'perm-recheck': async (_, render) => {
-    await Promise.all([
-      checkNotificationPermission(),
-      checkLocationPermission(),
-      checkPhotosPermission()
-    ]);
     openPermissionsModal(render, { preserveScroll: true });
   },
   'perm-test-notif': async () => {

@@ -448,18 +448,26 @@ function syncSessionTimerButtonDom() {
   }
 }
 
+function renderSessionMusicInner() {
+  const playing = isMusicPlaying();
+  const title = getMusicTitle();
+  const indicator = playing
+    ? '<div class="eq-bars playing primary" aria-hidden="true"><span></span><span></span><span></span></div>'
+    : `<span class="music-ico-idle muted" aria-hidden="true">${icon('music', 14)}</span>`;
+  return `
+    ${indicator}
+    <button type="button" class="btn btn-xs btn-ghost zen-music-toggle" data-action="session-music-toggle">
+      <span class="trunc-1">${playing ? esc(title.slice(0, 12)) : 'Lo-fi'}</span>
+    </button>
+    <button type="button" class="btn btn-xs btn-ghost zen-music-picker" data-action="session-music-picker" title="Escolher playlist / MP3" aria-label="Escolher música">▾</button>
+  `;
+}
+
 function syncSessionMusicDom() {
   const pill = document.getElementById('zen-music-pill');
   if (!pill) return;
-  const playing = isMusicPlaying();
-  const title = getMusicTitle();
-  pill.innerHTML = `
-    <div class="eq-bars ${playing ? 'playing primary' : 'muted'}" aria-hidden="true"><span></span><span></span><span></span></div>
-    <button type="button" class="btn btn-xs btn-ghost" style="border:none;padding:2px 6px;min-height:30px" data-action="session-music-toggle">
-      ${playing ? esc(title.slice(0, 12)) : 'Lo-fi'}
-    </button>
-    <button type="button" class="btn btn-xs btn-ghost" style="border:none;padding:2px 6px;min-height:30px" data-action="session-music-picker" title="Escolher playlist / MP3" aria-label="Escolher música">♪</button>
-  `;
+  pill.classList.toggle('is-playing', isMusicPlaying());
+  pill.innerHTML = renderSessionMusicInner();
 }
 
 function initBreathState(pattern) {
@@ -732,6 +740,9 @@ function hideSession() {
 }
 
 if (typeof document !== 'undefined') {
+  document.addEventListener('hollow:music-state', () => {
+    if (session.active && !session.finished) syncSessionMusicDom();
+  });
   document.addEventListener('visibilitychange', () => {
     if (!session.active || session.finished) return;
     if (document.visibilityState === 'hidden') {
@@ -1659,7 +1670,6 @@ export function renderSessionOverlay() {
   const showStandardTimer = step.kind !== 'breathing' && (session.secTotal > 0 || step.stopwatch);
   const canAdjustTime = !step.stopwatch && step.kind !== 'breathing';
   const playing = isMusicPlaying();
-  const musicTitle = getMusicTitle();
   const curBgMode = state.ui.sessionBg?.mode || 'aurora';
   const statusText = session.running
     ? (step.stopwatch ? 'CONTANDO' : 'EM FOCO')
@@ -1679,13 +1689,9 @@ export function renderSessionOverlay() {
         <span class="tiny dim">▾</span>
       </button>
 
-      <div class="row" style="gap:6px">
-        <div class="zen-music-bar" id="zen-music-pill">
-          <div class="eq-bars ${playing ? 'playing primary' : 'muted'}" aria-hidden="true"><span></span><span></span><span></span></div>
-          <button type="button" class="btn btn-xs btn-ghost" style="border:none;padding:2px 6px;min-height:30px" data-action="session-music-toggle">
-            ${playing ? esc(musicTitle.slice(0, 12)) : 'Lo-fi'}
-          </button>
-          <button type="button" class="btn btn-xs btn-ghost" style="border:none;padding:2px 6px;min-height:30px" data-action="session-music-picker" title="Escolher playlist / MP3" aria-label="Escolher música">♪</button>
+      <div class="row zen-top-acts">
+        <div class="zen-music-bar ${playing ? 'is-playing' : ''}" id="zen-music-pill">
+          ${renderSessionMusicInner()}
         </div>
 
         <button

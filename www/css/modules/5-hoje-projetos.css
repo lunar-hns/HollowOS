@@ -275,20 +275,6 @@
   box-shadow: 0 0 0 1.5px var(--accent);
 }
 
-/* ==================== BOTÃO LÁPIS MODO EDIÇÃO (PROJETOS & MENTE) ==================== */
-.edit-pencil-btn {
-  color: var(--dim);
-  opacity: 0.62;
-  transition: color var(--dur-fast) ease, opacity var(--dur-fast) ease, background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
-}
-
-.edit-pencil-btn.active {
-  color: var(--accent);
-  opacity: 1;
-  background: var(--accent-soft);
-  border-color: var(--accent-line);
-}
-
 /* ==================== SELETOR DE TIMERS (ROTINAS EM DESTAQUE) ==================== */
 .session-routine-hero-btn {
   display: flex;
@@ -360,13 +346,12 @@
   height: 30px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(10, 12, 18, 0.54);
-  color: rgba(255, 255, 255, 0.78);
+  background: rgba(10, 12, 18, 0.68);
+  color: rgba(255, 255, 255, 0.86);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  backdrop-filter: blur(6px);
   transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, border-color var(--dur-fast) ease;
 }
 
@@ -432,9 +417,19 @@
   font-weight: 700;
   padding: 3px 8px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.42);
+  background: rgba(0, 0, 0, 0.56);
   color: #ffffff;
-  backdrop-filter: blur(4px);
+}
+
+@media (min-width: 721px) {
+  .prj-bell-fab {
+    background: rgba(10, 12, 18, 0.54);
+    backdrop-filter: blur(6px);
+  }
+  .prj-cover-pct {
+    background: rgba(0, 0, 0, 0.42);
+    backdrop-filter: blur(4px);
+  }
 }
 
 .prj-cover.is-light .prj-cover-pct {
@@ -756,11 +751,11 @@
 }
 
 .lite-glow-btn.active {
-  background: rgba(251, 191, 36, 0.2);
-  border-color: #fbbf24;
-  color: #fbbf24;
+  background: var(--warn-soft);
+  border-color: var(--warn);
+  color: var(--warn);
   font-weight: 700;
-  box-shadow: 0 0 14px rgba(251, 191, 36, 0.45), inset 0 0 8px rgba(251, 191, 36, 0.16);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--warn) 38%, transparent), inset 0 0 8px var(--warn-soft);
 }
 
 /* ==================== CARDS DE ROTINA REFINADOS (3 VISÍVEIS, DESLIZÁVEIS) ==================== */

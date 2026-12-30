@@ -148,7 +148,7 @@ export const BUILTIN_THEMES = [
     borderHi: '#94a3b8',
     text: '#0f172a',
     muted: '#475569',
-    dim: '#616c7e',
+    dim: '#525d6e',
     primary: '#0d655f',
     primaryFg: '#ffffff'
   },
@@ -166,7 +166,7 @@ export const BUILTIN_THEMES = [
     borderHi: '#b4ab9a',
     text: '#171614',
     muted: '#5e594f',
-    dim: '#726c62',
+    dim: '#625c53',
     primary: '#185aac',
     primaryFg: '#ffffff'
   },
@@ -184,7 +184,7 @@ export const BUILTIN_THEMES = [
     borderHi: '#b6a187',
     text: '#1f1812',
     muted: '#6b5b4b',
-    dim: '#78695a',
+    dim: '#685a4c',
     primary: '#894b04',
     primaryFg: '#ffffff'
   },

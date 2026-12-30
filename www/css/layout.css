@@ -778,6 +778,9 @@
 /* ==================== APOIAR (Pix) ==================== */
 .donate-ico { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
 .donate-amounts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+@media (max-width: 400px) {
+  .donate-amounts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .donate-amount {
   min-height: 40px; border-radius: var(--radius-md); border: 1px solid var(--border-default);
   background: var(--surface-2, transparent); color: var(--text); font-weight: 600; font-size: 13px; cursor: pointer;

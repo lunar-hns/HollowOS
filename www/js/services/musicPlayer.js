@@ -349,11 +349,26 @@ function setSleepTimer(minutes) {
 }
 
 export function renderMusicMiniBar() {
-  const bar = document.getElementById('music-mini-bar');
-  if (!bar) return;
+  const topBtn = document.getElementById('top-music-btn');
+  if (topBtn) topBtn.classList.toggle('is-playing', player.playing);
 
   const topEq = document.getElementById('top-music-eq');
-  if (topEq) topEq.classList.toggle('playing', player.playing);
+  if (topEq) {
+    topEq.classList.toggle('playing', player.playing);
+    topEq.classList.toggle('primary', player.playing);
+  }
+
+  const ktBtn = document.getElementById('kt-music-btn');
+  if (ktBtn) ktBtn.classList.toggle('is-playing', player.playing);
+
+  if (typeof document !== 'undefined') {
+    document.dispatchEvent(new CustomEvent('hollow:music-state', {
+      detail: { playing: player.playing, title: player.title }
+    }));
+  }
+
+  const bar = document.getElementById('music-mini-bar');
+  if (!bar) return;
 
   if (!player.playing) {
     bar.classList.add('hidden');

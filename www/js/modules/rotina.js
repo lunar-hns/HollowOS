@@ -204,7 +204,7 @@ const renderTrackedMediaRow = (m) => renderSwipeRow({
 });
 
 /* -------------------- HELPER: CONTADOR DE TAREFAS PENDENTES (BADGE DA ABA TAREFAS) -------------------- */
-export function getPendingTasksCount() {
+function getPendingTasksCount() {
   const today = todayISO();
   const dayKey = todayDayPT();
   const activeStandalone = (state.standaloneTasks || []).filter(t => isStandaloneTaskActiveToday(t, dayKey, today));

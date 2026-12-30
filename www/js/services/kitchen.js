@@ -5,6 +5,7 @@ import { closeModal } from '../ui.js';
 import { DISH_CATALOG } from './dishCatalog.js';
 import { userDishes, dishAsRecipe } from './dietModel.js';
 import { playSfx } from './sound.js';
+import { isMusicPlaying } from './musicPlayer.js';
 import { cancelTimerNotification, fireSystemNotification, scheduleTimerNotification } from './notifications.js';
 import { acquireWakeLock, releaseWakeLock, haptic } from './permissions.js';
 
@@ -188,7 +189,10 @@ export function renderKitchenOverlay() {
           <select class="select flex-1" id="kt-recipe-sel" data-action="kitchen-pick-recipe" aria-label="Escolher receita">
             ${options('mine', 'Meus pratos')}${options('catalog', 'Catálogo')}
           </select>
-          <button type="button" class="btn btn-icon" data-action="open-music-modal" aria-label="Música">${icon('music', 16)}</button>
+          <button type="button" id="kt-music-btn" class="btn btn-icon music-pill-btn ${isMusicPlaying() ? 'is-playing' : ''}" data-action="open-music-modal" aria-label="Música" title="Som & Música">
+            <span class="music-ico-idle" aria-hidden="true">${icon('music', 16)}</span>
+            <span class="eq-bars playing primary" aria-hidden="true"><span></span><span></span><span></span></span>
+          </button>
           <button type="button" class="btn btn-icon" data-action="kitchen-close" aria-label="Sair do Modo Cozinha">${icon('x', 16)}</button>
         </div>
         ${kitchen.timers.map(t => `

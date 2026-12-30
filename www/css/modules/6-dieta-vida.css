@@ -123,6 +123,11 @@
 .dish-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .dish-stat { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--cat) 9%, var(--card)); }
 .dish-stat b { font-size: 1rem; }
+@media (max-width: 400px) {
+  .dish-stats { gap: 4px; }
+  .dish-stat { padding: 6px 2px; }
+  .dish-stat b { font-size: 0.86rem; }
+}
 .dish-benefits, .dish-ings, .dish-steps { margin: 0; padding: 0; }
 .dish-benefits { list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .dish-benefits li { display: flex; gap: 8px; align-items: flex-start; font-size: 0.84rem; }

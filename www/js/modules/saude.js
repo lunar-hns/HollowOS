@@ -267,7 +267,6 @@ const CLICK_ACTIONS = {
     render();
   },
   'med-add': (_, render) => openHealthItemForm(null, null, render),
-  'hg-add': (_, render) => openHealthItemForm(null, null, render), // atalho do botão + (app.js)
   'med-edit': (el, render) => {
     const group = findHealthGroup(el.dataset.gid);
     const item = group?.items.find(entry => entry.id === el.dataset.id);

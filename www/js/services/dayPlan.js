@@ -9,7 +9,6 @@ import { isStandaloneTaskActiveToday, isStandaloneTaskDoneToday, taskWhen } from
 import { habitsOn } from './habits.js';
 import { getModule, isHidden, modulesToday } from './registry.js';
 
-export const WATER_GOAL = 6; // legado: 6 copos de 500 ml = 3,0 L
 export const DEFAULT_WATER_GOAL_ML = 3000;
 
 /** Leitura única de hidratação (compatível com waterMl novo e waterBlocks legado). */

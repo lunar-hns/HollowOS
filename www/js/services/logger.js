@@ -9,7 +9,6 @@
 
 const STORAGE_KEY = 'hollowos_error_log_v1';
 const MAX_ENTRIES = 60;
-const listeners = new Set();
 
 let entries = loadEntries();
 let persistTimer = null;
@@ -58,7 +57,6 @@ export function logError(context, err) {
     }
     if (typeof console !== 'undefined') console.debug(`[HollowOS] ${context}: ${msg}`);
     persistSoon();
-    listeners.forEach(cb => { try { cb(); } catch (e) { /* ouvinte com erro não pode derrubar o log */ } });
   } catch (e) { /* o logger nunca pode quebrar quem o chama */ }
 }
 
@@ -69,12 +67,6 @@ export function getErrorLog() {
 export function clearErrorLog() {
   entries = [];
   try { localStorage.removeItem(STORAGE_KEY); } catch (err) { /* ignore */ }
-  listeners.forEach(cb => { try { cb(); } catch (e) { /* ignore */ } });
-}
-
-export function onErrorLogged(cb) {
-  if (typeof cb === 'function') listeners.add(cb);
-  return () => listeners.delete(cb);
 }
 
 /** Texto para copiar e colar num relato de bug. */
