@@ -175,15 +175,15 @@ function renderEventosSubTab() {
 
 const ORG_HUB_ITEMS = [
   { id: 'casa', label: 'Casa', ico: 'home', tone: 'violet', sub: 'Limpeza, compras e manutenção' },
-  { id: 'dinheiro', label: 'Dinheiro', ico: 'wallet', tone: 'lime', sub: 'Contas, orçamento e gastos' },
+  { id: 'dinheiro', label: 'Dinheiro', ico: 'wallet', tone: 'emerald', sub: 'Contas, orçamento e gastos' },
   { id: 'documentos', label: 'Arquivos', ico: 'archive', tone: 'sky', sub: 'Documentos, contratos e garantias' },
-  { id: 'viagens', label: 'Viagens', ico: 'plane', tone: 'amber', sub: 'Roteiros, malas e hospedagem' }
+  { id: 'viagens', label: 'Viagens', ico: 'plane', tone: 'slate', sub: 'Roteiros, malas e hospedagem' }
 ];
 
 const EXTRAS_HUB_ITEMS = [
   { id: 'pomodoro', label: 'Pomodoro', ico: 'clock', tone: 'violet', sub: 'Cronômetro e rotina de foco configurável' },
   { id: 'noticias', label: 'Notícias', ico: 'globe', tone: 'sky', sub: 'Manchetes do dia e clima' },
-  { id: 'conquistas', label: 'Conquistas', ico: 'trophy', tone: 'amber', sub: 'Medalhas e marcos alcançados' },
+  { id: 'conquistas', label: 'Conquistas', ico: 'trophy', tone: 'slate', sub: 'Medalhas e marcos alcançados' },
   { id: 'dados', label: 'Dados & Revisão', ico: 'barChart', tone: 'emerald', sub: 'Histórico, gráficos e revisão da semana' }
 ];
 

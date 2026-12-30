@@ -134,7 +134,7 @@
   --glass-saturate: 160%;
   --glass-alpha: 0.64;
   --glass-inner-alpha: 0.34;
-  --scrim-opacity: 0.56;
+  --scrim-opacity: 0.28;
   --glass-noise-opacity: 0.025;
   --glass-specular-top: rgba(255, 255, 255, 0.20);
   --glass-specular-left: rgba(255, 255, 255, 0.14);
@@ -467,7 +467,7 @@ body {
   z-index: 0;
   pointer-events: none;
   background: var(--surface-0);
-  opacity: var(--scrim-opacity, 0.56);
+  opacity: var(--scrim-opacity, 0.28);
   transition: opacity var(--dur-base) ease;
 }
 

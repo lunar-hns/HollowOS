@@ -23,8 +23,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  guard:
+    name: Verificar disparo
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.chk.outputs.run }}
+    steps:
+      - name: Evitar execução duplicada quando o commit na main já tem tag v*
+        id: chk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/heads/* ]]; then
+            if git ls-remote --tags "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+              | awk -v sha="${GITHUB_SHA}" '$1 == sha && $2 ~ /^refs\/tags\/v/' | grep -q .; then
+              echo "Commit já possui tag v*; execução da branch ignorada em favor da tag."
+              echo "run=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+
   test:
     name: Verificação e testes
+    needs: guard
+    if: needs.guard.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -349,7 +349,9 @@ export function applyThemePreferences() {
   const blurPx = Math.max(4, Math.min(28, Number(glass.blur ?? 16)));
   const alpha = Math.max(0.25, Math.min(0.90, Number(glass.opacity ?? 0.64)));
   const innerAlpha = Math.max(0.14, Math.min(0.65, Number((alpha * 0.54).toFixed(2))));
-  const scrim = Math.max(0.10, Math.min(0.92, Number(glass.scrim ?? state.ui.wallpaper?.dim ?? 0.56)));
+  const rawScrim = Math.max(0, Math.min(0.85, Number(glass.scrim ?? state.ui.wallpaper?.dim ?? 0.28)));
+  const wpMode = state.ui.wallpaper?.mode || 'topo';
+  const scrim = (wpMode === 'custom' || wpMode === 'preset') ? Number((rawScrim * 0.45).toFixed(2)) : rawScrim;
   const noiseOn = glass.noise !== false;
 
   root.setAttribute('data-theme', theme.id);

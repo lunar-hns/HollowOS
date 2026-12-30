@@ -85,7 +85,8 @@ test('catálogo: vitrine por categoria, filtro, prato → adicionar à semana, c
   await page.locator('.dish-card', { hasText: 'Suco verde' }).click();
   assert.ok((await page.textContent('#modal-box')).includes('Benefícios'));
   await page.click('[data-action="diet-dish-plan"]');
-  await page.click('[data-action="diet-plan-toggle-day"][data-day="Qua"]');
+  const quaBtn = page.locator('[data-action="diet-plan-toggle-day"][data-day="Qua"]');
+  if ((await quaBtn.getAttribute('aria-pressed')) !== 'true') await quaBtn.click();
   await page.selectOption('#diet-plan-slot', 'lanche');
   await page.click('[data-action="diet-plan-save"]');
   assert.equal(await st(page, (s) => s.diet.plan.Qua.slots.lanche.dishId), 'r_suco_verde');

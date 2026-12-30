@@ -64,6 +64,7 @@ export function createDefaultState() {
       orbBarsOpen: false,
       checkinDismissed: {},
       checkinReopenDate: '',
+      hideCheckins: false,
       corpoCuidadosSub: 'autocuidado',
       pendingShiftFilter: 'now',
       showCompletedTasksToday: false,
@@ -77,7 +78,7 @@ export function createDefaultState() {
       glass: {
         blur: 16, // px (4..28)
         opacity: 0.64, // opacidade dos cards N1 (0.28..0.88)
-        scrim: 0.56, // opacidade da camada scrim sobre wallpaper (0.15..0.90)
+        scrim: 0.28, // opacidade da camada scrim sobre wallpaper (0..0.85)
         noise: true // micro-textura de ruído (2%-3%)
       },
       wallpaper: {
@@ -87,7 +88,7 @@ export function createDefaultState() {
         levels: 12,
         opacity: 0.16,
         imageUrl: '',
-        dim: 0.56,
+        dim: 0.28,
         custom: {
           style: 'mesh',
           c1: '#0c2832',

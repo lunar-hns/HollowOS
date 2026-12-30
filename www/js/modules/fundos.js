@@ -58,8 +58,9 @@ function updateLivePreviewDom(wp) {
   if (stage) stage.style.background = wallpaperPreviewCss(wp);
   const scrimEl = document.getElementById('wp-studio-scrim');
   if (scrimEl) {
-    const scrimVal = Math.max(0.1, Math.min(0.92, Number(state.ui.glass?.scrim ?? wp.dim ?? 0.56)));
-    scrimEl.style.opacity = wp.mode === 'solid' || wp.mode === 'topo' ? '0' : String(scrimVal);
+    const raw = Math.max(0, Math.min(0.85, Number(state.ui.glass?.scrim ?? wp.dim ?? 0.28)));
+    const eff = (wp.mode === 'custom' || wp.mode === 'preset') ? raw * 0.45 : raw;
+    scrimEl.style.opacity = wp.mode === 'solid' || wp.mode === 'topo' ? '0' : eff.toFixed(2);
   }
 }
 
@@ -68,8 +69,9 @@ export function renderFundosPage() {
   const mode = wp.mode || 'topo';
   const custom = normalizeCustomWallpaper(wp.custom);
   const surface = state.ui.surface || 'solid';
-  const glass = state.ui.glass || { blur: 16, opacity: 0.64, scrim: 0.56, noise: true };
-  const scrimPct = Math.max(10, Math.min(92, Math.round(Number(glass.scrim ?? wp.dim ?? 0.56) * 100)));
+  const glass = state.ui.glass || { blur: 16, opacity: 0.64, scrim: 0.28, noise: true };
+  const scrimPct = Math.max(0, Math.min(85, Math.round(Number(glass.scrim ?? wp.dim ?? 0.28) * 100)));
+  const stageScrim = (mode === 'custom' || mode === 'preset') ? ((scrimPct / 100) * 0.45).toFixed(2) : (scrimPct / 100).toFixed(2);
   const patPct = Math.round(custom.patternOpacity * 100);
   const previewBg = wallpaperPreviewCss(wp);
   const saved = Array.isArray(wp.saved) ? wp.saved : [];
@@ -89,7 +91,7 @@ export function renderFundosPage() {
 
       <!-- PREVIEW AMPLO DO FUNDO AO VIVO -->
       <div class="wp-studio-stage mb-3" id="wp-studio-stage" style="background:${previewBg}">
-        <span class="wp-studio-scrim" id="wp-studio-scrim" style="opacity:${mode === 'solid' || mode === 'topo' ? 0 : (scrimPct / 100).toFixed(2)}"></span>
+        <span class="wp-studio-scrim" id="wp-studio-scrim" style="opacity:${mode === 'solid' || mode === 'topo' ? 0 : stageScrim}"></span>
         <div class="wp-studio-pill ${surface === 'glass' ? 'is-glass' : ''}">
           <span class="wp-studio-mock-ring">85%</span>
           <div class="col" style="gap:1px;min-width:0">
@@ -262,7 +264,7 @@ export function renderFundosPage() {
               <label class="tiny muted" for="wp-studio-scrim-inp">Escurecer fundo</label>
               <span class="tiny mono primary" id="wp-studio-scrim-lbl">${scrimPct}%</span>
             </div>
-            <input id="wp-studio-scrim-inp" class="range-input" type="range" min="10" max="92" step="1" value="${scrimPct}" data-action="wp-studio-scrim">
+            <input id="wp-studio-scrim-inp" class="range-input" type="range" min="0" max="85" step="1" value="${scrimPct}" data-action="wp-studio-scrim">
           </div>` : ''}
 
         <details class="vida-details">
@@ -504,12 +506,13 @@ export function handleFundosInput(act, el) {
   }
   if (act === 'wp-studio-scrim') {
     const wp = ensureWp();
-    const pct = Math.max(10, Math.min(92, Number(el.value) || 56));
+    const pct = Math.max(0, Math.min(85, Number(el.value) || 0));
     const scrim = Number((pct / 100).toFixed(2));
-    state.ui.glass = state.ui.glass || { blur: 16, opacity: 0.64, scrim: 0.56, noise: true };
+    state.ui.glass = state.ui.glass || { blur: 16, opacity: 0.64, scrim: 0.28, noise: true };
     state.ui.glass.scrim = scrim;
     wp.dim = scrim;
-    document.documentElement.style.setProperty('--scrim-opacity', String(scrim));
+    const eff = (wp.mode === 'custom' || wp.mode === 'preset') ? Number((scrim * 0.45).toFixed(2)) : scrim;
+    document.documentElement.style.setProperty('--scrim-opacity', String(eff));
     const lbl = document.getElementById('wp-studio-scrim-lbl');
     if (lbl) lbl.textContent = `${pct}%`;
     updateLivePreviewDom(wp);

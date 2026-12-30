@@ -12,7 +12,6 @@ import {
   dispatchAction
 } from '../utils.js';
 import { closeModal, openModal } from '../ui.js';
-import { isMusicPlaying } from '../services/musicPlayer.js';
 import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
 import { applyTaskSync, autocuidadoTurnItems, isAutocuidadoTargetDone, syncLabel, toggleAutocuidadoItem } from '../services/sync.js';
@@ -348,8 +347,9 @@ export function renderTopGreeting() {
     </div>`;
 }
 
-/** Slot dinâmico de check-ins: mostra um por vez e some completamente da Home quando vazio. */
+/** Slot dinâmico de check-ins: mostra um por vez e some completamente da Home quando vazio ou oculto. */
 function renderCheckinSlot(today) {
+  if (state.ui?.hideCheckins) return '';
   const queue = getPendingCheckins(state, today);
   if (!queue.length) return '';
   const cur = queue[0];
@@ -423,7 +423,10 @@ function renderCheckinSlot(today) {
           <span class="checkin-tag mono">${esc(cur.badge)}</span>
           ${stepMeta ? `<span class="tiny mono dim">${stepMeta}</span>` : ''}
         </div>
-        ${cur.kind !== 'smart' ? `<button type="button" class="btn btn-xs btn-ghost checkin-skip-btn" data-action="checkin-skip" data-id="${esc(cur.id)}" data-scope="${esc(cur.scope)}">Pular</button>` : ''}
+        <div class="row" style="gap:4px;flex-shrink:0">
+          ${cur.kind !== 'smart' ? `<button type="button" class="btn btn-xs btn-ghost checkin-skip-btn" data-action="checkin-skip" data-id="${esc(cur.id)}" data-scope="${esc(cur.scope)}">Pular</button>` : ''}
+          <button type="button" class="btn btn-xs btn-ghost checkin-hide-btn" data-action="checkins-hide" title="Ocultar check-ins da tela inicial" aria-label="Ocultar check-ins">${icon('eyeOff', 13)}</button>
+        </div>
       </div>
       <div class="checkin-title mb-2">${esc(cur.title)}</div>
       ${body}
@@ -518,22 +521,11 @@ function renderTodayStrip(today, items) {
   const offset = (circ * (1 - scoreToday / 100)).toFixed(2);
 
   const isClassic = state.ui.navMode === 'tabs';
-  const playing = isMusicPlaying();
-  const minTopActs = !isClassic ? `
-    <div class="home-top-acts" role="group" aria-label="Ações rápidas">
-      <button type="button" class="btn btn-ghost btn-sm top-act-btn" data-action="vida-search" aria-label="Buscar no app" title="Buscar">${icon('search', 15)}</button>
-      <button type="button" class="btn btn-ghost btn-sm top-act-btn music-pill-btn" data-action="open-music-modal" aria-label="Som e música" title="Som & Música">
-        <span class="eq-bars ${playing ? 'playing primary' : ''}" aria-hidden="true"><span></span><span></span><span></span></span>
-      </button>
-      <button type="button" class="btn btn-ghost btn-sm top-act-btn" data-action="open-drive-modal" aria-label="Configurações" title="Configurações">${icon('settings', 15)}</button>
-    </div>` : '';
+  const showCheckinPill = !hasCheckins && !state.ui?.hideCheckins;
 
   return `
+    ${isClassic ? `<div class="classic-user-bar"><button type="button" class="classic-user-chip" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="eu" aria-label="Abrir perfil">${renderTopGreeting()}</button></div>` : ''}
     <section class="panel panel-hero gh-widget orb-hero ${full ? 'is-full' : ''}" id="orb-hero-card">
-      <div class="between orb-head" style="gap:8px;flex-wrap:nowrap">
-        ${renderTopGreeting()}
-        ${minTopActs}
-      </div>
 
       ${!quickMode ? `
         <div class="orb-stage">
@@ -582,7 +574,7 @@ function renderTodayStrip(today, items) {
           <i class="${!quickMode ? 'on' : ''}"></i>
           <i class="${quickMode ? 'on' : ''}"></i>
         </button>
-        ${(quickMode || state.ui.lowBattery || !hasCheckins) ? `
+        ${(quickMode || state.ui.lowBattery || showCheckinPill) ? `
           <div class="orb-foot-pills">
             ${quickMode ? `
               <button type="button" class="orb-pill" data-action="day-left-open">
@@ -593,7 +585,7 @@ function renderTodayStrip(today, items) {
               <button type="button" class="orb-pill is-lite" data-action="toggle-low-battery" aria-pressed="true">
                 <span>Lite</span>
               </button>` : ''}
-            ${!hasCheckins ? `
+            ${showCheckinPill ? `
               <button type="button" class="orb-pill" data-action="checkins-reopen" title="Reabrir check-ins de hoje">
                 <span>Check-ins</span>
               </button>` : ''}
@@ -815,8 +807,8 @@ function renderDayPanel(today, items) {
     return `
       <section class="panel day-panel" id="hoje-tasks-card" aria-label="Vida e dia">
         <div class="area-grid cols-3" role="group" aria-label="Vida e Dia">
-          ${renderHomeSessionTile({ label: 'Eu', ico: 'user', tone: 'amber', pending: euPending, pct: euPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="eu"' })}
           ${renderHomeSessionTile({ label: 'Organização', ico: 'archive', tone: 'violet', pending: orgPending, pct: orgPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="organizacao"' })}
+          ${renderHomeSessionTile({ label: 'Eu', ico: 'user', tone: 'emerald', pending: euPending, pct: euPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="eu"' })}
           ${renderHomeSessionTile({ label: 'Ferramentas', ico: 'sparkles', tone: 'sky', pending: extrasPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="extras"' })}
         </div>
       </section>
@@ -837,15 +829,15 @@ function renderDayPanel(today, items) {
     <section class="panel day-panel" id="hoje-tasks-card" aria-label="Sessões e contexto de hoje">
       <div class="area-grid" role="group" aria-label="Sessões">
         ${renderHomeSessionTile({ label: 'Corpo', ico: 'heart', tone: 'rose', pending: corpoPending, pct: corpoPct, attrs: 'data-action="switch-tab" data-tab="09"' })}
-        ${renderHomeSessionTile({ label: 'Treino', ico: 'dumbbell', tone: 'orange', pending: treinoPending, attrs: 'data-action="switch-tab" data-tab="04"' })}
-        ${renderHomeSessionTile({ label: 'Dieta', ico: 'utensils', tone: 'amber', pending: dietaPending, pct: dietaPct, attrs: 'data-action="switch-tab" data-tab="02"' })}
+        ${renderHomeSessionTile({ label: 'Treino', ico: 'dumbbell', tone: 'rose', pending: treinoPending, attrs: 'data-action="switch-tab" data-tab="04"' })}
+        ${renderHomeSessionTile({ label: 'Dieta', ico: 'utensils', tone: 'emerald', pending: dietaPending, pct: dietaPct, attrs: 'data-action="switch-tab" data-tab="02"' })}
         ${renderHomeSessionTile({ label: 'Mente', ico: 'compass', tone: 'emerald', attrs: 'data-action="switch-tab" data-tab="08"' })}
         ${renderHomeSessionTile({ label: 'Estudos', ico: 'graduation', tone: 'sky', pending: estudosPending, attrs: 'data-action="switch-tab" data-tab="03"' })}
-        ${renderHomeSessionTile({ label: 'Projetos', ico: 'folder', tone: 'violet', pending: projetosPending, attrs: 'data-action="switch-tab" data-tab="06"' })}
-        ${renderHomeSessionTile({ label: 'Cadernos', ico: 'notebook', tone: 'pink', attrs: 'data-action="switch-tab" data-tab="05"' })}
-        ${renderHomeSessionTile({ label: 'Biblioteca', ico: 'book', tone: 'lime', pending: bibPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="biblioteca"' })}
+        ${renderHomeSessionTile({ label: 'Projetos', ico: 'folder', tone: 'sky', pending: projetosPending, attrs: 'data-action="switch-tab" data-tab="06"' })}
+        ${renderHomeSessionTile({ label: 'Cadernos', ico: 'notebook', tone: 'violet', attrs: 'data-action="switch-tab" data-tab="05"' })}
+        ${renderHomeSessionTile({ label: 'Biblioteca', ico: 'book', tone: 'violet', pending: bibPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="biblioteca"' })}
         ${renderHomeSessionTile({ label: 'Tarefas', ico: 'check', tone: 'emerald', pending: tarefasPending, pct: tarefasPct, active: area?.id === 'tarefas', pressed: area?.id === 'tarefas', attrs: 'data-action="home-area" data-id="tarefas"' })}
-        ${renderHomeSessionTile({ label: 'Eu', ico: 'user', tone: 'amber', pending: euPending, pct: euPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="eu"' })}
+        ${renderHomeSessionTile({ label: 'Eu', ico: 'user', tone: 'emerald', pending: euPending, pct: euPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="eu"' })}
         ${renderHomeSessionTile({ label: 'Organização', ico: 'archive', tone: 'violet', pending: orgPending, pct: orgPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="organizacao"' })}
         ${renderHomeSessionTile({ label: 'Ferramentas', ico: 'sparkles', tone: 'sky', pending: extrasPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="extras"' })}
       </div>
@@ -1705,11 +1697,24 @@ const CLICK_ACTIONS = {
     render();
   },
   'checkins-reopen': (_, render) => {
+    state.ui.hideCheckins = false;
     reopenCheckins(state, todayISO());
     haptic('light');
     playSfx('click');
     saveState({ notify: false });
     render();
+  },
+  'checkins-hide': (_, render) => {
+    state.ui.hideCheckins = true;
+    haptic('light');
+    playSfx('tap_soft');
+    saveState();
+    render();
+    toastUndo('Check-ins ocultados. Reative em Aparência.', () => {
+      state.ui.hideCheckins = false;
+      saveState();
+      render();
+    });
   },
   'checkin-open-review': (_, render) => {
     state.activeTab = '07';

@@ -577,7 +577,7 @@ const SYNCED_UI_KEYS = [
   'navMode', 'navOrder', 'navGroupOrder', 'themeId', 'themeMode', 'themeDarkId', 'themeLightId',
   'geometry', 'surface', 'glass', 'wallpaper', 'sessionBg', 'animations', 'customThemes',
   'activeSplitIds', 'onboardingSeen', 'autoTimer', 'showCompletedTasksToday',
-  'quickActions', 'hiddenMods', 'tones'
+  'quickActions', 'hiddenMods', 'tones', 'hideCheckins'
 ];
 
 function pickKeys(obj, keys) {

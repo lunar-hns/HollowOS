@@ -22,7 +22,7 @@ import {
   isMusicPlaying
 } from './services/musicPlayer.js';
 import { kitchen, closeKitchenMode, handleKitchenClick, handleKitchenChange } from './services/kitchen.js';
-import { renderTrackerAndRoutines, handleRotinaClick, handleRotinaChange, renderRoutineDock, bindRoutineTouchDrag } from './modules/rotina.js';
+import { renderTrackerAndRoutines, renderTopGreeting, handleRotinaClick, handleRotinaChange, renderRoutineDock, bindRoutineTouchDrag } from './modules/rotina.js';
 import { renderCorpoGeral, handleCorpoGeralClick } from './modules/corpoGeral.js';
 import { renderNoticiasSection, handleNoticiasClick, startDailyNewsScheduler } from './modules/noticias.js';
 import { handleSaudeClick } from './modules/saude.js';
@@ -106,8 +106,9 @@ function renderTopbarBrand() {
   const topbar = document.getElementById('app-topbar');
   const isClassic = state.ui.navMode === 'tabs';
   const isImmersiveProfile = state.activeTab === '07' && IMMERSIVE_VIDA_SUBS.has(state.subTabs?.vida || '');
-  const hideTopbar = !isClassic || isImmersiveProfile;
+  const hideTopbar = isImmersiveProfile;
   topbar?.classList.toggle('is-hidden', hideTopbar);
+  topbar?.classList.toggle('is-minimal', !isClassic && !hideTopbar);
   document.body.classList.toggle('no-topbar', hideTopbar);
   const actBar = document.getElementById('top-actions-bar');
   if (hideTopbar) {
@@ -118,6 +119,10 @@ function renderTopbarBrand() {
   const slot = document.getElementById('top-brand-slot');
   if (!slot) return;
   topbar?.classList.remove('is-home');
+  if (!isClassic) {
+    slot.innerHTML = `${renderTopGreeting()}<span id="drive-sync-badge" class="tiny mono hide-mob"></span>`;
+    return;
+  }
   const hour = new Date().getHours();
   const shift = hour >= 5 && hour < 12 ? 'Manhã' : (hour >= 12 && hour < 18 ? 'Tarde' : 'Noite');
   slot.innerHTML = `

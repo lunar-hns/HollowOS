@@ -364,10 +364,11 @@ export function applyWallpaper() {
   const noiseLayer = document.getElementById('bg-noise');
   if (!canvas || !imgLayer) return;
 
-  const wp = state.ui.wallpaper || { mode: 'topo', preset: 'obsidian-mesh', seed: 42, levels: 12, opacity: 0.16, imageUrl: '', dim: 0.56 };
+  const wp = state.ui.wallpaper || { mode: 'topo', preset: 'obsidian-mesh', seed: 42, levels: 12, opacity: 0.16, imageUrl: '', dim: 0.28 };
   const isGlass = state.ui.surface === 'glass';
   const glass = state.ui.glass || {};
-  const scrimVal = Math.max(0.10, Math.min(0.92, Number(glass.scrim ?? wp.dim ?? 0.56)));
+  const rawScrim = Math.max(0, Math.min(0.85, Number(glass.scrim ?? wp.dim ?? 0.28)));
+  const effectiveScrim = (wp.mode === 'custom' || wp.mode === 'preset') ? Number((rawScrim * 0.45).toFixed(2)) : rawScrim;
 
   canvas.classList.add('hidden');
   imgLayer.classList.add('hidden');
@@ -377,7 +378,7 @@ export function applyWallpaper() {
   if (scrimLayer) scrimLayer.classList.add('hidden');
 
   document.documentElement.setAttribute('data-wallpaper', wp.mode || 'topo');
-  document.documentElement.style.setProperty('--scrim-opacity', String(scrimVal));
+  document.documentElement.style.setProperty('--scrim-opacity', String(effectiveScrim));
 
   if (wp.mode === 'custom') {
     const custom = normalizeCustomWallpaper(wp.custom);

@@ -376,6 +376,14 @@ function renderSettingsAparenciaTab() {
       </div>
 
       <div class="settings-section between">
+        <div>
+          <div class="small bold">Check-ins na tela inicial</div>
+          <div class="tiny muted">Energia, humor, peso e revisão semanal</div>
+        </div>
+        ${switchBtn('ui-checkins-toggle', !state.ui.hideCheckins, 'aria-label="Check-ins na tela inicial"')}
+      </div>
+
+      <div class="settings-section between">
         <span class="small bold">Animações</span>
         ${switchBtn('theme-animations', animationsOn, 'aria-label="Animações"')}
       </div>
@@ -1034,6 +1042,13 @@ const CLICK_ACTIONS = {
     state.ui.navMode = el.dataset.mode === 'tabs' ? 'tabs' : 'hub';
     playSfx('click');
     applyThemePreferences();
+    saveState();
+    render();
+    openSettingsModal(render);
+  },
+  'ui-checkins-toggle': (_, render) => {
+    state.ui.hideCheckins = !state.ui.hideCheckins;
+    playSfx('click');
     saveState();
     render();
     openSettingsModal(render);

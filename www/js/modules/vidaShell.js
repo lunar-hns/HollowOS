@@ -29,13 +29,13 @@ export const VIDA_GROUPS = [
     { id: 'pet', label: 'Pet', ico: 'paw' },
     { id: 'documentos', label: 'Documentos', ico: 'folder' }
   ] },
-  { label: 'Pessoas e lazer', tone: 'pink', tabs: [
+  { label: 'Pessoas e lazer', tone: 'sky', tabs: [
     { id: 'relacoes', label: 'Relações', ico: 'users' },
     { id: 'viagens', label: 'Viagens', ico: 'plane' },
     { id: 'biblioteca', label: 'Biblioteca', ico: 'book' },
     { id: 'noticias', label: 'Notícias', ico: 'globe' }
   ] },
-  { label: 'Você', tone: 'amber', tabs: [
+  { label: 'Você', tone: 'emerald', tabs: [
     { id: 'eu', label: 'Eu', ico: 'user' },
     { id: 'carreira', label: 'Carreira', ico: 'briefcase' },
     { id: 'conquistas', label: 'Conquistas', ico: 'trophy' },
@@ -176,7 +176,7 @@ const LIFE_RING = 2 * Math.PI * 42;
 /** Widget do topo: o que a Vida tem para hoje, por grupo, e as duas informações que mais importam. */
 function renderLifeWidget(status, items) {
   const rows = [
-    ['Hábitos', 'lime', items.filter((i) => i.key.startsWith('habit_'))],
+    ['Hábitos', 'emerald', items.filter((i) => i.key.startsWith('habit_'))],
     ...VIDA_GROUPS.filter((g) => g.label !== 'Planejar' && g.label !== 'Você').map((g) => {
       const ids = new Set(g.tabs.map((t) => t.id));
       return [g.label === 'Casa e dinheiro' ? 'Casa' : g.label === 'Pessoas e lazer' ? 'Pessoas' : g.label, g.tone,
