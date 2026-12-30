@@ -524,7 +524,9 @@ export function handleFundosInput(act, el) {
 
 export function handleFundosChange(act, el, render) {
   if (act === 'wp-studio-upload' && el.files?.[0]) {
-    compressImageFileToDataUrl(el.files[0], 1440, 0.8).then((dataUrl) => {
+    const file = el.files[0];
+    el.value = '';
+    compressImageFileToDataUrl(file, 1440, 0.8, { aspect: '9:16', title: 'Ajustar fundo do app' }).then((dataUrl) => {
       const wp = ensureWp();
       wp.imageUrl = dataUrl;
       wp.mode = 'image';
@@ -532,20 +534,20 @@ export function handleFundosChange(act, el, render) {
       saveState();
       render();
       toast('Imagem de fundo salva!', 'emerald');
-    }).catch(() => toast('Não foi possível ler esta imagem.', 'rose'));
-    el.value = '';
+    }).catch((err) => { if (!err?.cancelled) toast('Não foi possível ler esta imagem.', 'rose'); });
     return true;
   }
   if (act === 'wp-studio-swp-upload' && el.files?.[0]) {
-    compressImageFileToDataUrl(el.files[0], 1440, 0.8).then((dataUrl) => {
+    const file = el.files[0];
+    el.value = '';
+    compressImageFileToDataUrl(file, 1440, 0.8, { aspect: '9:16', title: 'Ajustar fundo da sessão' }).then((dataUrl) => {
       state.ui.sessionBg = state.ui.sessionBg || { mode: 'image', imageUrl: '', dim: 0.72 };
       state.ui.sessionBg.imageUrl = dataUrl;
       state.ui.sessionBg.mode = 'image';
       saveState();
       render();
       toast('Fundo da sessão salvo!', 'emerald');
-    }).catch(() => toast('Não foi possível ler esta imagem.', 'rose'));
-    el.value = '';
+    }).catch((err) => { if (!err?.cancelled) toast('Não foi possível ler esta imagem.', 'rose'); });
     return true;
   }
   return false;

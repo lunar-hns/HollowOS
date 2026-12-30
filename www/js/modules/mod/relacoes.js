@@ -314,10 +314,12 @@ function openMomentForm(p, item, render) {
   };
   show();
   byId('rel-file').onchange = (e) => {
-    if (!e.target.files?.[0]) return;
-    compressImageFileToDataUrl(e.target.files[0], 900, 0.82)
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    compressImageFileToDataUrl(file, 900, 0.82, { aspect: '1:1', title: 'Ajustar foto' })
       .then((url) => { photo = url; if (byId('rel-img')) show(); })
-      .catch(() => toast('Não foi possível ler esta imagem.', 'rose'));
+      .catch((err) => { if (!err?.cancelled) toast('Não foi possível ler esta imagem.', 'rose'); });
   };
   byId('rel-nophoto').onclick = () => { photo = ''; show(); };
 }

@@ -199,7 +199,14 @@ function openGoalForm(item, render) {
   byId('vg-pf').onchange = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const src = safeImageUrl(await compressImageFileToDataUrl(file, 900, 0.8).catch(() => ''));
+    let raw;
+    try {
+      raw = await compressImageFileToDataUrl(file, 900, 0.8, { aspect: 'free', title: 'Ajustar foto do documento' });
+    } catch (err) {
+      if (err?.cancelled) return;
+      raw = '';
+    }
+    const src = safeImageUrl(raw);
     if (!byId('vg-ph')) return;
     if (src) show(src);
     else toast('Não consegui abrir essa foto.', 'amber');

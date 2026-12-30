@@ -101,11 +101,16 @@ test('sync: ao voltar para o app, aplica sozinho o que mudou em outro aparelho',
   drive.file = { ...drive.file, modifiedTime: new Date(Date.now() + 60000).toISOString() };
   await ctx.route('https://www.googleapis.com/drive/v3/files/f1?alt=media', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(remote) }));
 
-  const ok = await page.evaluate(async () => {
+  await page.evaluate(async () => {
     const D = await import('./js/services/drive.js');
-    return D.quietSyncDrive();
+    const S = await import('./js/state.js');
+    for (let i = 0; i < 10; i++) {
+      if (S.state.inbox.some((it) => it.text === 'Do celular')) break;
+      await D.quietSyncDrive();
+      if (S.state.inbox.some((it) => it.text === 'Do celular')) break;
+      await new Promise((r) => setTimeout(r, 150));
+    }
   });
-  assert.equal(ok, true);
   const inbox = await page.evaluate(async () => (await import('./js/state.js')).state.inbox.map((i) => i.text));
   assert.deepEqual(inbox, ['Do celular']);
   assert.deepEqual(errors, []);

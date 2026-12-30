@@ -261,12 +261,12 @@ function openExamForm(item, render) {
     const save = byId('vg-save');
     save.disabled = true;
     try {
-      const url = await compressImageFileToDataUrl(file, 900);
+      const url = await compressImageFileToDataUrl(file, 900, 0.82, { aspect: 'free', title: 'Ajustar foto' });
       if (!safeImageUrl(url)) throw new Error('formato');
       photo = url;
       if (byId('sd-photo-box')) show(url);
-    } catch {
-      toast('Não foi possível abrir essa foto.', 'amber');
+    } catch (err) {
+      if (!err?.cancelled) toast('Não foi possível abrir essa foto.', 'amber');
     }
     save.disabled = false;
   };

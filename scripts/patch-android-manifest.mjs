@@ -405,16 +405,17 @@ if (fs.existsSync(path.dirname(appIconDest)) && fs.existsSync(appIconSrc)) {
 }
 
 const APP_ICON_SPECS = [
-  { id: 'default', alias: '.LauncherDefault', bg: '#090E12', bg2: '#13262E', fg: '#40EAC4' },
-  { id: 'light', alias: '.LauncherLight', bg: '#F4F7FB', bg2: '#DCE5F0', fg: '#0F172A' },
-  { id: 'mono', alias: '.LauncherMono', bg: '#0A0A0C', bg2: '#1C1C22', fg: '#F4F4F6' },
-  { id: 'violet', alias: '.LauncherViolet', bg: '#110A22', bg2: '#26144A', fg: '#A78BFA' },
-  { id: 'ember', alias: '.LauncherEmber', bg: '#1C0A0E', bg2: '#38121C', fg: '#FB7185' },
-  { id: 'gold', alias: '.LauncherGold', bg: '#161106', bg2: '#30220A', fg: '#FBBF24' },
-  { id: 'emerald', alias: '.LauncherEmerald', bg: '#061812', bg2: '#0F3326', fg: '#34D399' },
-  { id: 'sky', alias: '.LauncherSky', bg: '#071320', bg2: '#102B47', fg: '#38BDF8' }
+  { id: 'default', alias: '.LauncherDefault', bg: '#071015', bg2: '#13323D', glow: '#40EAC4', fg: '#5EF4D2', ring: '#40EAC4' },
+  { id: 'light', alias: '.LauncherLight', bg: '#E6EDF6', bg2: '#FFFFFF', glow: '#94A3B8', fg: '#0F172A', ring: '#334155' },
+  { id: 'mono', alias: '.LauncherMono', bg: '#070709', bg2: '#1B1C24', glow: '#D4D4D8', fg: '#FFFFFF', ring: '#A1A1AA' },
+  { id: 'violet', alias: '.LauncherViolet', bg: '#0E0720', bg2: '#31145C', glow: '#C084FC', fg: '#D8B4FE', ring: '#C084FC' },
+  { id: 'ember', alias: '.LauncherEmber', bg: '#1B070C', bg2: '#4B1424', glow: '#FB7185', fg: '#FDA4AF', ring: '#FB7185' },
+  { id: 'gold', alias: '.LauncherGold', bg: '#140F05', bg2: '#3A280A', glow: '#FBBF24', fg: '#FDE047', ring: '#FBBF24' },
+  { id: 'emerald', alias: '.LauncherEmerald', bg: '#041710', bg2: '#0D3B2A', glow: '#34D399', fg: '#6EE7B7', ring: '#34D399' },
+  { id: 'sky', alias: '.LauncherSky', bg: '#051224', bg2: '#0E325C', glow: '#38BDF8', fg: '#7DD3FC', ring: '#38BDF8' }
 ];
 const HOLLOW_VECTOR_PATH = 'M106,256a150,150 0,1 0,300 0a150,150 0,1 0,-300 0Z M188,244a92,92 0,1 0,184 0a92,92 0,1 0,-184 0Z M256,244a24,24 0,1 0,48 0a24,24 0,1 0,-48 0Z';
+const HOLLOW_RING_PATH = 'M256,74a182,182 0,1 0,0.01 0Z';
 
 const resRoot = path.resolve(process.cwd(), 'android/app/src/main/res');
 if (fs.existsSync(resRoot)) {
@@ -428,14 +429,16 @@ if (fs.existsSync(resRoot)) {
     android:width="108dp" android:height="108dp"
     android:viewportWidth="512" android:viewportHeight="512">
     <path android:fillColor="${spec.bg}" android:pathData="M0,0h512v512h-512z" />
-    <path android:fillColor="${spec.bg2}" android:fillAlpha="0.65" android:pathData="M256,140m-230,0a230,230 0,1 1,460 0a230,230 0,1 1,-460 0" />
+    <path android:fillColor="${spec.bg2}" android:fillAlpha="0.82" android:pathData="M256,112m-260,0a260,260 0,1 1,520 0a260,260 0,1 1,-520 0" />
+    <path android:fillColor="${spec.glow}" android:fillAlpha="0.22" android:pathData="M256,120m-190,0a190,190 0,1 1,380 0a190,190 0,1 1,-380 0" />
 </vector>
 `;
     const fgXml = `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="512" android:viewportHeight="512">
-    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.66" android:scaleY="0.66">
+    <path android:fillColor="#00000000" android:strokeColor="${spec.ring}" android:strokeAlpha="0.34" android:strokeWidth="6" android:pathData="${HOLLOW_RING_PATH}" />
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.62" android:scaleY="0.62">
         <path android:fillColor="${spec.fg}" android:fillType="evenOdd" android:pathData="${HOLLOW_VECTOR_PATH}" />
     </group>
 </vector>
@@ -445,8 +448,10 @@ if (fs.existsSync(resRoot)) {
     android:width="108dp" android:height="108dp"
     android:viewportWidth="512" android:viewportHeight="512">
     <path android:fillColor="${spec.bg}" android:pathData="M0,0h512v512h-512z" />
-    <path android:fillColor="${spec.bg2}" android:fillAlpha="0.65" android:pathData="M256,140m-230,0a230,230 0,1 1,460 0a230,230 0,1 1,-460 0" />
-    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.72" android:scaleY="0.72">
+    <path android:fillColor="${spec.bg2}" android:fillAlpha="0.82" android:pathData="M256,112m-260,0a260,260 0,1 1,520 0a260,260 0,1 1,-520 0" />
+    <path android:fillColor="${spec.glow}" android:fillAlpha="0.22" android:pathData="M256,120m-190,0a190,190 0,1 1,380 0a190,190 0,1 1,-380 0" />
+    <path android:fillColor="#00000000" android:strokeColor="${spec.ring}" android:strokeAlpha="0.34" android:strokeWidth="6" android:pathData="${HOLLOW_RING_PATH}" />
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.68" android:scaleY="0.68">
         <path android:fillColor="${spec.fg}" android:fillType="evenOdd" android:pathData="${HOLLOW_VECTOR_PATH}" />
     </group>
 </vector>

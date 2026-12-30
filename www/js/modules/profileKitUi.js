@@ -394,13 +394,17 @@ export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', pro
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
-    compressImageFileToDataUrl(f, 360, 0.84).then((u) => { avatar = u; paint(); }).catch(() => toast('Não consegui abrir esta foto.', 'rose'));
+    compressImageFileToDataUrl(f, 360, 0.84, { aspect: '1:1', title: 'Ajustar foto de perfil' })
+      .then((u) => { avatar = u; paint(); })
+      .catch((err) => { if (!err?.cancelled) toast('Não consegui abrir esta foto.', 'rose'); });
   };
   byId('pk-cv-file').onchange = (e) => {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
-    compressImageFileToDataUrl(f, 900, 0.82).then((u) => { coverImage = u; paint(); }).catch(() => toast('Não consegui abrir esta imagem.', 'rose'));
+    compressImageFileToDataUrl(f, 900, 0.82, { aspect: '16:9', title: 'Ajustar capa' })
+      .then((u) => { coverImage = u; paint(); })
+      .catch((err) => { if (!err?.cancelled) toast('Não consegui abrir esta imagem.', 'rose'); });
   };
   byId('pk-av-clear').onclick = () => { avatar = ''; paint(); };
   byId('pk-cv-clear').onclick = () => { coverImage = ''; paint(); };
@@ -602,9 +606,9 @@ export function openAddBadgeModal({ kind = 'eu', profile, onSave, render }) {
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
-    compressImageFileToDataUrl(f, 160, 0.85)
+    compressImageFileToDataUrl(f, 160, 0.85, { aspect: '1:1', round: true, title: 'Ajustar ícone da medalha' })
       .then((u) => { customImage = u; paintCustomPrev(); })
-      .catch(() => toast('Não consegui abrir esta imagem.', 'rose'));
+      .catch((err) => { if (!err?.cancelled) toast('Não consegui abrir esta imagem.', 'rose'); });
   };
   byId('pk-b-img-clear').onclick = () => {
     customImage = '';
@@ -826,7 +830,7 @@ export function createProfileHandlers({ prefix, kind, getProfile, setProfile, ge
       const cur = normalizeProfile(p);
       if (cur.mural.length >= MAX_MURAL) return toast(`O mural guarda até ${MAX_MURAL} fotos.`, 'amber');
       try {
-        const src = safeImageUrl(await compressImageFileToDataUrl(file, 900, 0.8));
+        const src = safeImageUrl(await compressImageFileToDataUrl(file, 900, 0.8, { aspect: 'free', title: 'Ajustar foto do mural' }));
         if (!src) throw new Error('formato');
         const photo = { id: uid('mf'), src, caption: '', addedOn: todayISO() };
         cur.mural.unshift(photo);
@@ -835,7 +839,7 @@ export function createProfileHandlers({ prefix, kind, getProfile, setProfile, ge
         render();
         openMuralPhotoModal({ profile: cur, item: photo, editing: true, onSave: setProfile, render });
       } catch (err) {
-        toast('Não consegui abrir esta foto.', 'amber');
+        if (!err?.cancelled) toast('Não consegui abrir esta foto.', 'amber');
       }
     }
   };

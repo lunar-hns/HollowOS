@@ -349,10 +349,12 @@ function bindPhoto(initial, size) {
   };
   show();
   byId('pet-file').onchange = (e) => {
-    if (!e.target.files?.[0]) return;
-    compressImageFileToDataUrl(e.target.files[0], size, 0.8)
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    compressImageFileToDataUrl(file, size, 0.8, { aspect: '1:1', title: 'Ajustar foto do pet' })
       .then((x) => { if (!safeImageUrl(x)) throw new Error('formato'); url = x; if (byId('pet-img')) show(); })
-      .catch(() => toast('Não foi possível ler esta imagem.', 'rose'));
+      .catch((err) => { if (!err?.cancelled) toast('Não foi possível ler esta imagem.', 'rose'); });
   };
   byId('pet-img-del').onclick = () => { url = ''; show(); };
   return () => url;

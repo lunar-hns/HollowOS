@@ -285,10 +285,30 @@ export function dispatchAction(actions, act, el, render) {
   return true;
 }
 
+let imageCropperHook = null;
+
+/** Registra o editor visual de recorte/zoom chamado automaticamente ao enviar uma foto. */
+export function setImageCropper(fn) {
+  imageCropperHook = typeof fn === 'function' ? fn : null;
+}
+
 /** Comprime uma imagem enviada pelo dispositivo para DataURL leve (ideal p/ avatar e wallpapers). */
-export function compressImageFileToDataUrl(file, maxSize = 1280, quality = 0.82) {
+export function compressImageFileToDataUrl(file, maxSize = 1280, quality = 0.82, options = {}) {
+  if (!file) return Promise.reject(new Error('Arquivo inválido.'));
+  const allowCrop = options.crop !== false
+    && typeof imageCropperHook === 'function'
+    && typeof document !== 'undefined'
+    && (Boolean(options.forceCrop) || Boolean(globalThis.__HOLLOW_FORCE_CROP) || !globalThis.navigator?.webdriver);
+  if (allowCrop) {
+    return imageCropperHook(file, {
+      maxSize,
+      quality,
+      aspect: options.aspect || 'free',
+      round: Boolean(options.round),
+      title: options.title || 'Ajustar foto'
+    });
+  }
   return new Promise((resolve, reject) => {
-    if (!file) return reject(new Error('Arquivo inválido.'));
     const drawToJpeg = (img) => {
       let w = img.naturalWidth || img.width || maxSize;
       let h = img.naturalHeight || img.height || maxSize;

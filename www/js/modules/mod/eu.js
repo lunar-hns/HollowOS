@@ -430,7 +430,7 @@ export const euModule = {
       const { photos } = data();
       if (photos.length >= MAX_PHOTOS) return toast(`O mural guarda até ${MAX_PHOTOS} fotos. Apague uma para trocar.`, 'amber');
       try {
-        const src = safeImageUrl(await compressImageFileToDataUrl(file, 900, 0.8));
+        const src = safeImageUrl(await compressImageFileToDataUrl(file, 900, 0.8, { aspect: 'free', title: 'Ajustar foto do mural' }));
         if (!src) throw new Error('formato');
         const photo = { id: uid('ft'), src, caption: '', label: 'Foto', addedOn: todayISO() };
         photos.unshift(photo);
@@ -439,7 +439,8 @@ export const euModule = {
         render();
         openPhoto(photo, render, true);
       } catch (err) {
-        toast('Não consegui abrir essa foto.', 'amber');
+        el.value = '';
+        if (!err?.cancelled) toast('Não consegui abrir essa foto.', 'amber');
       }
     }
   }

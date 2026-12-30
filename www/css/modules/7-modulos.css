@@ -517,18 +517,62 @@ button.est-rev-card { cursor: pointer; }
 :root[data-profile-theme="on"] {
   --accent: var(--profile-accent, #40eac4);
   --accent-fg: #071014;
-  --accent-soft: color-mix(in srgb, var(--profile-accent, #40eac4) 14%, transparent);
-  --accent-line: color-mix(in srgb, var(--profile-accent, #40eac4) 38%, transparent);
+  --accent-soft: color-mix(in srgb, var(--profile-accent, #40eac4) 18%, transparent);
+  --accent-line: color-mix(in srgb, var(--profile-accent, #40eac4) 46%, transparent);
+  --surface-0: color-mix(in srgb, var(--profile-accent, #40eac4) 6%, #090c12);
+  --surface-1: color-mix(in srgb, var(--profile-accent, #40eac4) 11%, #0e131b);
+  --surface-2: color-mix(in srgb, var(--profile-accent, #40eac4) 15%, #131a24);
+  --surface-3: color-mix(in srgb, var(--profile-accent, #40eac4) 20%, #1a2330);
+  --border-subtle: color-mix(in srgb, var(--profile-accent, #40eac4) 24%, rgba(255, 255, 255, 0.08));
+  --border-default: color-mix(in srgb, var(--profile-accent, #40eac4) 38%, rgba(255, 255, 255, 0.14));
 }
 :root[data-mode="light"][data-profile-theme="on"] {
   --accent: color-mix(in srgb, var(--profile-accent, #40eac4) 42%, #0b1220);
   --accent-fg: #ffffff;
+  --accent-soft: color-mix(in srgb, var(--profile-accent, #40eac4) 16%, transparent);
+  --accent-line: color-mix(in srgb, var(--profile-accent, #40eac4) 44%, transparent);
+  --surface-0: color-mix(in srgb, var(--profile-accent, #40eac4) 10%, #f4f7fb);
+  --surface-1: color-mix(in srgb, var(--profile-accent, #40eac4) 8%, #ffffff);
+  --surface-2: color-mix(in srgb, var(--profile-accent, #40eac4) 12%, #f8fafc);
+  --surface-3: color-mix(in srgb, var(--profile-accent, #40eac4) 18%, #eef2f6);
+  --border-subtle: color-mix(in srgb, var(--profile-accent, #40eac4) 24%, rgba(15, 23, 42, 0.08));
+  --border-default: color-mix(in srgb, var(--profile-accent, #40eac4) 38%, rgba(15, 23, 42, 0.14));
 }
-:root[data-profile-theme="on"] body {
-  background-image: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--profile-accent, var(--accent)) 16%, transparent), transparent 54%);
+:root[data-profile-theme="on"] #bg-wallpaper {
+  opacity: 0 !important;
 }
-:root[data-mode="light"][data-profile-theme="on"] body {
-  background-image: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--profile-accent, var(--accent)) 11%, transparent), transparent 52%);
+:root[data-profile-theme="on"] #bg-wallpaper-img {
+  display: block !important;
+  background: var(--profile-bg) !important;
+  opacity: 1 !important;
+}
+:root[data-profile-theme="on"] #bg-scrim {
+  display: block !important;
+  background: radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--profile-accent, var(--accent)) 24%, transparent), rgba(5, 8, 13, 0.38) 76%) !important;
+  opacity: 0.72 !important;
+}
+:root[data-mode="light"][data-profile-theme="on"] #bg-wallpaper-img {
+  display: block !important;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--profile-accent, #40eac4) 26%, #f8fafc) 0%, color-mix(in srgb, var(--profile-accent, #40eac4) 10%, #eef2f6) 100%) !important;
+  opacity: 1 !important;
+}
+:root[data-mode="light"][data-profile-theme="on"] #bg-scrim {
+  opacity: 0 !important;
+}
+:root[data-profile-theme="on"] .pk-themed-page .card,
+:root[data-profile-theme="on"] .pk-themed-page .vida-details {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--pk-accent, var(--accent)) 14%, var(--surface-1)), var(--surface-1) 72%);
+  border-color: color-mix(in srgb, var(--pk-accent, var(--accent)) 30%, var(--border-subtle));
+}
+:root[data-profile-theme="on"] .pk-themed-page .pk-qa-item {
+  background: color-mix(in srgb, var(--pk-accent, var(--accent)) 10%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--pk-accent, var(--accent)) 26%, var(--border-subtle));
+}
+:root[data-profile-theme="on"] .pk-themed-page .vida-details {
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--pk-accent, var(--accent)) 28%, var(--border-subtle));
+  margin-bottom: 10px;
 }
 
 /* ===== Hub Eu + ProfileKit (Página única, Foto quadrada com moldura ao lado do nome, Medalhas) ===== */
@@ -583,7 +627,23 @@ button.est-rev-card { cursor: pointer; }
 .pk-relation-pill { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: var(--radius-pill); border: 1px solid color-mix(in srgb, var(--pk-accent, var(--accent)) 55%, transparent); background: color-mix(in srgb, var(--pk-accent, var(--accent)) 22%, rgba(8, 12, 18, 0.52)); color: #f8fafc; font-size: 11px; font-weight: 600; }
 
 /* Cartões de seleção de perfis (Relações e Pets) seguindo o tema de cada perfil */
-.pk-themed-card { background: linear-gradient(125deg, color-mix(in srgb, var(--pk-accent, var(--accent)) 13%, var(--surface-2)), var(--surface-2) 68%); border-color: color-mix(in srgb, var(--pk-accent, var(--accent)) 32%, var(--border-subtle)); box-shadow: inset 3px 0 0 var(--pk-accent, var(--accent)); }
+.pk-themed-card {
+  background: var(--pk-bg, var(--surface-2));
+  border-color: color-mix(in srgb, var(--pk-accent, var(--accent)) 44%, var(--border-subtle));
+  box-shadow: inset 3px 0 0 var(--pk-accent, var(--accent)), 0 4px 14px color-mix(in srgb, var(--pk-accent, var(--accent)) 12%, rgba(0, 0, 0, 0.2));
+  color: #f8fafc;
+}
+.pk-themed-card .muted { color: rgba(241, 245, 249, 0.78); }
+.pk-themed-card .primary { color: var(--pk-accent, var(--accent)); }
+.pk-themed-card .btn-ghost { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.22); color: #f8fafc; }
+:root[data-mode="light"] .pk-themed-card {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--pk-accent, var(--accent)) 22%, #ffffff), color-mix(in srgb, var(--pk-accent, var(--accent)) 8%, #f8fafc) 72%);
+  border-color: color-mix(in srgb, var(--pk-accent, var(--accent)) 42%, var(--border-subtle));
+  color: var(--text);
+}
+:root[data-mode="light"] .pk-themed-card .muted { color: var(--muted); }
+:root[data-mode="light"] .pk-themed-card .primary { color: color-mix(in srgb, var(--pk-accent, var(--accent)) 46%, #0b1220); }
+:root[data-mode="light"] .pk-themed-card .btn-ghost { background: rgba(255, 255, 255, 0.72); border-color: color-mix(in srgb, var(--pk-accent, var(--accent)) 28%, var(--border-default)); color: var(--text); }
 
 /* Medalhas de escoteiro (somente ícone; tocar inspeciona detalhes) */
 .pk-medals-sash { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 7px; padding-top: 4px; }
@@ -626,7 +686,7 @@ button.est-rev-card { cursor: pointer; }
 .pk-theme-swatch.active { border-color: var(--accent); background: var(--accent-soft); }
 .pk-theme-dot { width: 32px; height: 32px; border-radius: 50%; border: 2px solid; display: grid; place-items: center; }
 .pk-theme-dot i { width: 10px; height: 10px; border-radius: 50%; display: block; }
-.rel-person-hit { display: flex; align-items: center; gap: 10px; text-align: left; }
+.rel-person-hit { display: flex; flex-direction: row !important; justify-content: flex-start; align-items: center; gap: 12px; text-align: left; }
 
 /* ===== Criador de Fundos (Studio Visual) ===== */
 .wp-entry-card { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border-radius: var(--radius-md); border: 1px solid var(--border-subtle); background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; text-align: left; }

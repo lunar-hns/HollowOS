@@ -1339,13 +1339,13 @@ export function handleProjetosChange(act, el, render) {
     const file = el.files[0];
     el.value = '';
     syncProjectDraftInputs();
-    compressImageFileToDataUrl(file, 640, 0.82).then((dataUrl) => {
+    compressImageFileToDataUrl(file, 640, 0.82, { aspect: '4:3', title: 'Ajustar capa do projeto' }).then((dataUrl) => {
       const d = ensureProjectDraft();
       d.coverImage = dataUrl;
       projectDraftLookOpen = true;
       playSfx('task_complete');
       render();
-    }).catch(() => toast('Não foi possível ler esta imagem.', 'rose'));
+    }).catch((err) => { if (!err?.cancelled) toast('Não foi possível ler esta imagem.', 'rose'); });
     return true;
   }
   return false;

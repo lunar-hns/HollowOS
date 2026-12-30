@@ -125,7 +125,7 @@ test('Configurações: nome e cidade salvam ao sair do campo; apagar tudo deixa 
   await openSettings(page, 'sync');
   await page.click('[data-action="drive-reset"]');
   await page.click('#modal-confirm-yes');
-  await page.waitForFunction(async () => (await import('./js/state.js')).state.courses.length === 0);
+  await page.waitForFunction(() => document.getElementById('toast-wrap')?.textContent.includes('Tudo apagado'));
   assert.deepEqual(await get(), ['', '', 0, 0]);
   assert.deepEqual(errors, []);
   await ctx.close();

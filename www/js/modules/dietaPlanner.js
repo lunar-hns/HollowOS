@@ -1025,13 +1025,16 @@ export function handleDietPlannerInput(act, el, render) {
 export function handleDietPlannerChange(act, el, render) {
   if (act === 'diet-dish-photo') {
     const { id } = el.dataset;
-    compressImageFileToDataUrl(el.files?.[0], 480, 0.82).then((url) => {
+    const file = el.files?.[0];
+    el.value = '';
+    if (!file) return true;
+    compressImageFileToDataUrl(file, 480, 0.82, { aspect: '1:1', round: true, title: 'Ajustar foto do prato' }).then((url) => {
       if (!state.diet.dishPhotos || typeof state.diet.dishPhotos !== 'object') state.diet.dishPhotos = {};
       state.diet.dishPhotos[id] = url;
       saveState();
       render();
       openDishSheet(id);
-    }).catch(() => toast('Não consegui abrir essa foto.', 'amber'));
+    }).catch((err) => { if (!err?.cancelled) toast('Não consegui abrir essa foto.', 'amber'); });
     return true;
   }
   if (act === 'diet-draft') { readDraftFields(); if (el.dataset.field === 'servings') refreshEditor(); return true; }

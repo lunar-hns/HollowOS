@@ -69,6 +69,22 @@ test('Modo Hub Único: sem topbar nem busca, retorno direto para Hoje, Clássico
   await page.click('.modal-head [data-action="close-modal"]');
   assert.equal(await page.locator('.checkin-slot').isVisible(), true, 'toggle em Aparência restaura os check-ins');
 
+  // Editor interativo de foto (redimensionar/zoom + reposicionar + proporção)
+  await page.click('.minimal-home-head [data-action="open-drive-modal"]');
+  await page.click('[data-action="cfg-tab"][data-tab="perfil"]');
+  await page.evaluate(() => { window.__HOLLOW_FORCE_CROP = true; });
+  const png1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR42mP8z8AARAwMDAwAAgQBAU9/L7MAAAAASUVORK5CYII=', 'base64');
+  await page.setInputFiles('[data-action="prof-avatar-upload"]', { name: 'foto.png', mimeType: 'image/png', buffer: png1x1 });
+  await page.waitForSelector('#img-crop-overlay');
+  await page.click('#icr-zin');
+  assert.equal(await page.textContent('#icr-zval'), '120%', 'zoom aumenta corretamente no editor de foto');
+  await page.click('[data-icr-aspect="1:1"]');
+  await page.click('#icr-apply');
+  await page.waitForFunction(() => !document.getElementById('img-crop-overlay'));
+  assert.ok((await st(page, (s) => s.profile?.avatarUrl || '')).startsWith('data:image/'), 'foto recortada é salva no perfil');
+  await page.evaluate(() => { window.__HOLLOW_FORCE_CROP = false; });
+  await page.click('.modal-head [data-action="close-modal"]');
+
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.deepEqual(errors, []);
   await ctx.close();

@@ -482,9 +482,9 @@ function bindPhotoField(id, initial, onChange) {
   };
   show(initial);
   document.getElementById(`${id}-img-file`).onchange = (e) => {
-    compressImageFileToDataUrl(e.target.files?.[0], 900, 0.82)
+    compressImageFileToDataUrl(e.target.files?.[0], 900, 0.82, { aspect: '16:9', title: 'Ajustar capa do evento' })
       .then((url) => { onChange(url); show(url); })
-      .catch(() => toast('Não foi possível ler esta imagem.', 'rose'));
+      .catch((err) => { if (!err?.cancelled) toast('Não foi possível ler esta imagem.', 'rose'); });
   };
   del.onclick = () => { onChange(''); show(''); };
 }

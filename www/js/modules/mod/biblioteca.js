@@ -348,9 +348,9 @@ function openItemForm(item, render, start = {}) {
   };
   show();
   byId('bib-photo-del').onclick = () => { photo = ''; show(); };
-  byId('bib-file').onchange = (e) => compressImageFileToDataUrl(e.target.files?.[0], 900, 0.82)
+  byId('bib-file').onchange = (e) => compressImageFileToDataUrl(e.target.files?.[0], 900, 0.82, { aspect: '3:4', title: 'Ajustar capa' })
     .then((url) => { photo = url; if (byId('bib-photo')) show(); })
-    .catch(() => toast('Não foi possível ler esta imagem.', 'rose'));
+    .catch((err) => { if (!err?.cancelled) toast('Não foi possível ler esta imagem.', 'rose'); });
   byId('bib-ty').onchange = () => { if (!item) byId('bib-u').value = defaultUnit(byId('bib-ty').value); };
 }
 

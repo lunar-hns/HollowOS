@@ -329,9 +329,9 @@ function openWarrantyForm(item, render) {
   byId('cs-file').onchange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    compressImageFileToDataUrl(file, 900, 0.72)
+    compressImageFileToDataUrl(file, 900, 0.72, { aspect: 'free', title: 'Ajustar foto' })
       .then((url) => { if (byId('cs-img')) { photo = url; show(); } })
-      .catch(() => toast('Não foi possível ler esta imagem.', 'rose'));
+      .catch((err) => { if (!err?.cancelled) toast('Não foi possível ler esta imagem.', 'rose'); });
   };
   byId('cs-img-del').onclick = () => { photo = ''; show(); };
   show();

@@ -1189,22 +1189,46 @@ const CLICK_ACTIONS = {
   },
   'open-app-icon-modal': (_, render) => {
     const curIc = getAppIconById(state.ui.appIcon);
+    const shape = state.ui.appIconPreviewShape || 'squircle';
     const nativeNote = isNativeAppIconSupported()
       ? 'Altera o ícone real na tela inicial do Android e a marca no app.'
-      : 'Atualiza o ícone do app no navegador/atalho e a marca interna (no APK Android troca também o ícone da tela inicial).';
+      : 'Atualiza o ícone do app na Web/atalho e a marca interna (no APK Android troca também o ícone da tela inicial).';
+    const shapes = [
+      ['squircle', 'Squircle'],
+      ['circle', 'Redondo'],
+      ['square', 'Quadrado']
+    ];
     openModal(
-      'Personalizar ícone',
+      'Estúdio de Ícone',
       `
         <div class="col" style="gap:14px">
-          <div class="app-icon-stage">
-            <div class="app-icon-dock-mock">
-              ${renderAppIconPreview(curIc.id, 72)}
-              <span class="app-icon-dock-name">HollowOS</span>
+          <div class="app-icon-phone ${curIc.light ? 'is-light' : ''}" style="--ic-bg:${esc(curIc.bg)};--ic-bg2:${esc(curIc.bg2)};--ic-glow:${esc(curIc.glow)}">
+            <div class="app-icon-phone-top">
+              <span class="tiny mono">09:41</span>
+              <span class="app-icon-phone-pill" aria-hidden="true"></span>
+              <span class="tiny mono">5G</span>
             </div>
-            <div class="tiny muted" style="text-align:center">${esc(curIc.label)} · ${esc(curIc.sub)}</div>
+            <div class="app-icon-phone-row">
+              <span class="app-icon-ghost-slot" aria-hidden="true"></span>
+              <div class="app-icon-dock-mock">
+                ${renderAppIconPreview(curIc.id, 74, shape)}
+                <span class="app-icon-dock-name">HollowOS</span>
+              </div>
+              <span class="app-icon-ghost-slot" aria-hidden="true"></span>
+            </div>
+            <div class="app-icon-phone-meta">
+              <strong class="small">${esc(curIc.label)}</strong>
+              <span class="tiny muted">${esc(curIc.sub)}</span>
+            </div>
           </div>
 
-          <div class="app-icon-grid" role="radiogroup" aria-label="Estilos de ícone do app">
+          <div class="seg-control" role="radiogroup" aria-label="Prévia do formato do ícone">
+            ${shapes.map(([sid, lbl]) => `
+              <button type="button" class="seg-option ${shape === sid ? 'active' : ''}" data-action="ui-app-icon-shape" data-shape="${sid}">${lbl}</button>
+            `).join('')}
+          </div>
+
+          <div class="app-icon-studio-grid" role="radiogroup" aria-label="Estilos de ícone do app">
             ${APP_ICONS.map((ic) => {
               const active = ic.id === curIc.id;
               return `
@@ -1212,12 +1236,17 @@ const CLICK_ACTIONS = {
                   type="button"
                   role="radio"
                   aria-checked="${active}"
-                  class="app-icon-tile ${active ? 'active' : ''}"
+                  class="app-icon-studio-card ${active ? 'active' : ''}"
+                  style="--ic-glow:${esc(ic.glow)}"
                   data-action="ui-app-icon-pick"
                   data-id="${esc(ic.id)}"
                 >
-                  ${renderAppIconPreview(ic.id, 52)}
-                  <span class="app-icon-lbl trunc-1">${esc(ic.label)}</span>
+                  ${renderAppIconPreview(ic.id, 48, shape)}
+                  <span class="col flex-1" style="gap:2px;min-width:0;text-align:left">
+                    <span class="small bold trunc-1">${esc(ic.label)}</span>
+                    <span class="tiny muted trunc-1">${esc(ic.sub)}</span>
+                  </span>
+                  ${active ? `<span class="app-icon-check" aria-hidden="true">${icon('check', 12)}</span>` : ''}
                 </button>`;
             }).join('')}
           </div>
@@ -1229,6 +1258,11 @@ const CLICK_ACTIONS = {
       { noAutoFocus: true, preserveScroll: true }
     );
     render();
+  },
+  'ui-app-icon-shape': (el, render) => {
+    state.ui.appIconPreviewShape = el.dataset.shape || 'squircle';
+    playSfx('tap_soft');
+    CLICK_ACTIONS['open-app-icon-modal'](el, render);
   },
   'ui-app-icon-pick': async (el, render) => {
     const nextId = el.dataset.id || 'default';
@@ -1686,31 +1720,37 @@ export function handleSettingsChange(act, el, render) {
   }
 
   if (act === 'prof-avatar-upload' && el.files?.[0]) {
-    compressImageFileToDataUrl(el.files[0], 240, 0.85).then((dataUrl) => {
+    const file = el.files[0];
+    el.value = '';
+    compressImageFileToDataUrl(file, 240, 0.85, { aspect: '1:1', round: true, title: 'Foto de perfil' }).then((dataUrl) => {
       state.profile = state.profile || {};
       state.profile.avatarUrl = dataUrl;
       saveState();
       render();
       openSettingsModal(render);
       toast('Foto de perfil atualizada!', 'emerald');
-    }).catch(() => toast('Não foi possível ler esta imagem.', 'rose'));
+    }).catch((err) => { if (!err?.cancelled) toast('Não foi possível ler esta imagem.', 'rose'); });
     return true;
   }
 
   if (act === 'session-wp-upload' && el.files?.[0]) {
-    compressImageFileToDataUrl(el.files[0], 1440, 0.8).then((dataUrl) => {
+    const file = el.files[0];
+    el.value = '';
+    compressImageFileToDataUrl(file, 1440, 0.8, { aspect: '9:16', title: 'Fundo da sessão' }).then((dataUrl) => {
       state.ui.sessionBg = state.ui.sessionBg || { mode: 'image', imageUrl: '', dim: 0.72 };
       state.ui.sessionBg.imageUrl = dataUrl;
       state.ui.sessionBg.mode = 'image';
       saveState();
       openSettingsModal(render);
       toast('Wallpaper da sessão salvo!', 'emerald');
-    }).catch(() => toast('Não foi possível ler esta imagem.', 'rose'));
+    }).catch((err) => { if (!err?.cancelled) toast('Não foi possível ler esta imagem.', 'rose'); });
     return true;
   }
 
   if (act === 'wp-upload' && el.files?.[0]) {
-    compressImageFileToDataUrl(el.files[0], 1440, 0.8).then((dataUrl) => {
+    const file = el.files[0];
+    el.value = '';
+    compressImageFileToDataUrl(file, 1440, 0.8, { aspect: '9:16', title: 'Fundo do app' }).then((dataUrl) => {
       state.ui.wallpaper = state.ui.wallpaper || {};
       state.ui.wallpaper.imageUrl = dataUrl;
       state.ui.wallpaper.mode = 'image';
@@ -1718,7 +1758,7 @@ export function handleSettingsChange(act, el, render) {
       saveState();
       openSettingsModal(render);
       toast('Wallpaper personalizado salvo!', 'emerald');
-    }).catch(() => toast('Não foi possível ler esta imagem.', 'rose'));
+    }).catch((err) => { if (!err?.cancelled) toast('Não foi possível ler esta imagem.', 'rose'); });
     return true;
   }
 
