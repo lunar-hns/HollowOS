@@ -1192,7 +1192,9 @@ function openIconColorsModal(render, selectedId = HOME_ICON_SLOTS[0].id) {
         <div class="icon-swatch-grid">${swatches}</div>
         <label class="row" style="gap:8px;align-items:center;margin-top:4px">
           <span class="tiny muted">Cor livre</span>
-          <input type="color" value="${customHex || '#3ee8c0'}" data-action="icon-color-free" data-slot="${slot.id}" aria-label="Escolher cor livre">
+          <input id="icon-color-free-input" type="color" value="${customHex || '#3ee8c0'}" data-action="icon-color-free" data-slot="${slot.id}" aria-label="Escolher cor livre">
+          <span id="icon-color-free-hex" class="tiny mono muted">${esc((customHex || '#3ee8c0').toUpperCase())}</span>
+          <button type="button" class="btn btn-xs btn-primary" data-action="icon-color-apply" data-slot="${slot.id}">Aplicar cor</button>
         </label>
       </div>
     </div>`,
@@ -1571,6 +1573,18 @@ const CLICK_ACTIONS = {
     state.ui.iconColors[slot] = hex;
     playSfx('click');
     saveState();
+    render();
+    openIconColorsModal(render, slot);
+  },
+  'icon-color-apply': (el, render) => {
+    const slot = el.dataset.slot;
+    const input = document.getElementById('icon-color-free-input');
+    const hex = String(input?.value || '').trim();
+    if (!slot || !/^#[0-9a-f]{6}$/i.test(hex)) return;
+    if (!state.ui.iconColors || typeof state.ui.iconColors !== 'object') state.ui.iconColors = {};
+    state.ui.iconColors[slot] = hex;
+    playSfx('click');
+    saveState({ immediate: true });
     render();
     openIconColorsModal(render, slot);
   },
@@ -1973,6 +1987,24 @@ export function handleSettingsInput(act, el) {
     return true;
   }
 
+  if (act === 'icon-color-free') {
+    const slot = el.dataset.slot;
+    const hex = String(el.value || '').trim();
+    if (!slot || !/^#[0-9a-f]{6}$/i.test(hex)) return false;
+    const theme = getActiveTheme();
+    const isLight = theme.mode === 'light';
+    const cardHex = theme.card || theme.panel;
+    const c = resolveHomeIconColor(slot, { [slot]: hex }, isLight, cardHex);
+    const slotBtn = document.querySelector(`.icon-color-slot[data-slot="${slot}"]`);
+    if (slotBtn && c) {
+      slotBtn.style.setProperty('--tone', c.tone);
+      slotBtn.style.setProperty('--tone-ink', c.ink);
+    }
+    const hexLbl = document.getElementById('icon-color-free-hex');
+    if (hexLbl) hexLbl.textContent = hex.toUpperCase();
+    return true;
+  }
+
   return false;
 }
 
@@ -2006,16 +2038,7 @@ export function handleSettingsChange(act, el, render) {
   }
 
   if (act === 'icon-color-free') {
-    const slot = el.dataset.slot;
-    const hex = String(el.value || '').trim();
-    if (!slot || !/^#[0-9a-f]{6}$/i.test(hex)) return false;
-    if (!state.ui.iconColors || typeof state.ui.iconColors !== 'object') state.ui.iconColors = {};
-    state.ui.iconColors[slot] = hex;
-    playSfx('click');
-    saveState();
-    render();
-    openIconColorsModal(render, slot);
-    return true;
+    return handleSettingsInput(act, el);
   }
 
   if (act === 'sfx-upload-ev' && el.files?.[0]) {
@@ -2139,6 +2162,24 @@ export function handleSettingsChange(act, el, render) {
     state.aiSecrets = state.aiSecrets || {};
     state.aiSecrets.customBaseUrl = String(el.value || '').trim();
     saveState({ notify: false });
+    return true;
+  }
+
+  if (act === 'icon-color-free') {
+    const slot = el.dataset.slot;
+    const hex = String(el.value || '').trim();
+    if (!slot || !/^#[0-9a-f]{6}$/i.test(hex)) return false;
+    const theme = getActiveTheme();
+    const isLight = theme.mode === 'light';
+    const cardHex = theme.card || theme.panel;
+    const c = resolveHomeIconColor(slot, { [slot]: hex }, isLight, cardHex);
+    const slotBtn = document.querySelector(`.icon-color-slot[data-slot="${slot}"]`);
+    if (slotBtn && c) {
+      slotBtn.style.setProperty('--tone', c.tone);
+      slotBtn.style.setProperty('--tone-ink', c.ink);
+    }
+    const hexLbl = document.getElementById('icon-color-free-hex');
+    if (hexLbl) hexLbl.textContent = hex.toUpperCase();
     return true;
   }
 

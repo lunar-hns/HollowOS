@@ -73,6 +73,8 @@ test('notificações desligadas: nada agendado', () => {
 
 test('agenda no sistema, sem duplicar e sem tocar nas notificações de sessão', async () => {
   setup();
+  const [t1, t2] = new Date().getHours() < 12 ? ['23:30', '23:45'] : ['00:15', '00:30'];
+  S.state.routines[0].reminderTime = t1;
   pending = [{ id: 9002 }];
   assert.equal(await N.syncNativeReminders(), true);
   const ours = pending.filter((n) => n.id >= 500000);
@@ -84,7 +86,7 @@ test('agenda no sistema, sem duplicar e sem tocar nas notificações de sessão'
   await N.syncNativeReminders();
   assert.equal(calls.schedule, count, 'sem mudanças: não reagenda');
 
-  S.state.routines[0].reminderTime = '07:45';
+  S.state.routines[0].reminderTime = t2;
   await N.syncNativeReminders();
   assert.equal(calls.schedule, count + 1);
   assert.equal(pending.filter((n) => n.id >= 500000).length, ours.length, 'reagendou sem duplicar');

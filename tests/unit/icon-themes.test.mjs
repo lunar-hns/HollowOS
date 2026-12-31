@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
   ICON_PACKS,
   TONE_KEYS,
@@ -49,4 +50,24 @@ test('iconThemes: resolveHomeIconColor valida hex e garante contraste', () => {
   assert.ok(c && contrastRatio(c.tone, '#1a1d24') >= 4.5);
   assert.ok(c && contrastRatio(c.ink, '#1a1d24') >= 4.5);
   assert.equal(HOME_ICON_SLOTS.length, 12);
+});
+
+test('settings: icon-color-free é tratado em handleSettingsInput sem recriar modal e aplica cor com saveState({ immediate: true })', () => {
+  const src = fs.readFileSync(new URL('../../www/js/services/settings.js', import.meta.url), 'utf8');
+  const inputStart = src.indexOf('export function handleSettingsInput(');
+  const inputEnd = src.indexOf('function syncAiFieldsFromDom()');
+  const inputBody = src.slice(inputStart, inputEnd);
+  assert.match(inputBody, /act === 'icon-color-free'/, 'handleSettingsInput deve tratar icon-color-free');
+  assert.doesNotMatch(inputBody, /openIconColorsModal/, 'handleSettingsInput não deve recriar o modal');
+
+  const changeStart = src.indexOf('export function handleSettingsChange(');
+  const changeEnd = src.indexOf("if (act === 'sfx-upload-ev'");
+  const changeBody = src.slice(changeStart, changeEnd);
+  assert.match(changeBody, /act === 'icon-color-free'[\s\S]*handleSettingsInput\(act, el\)/, 'handleSettingsChange deve delegar icon-color-free para handleSettingsInput');
+
+  const applyStart = src.indexOf("'icon-color-apply':");
+  const applyEnd = src.indexOf("'icon-color-reset':");
+  const applyBody = src.slice(applyStart, applyEnd);
+  assert.match(applyBody, /saveState\(\{\s*immediate:\s*true\s*\}\)/, 'icon-color-apply deve salvar com saveState({ immediate: true })');
+  assert.match(src, /data-action="icon-color-apply"[^>]*>Aplicar cor</, 'modal deve exibir botão explícito Aplicar cor');
 });

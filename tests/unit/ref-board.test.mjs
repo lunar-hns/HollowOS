@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  IDB_REF_PREFIX,
   addImageItem,
   addNoteItem,
   addPaletteItem,
@@ -9,11 +10,15 @@ import {
   clampZoom,
   createBoard,
   deleteBoard,
+  duplicateBoard,
   ensureRefBoardState,
+  extractIdbRefs,
   fitViewToItems,
   getActiveBoard,
   importCollectionToBoard,
-  removeItem
+  isIdbRef,
+  removeItem,
+  renameBoard
 } from '../../www/js/services/refBoard.js';
 import { normalizeState } from '../../www/js/state.js';
 
@@ -65,4 +70,32 @@ test('refBoard: normalizeState é idempotente', () => {
   assert.equal(n1.refBoard.boards.length, 1);
   const n2 = normalizeState(n1);
   assert.deepEqual(n2.refBoard, n1.refBoard);
+});
+
+test('refBoard: múltiplos quadros (renomear, duplicar) e chaves idb:rb_', () => {
+  const s = ensureRefBoardState(null);
+  const firstId = s.boards[0].id;
+  addImageItem(s.boards[0], { src: `${IDB_REF_PREFIX}abc123`, title: 'Local' });
+  addImageItem(s.boards[0], { src: 'https://example.com/ext.jpg', title: 'Externa' });
+  assert.equal(isIdbRef(`${IDB_REF_PREFIX}abc123`), true);
+  assert.equal(isIdbRef('https://example.com/ext.jpg'), false);
+  assert.deepEqual(extractIdbRefs(s.boards[0]), ['rb_abc123']);
+
+  const ren = renameBoard(s, firstId, 'Estudo de Luz');
+  assert.equal(ren.renamed, true);
+  assert.equal(ren.board.name, 'Estudo de Luz');
+
+  const renEmpty = renameBoard(ren.state, firstId, '   ');
+  assert.equal(renEmpty.renamed, false);
+
+  const dup = duplicateBoard(ren.state, firstId);
+  assert.equal(dup.state.boards.length, 2);
+  assert.equal(dup.state.activeBoardId, dup.board.id);
+  assert.equal(dup.board.items.length, 2);
+  assert.notEqual(dup.board.items[0].id, ren.state.boards[0].items[0].id);
+
+  const del = deleteBoard(dup.state, dup.board.id);
+  assert.equal(del.deleted, true);
+  assert.equal(del.state.boards.length, 1);
+  assert.equal(del.state.activeBoardId, firstId);
 });

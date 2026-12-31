@@ -61,6 +61,47 @@ export function createBoard(rb, name) {
   return { state: s, board };
 }
 
+export const IDB_REF_PREFIX = 'idb:rb_';
+
+export const isIdbRef = (src) => typeof src === 'string' && src.startsWith(IDB_REF_PREFIX);
+
+export function extractIdbRefs(board) {
+  const keys = [];
+  for (const it of (board?.items || [])) {
+    if (it?.kind === 'image' && isIdbRef(it.src)) {
+      keys.push(it.src.slice('idb:'.length));
+    }
+  }
+  return keys;
+}
+
+export function renameBoard(rb, boardId, name) {
+  const s = ensureRefBoardState(rb);
+  const board = s.boards.find((b) => b.id === boardId);
+  if (!board) return { state: s, renamed: false };
+  const clean = String(name || '').trim().slice(0, 40);
+  if (!clean) return { state: s, renamed: false };
+  board.name = clean;
+  return { state: s, board, renamed: true };
+}
+
+export function duplicateBoard(rb, boardId) {
+  const s = ensureRefBoardState(rb);
+  const src = s.boards.find((b) => b.id === boardId);
+  if (!src) return { state: s, board: null };
+  const copy = {
+    ...defaultBoard(uid('rb'), `${src.name} (cópia)`.slice(0, 40)),
+    bg: src.bg,
+    grayscale: !!src.grayscale,
+    grid: !!src.grid,
+    view: { ...src.view },
+    items: (src.items || []).map((it) => ({ ...it, id: uid('rbi') }))
+  };
+  s.boards.push(copy);
+  s.activeBoardId = copy.id;
+  return { state: s, board: copy };
+}
+
 export function deleteBoard(rb, boardId) {
   const s = ensureRefBoardState(rb);
   if (s.boards.length <= 1) return { state: s, deleted: false };

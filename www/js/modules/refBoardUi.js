@@ -3,13 +3,15 @@
  * arrastar/redimensionar, P&B de valores, notas adesivas, paletas e integração com Inspiração).
  */
 import { state, saveState } from '../state.js';
-import { esc, safeCopy, safeImageUrl, toast, toastUndo } from '../utils.js';
+import { esc, safeCopy, safeImageUrl, toast, toastUndo, uid } from '../utils.js';
 import { closeModal, openModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { playSfx } from '../services/sound.js';
 import { ensureInspirationState } from '../services/inspiration.js';
+import { deleteMedia, getMedia, putMedia } from '../services/mediaStore.js';
 import {
   BOARD_BG_PRESETS,
+  IDB_REF_PREFIX,
   addImageItem,
   addNoteItem,
   addPaletteItem,
@@ -18,17 +20,108 @@ import {
   clampZoom,
   createBoard,
   deleteBoard,
+  duplicateBoard,
   ensureRefBoardState,
+  extractIdbRefs,
   fitViewToItems,
   getActiveBoard,
   importCollectionToBoard,
+  isIdbRef,
   removeItem,
+  renameBoard,
   updateItem
 } from '../services/refBoard.js';
 import { renderVidaHeader } from './vidaShell.js';
 
 let selectedItemId = '';
 let fullscreen = false;
+let saveDebounceTimer = null;
+
+/** Cache em memória de ObjectURL/dataURL para chaves `idb:rb_*`. */
+const mediaUrlCache = new Map();
+const mediaPending = new Set();
+
+function scheduleSaveState() {
+  if (saveDebounceTimer) clearTimeout(saveDebounceTimer);
+  saveDebounceTimer = setTimeout(() => {
+    saveDebounceTimer = null;
+    saveState({ notify: false });
+  }, 300);
+}
+
+function flushSaveState(opts = { immediate: true }) {
+  if (saveDebounceTimer) {
+    clearTimeout(saveDebounceTimer);
+    saveDebounceTimer = null;
+  }
+  saveState(opts);
+}
+
+function dataUrlToObjectUrl(dataUrl) {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:') || typeof URL?.createObjectURL !== 'function') {
+    return dataUrl;
+  }
+  try {
+    const [head, b64] = dataUrl.split(',');
+    const mime = head.match(/:(.*?);/)?.[1] || 'image/jpeg';
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+    return URL.createObjectURL(new Blob([bytes], { type: mime }));
+  } catch {
+    return dataUrl;
+  }
+}
+
+function revokeCachedMedia(src) {
+  const cached = mediaUrlCache.get(src);
+  if (cached && cached.startsWith('blob:') && typeof URL?.revokeObjectURL === 'function') {
+    try { URL.revokeObjectURL(cached); } catch { /* ignore */ }
+  }
+  mediaUrlCache.delete(src);
+}
+
+function isMediaKeyInUse(rb, key) {
+  const ref = `idb:${key}`;
+  return (rb?.boards || []).some((b) => (b.items || []).some((it) => it.kind === 'image' && it.src === ref));
+}
+
+function cleanupOrphanMedia(keys) {
+  const rb = rbState();
+  for (const key of keys) {
+    if (!isMediaKeyInUse(rb, key)) {
+      revokeCachedMedia(`idb:${key}`);
+      deleteMedia(key).catch(() => {});
+    }
+  }
+}
+
+function hydrateBoardImages() {
+  const imgs = document.querySelectorAll('#rb-stage img[data-rb-media]');
+  imgs.forEach((img) => {
+    const ref = img.dataset.rbMedia;
+    if (!isIdbRef(ref)) return;
+    if (mediaUrlCache.has(ref)) {
+      const url = mediaUrlCache.get(ref);
+      if (img.src !== url) img.src = url;
+      return;
+    }
+    if (mediaPending.has(ref)) return;
+    mediaPending.add(ref);
+    const key = ref.slice('idb:'.length);
+    getMedia(key)
+      .then((dataUrl) => {
+        if (!dataUrl) return;
+        const url = dataUrlToObjectUrl(dataUrl);
+        mediaUrlCache.set(ref, url);
+        document.querySelectorAll(`#rb-stage img[data-rb-media="${CSS.escape(ref)}"]`).forEach((el) => {
+          el.src = url;
+        });
+      })
+      .catch(() => {})
+      .finally(() => { mediaPending.delete(ref); });
+  });
+}
 
 function rbState() {
   state.refBoard = ensureRefBoardState(state.refBoard);
@@ -72,8 +165,13 @@ function renderItem(it) {
   const style = `width:${it.w}px;height:${it.h}px;z-index:${it.z || 1};opacity:${it.opacity ?? 1};transform:${transform}`;
   let inner = '';
   if (it.kind === 'image') {
-    const src = safeImageUrl(it.src);
-    inner = `<img src="${esc(src)}" alt="${esc(it.title || '')}" draggable="false" loading="lazy">`;
+    if (isIdbRef(it.src)) {
+      const cached = mediaUrlCache.get(it.src) || '';
+      inner = `<img src="${esc(cached)}" data-rb-media="${esc(it.src)}" alt="${esc(it.title || '')}" draggable="false" loading="lazy">`;
+    } else {
+      const src = safeImageUrl(it.src);
+      inner = `<img src="${esc(src)}" alt="${esc(it.title || '')}" draggable="false" loading="lazy">`;
+    }
   } else if (it.kind === 'note') {
     inner = `<div class="rb-note-text">${esc(it.text || 'Nota vazia')}</div>`;
   } else if (it.kind === 'palette') {
@@ -98,10 +196,13 @@ export function renderRefBoardPage() {
     <button type="button" class="btn btn-xs btn-ghost" data-action="rb-board-new">+ Quadro</button>
     <button type="button" class="btn btn-icon" data-action="rb-fullscreen" aria-label="Tela cheia" title="Tela cheia">${icon('maximize', 15)}</button>`;
 
-  const boardTabs = rb.boards.length > 1 ? `
-    <div class="seg-scroll mb-2" role="tablist" aria-label="Quadros">
-      ${rb.boards.map((b) => `<button type="button" role="tab" aria-selected="${b.id === board.id}" class="seg-chip ${b.id === board.id ? 'active' : ''}" data-action="rb-board-pick" data-id="${esc(b.id)}">${esc(b.name)}</button>`).join('')}
-    </div>` : '';
+  const boardTabs = `
+    <div class="row mb-2" style="gap:6px;align-items:center">
+      <div class="seg-scroll flex-1" role="tablist" aria-label="Quadros">
+        ${rb.boards.map((b) => `<button type="button" role="tab" aria-selected="${b.id === board.id}" class="seg-chip ${b.id === board.id ? 'active' : ''}" data-action="rb-board-pick" data-id="${esc(b.id)}">${esc(b.name)}</button>`).join('')}
+      </div>
+      <button type="button" class="btn btn-xs btn-ghost" data-action="rb-board-manage" aria-label="Gerenciar quadros" title="Gerenciar quadros">${icon('settings', 13)} Quadros</button>
+    </div>`;
 
   const toolbar = `
     <div class="rb-toolbar" role="toolbar" aria-label="Ferramentas do quadro">
@@ -150,9 +251,9 @@ export function renderRefBoardPage() {
 
 /** Anexa gestos touch/mouse de pan, pinch-to-zoom, arraste e redimensionamento ao canvas. */
 export function mountRefBoardCanvas(render) {
+  hydrateBoardImages();
   const canvas = document.getElementById('rb-canvas');
-  const stage = document.getElementById('rb-stage');
-  if (!canvas || !stage || canvas.dataset.rbBound === '1') return;
+  if (!canvas || canvas.dataset.rbBound === '1') return;
   canvas.dataset.rbBound = '1';
 
   const pointers = new Map();
@@ -163,11 +264,20 @@ export function mountRefBoardCanvas(render) {
   let startPos = { x: 0, y: 0, ix: 0, iy: 0, iw: 0, ih: 0, ratio: 1 };
   let moved = false;
 
+  const getStage = () => document.getElementById('rb-stage');
+
   const applyStage = (b) => {
-    stage.style.transform = `translate(${b.view.x}px,${b.view.y}px) scale(${b.view.zoom})`;
+    const stage = getStage();
+    if (stage) stage.style.transform = `translate(${b.view.x}px,${b.view.y}px) scale(${b.view.zoom})`;
     const lbl = document.querySelector('.rb-zoom-lbl');
     if (lbl) lbl.textContent = `${Math.round(b.view.zoom * 100)}%`;
   };
+
+  // Bloqueia pull-to-refresh e rolagem da página enquanto interage no canvas.
+  canvas.addEventListener('touchmove', (e) => {
+    if (e.target.closest('.rb-sel-bar')) return;
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
 
   canvas.addEventListener('pointerdown', (e) => {
     if (e.target.closest('.rb-sel-bar') || e.target.closest('.rb-palette-swatch')) return;
@@ -231,13 +341,14 @@ export function mountRefBoardCanvas(render) {
       board.view.x = Math.round(startPos.ix + dx);
       board.view.y = Math.round(startPos.iy + dy);
       applyStage(board);
+      scheduleSaveState();
     } else if (mode === 'drag' && activeId) {
       const it = board.items.find((x) => x.id === activeId);
       if (!it) return;
       const z = board.view.zoom || 1;
       it.x = Math.round(startPos.ix + dx / z);
       it.y = Math.round(startPos.iy + dy / z);
-      const el = stage.querySelector(`[data-rb-item="${activeId}"]`);
+      const el = getStage()?.querySelector(`[data-rb-item="${activeId}"]`);
       if (el) el.style.transform = `translate(${it.x}px, ${it.y}px) rotate(${it.rot || 0}deg)${it.flipX ? ' scaleX(-1)' : ''}`;
     } else if (mode === 'resize' && activeId) {
       const it = board.items.find((x) => x.id === activeId);
@@ -247,7 +358,7 @@ export function mountRefBoardCanvas(render) {
       const nextH = it.kind === 'image' ? Math.max(72, Math.round(nextW * startPos.ratio)) : Math.max(56, Math.round(startPos.ih + dy / z));
       it.w = nextW;
       it.h = nextH;
-      const el = stage.querySelector(`[data-rb-item="${activeId}"]`);
+      const el = getStage()?.querySelector(`[data-rb-item="${activeId}"]`);
       if (el) {
         el.style.width = `${nextW}px`;
         el.style.height = `${nextH}px`;
@@ -266,10 +377,10 @@ export function mountRefBoardCanvas(render) {
       } else if (mode === 'pan') {
         selectedItemId = '';
       }
-      saveState({ notify: false });
+      scheduleSaveState();
       render();
     } else if (mode) {
-      saveState({ notify: false });
+      scheduleSaveState();
     }
     if (pointers.size === 0) mode = '';
   };
@@ -283,7 +394,7 @@ export function mountRefBoardCanvas(render) {
     const factor = e.deltaY < 0 ? 1.1 : 0.9;
     board.view.zoom = clampZoom((board.view.zoom || 1) * factor);
     applyStage(board);
-    saveState({ notify: false });
+    scheduleSaveState();
   }, { passive: false });
 }
 
@@ -383,26 +494,88 @@ function openImportCollectionModal(render) {
   });
 }
 
+function openManageBoardsModal(render) {
+  const rb = rbState();
+  const board = activeBoard();
+  openModal('Gerenciar quadros', `
+    <div class="col" style="gap:10px">
+      <div class="field mb-0">
+        <label class="label" for="rb-rename-inp">Renomear quadro atual</label>
+        <div class="row" style="gap:6px">
+          <input class="input flex-1" id="rb-rename-inp" value="${esc(board.name)}" maxlength="40">
+          <button type="button" class="btn btn-primary" id="rb-rename-ok">Salvar</button>
+        </div>
+      </div>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <button type="button" class="btn btn-sm btn-ghost flex-1" id="rb-dup-ok">Duplicar</button>
+        <button type="button" class="btn btn-sm btn-ghost danger flex-1" id="rb-del-ok" ${rb.boards.length <= 1 ? 'disabled' : ''}>Apagar quadro</button>
+      </div>
+    </div>`, '', { noAutoFocus: true });
+
+  document.getElementById('rb-rename-ok').onclick = () => {
+    const name = document.getElementById('rb-rename-inp')?.value.trim();
+    if (!name) return toast('Informe um nome válido.', 'amber');
+    const res = renameBoard(rbState(), board.id, name);
+    if (res.renamed) {
+      state.refBoard = res.state;
+      flushSaveState({ immediate: true });
+      toast('Quadro renomeado!', 'emerald');
+    }
+    closeModal();
+    render();
+  };
+  document.getElementById('rb-dup-ok').onclick = () => {
+    const res = duplicateBoard(rbState(), board.id);
+    if (res.board) {
+      state.refBoard = res.state;
+      selectedItemId = '';
+      flushSaveState({ immediate: true });
+      toast('Quadro duplicado!', 'emerald');
+    }
+    closeModal();
+    render();
+  };
+  document.getElementById('rb-del-ok').onclick = () => {
+    const orphanKeys = extractIdbRefs(board);
+    const res = deleteBoard(rbState(), board.id);
+    if (!res.deleted) return toast('Mantenha pelo menos um quadro.', 'amber');
+    state.refBoard = res.state;
+    selectedItemId = '';
+    cleanupOrphanMedia(orphanKeys);
+    flushSaveState({ immediate: true });
+    closeModal();
+    render();
+  };
+}
+
 export const REFBOARD_ACTIONS = {
   'rb-fullscreen': (_, render) => { fullscreen = !fullscreen; render(); },
-  'rb-board-pick': (el, render) => { rbState().activeBoardId = el.dataset.id; selectedItemId = ''; saveState({ notify: false }); render(); },
+  'rb-board-pick': (el, render) => {
+    rbState().activeBoardId = el.dataset.id;
+    selectedItemId = '';
+    flushSaveState({ notify: false, immediate: true });
+    render();
+  },
+  'rb-board-manage': (_, render) => openManageBoardsModal(render),
   'rb-board-new': (_, render) => {
     openModal('Novo quadro', '<div class="field mb-0"><label class="label" for="rb-bn">Nome</label><input class="input" id="rb-bn" placeholder="Ex: Personagem, Cenário, UI"></div>', '<button type="button" class="btn btn-primary" id="rb-bn-ok">Criar</button>');
     document.getElementById('rb-bn-ok').onclick = () => {
       const name = document.getElementById('rb-bn')?.value.trim();
       state.refBoard = createBoard(rbState(), name).state;
       selectedItemId = '';
-      saveState();
+      flushSaveState({ immediate: true });
       closeModal();
       render();
     };
   },
   'rb-board-del': (_, render) => {
+    const orphanKeys = extractIdbRefs(activeBoard());
     const res = deleteBoard(rbState(), activeBoard().id);
     if (!res.deleted) return toast('Mantenha pelo menos um quadro.', 'amber');
     state.refBoard = res.state;
     selectedItemId = '';
-    saveState();
+    cleanupOrphanMedia(orphanKeys);
+    flushSaveState({ immediate: true });
     render();
   },
   'rb-import-col': (_, render) => openImportCollectionModal(render),
@@ -496,11 +669,14 @@ export const REFBOARD_ACTIONS = {
     const removed = removeItem(board, selectedItemId);
     if (!removed) return;
     selectedItemId = '';
-    saveState();
+    if (removed.kind === 'image' && isIdbRef(removed.src)) {
+      cleanupOrphanMedia([removed.src.slice('idb:'.length)]);
+    }
+    flushSaveState({ immediate: true });
     render();
     toastUndo('Referência removida', () => {
       board.items.push(removed);
-      saveState();
+      flushSaveState({ immediate: true });
       render();
     });
   }
@@ -510,7 +686,14 @@ export function handleRefBoardChange(act, el, render) {
   if (act !== 'rb-upload' || !el.files?.length) return false;
   const files = [...el.files];
   const board = activeBoard();
-  Promise.all(files.map((f) => compressBoardImage(f)))
+  Promise.all(files.map(async (f) => {
+    const im = await compressBoardImage(f);
+    const key = `rb_${uid('img')}`;
+    const ref = `${IDB_REF_PREFIX}${key.slice('rb_'.length)}`;
+    await putMedia(key, im.src);
+    mediaUrlCache.set(ref, dataUrlToObjectUrl(im.src));
+    return { src: ref, w: im.w, h: im.h };
+  }))
     .then((imgs) => {
       imgs.forEach((im, idx) => {
         const col = (board.items.length + idx) % 3;
@@ -518,10 +701,10 @@ export function handleRefBoardChange(act, el, render) {
         addImageItem(board, { src: im.src, x: 20 + col * 186, y: 20 + row * 226, w: im.w, h: im.h });
       });
       board.view = fitViewToItems(board);
-      saveState();
+      flushSaveState({ immediate: true });
       toast(`${imgs.length} foto(s) adicionada(s)!`, 'emerald');
       render();
     })
-    .catch(() => toast('Não foi possível ler uma das imagens.', 'rose'));
+    .catch(() => toast('Não foi possível salvar uma das imagens.', 'rose'));
   return true;
 }
