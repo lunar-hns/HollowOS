@@ -192,3 +192,46 @@ test('atalhos do +: escolher até 4, e cada um abre algo', async () => {
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('widget da Bola: girar não muda a altura, segue o dedo e o Smart Stack não acumula ouvintes', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const { page, errors } = await openApp(ctx, server.url);
+  const hero = page.locator('#orb-hero-card');
+  const quick = () => page.evaluate(async () => !!(await import('./js/state.js')).state.ui.orbQuickMode);
+  const h0 = (await hero.boundingBox()).height;
+  assert.ok(await page.locator('.orb-info .orb-mini-bar').count() >= 1, 'resumo ao lado da Bola com mini-barras por área');
+
+  // Antes: a pílula "Ver N" aparecia só no verso e o cartão crescia ~40 px ao girar.
+  await page.click('[data-action="orb-flip"]');
+  await page.waitForTimeout(400);
+  assert.equal(await quick(), true);
+  assert.ok(await page.locator('.orb-quick-chip').count() <= 4, 'verso em 2×2 para caber na altura da Bola');
+  assert.ok(Math.abs((await hero.boundingBox()).height - h0) <= 1, 'altura igual nas duas faces');
+
+  // Arraste para a direita volta para a Bola; o trilho acompanha o dedo durante o gesto.
+  const cdp = await ctx.newCDPSession(page);
+  const b = await hero.boundingBox();
+  const y = b.y + b.height / 2 - 10;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + 60, y }] });
+  for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: b.x + 60 + i * 30, y }] });
+  assert.match(await page.getAttribute('#orb-track', 'style'), /translate3d\(-\d+(\.\d+)?px/, 'trilho segue o dedo');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(400);
+  assert.equal(await quick(), false);
+  assert.ok(Math.abs((await hero.boundingBox()).height - h0) <= 1);
+
+  // O morph apaga atributos fora do template: a marca "já ligado" não pode depender deles.
+  const added = await page.evaluate(async () => {
+    const deck = document.getElementById('now-deck');
+    let n = 0;
+    const orig = deck.addEventListener.bind(deck);
+    deck.addEventListener = (...a) => { n += 1; return orig(...a); };
+    const app = await import(document.querySelector('script[type=module]').getAttribute('src'));
+    app.render(); app.render(); app.render();
+    return n;
+  });
+  assert.equal(added, 0, 'render repetido não liga de novo o scroll do Smart Stack');
+  assert.equal(await page.locator('.home-enter').count(), 0, 'entrada dos cartões não repete a cada render');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

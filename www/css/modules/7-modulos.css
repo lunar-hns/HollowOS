@@ -20,7 +20,6 @@
 .hub-tile-sub { font-family: inherit; font-size: 11px; }
 .vida-hub .hub-tile { position: relative; }
 .vida-hub .pending-badge { position: absolute; top: -6px; right: -3px; }
-.gh-widget .sec-title.trunc-1 { display: block; }
 
 /* ===== inicio e habitos ===== */
 .habit-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -4px; padding: 2px 4px; }
@@ -30,13 +29,8 @@
 .habit-chip.on .habit-chip-ico { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .day-left-row { width: 100%; }
 .day-left-row .tiny, .day-left-row .trunc-1 { display: block; }
-.gh-widget .gh-ring-bg, .gh-widget .gh-ring-fg { stroke-width: 7; }
 .day-left-group { display: flex; justify-content: space-between; gap: 8px; margin: 16px 0 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .day-left-group.is-late { color: var(--warn); margin-top: 0; }
-.gh-widget .gh-ring-fg { transition: stroke-dashoffset 0.4s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.4s ease; }
-.gh-widget.is-full { border-color: var(--accent-line); }
-.gh-widget.is-full .gh-rings-svg { filter: drop-shadow(0 0 7px color-mix(in srgb, var(--accent) 45%, transparent)); }
-.gh-widget.is-full .gh-score-val { color: var(--accent); }
 .quick-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .quick-opt { display: flex; align-items: center; gap: 9px; min-height: 48px; padding: 8px 12px; border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--surface-1); color: var(--text); font: inherit; font-size: 13px; line-height: 1.25; text-align: left; cursor: pointer; }
 .quick-opt > svg { flex-shrink: 0; }

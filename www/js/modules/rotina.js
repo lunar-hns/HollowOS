@@ -451,7 +451,6 @@ function renderCheckinSlot(today, { asSlide = false } = {}) {
 
 let nowDeckIdx = 0;
 let nowDeckTimer = null;
-let nowDeckPaused = false;
 
 /** Rotina para sugerir agora: só com passo aberto, e a da manhã não volta à tarde (a não ser que a pessoa a tenha aberto). */
 function routineForNow(today) {
@@ -736,7 +735,7 @@ function renderNowCard(today) {
   const safeIdx = Math.min(nowDeckIdx, slides.length - 1);
   const multi = slides.length > 1;
   return `
-    <div class="now-deck-wrap ${multi ? 'has-multi' : ''}" id="now-deck-wrap">
+    <div class="now-deck-wrap ${multi ? 'has-multi' : ''} ${homeEnterClass()}" id="now-deck-wrap">
       <div class="now-deck" id="now-deck" role="region" aria-label="Widgets rápidos">
         ${slides.join('')}
       </div>
@@ -760,6 +759,18 @@ function celebrateOnce(today, score) {
 }
 
 /* -------------------- RENDER: WIDGET PRINCIPAL — A BOLA + AUTO-COMPLETAR RÁPIDO (GIRÁVEL) -------------------- */
+const MONTHS_SHORT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+/** Áreas que aparecem como mini-barras ao lado da Bola: as 4 primeiras com algo para hoje. */
+const HERO_AREA_ORDER = ['corpo', 'comida', 'habitos', 'tarefas', 'rotinas', 'casa', 'foco', 'lazer'];
+/** Itens no verso da Bola: 2 linhas de 2, para as duas faces terem a mesma altura (sem salto ao girar). */
+const ORB_QUICK_MAX = 4;
+/** Entrada suave dos cartões só na primeira vez que a Home aparece na sessão (o morph mantém os nós depois). */
+let homeEnterUntil = 0;
+function homeEnterClass() {
+  if (!homeEnterUntil) homeEnterUntil = Date.now() + 900;
+  return Date.now() < homeEnterUntil ? 'home-enter' : '';
+}
+
 function renderTodayStrip(today, items) {
   const left = items.filter((i) => !i.done).length;
   const scoreToday = scoreOf(items);
@@ -775,12 +786,19 @@ function renderTodayStrip(today, items) {
   const quickItems = byUrgency(
     items.filter((i) => !i.done && !i.nav && (!i.shift || shiftMatches(i.shift, activeShift) !== false)),
     now
-  ).slice(0, 6);
+  ).slice(0, ORB_QUICK_MAX);
+  const nextItem = quickItems[0] || byUrgency(items.filter((i) => !i.done), now)[0] || null;
 
   // Anel único e calmo ("A Bola"): termômetro visual do dia
   const r = 56;
   const circ = 2 * Math.PI * r;
   const offset = (circ * (1 - scoreToday / 100)).toFixed(2);
+
+  const stats = areaStats(items);
+  const heroAreas = HERO_AREA_ORDER.filter((id) => stats[id]?.total > 0).slice(0, 4);
+  const kicker = `${todayDayPT()} · ${Number(today.slice(8, 10))} ${MONTHS_SHORT[Number(today.slice(5, 7)) - 1] || ''}`;
+  const headline = left ? (left === 1 ? 'Falta 1 item' : `Faltam ${left} itens`) : 'Dia fechado';
+  const enter = homeEnterClass();
 
   const isClassic = state.ui.navMode === 'tabs';
   const playing = isMusicPlaying();
@@ -800,43 +818,64 @@ function renderTodayStrip(today, items) {
             <button type="button" class="btn btn-ghost btn-sm top-act-btn" data-action="open-drive-modal" aria-label="Configurações" title="Configurações">${icon('settings', 16)}</button>
           </div>
         </div>`}
-    <section class="panel panel-hero gh-widget orb-hero ${full ? 'is-full' : ''}" id="orb-hero-card">
-
+    <section class="panel panel-hero gh-widget orb-hero ${full ? 'is-full' : ''} ${enter}" id="orb-hero-card">
       <div class="orb-viewport">
         <div class="orb-carousel-track ${quickMode ? 'is-quick' : ''}" id="orb-track">
-          <div class="orb-slide" aria-hidden="${quickMode ? 'true' : 'false'}">
-            <div class="orb-stage">
-              <button
-                type="button"
-                class="gh-rings-wrap orb-btn"
-                data-action="day-left-open"
-                aria-label="Dia em ${scoreToday}%. ${left ? `${left === 1 ? 'Falta 1 item' : `Faltam ${left} itens`}` : 'Tudo feito'}. Toque para ver barras por área e o que falta"
-              >
-                <svg class="gh-rings-svg orb-svg" viewBox="0 0 128 128" aria-hidden="true">
-                  <circle class="gh-ring-bg orb-track" cx="64" cy="64" r="${r}"></circle>
-                  <circle
-                    class="gh-ring-fg orb-arc"
-                    cx="64"
-                    cy="64"
-                    r="${r}"
-                    stroke="var(--accent)"
-                    stroke-dasharray="${circ.toFixed(2)}"
-                    stroke-dashoffset="${offset}"
-                  ></circle>
-                </svg>
-                <div class="gh-rings-center">
-                  <span class="gh-score-val">${scoreToday}%</span>
-                  <span class="gh-score-sub">${left ? `${left === 1 ? 'FALTA' : 'FALTAM'} ${left}` : 'FEITO'}</span>
-                </div>
-              </button>
-            </div>
+          <div class="orb-slide orb-slide-main" aria-hidden="${quickMode ? 'true' : 'false'}">
+            <button
+              type="button"
+              class="gh-rings-wrap orb-btn"
+              data-action="day-left-open"
+              ${quickMode ? 'tabindex="-1"' : ''}
+              aria-label="Dia em ${scoreToday}%. ${left ? `${left === 1 ? 'Falta 1 item' : `Faltam ${left} itens`}` : 'Tudo feito'}. Toque para ver barras por área e o que falta"
+            >
+              <svg class="gh-rings-svg" viewBox="0 0 128 128" aria-hidden="true">
+                <circle class="gh-ring-bg" cx="64" cy="64" r="${r}"></circle>
+                <circle
+                  class="gh-ring-fg"
+                  cx="64"
+                  cy="64"
+                  r="${r}"
+                  stroke="var(--accent)"
+                  stroke-dasharray="${circ.toFixed(2)}"
+                  stroke-dashoffset="${offset}"
+                ></circle>
+              </svg>
+              <div class="gh-rings-center">
+                <span class="gh-score-val">${scoreToday}%</span>
+                <span class="gh-score-sub">${left ? `${left === 1 ? 'FALTA' : 'FALTAM'} ${left}` : 'FEITO'}</span>
+              </div>
+            </button>
+            <button type="button" class="orb-info" data-action="day-left-open" ${quickMode ? 'tabindex="-1"' : ''} aria-label="Ver pendências por área">
+              <span class="orb-info-kicker mono">${esc(kicker)}</span>
+              <strong class="orb-info-title">${esc(headline)}</strong>
+              <span class="orb-info-next trunc-1">${nextItem ? `Próximo · ${esc(nextItem.title)}` : (full ? 'Tudo de hoje está feito ✓' : 'Nada urgente agora')}</span>
+              ${heroAreas.length ? `
+                <span class="orb-mini-bars" aria-hidden="true">
+                  ${heroAreas.map((id) => {
+                    const a = areaById(id);
+                    const st = stats[id];
+                    return `
+                      <span class="orb-mini-bar" data-tone="${a.tone}">
+                        <span class="orb-mini-lbl"><span class="trunc-1">${esc(a.label)}</span><b class="mono">${st.done}/${st.total}</b></span>
+                        <span class="orb-mini-track"><i style="transform:scaleX(${(st.pct / 100).toFixed(3)})"></i></span>
+                      </span>`;
+                  }).join('')}
+                </span>` : ''}
+            </button>
           </div>
-          <div class="orb-slide" aria-hidden="${!quickMode ? 'true' : 'false'}">
+          <div class="orb-slide orb-slide-quick" aria-hidden="${!quickMode ? 'true' : 'false'}">
             <div class="orb-quick-face" role="region" aria-label="Completar rápido">
+              <div class="orb-quick-head">
+                <span class="orb-info-kicker mono">Completar rápido</span>
+                <button type="button" class="orb-quick-more" data-action="day-left-open" ${!quickMode ? 'tabindex="-1"' : ''}>
+                  <span>${left ? `Ver ${left}` : 'Resumo'}</span>${icon('chevronRight', 12)}
+                </button>
+              </div>
               ${quickItems.length ? `
                 <div class="orb-quick-grid">
                   ${quickItems.map((it) => `
-                    <button type="button" class="orb-quick-chip" ${it.attrs}>
+                    <button type="button" class="orb-quick-chip" ${it.attrs} ${!quickMode ? 'tabindex="-1"' : ''}>
                       <span class="orb-quick-ico" aria-hidden="true">${icon(it.ico, 13)}</span>
                       <span class="orb-quick-lbl trunc-1">${esc(it.title)}</span>
                       <span class="orb-quick-chk" aria-hidden="true">${icon('check', 12)}</span>
@@ -852,26 +891,20 @@ function renderTodayStrip(today, items) {
       </div>
 
       <div class="orb-foot">
-        <button type="button" class="orb-dots" data-action="orb-flip" aria-label="Alternar vista do widget">
+        <button type="button" class="orb-dots" data-action="orb-flip" aria-label="${quickMode ? 'Voltar para a Bola' : 'Mostrar completar rápido'}">
           <i class="${!quickMode ? 'on' : ''}"></i>
           <i class="${quickMode ? 'on' : ''}"></i>
         </button>
-        ${(quickMode || state.ui.lowBattery || showCheckinPill) ? `
-          <div class="orb-foot-pills">
-            ${quickMode ? `
-              <button type="button" class="orb-pill" data-action="day-left-open">
-                <span>${left ? `Ver ${left}` : 'Resumo'}</span>
-                ${icon('chevronRight', 12)}
-              </button>` : ''}
-            ${state.ui.lowBattery ? `
-              <button type="button" class="orb-pill is-lite" data-action="toggle-low-battery" aria-pressed="true">
-                <span>Lite</span>
-              </button>` : ''}
-            ${showCheckinPill ? `
-              <button type="button" class="orb-pill" data-action="checkins-reopen" title="Reabrir check-ins de hoje">
-                <span>Check-ins</span>
-              </button>` : ''}
-          </div>` : ''}
+        <div class="orb-foot-pills">
+          ${state.ui.lowBattery ? `
+            <button type="button" class="orb-pill is-lite" data-action="toggle-low-battery" aria-pressed="true">
+              <span>Lite</span>
+            </button>` : ''}
+          ${showCheckinPill ? `
+            <button type="button" class="orb-pill" data-action="checkins-reopen" title="Reabrir check-ins de hoje">
+              <span>Check-ins</span>
+            </button>` : ''}
+        </div>
       </div>
     </section>
   `;
@@ -925,6 +958,7 @@ function renderHomeSessionTile({ slotId = '', label, ico, tone, pending = 0, pct
     <button
       type="button"
       class="area-tile ${active ? 'active' : ''} ${hasPending ? 'has-pending' : ''}"
+      ${slotId ? `data-slot="${slotId}"` : ''}
       data-tone="${tone}"
       ${styleAttr}
       ${attrs}
@@ -1112,7 +1146,7 @@ function renderDayPanel(today, items) {
   }
 
   return `
-    <section class="panel day-panel" id="hoje-tasks-card" aria-label="Sessões e contexto de hoje">
+    <section class="panel day-panel ${homeEnterClass()}" id="hoje-tasks-card" aria-label="Sessões e contexto de hoje">
       <div class="area-grid" role="group" aria-label="Sessões">
         ${renderHomeSessionTile({ slotId: 'corpo', label: 'Corpo', ico: 'heart', tone: 'rose', pending: corpoPending, pct: corpoPct, attrs: 'data-action="switch-tab" data-tab="09"' })}
         ${renderHomeSessionTile({ slotId: 'treino', label: 'Treino', ico: 'dumbbell', tone: 'orange', pending: treinoPending, attrs: 'data-action="switch-tab" data-tab="04"' })}
@@ -1590,51 +1624,53 @@ if (typeof document !== 'undefined') {
     if (e.target.id === 'rcfg-name') e.target.blur();
     if (e.target.id === 'ri-title') document.querySelector('[data-action="routine-item-save"]')?.click();
   });
-  let orbSwipeX = null;
-  let orbSwipeY = null;
-  let orbSwipeW = 1;
-  let orbSwipeQuick = false;
-  let orbDragging = false;
+  // Giro da Bola: o trilho segue o dedo (borracha nas pontas) e solta com transição; vira se passou de
+  // ~22% da largura ou se foi um peteleco rápido.
+  let orbSwipe = null;
   document.addEventListener('touchstart', (e) => {
-    if (e.touches.length !== 1 || !e.target.closest?.('#orb-hero-card')) { orbSwipeX = null; return; }
-    orbSwipeX = e.touches[0].clientX;
-    orbSwipeY = e.touches[0].clientY;
-    orbSwipeW = document.querySelector('#orb-hero-card .orb-viewport')?.clientWidth || 320;
-    orbSwipeQuick = !!state.ui.orbQuickMode;
-    orbDragging = false;
+    const viewport = e.touches.length === 1 ? e.target.closest?.('#orb-hero-card .orb-viewport') : null;
+    if (!viewport) { orbSwipe = null; return; }
+    const t = e.touches[0];
+    orbSwipe = { x: t.clientX, y: t.clientY, t: performance.now(), w: viewport.clientWidth || 320, quick: !!state.ui.orbQuickMode, dragging: false, lastX: t.clientX, lastT: performance.now(), v: 0 };
   }, { passive: true });
   document.addEventListener('touchmove', (e) => {
-    if (orbSwipeX == null || !e.touches?.[0]) return;
-    const dx = e.touches[0].clientX - orbSwipeX;
-    const dy = e.touches[0].clientY - orbSwipeY;
-    if (!orbDragging && (Math.abs(dx) <= 8 || Math.abs(dx) <= Math.abs(dy) * 1.15)) return;
-    orbDragging = true;
+    if (!orbSwipe || !e.touches?.[0]) return;
+    const t = e.touches[0];
+    const dx = t.clientX - orbSwipe.x;
+    const dy = t.clientY - orbSwipe.y;
+    if (!orbSwipe.dragging) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { orbSwipe = null; return; } // rolagem vertical: solta
+      if (Math.abs(dx) <= 8) return;
+      orbSwipe.dragging = true;
+    }
+    const now = performance.now();
+    orbSwipe.v = (t.clientX - orbSwipe.lastX) / Math.max(1, now - orbSwipe.lastT);
+    orbSwipe.lastX = t.clientX;
+    orbSwipe.lastT = now;
     const track = document.getElementById('orb-track');
     if (!track) return;
-    const basePx = orbSwipeQuick ? -orbSwipeW : 0;
-    let clamped = dx;
-    if (!orbSwipeQuick && dx > 0) clamped = dx * 0.25;
-    if (orbSwipeQuick && dx < 0) clamped = dx * 0.25;
+    const basePx = orbSwipe.quick ? -orbSwipe.w : 0;
+    const outward = (!orbSwipe.quick && dx > 0) || (orbSwipe.quick && dx < 0);
+    const moved = outward ? dx * 0.25 : Math.max(-orbSwipe.w, Math.min(orbSwipe.w, dx));
     track.classList.add('is-dragging');
-    track.style.transform = `translate3d(${basePx + clamped}px, 0, 0)`;
+    track.style.transform = `translate3d(${(basePx + moved).toFixed(1)}px, 0, 0)`;
   }, { passive: true });
   const endOrbSwipe = (e) => {
-    if (orbSwipeX == null) return;
-    const touch = e.changedTouches?.[0];
-    const dx = touch ? touch.clientX - orbSwipeX : 0;
-    const dy = touch ? touch.clientY - orbSwipeY : 0;
+    if (!orbSwipe) return;
+    const swipe = orbSwipe;
+    orbSwipe = null;
     const track = document.getElementById('orb-track');
     if (track) {
       track.classList.remove('is-dragging');
       track.style.transform = '';
     }
-    const wasQuick = orbSwipeQuick;
-    orbSwipeX = null;
-    orbDragging = false;
-    if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      if ((dx < 0 && !wasQuick) || (dx > 0 && wasQuick)) {
-        document.querySelector('#orb-hero-card [data-action="orb-flip"]')?.click();
-      }
+    if (!swipe.dragging || e.type === 'touchcancel') return;
+    const touch = e.changedTouches?.[0];
+    const dx = touch ? touch.clientX - swipe.x : 0;
+    const flick = Math.abs(swipe.v) > 0.35 && Math.abs(dx) > 24;
+    if (Math.abs(dx) < swipe.w * 0.22 && !flick) return;
+    if ((dx < 0 && !swipe.quick) || (dx > 0 && swipe.quick)) {
+      document.querySelector('#orb-hero-card [data-action="orb-flip"]')?.click();
     }
   };
   document.addEventListener('touchend', endOrbSwipe, { passive: true });
@@ -1642,6 +1678,13 @@ if (typeof document !== 'undefined') {
 }
 
 const NOW_DECK_AUTO_MS = 6500;
+/** Depois de um toque no Smart Stack, a auto-rotação espera este tempo antes de voltar. */
+const NOW_DECK_IDLE_MS = 15000;
+let nowDeckPausedUntil = 0;
+/** O morph remove atributos que não estão no template (ex.: data-bound), então a marca fica fora do DOM. */
+const boundDecks = new WeakSet();
+/** Última contagem de cada selo da grade, para animar só quando muda. */
+const lastBadgeCounts = new Map();
 
 function stopNowDeckTimer() {
   if (nowDeckTimer) {
@@ -1650,11 +1693,16 @@ function stopNowDeckTimer() {
   }
 }
 
-function shouldAutoRotateDeck() {
+function shouldAnimateHome() {
   if (typeof document === 'undefined' || typeof window === 'undefined') return false;
   if (document.documentElement.getAttribute('data-animations') === 'off') return false;
-  if (typeof navigator !== 'undefined' && navigator.webdriver) return false;
-  if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return false;
+  return !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+}
+
+function shouldAutoRotateDeck() {
+  if (!shouldAnimateHome()) return false;
+  // Testes automatizados podem ligar com window.__hollowDeckAutoRotate para cobrir a rotação.
+  if (typeof navigator !== 'undefined' && navigator.webdriver && !window.__hollowDeckAutoRotate) return false;
   return true;
 }
 
@@ -1685,16 +1733,36 @@ function scrollNowDeckTo(deck, idx, smooth = true) {
   updateNowDeckChrome(deck, safe);
 }
 
-/** Sincroniza pílula/barra de progresso e auto-rotação inteligente do carrossel do Agora. */
+const pauseNowDeck = () => { nowDeckPausedUntil = Date.now() + NOW_DECK_IDLE_MS; };
+
+/** Selos da grade: um "pulo" curto só quando a contagem muda (nunca na primeira pintura nem em loop). */
+function bumpChangedBadges() {
+  const reduce = !shouldAnimateHome();
+  document.querySelectorAll('#hoje-tasks-card .area-tile[data-slot]').forEach((tile) => {
+    const slot = tile.dataset.slot;
+    const badge = tile.querySelector('.area-badge');
+    const count = badge ? badge.textContent.trim() : '';
+    const prev = lastBadgeCounts.get(slot);
+    lastBadgeCounts.set(slot, count);
+    if (reduce || prev === undefined || prev === count || !badge) return;
+    badge.classList.remove('is-bump');
+    void badge.offsetWidth; // reinicia a animação se mudar duas vezes seguidas
+    badge.classList.add('is-bump');
+    badge.addEventListener('animationend', () => badge.classList.remove('is-bump'), { once: true });
+  });
+}
+
+/** Sincroniza o Smart Stack (índice, auto-rotação que pausa no toque) e os selos da grade após cada render. */
 export function mountHomeCarousels() {
   stopNowDeckTimer();
   const deck = document.getElementById('now-deck');
-  const wrap = document.getElementById('now-deck-wrap');
+  if (document.getElementById('hoje-tasks-card')) bumpChangedBadges();
   if (!deck) return;
+  const wrap = document.getElementById('now-deck-wrap');
   const slides = deck.querySelectorAll(':scope > section, :scope > article');
   const total = slides.length;
   if (nowDeckIdx >= total) nowDeckIdx = 0;
-  if (nowDeckIdx > 0 && slides[nowDeckIdx]) {
+  if (slides[nowDeckIdx] && Math.abs(deck.scrollLeft - slides[nowDeckIdx].offsetLeft) > 2) {
     deck.scrollLeft = slides[nowDeckIdx].offsetLeft;
   }
   updateNowDeckChrome(deck, nowDeckIdx);
@@ -1702,8 +1770,8 @@ export function mountHomeCarousels() {
     if (img.complete && img.naturalWidth > 0) img.classList.add('is-loaded');
   });
 
-  if (deck.dataset.deckBound !== '1') {
-    deck.dataset.deckBound = '1';
+  if (!boundDecks.has(deck)) {
+    boundDecks.add(deck);
     let raf = 0;
     deck.addEventListener('scroll', () => {
       if (raf) return;
@@ -1717,20 +1785,18 @@ export function mountHomeCarousels() {
       });
     }, { passive: true });
     if (wrap) {
-      const pause = () => { nowDeckPaused = true; };
-      const resume = () => { nowDeckPaused = false; };
-      wrap.addEventListener('pointerdown', pause, { passive: true });
-      wrap.addEventListener('touchstart', pause, { passive: true });
-      wrap.addEventListener('mouseenter', pause, { passive: true });
-      wrap.addEventListener('mouseleave', resume, { passive: true });
+      wrap.addEventListener('pointerdown', pauseNowDeck, { passive: true });
+      wrap.addEventListener('touchstart', pauseNowDeck, { passive: true });
+      wrap.addEventListener('focusin', pauseNowDeck);
     }
   }
 
   if (total > 1 && shouldAutoRotateDeck()) {
     nowDeckTimer = setInterval(() => {
-      if (nowDeckPaused || document.hidden) return;
+      if (Date.now() < nowDeckPausedUntil || document.hidden) return;
       const curDeck = document.getElementById('now-deck');
       if (!curDeck) { stopNowDeckTimer(); return; }
+      if (curDeck.closest('#now-deck-wrap')?.matches(':hover')) return;
       scrollNowDeckTo(curDeck, nowDeckIdx + 1, true);
     }, NOW_DECK_AUTO_MS);
   }
@@ -2136,13 +2202,8 @@ const CLICK_ACTIONS = {
     saveState({ notify: false });
     render();
   },
-  'now-deck-go': (el) => {
-    const idx = Math.max(0, Number(el.dataset.idx) || 0);
-    const deck = document.getElementById('now-deck');
-    if (deck) scrollNowDeckTo(deck, idx, true);
-  },
   'now-deck-next': () => {
-    nowDeckPaused = true;
+    pauseNowDeck();
     const deck = document.getElementById('now-deck');
     if (deck) scrollNowDeckTo(deck, nowDeckIdx + 1, true);
   },
@@ -2188,7 +2249,6 @@ const CLICK_ACTIONS = {
     saveState();
     render();
   },
-  'orb-toggle-bars': () => openDayLeftModal(),
   'checkin-skip': (el, render) => {
     skipCheckin(state, el.dataset.id, el.dataset.scope, todayISO());
     haptic('light');

@@ -54,7 +54,7 @@ test('home-carousels: buildNowDeckSlides gera widgets com personalidade, dieta, 
 test('home-carousels: renderRotina usa indicador Smart Stack sem bolinhas nem barra/pílula', () => {
   const html = renderTrackerAndRoutines();
   assert.ok(html.includes('id="orb-track"'), 'deve renderizar #orb-track');
-  assert.equal((html.match(/class="orb-slide"/g) || []).length, 2, 'deve ter 2 .orb-slide lado a lado');
+  assert.equal((html.match(/class="orb-slide\b/g) || []).length, 2, 'deve ter 2 .orb-slide lado a lado');
   assert.ok(html.includes('id="now-deck"'), 'deve renderizar #now-deck');
   assert.ok(!html.includes('class="now-deck-dots"'), 'não deve renderizar .now-deck-dots');
   assert.ok(!html.includes('id="now-deck-pill"'), 'não deve renderizar pílula superior 1/N ›');
@@ -69,11 +69,15 @@ test('home-carousels: container #orb-track não colide com .orb-track do círcul
   assert.ok(trackMatch, 'container #orb-track deve ser renderizado');
   const classes = trackMatch[1].split(/\s+/);
   assert.ok(classes.includes('orb-carousel-track'), 'deve usar classe orb-carousel-track');
-  assert.ok(!classes.includes('orb-track'), 'não deve usar classe orb-track para não herdar opacity: 0.26 do SVG');
+  assert.ok(!classes.includes('orb-track'), 'não deve usar classe orb-track (nome antigo do anel)');
 
-  const cssPath = path.resolve(process.cwd(), 'www/css/modules/8-telas.css');
-  const css = fs.readFileSync(cssPath, 'utf8');
-  assert.ok(css.includes('.orb-svg .orb-track'), 'regra opacity do anel SVG deve ser escopada em .orb-svg .orb-track');
+  // O widget inteiro (Bola + Smart Stack) fica num lugar só: 5-hoje-projetos.css.
+  const read = (f) => fs.readFileSync(path.resolve(process.cwd(), 'www/css/modules', f), 'utf8');
+  const css = read('5-hoje-projetos.css');
+  assert.ok(!/(^|[\s,}])\.orb-track\b/.test(css), 'nenhuma regra solta em .orb-track (o anel usa .gh-ring-bg)');
+  for (const other of ['7-modulos.css', '8-telas.css']) {
+    assert.ok(!/\.(orb-hero|orb-carousel-track|orb-slide|now-deck|gh-widget|gh-ring|checkin-slot)\b/.test(read(other)), `regras do widget não devem voltar a ${other}`);
+  }
   assert.ok(css.includes('.orb-carousel-track {'), 'carrossel deve usar .orb-carousel-track');
   assert.ok(css.includes('.now-rt-ring > svg'), 'anel SVG de rotinas deve usar filho direto > svg para não deslocar ícone interno');
   assert.ok(!css.includes('.now-rt-ring svg {'), 'não deve aplicar regra do anel em todos os svgs descendentes');
