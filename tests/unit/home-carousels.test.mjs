@@ -25,7 +25,7 @@ test('home-carousels: buildNowDeckSlides gera widgets com personalidade, dieta, 
   };
   state.vida = {
     ...(state.vida || {}),
-    people: [{ id: 'p1', name: 'Ana', everyDays: 7, lastTalkDate: '2026-12-01' }]
+    people: [{ id: 'p1', name: 'Ana', everyDays: 7, lastContact: '2026-12-01' }]
   };
   state.ui.hideCheckins = false;
 
@@ -33,11 +33,13 @@ test('home-carousels: buildNowDeckSlides gera widgets com personalidade, dieta, 
     const slides = buildNowDeckSlides('2026-12-31');
     assert.ok(slides.length >= 6, `esperava >= 6 widgets, veio ${slides.length}`);
     const html = slides.join('\n');
+    assert.ok(!html.includes('is-kind-now'), 'não deve mais renderizar o primeiro widget genérico Agora');
     assert.ok(html.includes('is-kind-routines'), 'deve incluir widget de rotinas essenciais');
     assert.ok(html.includes('now-rt-ico-btn'), 'deve incluir ícones circulares de rotinas essenciais');
     assert.ok(html.includes('is-kind-diet'), 'deve incluir widget de dieta');
+    assert.ok(html.includes('now-diet-thumb'), 'widget de dieta deve usar container .now-diet-thumb');
     assert.ok(html.includes('is-kind-people'), 'deve incluir widget de pessoa rastreada');
-    assert.ok(html.includes('data-action="relacoes-talk"'), 'widget de pessoa deve ter botão Falei hoje');
+    assert.ok(html.includes('data-action="relacoes-talk" data-pid="p1"'), 'widget de pessoa deve usar data-pid');
     assert.ok(html.includes('is-kind-focus'), 'deve incluir mini-widget de Foco/Pomodoro');
     assert.ok(html.includes('is-kind-sleep'), 'deve incluir mini-widget de Sono');
     assert.ok(html.includes('is-kind-agenda'), 'deve incluir mini-widget de Agenda');
@@ -50,14 +52,16 @@ test('home-carousels: buildNowDeckSlides gera widgets com personalidade, dieta, 
   }
 });
 
-test('home-carousels: renderRotina remove .now-deck-dots e usa chrome linear + pílula', () => {
+test('home-carousels: renderRotina usa indicador Smart Stack sem bolinhas nem barra/pílula', () => {
   const html = renderTrackerAndRoutines();
   assert.ok(html.includes('id="orb-track"'), 'deve renderizar #orb-track');
   assert.equal((html.match(/class="orb-slide"/g) || []).length, 2, 'deve ter 2 .orb-slide lado a lado');
   assert.ok(html.includes('id="now-deck"'), 'deve renderizar #now-deck');
   assert.ok(!html.includes('class="now-deck-dots"'), 'não deve renderizar .now-deck-dots');
-  assert.ok(html.includes('id="now-deck-pill"'), 'deve renderizar pílula 1/N ›');
-  assert.ok(html.includes('id="now-deck-progress-bar"'), 'deve renderizar barra linear de auto-rotação');
+  assert.ok(!html.includes('id="now-deck-pill"'), 'não deve renderizar pílula superior 1/N ›');
+  assert.ok(!html.includes('id="now-deck-progress-bar"'), 'não deve renderizar barra linear superior');
+  assert.ok(html.includes('class="now-deck-stack"'), 'deve renderizar pilha Smart Stack abaixo do widget');
+  assert.ok(html.includes('id="now-deck-next"'), 'pilha deve acionar o próximo widget');
 });
 
 test('home-carousels: container #orb-track não colide com .orb-track do círculo SVG', () => {

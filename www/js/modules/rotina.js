@@ -27,7 +27,6 @@ import {
 } from '../services/sessionBuilders.js';
 import { calcCurrentStreak } from './dados.js';
 import { renderScale } from './bemestar.js';
-import { suggestNow } from '../services/wellness.js';
 import { getPendingCheckins, skipCheckin, reopenCheckins, WEEK_RHYTHMS, MOOD_LABELS } from '../services/checkins.js';
 import { isStandaloneTaskActiveToday, isStandaloneTaskDoneToday, taskWhen } from '../services/standaloneTasks.js';
 import { addWaterMl, byUrgency, dayItems, minutesOf, moduleItemAction, moduleItems, scoreOf, urgency, waterProgress } from '../services/dayPlan.js';
@@ -450,7 +449,6 @@ function renderCheckinSlot(today, { asSlide = false } = {}) {
     </section>`;
 }
 
-let nowSkip = 0;
 let nowDeckIdx = 0;
 let nowDeckTimer = null;
 let nowDeckPaused = false;
@@ -469,68 +467,17 @@ function routineForNow(today) {
 /** Monta os slides compactos do carrossel do "Agora" com personalidade visual por tipo. */
 export function buildNowDeckSlides(today = todayISO()) {
   const dayKey = todayDayPT();
-  const rt = routineForNow(today);
-  const open = rt ? routineSteps(rt).filter((t) => !t.done) : [];
   const tasks = (state.standaloneTasks || []).filter((t) => isStandaloneTaskActiveToday(t, dayKey, today) && !isStandaloneTaskDoneToday(t, today));
   const d = new Date();
   const nowMin = d.getHours() * 60 + d.getMinutes();
   const near = tasks.filter((t) => !t.time || minutesOf(t.time) <= nowMin + 45).sort((a, b) => (minutesOf(a.time) ?? 1440) - (minutesOf(b.time) ?? 1440));
-  const list = suggestNow(state, nowMin, {
-    routine: open.length ? { id: rt.id, name: rt.name, next: open[0].title, left: open.length } : null,
-    tasks: near
-  });
   const slides = [];
-  let primaryKind = '';
 
-  // 1. Slide Agora (.now-card) SOMENTE se suggestNow() retornar itens
-  if (list.length) {
-    const it = list[nowSkip % list.length];
-    primaryKind = it.kind;
-    const toneMap = { med: 'rose', routine: 'amber', meal: 'lime', task: 'emerald', water: 'cyan' };
-    const labelMap = { med: 'Remédio', routine: 'Rotina', meal: 'Refeição', task: 'Tarefa', water: 'Hidratação' };
-    const look = {
-      med: ['heart', 'Já tomei', `data-action="med-toggle" data-gid="${esc(it.gid)}" data-id="${esc(it.id)}"`],
-      routine: ['play', 'Começar', `data-action="session-start-routine" data-id="${esc(it.id)}"`],
-      meal: ['utensils', 'Já comi', `data-action="meal-toggle" data-id="${esc(it.id)}"`],
-      task: it.time ? ['clock', 'Feito', `data-action="standalone-task-toggle" data-id="${esc(it.id)}"`] : ['target', 'Só 5 min', `data-action="session-start-task-focus" data-id="${esc(it.id)}" data-title="${esc(it.title)}" data-min="5"`],
-      water: ['droplet', '+250 ml', 'data-action="water-quick-inc"']
-    }[it.kind];
-    let miniProg = '';
-    let titleText = it.title;
-    let subText = it.sub;
-    if (it.kind === 'water') {
-      const wp = waterProgress();
-      titleText = 'Beber água';
-      subText = `${wp.label}`;
-      miniProg = `<div class="now-mini-prog"><i style="width:${wp.pct}%"></i></div>`;
-    } else if (it.kind === 'routine') {
-      const rtObj = state.routines.find((r) => r.id === it.id);
-      const allSteps = rtObj ? routineSteps(rtObj) : [];
-      const doneSteps = allSteps.filter((s) => s.done).length;
-      const pct = allSteps.length ? Math.round((doneSteps / allSteps.length) * 100) : 0;
-      miniProg = `<div class="now-mini-prog"><i style="width:${pct}%"></i></div>`;
-    }
-    slides.push(`
-      <section class="panel now-card is-widget is-kind-now" data-tone="${toneMap[it.kind] || 'emerald'}" aria-label="Agora">
-        <span class="now-ico" aria-hidden="true">${icon(look[0], 18)}</span>
-        <span class="now-body">
-          <span class="now-kind-pill">${labelMap[it.kind] || 'Agora'}</span>
-          <strong class="small now-title">${esc(titleText)}</strong>
-          <span class="tiny muted">${esc(subText)}</span>
-          ${miniProg}
-        </span>
-        <span class="now-actions">
-          <button type="button" class="btn btn-sm btn-primary" ${look[2]}>${look[1]}</button>
-          ${list.length > 1 ? '<button type="button" class="btn btn-xs btn-ghost" data-action="now-other">Outra ›</button>' : ''}
-        </span>
-      </section>`);
-  }
-
-  // 2. Check-ins como Widget dentro do carrossel (mantém .checkin-slot no próprio slide)
+  // 1. Check-ins como Widget dentro do carrossel (mantém .checkin-slot no próprio slide)
   const checkinSlide = renderCheckinSlot(today, { asSlide: true });
   if (checkinSlide) slides.push(checkinSlide);
 
-  // 3. Widget de Rotinas Essenciais com ÍCONES circulares clicáveis
+  // 2. Widget de Rotinas Essenciais com ÍCONES circulares clicáveis
   const essentialToday = (state.routines || []).filter((r) => isRoutineEssential(r) && isRoutineRequiredToday(r, dayKey, today));
   const essDone = essentialToday.filter((r) => routineDone(r)).length;
   if (essentialToday.length) {
@@ -567,7 +514,7 @@ export function buildNowDeckSlides(today = todayISO()) {
       </article>`);
   }
 
-  // 4. Widget de Dieta
+  // 3. Widget de Dieta
   const meals = dayMeals(state, dayKey);
   if (meals.length) {
     const doneMeals = meals.filter((entry) => entry.meal?.done).length;
@@ -575,14 +522,19 @@ export function buildNowDeckSlides(today = todayISO()) {
     const nextMeal = nextEntry?.meal || null;
     const dish = nextEntry?.dish || null;
     const mealPct = Math.round((doneMeals / meals.length) * 100);
-    const thumb = dish ? dishThumb(dish, 44) : `<span class="now-ico" aria-hidden="true">${icon('utensils', 18)}</span>`;
+    const thumb = dish && !nextEntry.free
+      ? dishThumb(dish, 44, { variant: 'card' })
+      : `<span class="now-ico" aria-hidden="true">${icon('utensils', 18)}</span>`;
+    const subText = nextEntry?.free
+      ? 'Refeição livre'
+      : (dish ? dish.name : (nextMeal?.time || 'Progresso do dia'));
     slides.push(`
       <article class="panel now-deck-card is-widget is-kind-diet" data-tone="lime" aria-label="Dieta">
         <span class="now-diet-thumb">${thumb}</span>
         <span class="now-body">
           <span class="now-kind-pill">Dieta · ${doneMeals}/${meals.length}</span>
-          <strong class="small now-title">${esc(nextMeal ? nextMeal.name : 'Refeições de hoje')}</strong>
-          <span class="tiny muted">${esc(dish ? dish.name : (nextMeal?.time || 'Progresso do dia'))}</span>
+          <strong class="small now-title trunc-1">${esc(nextMeal ? nextMeal.name : 'Refeições de hoje')}</strong>
+          <span class="tiny muted trunc-1">${esc(subText)}</span>
           <div class="now-mini-prog"><i style="width:${mealPct}%"></i></div>
         </span>
         <span class="now-actions">
@@ -593,11 +545,11 @@ export function buildNowDeckSlides(today = todayISO()) {
       </article>`);
   }
 
-  // 5. Widget de Pessoas ("Conversar com")
+  // 4. Widget de Pessoas ("Conversar com")
   const people = state.vida?.people || [];
   const todayMD = today.slice(5);
   const duePerson = people.find((p) => {
-    const lastTalk = p.lastTalkDate || '';
+    const lastTalk = p.lastContact || '';
     if (lastTalk === today) return false;
     const isBirthday = p.birthday && String(p.birthday).slice(5) === todayMD;
     if (isBirthday) return true;
@@ -609,8 +561,9 @@ export function buildNowDeckSlides(today = todayISO()) {
   });
   if (duePerson) {
     const isBirthday = duePerson.birthday && String(duePerson.birthday).slice(5) === todayMD;
-    const diffDays = duePerson.lastTalkDate
-      ? Math.max(0, Math.floor((new Date(`${today}T12:00:00Z`).getTime() - new Date(`${duePerson.lastTalkDate}T12:00:00Z`).getTime()) / 86400000))
+    const lastTalk = duePerson.lastContact || '';
+    const diffDays = lastTalk
+      ? Math.max(0, Math.floor((new Date(`${today}T12:00:00Z`).getTime() - new Date(`${lastTalk}T12:00:00Z`).getTime()) / 86400000))
       : null;
     const statusText = isBirthday ? 'Aniversário hoje 🎉' : (diffDays === null ? 'Ainda não conversaram' : `há ${diffDays} ${diffDays === 1 ? 'dia' : 'dias'}`);
     slides.push(`
@@ -618,13 +571,33 @@ export function buildNowDeckSlides(today = todayISO()) {
         <span class="now-ico" aria-hidden="true">${icon('users', 18)}</span>
         <span class="now-body">
           <span class="now-kind-pill">Conversar com</span>
-          <strong class="small now-title">${esc(duePerson.name)}</strong>
-          <span class="tiny muted">${esc(statusText)}</span>
+          <strong class="small now-title trunc-1">${esc(duePerson.name)}</strong>
+          <span class="tiny muted trunc-1">${esc(statusText)}</span>
         </span>
         <span class="now-actions">
-          <button type="button" class="btn btn-sm btn-primary" data-action="relacoes-talk" data-id="${esc(duePerson.id)}">Falei hoje</button>
+          <button type="button" class="btn btn-sm btn-primary" data-action="relacoes-talk" data-pid="${esc(duePerson.id)}">Falei hoje</button>
         </span>
       </article>`);
+  }
+
+  // 5. Widget dedicado de Tarefa (.now-card) — SOMENTE se houver tarefa avulsa aberta
+  if (near.length) {
+    const t = near[0];
+    const tAction = t.time
+      ? ['clock', 'Feito', `data-action="standalone-task-toggle" data-id="${esc(t.id)}"`]
+      : ['target', 'Só 5 min', `data-action="session-start-task-focus" data-id="${esc(t.id)}" data-title="${esc(t.title)}" data-min="5"`];
+    slides.push(`
+      <section class="panel now-card is-widget is-kind-task" data-tone="emerald" aria-label="Tarefa">
+        <span class="now-ico" aria-hidden="true">${icon(tAction[0], 18)}</span>
+        <span class="now-body">
+          <span class="now-kind-pill">Tarefa</span>
+          <strong class="small now-title trunc-1">${esc(t.title)}</strong>
+          <span class="tiny muted trunc-1">${esc(t.time ? `Horário · ${t.time}` : 'Comece com 5 minutos')}</span>
+        </span>
+        <span class="now-actions">
+          <button type="button" class="btn btn-sm btn-primary" ${tAction[2]}>${tAction[1]}</button>
+        </span>
+      </section>`);
   }
 
   // 6. Widget de Projeto rastreado ativo
@@ -640,8 +613,8 @@ export function buildNowDeckSlides(today = todayISO()) {
         <span class="now-ico" aria-hidden="true">${icon('layers', 18)}</span>
         <span class="now-body">
           <span class="now-kind-pill">Projeto</span>
-          <strong class="small now-title">${esc(trackedProj.name)}</strong>
-          <span class="tiny muted">${esc(nextTask ? nextTask.text : 'Sem próxima ação')}</span>
+          <strong class="small now-title trunc-1">${esc(trackedProj.name)}</strong>
+          <span class="tiny muted trunc-1">${esc(nextTask ? nextTask.text : 'Sem próxima ação')}</span>
         </span>
         <span class="now-actions">
           ${nextTask
@@ -662,8 +635,8 @@ export function buildNowDeckSlides(today = todayISO()) {
         <span class="now-ico" aria-hidden="true">${icon('book', 18)}</span>
         <span class="now-body">
           <span class="now-kind-pill">${esc(trackedMedia.type || 'Biblioteca')}</span>
-          <strong class="small now-title">${esc(trackedMedia.title)}</strong>
-          <span class="tiny muted">${prog}${tot ? `/${tot}` : ''} ${esc(trackedMedia.unit || '')}</span>
+          <strong class="small now-title trunc-1">${esc(trackedMedia.title)}</strong>
+          <span class="tiny muted trunc-1">${prog}${tot ? `/${tot}` : ''} ${esc(trackedMedia.unit || '')}</span>
           ${tot > 0 ? `<div class="now-mini-prog"><i style="width:${mPct}%"></i></div>` : ''}
         </span>
         <span class="now-actions">
@@ -680,8 +653,8 @@ export function buildNowDeckSlides(today = todayISO()) {
         <span class="now-ico" aria-hidden="true">${icon('heart', 18)}</span>
         <span class="now-body">
           <span class="now-kind-pill">Pet</span>
-          <strong class="small now-title">${esc(petDue.name)}</strong>
-          <span class="tiny muted">Cuidado pendente hoje</span>
+          <strong class="small now-title trunc-1">${esc(petDue.name)}</strong>
+          <span class="tiny muted trunc-1">Cuidado pendente hoje</span>
         </span>
         <span class="now-actions">
           <button type="button" class="btn btn-sm btn-primary" data-action="radar-toggle" data-id="${esc(petDue.id)}">Feito</button>
@@ -689,23 +662,21 @@ export function buildNowDeckSlides(today = todayISO()) {
       </article>`);
   }
 
-  // 9. Mini-widget: Hidratação (sem duplicar se já for o card principal)
-  if (primaryKind !== 'water') {
-    const wp = waterProgress();
-    slides.push(`
-      <article class="panel now-deck-card is-widget is-kind-water" data-tone="cyan" aria-label="Hidratação">
-        <span class="now-ico" aria-hidden="true">${icon('droplet', 18)}</span>
-        <span class="now-body">
-          <span class="now-kind-pill">Hidratação</span>
-          <strong class="small now-title">Beber água</strong>
-          <span class="tiny muted">${esc(wp.label)}</span>
-          <div class="now-mini-prog"><i style="width:${wp.pct}%"></i></div>
-        </span>
-        <span class="now-actions">
-          <button type="button" class="btn btn-sm btn-primary" data-action="water-quick-inc">+250 ml</button>
-        </span>
-      </article>`);
-  }
+  // 9. Mini-widget: Hidratação
+  const wp = waterProgress();
+  slides.push(`
+    <article class="panel now-deck-card is-widget is-kind-water" data-tone="cyan" aria-label="Hidratação">
+      <span class="now-ico" aria-hidden="true">${icon('droplet', 18)}</span>
+      <span class="now-body">
+        <span class="now-kind-pill">Hidratação</span>
+        <strong class="small now-title trunc-1">Beber água</strong>
+        <span class="tiny muted trunc-1">${esc(wp.label)}</span>
+        <div class="now-mini-prog"><i style="width:${wp.pct}%"></i></div>
+      </span>
+      <span class="now-actions">
+        <button type="button" class="btn btn-sm btn-primary" data-action="water-quick-inc">+250 ml</button>
+      </span>
+    </article>`);
 
   // 10. Mini-widget: Foco / Pomodoro
   const focusMin = Number(state.pomodoro?.focusMin) || 25;
@@ -714,8 +685,8 @@ export function buildNowDeckSlides(today = todayISO()) {
       <span class="now-ico" aria-hidden="true">${icon('clock', 18)}</span>
       <span class="now-body">
         <span class="now-kind-pill">Foco</span>
-        <strong class="small now-title">Pomodoro · ${focusMin} min</strong>
-        <span class="tiny muted">Sessão rápida de foco</span>
+        <strong class="small now-title trunc-1">Pomodoro · ${focusMin} min</strong>
+        <span class="tiny muted trunc-1">Sessão rápida de foco</span>
       </span>
       <span class="now-actions">
         <button type="button" class="btn btn-sm btn-primary" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="pomodoro">Abrir</button>
@@ -731,8 +702,8 @@ export function buildNowDeckSlides(today = todayISO()) {
       <span class="now-ico" aria-hidden="true">${icon('moon', 18)}</span>
       <span class="now-body">
         <span class="now-kind-pill">Sono</span>
-        <strong class="small now-title">Sono de hoje</strong>
-        <span class="tiny muted">${sleep > 0 ? `${sleep}h / ${sleepGoal}h` : 'Ainda não registrado'}</span>
+        <strong class="small now-title trunc-1">Sono de hoje</strong>
+        <span class="tiny muted trunc-1">${sleep > 0 ? `${sleep}h / ${sleepGoal}h` : 'Ainda não registrado'}</span>
         ${sleep > 0 ? `<div class="now-mini-prog"><i style="width:${sleepPct}%"></i></div>` : ''}
       </span>
       <span class="now-actions">
@@ -747,8 +718,8 @@ export function buildNowDeckSlides(today = todayISO()) {
       <span class="now-ico" aria-hidden="true">${icon('calendar', 18)}</span>
       <span class="now-body">
         <span class="now-kind-pill">Agenda</span>
-        <strong class="small now-title">${esc(nextEv ? nextEv.title : 'Dia livre na agenda')}</strong>
-        <span class="tiny muted">${esc(nextEv ? nextEv.date : `${tasks.length} tarefa(s) hoje`)}</span>
+        <strong class="small now-title trunc-1">${esc(nextEv ? nextEv.title : 'Dia livre na agenda')}</strong>
+        <span class="tiny muted trunc-1">${esc(nextEv ? nextEv.date : `${tasks.length} tarefa(s) hoje`)}</span>
       </span>
       <span class="now-actions">
         <button type="button" class="btn btn-sm btn-primary" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="agenda">Abrir</button>
@@ -758,7 +729,7 @@ export function buildNowDeckSlides(today = todayISO()) {
   return slides;
 }
 
-/** Carrossel horizontal de mini-widgets sem bolinhas, com peek lateral, barra linear e pílula 1/N ›. */
+/** Carrossel horizontal de mini-widgets em estilo Smart Stack (pilha empilhada abaixo, sem bolinhas nem barra superior). */
 function renderNowCard(today) {
   const slides = buildNowDeckSlides(today);
   if (!slides.length) return '';
@@ -766,14 +737,14 @@ function renderNowCard(today) {
   const multi = slides.length > 1;
   return `
     <div class="now-deck-wrap ${multi ? 'has-multi' : ''}" id="now-deck-wrap">
-      ${multi ? `
-        <div class="now-deck-chrome">
-          <div class="now-deck-progress" aria-hidden="true"><i id="now-deck-progress-bar"></i></div>
-          <button type="button" class="now-deck-pill mono" id="now-deck-pill" data-action="now-deck-next" aria-label="Próximo widget (${safeIdx + 1} de ${slides.length})">${safeIdx + 1}/${slides.length} ›</button>
-        </div>` : ''}
-      <div class="now-deck ${multi ? 'has-peek' : ''}" id="now-deck" role="region" aria-label="Widgets rápidos">
+      <div class="now-deck" id="now-deck" role="region" aria-label="Widgets rápidos">
         ${slides.join('')}
       </div>
+      ${multi ? `
+        <button type="button" class="now-deck-stack" id="now-deck-next" data-action="now-deck-next" aria-label="Próximo widget (${safeIdx + 1} de ${slides.length})">
+          <span class="now-deck-stack-l1" aria-hidden="true"></span>
+          <span class="now-deck-stack-l2" aria-hidden="true"></span>
+        </button>` : ''}
     </div>`;
 }
 
@@ -1692,13 +1663,10 @@ function updateNowDeckChrome(deck, idx) {
   const total = slides.length;
   if (!total) return;
   const safe = Math.max(0, Math.min(idx, total - 1));
-  const pill = document.getElementById('now-deck-pill');
-  if (pill) {
-    pill.textContent = `${safe + 1}/${total} ›`;
-    pill.setAttribute('aria-label', `Próximo widget (${safe + 1} de ${total})`);
+  const nextBtn = document.getElementById('now-deck-next');
+  if (nextBtn) {
+    nextBtn.setAttribute('aria-label', `Próximo widget (${safe + 1} de ${total})`);
   }
-  const bar = document.getElementById('now-deck-progress-bar');
-  if (bar) bar.style.width = `${Math.round(((safe + 1) / total) * 100)}%`;
 }
 
 function scrollNowDeckTo(deck, idx, smooth = true) {
@@ -1730,6 +1698,9 @@ export function mountHomeCarousels() {
     deck.scrollLeft = slides[nowDeckIdx].offsetLeft;
   }
   updateNowDeckChrome(deck, nowDeckIdx);
+  deck.querySelectorAll('img.dish-real-photo').forEach((img) => {
+    if (img.complete && img.naturalWidth > 0) img.classList.add('is-loaded');
+  });
 
   if (deck.dataset.deckBound !== '1') {
     deck.dataset.deckBound = '1';
@@ -2389,7 +2360,6 @@ const CLICK_ACTIONS = {
     saveState();
     render();
   },
-  'now-other': (_, render) => { nowSkip++; playSfx('click'); render(); },
   'sleep-log-open': (_, render) => openSleepModal(render),
   'tasks-toggle-completed': (_, render) => {
     state.ui.showCompletedTasksToday = !state.ui.showCompletedTasksToday;
