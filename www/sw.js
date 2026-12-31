@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hollowos-shell-7.9.1';
+const CACHE_NAME = 'hollowos-shell-7.9.2';
 // Músicas ficam num cache separado que NÃO é apagado a cada versão (são grandes e não mudam).
 const MEDIA_CACHE = 'hollowos-media-v1';
 

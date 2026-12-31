@@ -94,10 +94,16 @@ export function openForm({ title, body, list, item, make, read, render, done, on
     if (done) toast(done, 'emerald');
   };
   const del = byId('vg-del');
-  if (del) del.onclick = () => { closeModal(); if (onDelete) onDelete(item); removeWithUndo(list, item, render); };
+  if (del) {
+    del.onclick = () => {
+      closeModal();
+      const onUndo = onDelete ? onDelete(item) : null;
+      removeWithUndo(list, item, render, typeof onUndo === 'function' ? onUndo : null);
+    };
+  }
 }
 
-export function removeWithUndo(list, item, render) {
+export function removeWithUndo(list, item, render, onUndo = null) {
   const idx = list.indexOf(item);
   if (idx < 0) return;
   list.splice(idx, 1);
@@ -106,6 +112,7 @@ export function removeWithUndo(list, item, render) {
   render();
   toastUndo(`"${item.title || item.name || item.label}" apagado`, () => {
     list.splice(Math.min(idx, list.length), 0, item);
+    if (typeof onUndo === 'function') onUndo(item);
     saveState();
     render();
   });

@@ -235,10 +235,12 @@ function openPersonForm(item, render) {
       ${field('Notas (opcional)', `<textarea class="textarea" id="rel-o">${esc(item?.notes || '')}</textarea>`, true)}`,
     list, item, make: { lastContact: '' }, render,
     onDelete: (removed) => {
-      if (state.ui.openPersonId === removed?.id) {
+      const wasOpen = state.ui.openPersonId === removed?.id;
+      if (wasOpen) {
         state.ui.openPersonId = '';
         state.ui.vidaEditMode = false;
       }
+      return () => { if (wasOpen) state.ui.openPersonId = removed.id; };
     },
     read: () => (val('rel-n') ? { name: val('rel-n'), relation: val('rel-r'), birthday: val('rel-b'), everyDays: num('rel-e'), notes: val('rel-o') } : 'Informe o nome.')
   });

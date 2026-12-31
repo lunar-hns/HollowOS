@@ -377,14 +377,20 @@ function openPetForm(item, renderFn) {
     list: item ? list : appendTo(list, (x) => { state.ui.petId = x.id; state.ui.openPetId = x.id; }),
     item, make: structuredClone(LISTS), render: renderFn,
     onDelete: (removed) => {
-      if (state.ui.openPetId === removed?.id) {
+      const wasOpen = state.ui.openPetId === removed?.id;
+      const wasSelected = state.ui.petId === removed?.id;
+      if (wasOpen) {
         state.ui.openPetId = '';
         state.ui.vidaEditMode = false;
       }
-      if (state.ui.petId === removed?.id) {
+      if (wasSelected) {
         const next = list.find((x) => x.id !== removed.id);
         state.ui.petId = next ? next.id : '';
       }
+      return () => {
+        if (wasOpen) state.ui.openPetId = removed.id;
+        if (wasSelected) state.ui.petId = removed.id;
+      };
     },
     read: () => (val('pet-n') ? { name: val('pet-n'), species: val('pet-s'), birth: val('pet-b'), photo: photo() } : 'Informe o nome.')
   });
