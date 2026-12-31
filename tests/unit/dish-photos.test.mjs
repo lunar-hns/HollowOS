@@ -21,6 +21,14 @@ test('dishPhotos: toda URL verificada é HTTPS, sem SVG nem padrões proibidos e
   assert.ok(resolveCatalogDishPhoto({ id: 'br_feijoada', name: 'Feijoada' }).startsWith('https://'));
 });
 
+test('dishPhotos: zero URLs duplicadas em DISH_PHOTO_BY_ID', () => {
+  const seen = new Map();
+  for (const [id, url] of Object.entries(DISH_PHOTO_BY_ID)) {
+    assert.ok(!seen.has(url), `URL duplicada entre ${seen.get(url)} e ${id}: ${url}`);
+    seen.set(url, id);
+  }
+});
+
 test('dishCatalog: todo prato com timeMin >= 5 tem steps.length >= 3 e todo prato tem steps.length >= 2', () => {
   for (const d of DISH_CATALOG) {
     assert.ok(d.steps.length >= 2, `${d.id} tem menos de 2 passos (${d.steps.length})`);
