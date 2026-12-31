@@ -672,7 +672,7 @@ function renderTodayStrip(today, items) {
     <section class="panel panel-hero gh-widget orb-hero ${full ? 'is-full' : ''}" id="orb-hero-card">
 
       <div class="orb-viewport">
-        <div class="orb-track ${quickMode ? 'is-quick' : ''}" id="orb-track">
+        <div class="orb-carousel-track ${quickMode ? 'is-quick' : ''}" id="orb-track">
           <div class="orb-slide" aria-hidden="${quickMode ? 'true' : 'false'}">
             <div class="orb-stage">
               <button

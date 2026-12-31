@@ -1492,7 +1492,7 @@ body.no-topbar .main-nav { top: var(--safe-top); }
   width: 100%;
   height: 100%;
 }
-.orb-track {
+.orb-svg .orb-track {
   stroke-width: 5.5;
   opacity: 0.26;
 }
@@ -2617,7 +2617,7 @@ body:has(#music-mini-bar:not(.hidden)):has(#routine-dock:not(.hidden), #session-
 
 /* ==================== ORB CARROSSEL REAL + AGORA DECK ==================== */
 .orb-viewport { width: 100%; overflow: hidden; }
-.orb-track {
+.orb-carousel-track {
   display: flex;
   width: 200%;
   align-items: center;
@@ -2625,8 +2625,8 @@ body:has(#music-mini-bar:not(.hidden)):has(#routine-dock:not(.hidden), #session-
   transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
 }
-.orb-track.is-quick { transform: translate3d(-50%, 0, 0); }
-.orb-track.is-dragging { transition: none; }
+.orb-carousel-track.is-quick { transform: translate3d(-50%, 0, 0); }
+.orb-carousel-track.is-dragging { transition: none; }
 .orb-slide {
   width: 50%;
   flex: 0 0 50%;
@@ -2636,9 +2636,9 @@ body:has(#music-mini-bar:not(.hidden)):has(#routine-dock:not(.hidden), #session-
   justify-content: center;
 }
 .orb-slide .orb-quick-face { width: 100%; }
-:root[data-animations="off"] .orb-track { transition: none; }
+:root[data-animations="off"] .orb-carousel-track { transition: none; }
 @media (prefers-reduced-motion: reduce) {
-  .orb-track { transition: none; }
+  .orb-carousel-track { transition: none; }
 }
 
 .now-deck-wrap { display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; }

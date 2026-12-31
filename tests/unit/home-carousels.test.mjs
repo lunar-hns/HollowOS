@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { buildNowDeckSlides, renderTrackerAndRoutines } from '../../www/js/modules/rotina.js';
 
 test('home-carousels: buildNowDeckSlides gera múltiplos mini-widgets distintos', () => {
@@ -18,4 +20,18 @@ test('home-carousels: renderRotina inclui carrossel real #orb-track com 2 faces 
   assert.equal((html.match(/class="orb-slide"/g) || []).length, 2, 'deve ter 2 .orb-slide lado a lado');
   assert.ok(html.includes('id="now-deck"'), 'deve renderizar #now-deck');
   assert.ok(html.includes('class="now-deck-dots"'), 'deve renderizar indicadores .now-deck-dots');
+});
+
+test('home-carousels: container #orb-track não colide com .orb-track do círculo SVG', () => {
+  const html = renderTrackerAndRoutines();
+  const trackMatch = html.match(/<div\s+class="([^"]*)"\s+id="orb-track">/);
+  assert.ok(trackMatch, 'container #orb-track deve ser renderizado');
+  const classes = trackMatch[1].split(/\s+/);
+  assert.ok(classes.includes('orb-carousel-track'), 'deve usar classe orb-carousel-track');
+  assert.ok(!classes.includes('orb-track'), 'não deve usar classe orb-track para não herdar opacity: 0.26 do SVG');
+
+  const cssPath = path.resolve(process.cwd(), 'www/css/modules/8-telas.css');
+  const css = fs.readFileSync(cssPath, 'utf8');
+  assert.ok(css.includes('.orb-svg .orb-track'), 'regra opacity do anel SVG deve ser escopada em .orb-svg .orb-track');
+  assert.ok(css.includes('.orb-carousel-track {'), 'carrossel deve usar .orb-carousel-track');
 });
