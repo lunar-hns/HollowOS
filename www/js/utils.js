@@ -1,4 +1,5 @@
 import { logError } from './services/logger.js';
+import { motionOff } from './services/motion.js';
 /* -------------------- CONSTANTES GLOBAIS -------------------- */
 export const DAYS_PT = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 
@@ -190,6 +191,16 @@ export function plural(count, singular, pluralForm) {
 }
 
 /* -------------------- FEEDBACK & CLIPBOARD -------------------- */
+/** Toast sai com animação (css/motion.css); o botão dele deixa de ser clicável na hora. */
+function leaveToast(el) {
+  if (!el?.isConnected || el.classList.contains('is-leaving')) return;
+  if (motionOff()) { el.remove(); return; }
+  el.classList.add('is-leaving');
+  el.querySelectorAll('.toast-undo-btn').forEach((b) => { b.classList.replace('toast-undo-btn', 'toast-undo-gone'); b.disabled = true; });
+  el.addEventListener('animationend', () => el.remove(), { once: true });
+  setTimeout(() => el.remove(), 400);
+}
+
 export function toast(message, tone = '') {
   try {
     if (tone === 'rose' && typeof window !== 'undefined' && window.__hollowAudio) {
@@ -205,7 +216,7 @@ export function toast(message, tone = '') {
 
     setTimeout(() => {
       try {
-        el.remove();
+        leaveToast(el);
       } catch (err) { logError('utils.js:244', err); }
     }, 3000);
   } catch (err) { logError('utils.js:246', err); }
@@ -228,7 +239,7 @@ export function toastUndo(message, onUndo, tone = '', label = 'Desfazer') {
 
     let undone = false;
     const dismiss = () => {
-      try { el.remove(); } catch (err) { logError('utils.js:266', err); }
+      try { leaveToast(el); } catch (err) { logError('utils.js:266', err); }
     };
     const timer = setTimeout(dismiss, 5200);
 

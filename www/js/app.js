@@ -49,11 +49,17 @@ import { bindListEnter } from './modules/vidaGestao.js';
 import { handleContatoClick } from './modules/contato.js';
 import { handleRevisaoClick } from './modules/revisao.js';
 import { morphInnerHTML } from './morph.js';
+import { renderPageBar, takePageBar, setPageBar, HOME_BACK } from './modules/vidaShell.js';
+import { playPageEnter, navDepth, directionFor } from './services/motion.js';
+import { initTouchFx } from './services/touchFx.js';
 
 /* -------------------- MAPA DE ABAS -------------------- */
 function renderRotinaTab() {
   const rawSub = state.subTabs.routine || 'hoje';
-  if (rawSub === 'noticias') return renderNoticiasSection(render);
+  if (rawSub === 'noticias') {
+    setPageBar({ title: 'Notícias', back: { attrs: 'data-action="routine-sub" data-sub="hoje"', label: 'Hoje', aria: 'Voltar para Hoje' } });
+    return renderNoticiasSection(render, { action: '' });
+  }
   return renderTrackerAndRoutines('hoje');
 }
 
@@ -428,20 +434,20 @@ const SINGLE_TAB_LABELS = {
   '06': 'Projetos', '08': 'Mente', '09': 'Corpo', '10': 'Corpo'
 };
 
-function renderGroupSwitcher() {
+/**
+ * Barra de topo comum (‹ Voltar · TÍTULO). `pageBar` é a que a tela registrou ao ser montada
+ * (Vida, Organização, Ferramentas, Notícias); as outras abas usam ‹ Hoje · NOME no modo Hub.
+ */
+function renderGroupSwitcher(pageBar = null) {
   const grp = getGroupForTab(state.activeTab);
   const isHub = state.ui.navMode !== 'tabs';
+  if (pageBar) return renderPageBar(pageBar);
   if (isHub) {
     if (state.activeTab === '01' || state.activeTab === '07') return '';
-    const title = SINGLE_TAB_LABELS[state.activeTab] || grp?.label || '';
-    return `
-      <div class="hub-nav-bar is-single" role="navigation" aria-label="Voltar para Hoje">
-        <button type="button" class="hub-back-btn" data-action="go-home" aria-label="Voltar para Hoje">${icon('chevronLeft', 16)}<span>Hoje</span></button>
-        <span class="hub-nav-title">${esc(title)}</span>
-      </div>
-    `;
+    return renderPageBar({ title: SINGLE_TAB_LABELS[state.activeTab] || grp?.label || '', back: HOME_BACK });
   }
-  if (!grp || grp.tabs.length <= 1) return '';
+  // A Vida (07) não pertence a nenhum grupo: sem isso ela mostrava as pílulas de Corpo no modo Clássico.
+  if (!grp || grp.tabs.length <= 1 || !grp.tabs.some((t) => t.id === state.activeTab)) return '';
   return `
     <div class="group-switcher" role="tablist" aria-label="Módulos de ${esc(grp.label)}">
       ${grp.tabs.map(t => {
@@ -462,6 +468,9 @@ function renderGroupSwitcher() {
 }
 
 let lastRenderedTabKey = '';
+let lastNavDepth = null;
+/** Direção pedida pela próxima troca de tela (arrastar entre telas da mesma fileira). */
+let pendingNavDir = '';
 
 /* Redesenhar via innerHTML destrói o campo em foco: guarda qual era (e o cursor) para devolver. */
 const FOCUS_KEY_ATTRS = ['id', 'data-action', 'data-id', 'data-tid', 'data-rid', 'data-mid', 'data-sid', 'data-field', 'name'];
@@ -565,10 +574,13 @@ export function render() {
 
     const focusSnap = isSameTab ? captureFocus(main) : null;
     const dirtyFields = isSameTab ? captureDirtyFields(main) : [];
+    takePageBar(); // descarta barra de uma montagem anterior que não chegou a ser usada
+    const body = tabHtml(renderTab);
+    const html = renderGroupSwitcher(takePageBar()) + body;
     // Mesma tela: reconcilia (só o que mudou). Treino e Cadernos anexam eventos direto nos
     // elementos (editor, arrastar exercícios), então continuam sendo recriados por inteiro.
-    if (isSameTab && MORPH_TABS.has(state.activeTab)) morphInnerHTML(main, renderGroupSwitcher() + tabHtml(renderTab));
-    else main.innerHTML = renderGroupSwitcher() + tabHtml(renderTab);
+    if (isSameTab && MORPH_TABS.has(state.activeTab)) morphInnerHTML(main, html);
+    else main.innerHTML = html;
     mountRefBoardCanvas(render);
     mountHomeCarousels();
     restoreDirtyFields(main, dirtyFields);
@@ -580,11 +592,14 @@ export function render() {
     if (state.activeTab === '01' && state.ui.routineScreenOpen && state.ui.routineEditMode) bindRoutineTouchDrag(main, render);
 
     if (!isSameTab) {
+      // Troca de tela: entra da direita ao aprofundar, da esquerda ao voltar (css/motion.css).
+      const ret = state.ui.vidaReturnTo;
+      const depth = navDepth(tabKey, state.activeTab === '07' && (ret === 'organizacao' || ret === 'extras') && state.subTabs.vida !== ret ? 1 : 0);
+      playPageEnter(main, pendingNavDir || directionFor(lastNavDepth, depth));
+      pendingNavDir = '';
+      lastNavDepth = depth;
       lastRenderedTabKey = tabKey;
       window.scrollTo(0, 0);
-      main.classList.remove('view-enter');
-      void main.offsetWidth;
-      main.classList.add('view-enter');
     } else if (prevScrollY > 0) {
       window.scrollTo(0, prevScrollY);
     }
@@ -1203,6 +1218,7 @@ initSwipeEngine();
 initRowSwipeNavigation({
   state,
   navigate: (neighbor) => {
+    pendingNavDir = neighbor.direction === 'next' ? 'forward' : 'back';
     resetAllSubViews();
     state.activeTab = neighbor.tab;
     if (neighbor.tab === '07' && neighbor.sub) {
@@ -1220,6 +1236,7 @@ initRowSwipeNavigation({
 });
 initThemedSelects();
 initKeyboardFit();
+initTouchFx();
 initHardwareBackNavigation();
 renderTopActions();
 renderMusicMiniBar();

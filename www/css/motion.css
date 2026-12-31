@@ -1,0 +1,129 @@
+/* ==================== CAMADA DE MOVIMENTO (carregada por último) ====================
+ * Como usar (tokens em tokens.css: --dur-*, --ease-*, --stagger-step, --press-scale):
+ *
+ *   .anim-in / .anim-fade / .anim-pop   Entrada única quando o elemento NASCE no DOM. O morph.js
+ *                                       reaproveita nós, então não repete a cada render() nas telas
+ *                                       reconciliadas; nas recriadas por inteiro (Treino, Cadernos) repete.
+ *                                       Atraso opcional: style="--anim-delay:80ms".
+ *   [data-stagger]                      Os filhos entram escalonados, SÓ na entrada de uma tela
+ *                                       (#app-main.page-enter) ou na abertura de um modal (.modal-box.is-opening).
+ *                                       Re-renders do morph não disparam de novo. Até 12 passos.
+ *   .press                              Encolhe ao tocar (botões, cartões e tiles comuns já fazem isso).
+ *   .tfx-ripple                         Brilho discreto no ponto do toque (services/touchFx.js).
+ *   .chk                                O check que acabou de ser marcado ganha pop + anel (touchFx.js);
+ *                                       não anima ao abrir a tela nem ao redesenhar.
+ *
+ * A troca de tela (entrar da direita ao aprofundar, da esquerda ao voltar, fade nas demais) é feita
+ * por app.js + services/motion.js e anima os filhos diretos de #app-main. Modais, folhas e toasts
+ * têm entrada e saída aqui. Tudo usa só transform/opacity e respeita prefers-reduced-motion e
+ * html[data-animations="off"] (os dois zeram duração e atraso em tokens.css).
+ */
+
+@media (prefers-reduced-motion: no-preference) {
+  /* ---------- utilitários de entrada ---------- */
+  :root[data-animations="on"] .anim-in { animation: hmRise var(--dur-slow) var(--ease-emphasized) var(--anim-delay, 0ms) backwards; }
+  :root[data-animations="on"] .anim-fade { animation: hmFade var(--dur-base) var(--ease-standard) var(--anim-delay, 0ms) backwards; }
+  :root[data-animations="on"] .anim-pop { animation: hmPop var(--dur-slow) var(--ease-out) var(--anim-delay, 0ms) backwards; }
+
+  /* ---------- troca de tela ---------- */
+  :root[data-animations="on"] #app-main.page-enter > * {
+    animation: hmPageFade var(--dur-page) var(--ease-emphasized) backwards;
+  }
+  :root[data-animations="on"] #app-main.page-enter[data-enter="forward"] > * { animation-name: hmPageForward; }
+  :root[data-animations="on"] #app-main.page-enter[data-enter="back"] > * { animation-name: hmPageBack; }
+  /* A barra ‹ Voltar · TÍTULO fica no lugar: só aparece. */
+  :root[data-animations="on"] #app-main.page-enter > .page-bar { animation-name: hmFade; animation-duration: var(--dur-base); }
+  :root[data-animations="on"] #app-main.page-enter > :nth-child(2) { animation-delay: calc(var(--stagger-step) * 1); }
+  :root[data-animations="on"] #app-main.page-enter > :nth-child(3) { animation-delay: calc(var(--stagger-step) * 2); }
+  :root[data-animations="on"] #app-main.page-enter > :nth-child(4) { animation-delay: calc(var(--stagger-step) * 3); }
+  :root[data-animations="on"] #app-main.page-enter > :nth-child(n+5) { animation-delay: calc(var(--stagger-step) * 4); }
+
+  /* ---------- listas escalonadas ---------- */
+  :root[data-animations="on"] :is(#app-main.page-enter, .modal-box.is-opening) [data-stagger] > * {
+    animation: hmRise var(--dur-slow) var(--ease-emphasized) backwards;
+    animation-delay: calc(var(--stagger-base, 70ms) + var(--stagger-step) * var(--i, 0));
+  }
+
+  /* ---------- modais e folhas: entram e saem ---------- */
+  :root[data-animations="on"] :is(.modal-backdrop, .picker-backdrop) {
+    transition: opacity var(--dur-exit) var(--ease-exit), display var(--dur-exit) allow-discrete;
+  }
+  :root[data-animations="on"] :is(.modal-backdrop, .picker-backdrop):not(.hidden) {
+    transition-duration: var(--dur-base);
+    transition-timing-function: var(--ease-standard);
+  }
+  @starting-style {
+    :root[data-animations="on"] :is(.modal-backdrop, .picker-backdrop):not(.hidden) { opacity: 0; }
+  }
+  :root[data-animations="on"] :is(.modal-backdrop:not(.hidden) > .modal-box, .picker-backdrop:not(.hidden) > .picker-sheet) {
+    animation: hmDialogIn var(--dur-slow) var(--ease-emphasized) backwards;
+  }
+  :root[data-animations="on"] :is(.modal-backdrop.hidden > .modal-box, .picker-backdrop.hidden > .picker-sheet) {
+    animation: hmDialogOut var(--dur-exit) var(--ease-exit) both;
+  }
+
+  /* ---------- toasts ---------- */
+  :root[data-animations="on"] .toast { animation: hmToastIn var(--dur-slow) var(--ease-emphasized) backwards; }
+  :root[data-animations="on"] .toast.is-leaving { animation: hmToastOut var(--dur-exit) var(--ease-exit) forwards; }
+
+  /* ---------- check recém-marcado ---------- */
+  :root[data-animations="on"] .chk:is(.chk-pop, .chk-anim) { animation: hmCheck var(--dur-slow) var(--ease-out); }
+  :root[data-animations="on"] .chk:is(.chk-pop, .chk-anim)::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: inherit;
+    border: 2px solid var(--accent);
+    pointer-events: none;
+    opacity: 0;
+    animation: hmRing 460ms var(--ease-out);
+  }
+
+  /* ---------- toque ---------- */
+  :root[data-animations="on"] :where(.btn, .hub-tile, .diet-pick-row, .seg-option, .seg-chip, .seg-btn, .group-pill, .picker-opt, .hub-back-btn, .eu-hub-pill, .life-info, .notes-tag-pill, .shop-rem-row, .press):active:not(:disabled, [aria-disabled="true"]) {
+    scale: var(--press-scale);
+  }
+  :root[data-animations="on"] :where(.chk):active { scale: 0.9; }
+  :where(.diet-pick-row, .seg-option, .seg-chip, .seg-btn, .group-pill, .picker-opt, .hub-back-btn, .eu-hub-pill, .life-info, .notes-tag-pill, .shop-rem-row, .press) {
+    transition: scale var(--dur-fast) var(--ease-out), border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, color var(--dur-fast) ease, opacity var(--dur-fast) ease;
+  }
+  :root[data-animations="on"] .tfx-ripple.tfx-on::after { animation: hmGlow 520ms var(--ease-standard) forwards; }
+}
+
+/* Mobile: o modal é uma folha que sobe e desce (o arrastar para baixo continua de onde o dedo soltou). */
+@media (prefers-reduced-motion: no-preference) and (max-width: 720px) {
+  :root[data-animations="on"] :is(.modal-backdrop:not(.hidden) > .modal-box, .picker-backdrop:not(.hidden) > .picker-sheet) {
+    animation: hmSheetIn var(--dur-sheet) var(--ease-emphasized) backwards;
+  }
+  :root[data-animations="on"] :is(.modal-backdrop.hidden > .modal-box, .picker-backdrop.hidden > .picker-sheet) {
+    animation: hmSheetOut var(--dur-exit) var(--ease-exit) both;
+  }
+}
+
+/* Índice do escalonamento (inofensivo fora da animação). */
+[data-stagger] > :nth-child(2) { --i: 1; }
+[data-stagger] > :nth-child(3) { --i: 2; }
+[data-stagger] > :nth-child(4) { --i: 3; }
+[data-stagger] > :nth-child(5) { --i: 4; }
+[data-stagger] > :nth-child(6) { --i: 5; }
+[data-stagger] > :nth-child(7) { --i: 6; }
+[data-stagger] > :nth-child(8) { --i: 7; }
+[data-stagger] > :nth-child(9) { --i: 8; }
+[data-stagger] > :nth-child(10) { --i: 9; }
+[data-stagger] > :nth-child(11) { --i: 10; }
+[data-stagger] > :nth-child(n+12) { --i: 11; }
+
+/* Brilho do toque: um gradiente no ponto tocado que só esmaece (sem layout, sem overflow). */
+.tfx-ripple { position: relative; }
+.tfx-ripple::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at var(--tfx-x, 50%) var(--tfx-y, 50%), color-mix(in srgb, var(--accent) 26%, transparent) 0, transparent 65%);
+}
+
+/* will-change só durante o gesto. */
+.row-swiping { will-change: transform; }

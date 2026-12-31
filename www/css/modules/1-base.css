@@ -352,7 +352,6 @@ body.session-open .app-fab {
   font-family: var(--mono);
   font-size: 11px;
   padding: 10px 14px;
-  animation: toastIn 0.16s ease-out;
 }
 
 .toast-interactive {
@@ -363,7 +362,8 @@ body.session-open .app-fab {
   gap: 12px;
 }
 
-.toast-undo-btn {
+.toast-undo-btn,
+.toast-undo-gone {
   background: var(--accent-soft);
   border: 1px solid var(--accent-line);
   border-radius: var(--radius-xs);
@@ -394,17 +394,6 @@ body.session-open .app-fab {
 .toast.rose {
   border-color: var(--danger);
   color: var(--danger);
-}
-
-@keyframes toastIn {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 /* ==================== DIETA (GRADE SEMANAL) ==================== */
@@ -1678,44 +1667,12 @@ body.session-open .app-fab {
   to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes hollowChkPop {
-  0% { transform: scale(0.78); opacity: 0.7; }
-  55% { transform: scale(1.18); opacity: 1; }
-  100% { transform: scale(1); opacity: 1; }
-}
-
-@keyframes hollowModalPop {
-  from { opacity: 0; transform: translateY(10px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes hollowToastSlide {
-  from { opacity: 0; transform: translateX(18px) scale(0.96); }
-  to { opacity: 1; transform: translateX(0) scale(1); }
-}
-
-.chk {
-  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
-}
-
-.chk.on,
-.chk.chk-anim {
-  animation: hollowChkPop 0.34s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.btn {
-  transition: background-color 0.15s, border-color 0.15s, color 0.15s, transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s;
-}
-
-.btn:active:not(:disabled) {
-  transform: scale(0.965);
-}
-
+/* Check, botões, modal e toasts animam pela camada de movimento (css/motion.css). */
 .card,
 .t-dot,
 .sub-tab,
 .nav-tab {
-  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, opacity 0.2s ease;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out), opacity var(--dur-base) ease;
 }
 
 .card:hover {
@@ -1724,14 +1681,6 @@ body.session-open .app-fab {
 
 .t-dot:active {
   transform: scale(0.86);
-}
-
-.modal-box {
-  animation: hollowModalPop 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.toast {
-  animation: hollowToastSlide 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* Avisos fora da rotina com botão encaixar e animação suave ao marcar */
@@ -2159,54 +2108,5 @@ a.news-title:hover {
   .zen-music-picker {
     padding: 2px 3px;
     min-width: 20px;
-  }
-}
-
-/* ==================== TRANSIÇÕES LATERAIS DE FILEIRA (GPU-ONLY) ==================== */
-@keyframes pageSlideFromRight {
-  from {
-    opacity: 0.72;
-    transform: translate3d(28px, 0, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes pageSlideFromLeft {
-  from {
-    opacity: 0.72;
-    transform: translate3d(-28px, 0, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-.row-swiping {
-  will-change: transform;
-}
-
-.page-slide-from-right {
-  animation: pageSlideFromRight 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.page-slide-from-left {
-  animation: pageSlideFromLeft 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-:root[data-animations="off"] .page-slide-from-right,
-:root[data-animations="off"] .page-slide-from-left {
-  animation: none !important;
-  transform: none !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .page-slide-from-right,
-  .page-slide-from-left {
-    animation: none !important;
-    transform: none !important;
   }
 }

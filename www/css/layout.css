@@ -407,7 +407,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-fast) ease;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out), scale var(--dur-fast) var(--ease-out);
   white-space: nowrap;
 }
 
@@ -415,10 +415,6 @@
   border-color: var(--border-default);
   background: var(--surface-3);
   color: var(--text);
-}
-
-.btn:active {
-  transform: scale(0.98);
 }
 
 .btn-sm {
@@ -680,7 +676,8 @@
   cursor: pointer;
   flex-shrink: 0;
   padding: 0;
-  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform var(--dur-fast) ease;
+  position: relative;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, transform var(--dur-fast) ease, scale var(--dur-fast) var(--ease-out);
 }
 
 .chk:hover {
@@ -793,3 +790,10 @@
 .donate-qr svg { display: block; width: 100%; height: auto; }
 .donate-qr svg path { fill: #000; }
 .donate-code { display: block; word-break: break-all; padding: 8px; border-radius: var(--radius-sm); background: var(--surface-2, rgba(127,127,127,.1)); }
+
+/* ==================== BARRA DE TOPO DAS TELAS (‹ Voltar · TÍTULO) ====================
+ * A mesma em todas as telas (app.js + vidaShell.renderPageBar). O visual base (.hub-nav-bar,
+ * .hub-back-btn, .hub-nav-title) vem de 8-telas.css; aqui só o que a barra comum acrescenta.
+ */
+.page-bar .hub-nav-title { flex: 1; min-width: 0; }
+.page-bar-actions { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
