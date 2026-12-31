@@ -585,6 +585,8 @@ button.est-rev-card { cursor: pointer; }
 .pk-page-head { min-height: 34px; }
 .pk-page-title { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
 .btn-back-discreet { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); opacity: 0.78; cursor: pointer; transition: opacity 0.16s ease, background-color 0.16s ease, color 0.16s ease; }
+.btn-back-discreet { position: relative; }
+.btn-back-discreet::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; } /* toque de 40 px, desenho de 32 px */
 .btn-back-discreet:hover, .btn-back-discreet:active { opacity: 1; background: var(--surface-2); color: var(--text); }
 .btn-back-discreet.active { opacity: 1; background: color-mix(in srgb, var(--pk-accent, var(--accent)) 22%, var(--surface-2)); color: var(--pk-accent, var(--accent)); }
 
