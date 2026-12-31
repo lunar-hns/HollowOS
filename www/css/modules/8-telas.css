@@ -19,7 +19,7 @@
 :root[data-tones="tema"] { --tone-share: 0%; }
 :root[data-tones="vivas"] { --tone-share: 100%; }
 [data-tone] { --tone: color-mix(in oklab, var(--hue) var(--tone-share), var(--accent)); }
-:root[data-mode="light"] [data-tone] { --tone-ink: color-mix(in srgb, var(--tone) 78%, #0f172a); }
+:root[data-mode="light"] [data-tone] { --tone-ink: color-mix(in srgb, var(--tone) 55%, #0f172a); }
 /* Extensão sutil da cor do ícone para cada página ativa (preservando contraste AA). */
 :root:not([data-tones="tema"]):not([data-profile-theme="on"]) #app-main[data-page-tone] .panel-hero {
   border-top: 2px solid color-mix(in srgb, var(--tone) 55%, var(--border-subtle));
