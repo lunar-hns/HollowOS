@@ -145,7 +145,8 @@
 }
 
 .swipe-row.is-done .swipe-surface {
-  opacity: 0.62;
+  /* Sem opacity: derrubava o contraste abaixo de AA no tema claro (2,7:1). */
+  color: var(--muted);
 }
 
 .swipe-row.is-done .list-row-title {

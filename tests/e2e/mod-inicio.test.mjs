@@ -235,3 +235,28 @@ test('widget da Bola: girar não muda a altura, segue o dedo e o Smart Stack nã
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('rotina no modo lápis: render repetido não liga de novo o arraste dos passos', async () => {
+  const { ctx, page, errors } = await open();
+  await seed(page, (state) => {
+    state.activeTab = '01';
+    state.ui.activeRoutineId = state.routines[0].id;
+    state.ui.routineScreenOpen = true;
+    state.ui.routineEditMode = true;
+  });
+  await page.waitForSelector('.rt-edit-list');
+  // O morph apaga data-atributos fora do template: com a marca no dataset, cada render somava uma cópia dos handlers.
+  const added = await page.evaluate(async () => {
+    const list = document.querySelector('.rt-edit-list');
+    let n = 0;
+    const orig = list.addEventListener.bind(list);
+    list.addEventListener = (...a) => { n += 1; return orig(...a); };
+    const app = await import(document.querySelector('script[type=module]').getAttribute('src'));
+    app.render(); app.render(); app.render();
+    return { n, same: list === document.querySelector('.rt-edit-list') };
+  });
+  assert.ok(added.same, 'o morph mantém a mesma lista');
+  assert.equal(added.n, 0, 'nenhum listener novo de arraste depois de 3 renders');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

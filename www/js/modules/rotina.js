@@ -2084,11 +2084,14 @@ function renderRoutineScreen(today) {
   `;
 }
 
+/* WeakSet e não data-atributo: o morph.js apaga atributos fora do template e cada render religaria o arraste. */
+const dragBoundLists = new WeakSet();
+
 /** Reordenação por toque / arraste (pointer + touch) nos passos da rotina no modo lápis. */
 export function bindRoutineTouchDrag(container, render) {
   const list = container?.querySelector('.rt-edit-list');
-  if (!list || list.dataset.dragBound) return;
-  list.dataset.dragBound = '1';
+  if (!list || dragBoundLists.has(list)) return;
+  dragBoundLists.add(list);
   const rid = list.dataset.rid;
 
   let draggingEl = null;
