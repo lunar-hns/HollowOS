@@ -2256,3 +2256,60 @@ body:has(#music-mini-bar:not(.hidden)):has(#routine-dock:not(.hidden), #session-
   .checkin-pills.cols-5 { gap: 4px; }
   .checkin-pill { font-size: 10px; padding: 6px 2px; }
 }
+
+/* ==================== NOTÍCIAS: BRIEFING FALADO & DESTAQUES IA ==================== */
+.news-brief-bar {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+}
+.news-brief-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.news-script-details > summary {
+  cursor: pointer;
+  list-style: none;
+}
+.news-script-details > summary::-webkit-details-marker { display: none; }
+.news-ai-picks {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, var(--border-subtle));
+  background: color-mix(in srgb, var(--primary) 6%, var(--surface-1));
+}
+.news-ai-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+  color: var(--text);
+  text-decoration: none;
+}
+.news-ai-badge {
+  align-self: flex-start;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+.news-ai-reason {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+.sub-tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.sub-tabs::-webkit-scrollbar { display: none; }

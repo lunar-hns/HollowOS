@@ -553,6 +553,17 @@ export function normalizeState(parsed) {
     mods: migrated.mods && typeof migrated.mods === 'object' && !Array.isArray(migrated.mods)
       ? normalizeAutocuidadoMod(cleanMods(migrated.mods))
       : {},
+    driveClientId: migrated.driveClientId || '',
+    ai: {
+      ...defaults.ai,
+      ...(migrated.ai || {}),
+      voiceRate: Math.max(0.75, Math.min(1.5, Number(migrated.ai?.voiceRate) || 1.0))
+    },
+    aiSecrets: (() => {
+      const s = { ...defaults.aiSecrets, ...(migrated.aiSecrets || {}) };
+      if (!s.geminiKey && migrated.geminiApiKey) s.geminiKey = String(migrated.geminiApiKey).trim();
+      return s;
+    })(),
     vida: {
       ...defaults.vida,
       ...(migrated.vida || {}),
@@ -577,7 +588,7 @@ export function normalizeState(parsed) {
  */
 const LOCAL_ONLY_TOP_KEYS = ['activeTab', 'subTabs', 'updatedAt', 'dataUpdatedAt', 'driveLastSync', 'driveLastSyncAt', 'driveAccount', 'syncMeta', 'driveAutoSync'];
 /** Segredos: nunca saem do aparelho (nem no Drive, nem em backups exportados). */
-const SECRET_TOP_KEYS = ['geminiApiKey', 'driveClientId'];
+const SECRET_TOP_KEYS = ['geminiApiKey', 'driveClientId', 'aiSecrets'];
 /** Conta Google ligada a este aparelho: não sai em backups e sobrevive a importar/resetar. */
 const DEVICE_LINK_KEYS = ['driveAccount', 'driveAutoSync', 'driveLastSync', 'driveLastSyncAt'];
 /** Preferências de `ui` que são do usuário (sincronizam). O resto de `ui` é estado de navegação local. */

@@ -8,6 +8,7 @@
  */
 import { logError } from './logger.js';
 import { todayISO, fmtFullDateBR, safeImageUrl } from '../utils.js';
+import { callAiJson, hasAiConfigured, getActiveAiConfig } from './aiClient.js';
 
 const G1 = 'https://g1.globo.com/rss/g1/';
 const FEEDS = {
@@ -360,4 +361,128 @@ export function buildNewsSummary(items, city = '', weather = null) {
     lines.push('', `▸ ${cat.toUpperCase()}`, ...list.slice(0, 3).map((it) => `  • ${it.title} (${it.source})`));
   });
   return lines.join('\n');
+}
+
+function cleanSpeechText(raw, max = 280) {
+  const txt = String(raw || '')
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/[•▸✦★☆]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return txt.length > max ? `${txt.slice(0, max - 1).trim()}…` : txt;
+}
+
+/** Roteiro falado 100% local (funciona offline e sem chave de IA). */
+export function buildLocalSpeechScript(items, city = '', weather = null) {
+  const list = Array.isArray(items) ? items : [];
+  if (!list.length) return [];
+  const hour = new Date().getHours();
+  const greet = hour < 12 ? 'Bom dia' : (hour < 18 ? 'Boa tarde' : 'Boa noite');
+  const wxPart = weather ? ` Agora faz ${weather.temp} graus${weather.label ? `, ${weather.label}` : ''}, com ${weather.rainProb || 0}% de chance de chuva.` : '';
+  const place = city ? ` em ${String(city).split(',')[0].trim()}` : '';
+  const segments = [
+    { title: 'Abertura', text: `${greet}! Este é o seu resumo de notícias${place}.${wxPart}` }
+  ];
+
+  const ranked = [...list].sort((a, b) => scoreNewsItem(b, city) - scoreNewsItem(a, city));
+  const seen = new Set();
+  for (const it of ranked) {
+    const key = String(it.title || '').toLowerCase().slice(0, 40);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const title = cleanSpeechText(it.title, 180);
+    const snippet = cleanSpeechText(it.snippet, 160);
+    segments.push({
+      title: cleanSpeechText(it.category || 'Destaque', 32) || 'Destaque',
+      text: snippet ? `${title}. ${snippet}` : title
+    });
+    if (segments.length >= 5) break;
+  }
+
+  segments.push({ title: 'Encerramento', text: 'Esse foi o seu resumo do dia no HollowOS.' });
+  return segments;
+}
+
+/** Valida e higieniza a curadoria devolvida pela IA. */
+export function sanitizeAiCuration(raw, items = []) {
+  const list = Array.isArray(items) ? items : [];
+  const highlights = [];
+  const seenIdx = new Set();
+  const rawHighlights = Array.isArray(raw?.highlights) ? raw.highlights : [];
+  for (const h of rawHighlights) {
+    const idx = Number(h?.idx);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= list.length || seenIdx.has(idx)) continue;
+    seenIdx.add(idx);
+    highlights.push({
+      idx,
+      tag: cleanSpeechText(h?.tag || list[idx]?.category || 'Destaque', 28) || 'Destaque',
+      reason: cleanSpeechText(h?.reason || '', 160)
+    });
+    if (highlights.length >= 5) break;
+  }
+
+  const script = [];
+  const rawScript = Array.isArray(raw?.script) ? raw.script : [];
+  for (const seg of rawScript) {
+    const text = cleanSpeechText(seg?.text || '', 320);
+    if (!text) continue;
+    script.push({
+      title: cleanSpeechText(seg?.title || 'Destaque', 32) || 'Destaque',
+      text
+    });
+    if (script.length >= 8) break;
+  }
+
+  return { highlights, script };
+}
+
+/**
+ * Seleciona os melhores destaques do dia e escreve um roteiro natural estilo boletim de rádio.
+ * Sem chave de IA configurada, devolve o roteiro local imediatamente.
+ */
+export async function curateNewsWithAi(items, { city = '', weather = null, categories = [] } = {}) {
+  const list = Array.isArray(items) ? items : [];
+  if (!list.length) return { mode: 'local', provider: '', highlights: [], script: [], curatedAt: '' };
+  if (!hasAiConfigured()) {
+    return {
+      mode: 'local',
+      provider: '',
+      highlights: [],
+      script: buildLocalSpeechScript(list, city, weather),
+      curatedAt: new Date().toISOString()
+    };
+  }
+
+  const compact = list.slice(0, 30).map((it, i) => ({
+    i,
+    cat: it.category || 'Geral',
+    src: it.source || '',
+    title: cleanSpeechText(it.title, 140),
+    snippet: cleanSpeechText(it.snippet, 120)
+  }));
+  const wxText = weather ? `${weather.temp}°C, ${weather.label}, chuva ${weather.rainProb}%` : 'indisponível';
+  const cfg = getActiveAiConfig();
+  const raw = await callAiJson({
+    config: cfg,
+    system: 'Você é editor-chefe de um boletim de notícias em português brasileiro. Escolha de 3 a 5 notícias mais relevantes, úteis ou interessantes (evite duplicatas e clickbait) e escreva um roteiro natural para ser lido em voz alta em ~60 segundos. Responda SOMENTE em JSON no formato: {"highlights":[{"idx":0,"tag":"Tema curto","reason":"Por que importa em 1 frase"}],"script":[{"title":"Abertura","text":"..."}]}',
+    prompt: JSON.stringify({
+      data: todayISO(),
+      cidade: city || 'Brasil',
+      clima: wxText,
+      interesses: categories || [],
+      noticias: compact
+    }),
+    temperature: 0.35
+  });
+
+  const clean = sanitizeAiCuration(raw, list);
+  const script = clean.script.length >= 2 ? clean.script : buildLocalSpeechScript(list, city, weather);
+  return {
+    mode: 'ai',
+    provider: cfg.provider,
+    highlights: clean.highlights,
+    script,
+    curatedAt: new Date().toISOString()
+  };
 }

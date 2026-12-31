@@ -160,6 +160,19 @@ export function createDefaultState() {
     driveLastSyncAt: '',
     driveAccount: null,
     geminiApiKey: '', // legado: sem uso. Continua na lista de segredos para nunca sair do aparelho
+    ai: {
+      provider: 'gemini', // 'gemini' | 'groq' | 'openrouter'
+      model: '',
+      newsCurationEnabled: true,
+      assistantAutoApply: false,
+      voiceRate: 1.0
+    },
+    aiSecrets: {
+      geminiKey: '',
+      groqKey: '',
+      openrouterKey: '',
+      customBaseUrl: ''
+    },
     userCity: '',
 
     /* -------------------- TRACKER DIÁRIO & HISTÓRICO -------------------- */

@@ -152,6 +152,7 @@ public class MainActivity extends BridgeActivity implements ModifiedMainActivity
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(ApkUpdaterPlugin.class);
         registerPlugin(AppIconPlugin.class);
+        registerPlugin(SpeechPlugin.class);
         super.onCreate(savedInstanceState);
 
         try {
@@ -402,6 +403,14 @@ const appIconDest = path.resolve(process.cwd(), 'android/app/src/main/java/com/h
 if (fs.existsSync(path.dirname(appIconDest)) && fs.existsSync(appIconSrc)) {
   fs.copyFileSync(appIconSrc, appIconDest);
   console.log('[patch-android-manifest] AppIconPlugin.java copiado.');
+}
+
+/* ==================== PLUGIN DE VOZ NATIVO (TTS + STT) ==================== */
+const speechSrc = path.resolve(process.cwd(), 'android-src/SpeechPlugin.java');
+const speechDest = path.resolve(process.cwd(), 'android/app/src/main/java/com/hollowns/hollowos/SpeechPlugin.java');
+if (fs.existsSync(path.dirname(speechDest)) && fs.existsSync(speechSrc)) {
+  fs.copyFileSync(speechSrc, speechDest);
+  console.log('[patch-android-manifest] SpeechPlugin.java copiado.');
 }
 
 const APP_ICON_SPECS = [

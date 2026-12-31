@@ -4,8 +4,10 @@ import { openModal, closeModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
-import { fetchLiveNewsDetailed, fetchCreativeInspiration, buildNewsSummary } from '../services/news.js';
+import { fetchLiveNewsDetailed, fetchCreativeInspiration, buildNewsSummary, curateNewsWithAi, buildLocalSpeechScript } from '../services/news.js';
 import { fetchCurrentWeather, detectCurrentCity, fetchTodayCalendarEvents } from '../services/weather.js';
+import { hasAiConfigured } from '../services/aiClient.js';
+import { speakSegments, stopSpeaking, getSpeechState, onSpeechChange, isTtsSupported } from '../services/speech.js';
 
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutos
 const CREATIVE_TOPICS = [
@@ -30,9 +32,18 @@ const DEFAULT_NEWS_CATEGORIES = [
 
 let liveWeatherState = { cityKey: '', loading: false, data: null, error: '' };
 let fetchingNews = false;
+let curatingAi = false;
+let lastNewsRender = () => {};
 let fetchingCreative = false;
 let creativeTopic = 'tudo';
 let creativeError = '';
+const SPEECH_RATES = [0.9, 1.0, 1.15, 1.3];
+
+onSpeechChange(() => {
+  if (state.activeTab === '01' || (state.activeTab === '07' && state.subTabs?.vida === 'noticias')) {
+    lastNewsRender();
+  }
+});
 /** Depois de uma falha, só tenta de novo sozinho passados alguns minutos. */
 const RETRY_MS = 5 * 60 * 1000;
 let lastFailMs = 0;
@@ -150,6 +161,10 @@ export async function runNewsBriefingFetch({ silent = false, render = () => {} }
     state.news.lastFetchAt = briefObj.fetchAt;
     state.news.lastAutoBriefDate = today;
     saveState({ notify: false });
+
+    if (hasAiConfigured() && state.ai?.newsCurationEnabled !== false) {
+      setTimeout(() => runAiNewsCuration({ silent: true, render }), 80);
+    }
 
     if (!silent) {
       haptic('light');
@@ -428,9 +443,45 @@ function openCreativeLightbox(item, render) {
   }
 }
 
+async function runAiNewsCuration({ silent = false, render = () => {} } = {}) {
+  const brief = state.news.todayBrief;
+  if (curatingAi || !brief?.feedItems?.length) return false;
+  if (!hasAiConfigured()) {
+    if (!silent) toast('Configure sua chave em Configurações › IA.', 'amber');
+    return false;
+  }
+  curatingAi = true;
+  if (!silent) render();
+  try {
+    const res = await curateNewsWithAi(brief.feedItems, {
+      city: state.userCity,
+      weather: liveWeatherState.data,
+      categories: state.news.selectedCategories
+    });
+    brief.aiHighlights = res.highlights || [];
+    brief.aiScript = res.script || [];
+    brief.aiMode = res.mode || 'ai';
+    brief.aiCuratedAt = res.curatedAt || new Date().toISOString();
+    saveState({ notify: false });
+    if (!silent) {
+      haptic('light');
+      playSfx('complete');
+      toast(brief.aiHighlights.length ? `${brief.aiHighlights.length} destaques selecionados pela IA!` : 'Roteiro do resumo atualizado!', 'emerald');
+    }
+    return true;
+  } catch (err) {
+    if (!silent) toast(err.message || 'Falha na curadoria IA.', 'rose');
+    return false;
+  } finally {
+    curatingAi = false;
+    render();
+  }
+}
+
 /* -------------------- RENDER PRINCIPAL: BRIEFING DIÁRIO -------------------- */
 /** `back`: ação do botão voltar (a tela abre tanto pelo Início quanto pela Vida). */
 export function renderNoticiasSection(render, back = { action: 'routine-sub' }) {
+  lastNewsRender = render;
   const news = state.news;
   const mode = state.ui.newsMode === 'creative' ? 'creative' : 'news';
   const briefView = news.briefView === 'yesterday' && news.yesterdayBrief ? 'yesterday' : 'today';
@@ -524,6 +575,60 @@ export function renderNoticiasSection(render, back = { action: 'routine-sub' }) 
         <button type="button" role="tab" aria-selected="true" class="seg-option active" data-action="news-mode" data-mode="news">Notícias</button>
         <button type="button" role="tab" aria-selected="false" class="seg-option" data-action="news-mode" data-mode="creative">Criativo</button>
       </div>
+
+      ${allItems.length ? (() => {
+        const sp = getSpeechState();
+        const curRate = Number(state.ai?.voiceRate) || 1.0;
+        const script = activeBrief?.aiScript?.length
+          ? activeBrief.aiScript
+          : buildLocalSpeechScript(allItems, state.userCity, liveWeatherState.data);
+        const aiConfigured = hasAiConfigured();
+        const statusText = sp.speaking
+          ? `Lendo ${Math.min(sp.totalSegments, sp.segmentIndex + 1)}/${sp.totalSegments}${sp.currentTitle ? ` · ${sp.currentTitle}` : ''}`
+          : (activeBrief?.aiMode === 'ai' ? 'Roteiro IA pronto' : 'Ouvir resumo do dia');
+        return `
+          <div class="news-brief-bar mb-3">
+            <div class="news-brief-controls">
+              <button type="button" class="btn btn-sm ${sp.speaking ? 'btn-cyan' : 'btn-primary'}" data-action="news-speak-toggle" aria-pressed="${sp.speaking}">
+                ${icon(sp.speaking ? 'square' : 'volume', 13)} ${sp.speaking ? 'Parar' : 'Ouvir'}
+              </button>
+              <button type="button" class="btn btn-sm btn-ghost mono" data-action="news-speak-rate" aria-label="Velocidade da voz">${curRate.toFixed(curRate % 1 === 0 ? 1 : 2)}×</button>
+              <button type="button" class="btn btn-sm btn-ghost" data-action="${aiConfigured ? 'news-ai-curate' : 'open-ia-settings'}" ${curatingAi ? 'disabled' : ''}>
+                ${icon('sparkles', 13)} ${curatingAi ? 'Analisando…' : (aiConfigured ? 'Curadoria IA' : 'Ativar IA')}
+              </button>
+            </div>
+            <div class="tiny muted trunc-1 mt-1">${esc(statusText)}</div>
+            ${script.length ? `
+              <details class="news-script-details mt-2">
+                <summary class="tiny muted">Ver roteiro (${script.length} tópicos)</summary>
+                <div class="col mt-2" style="gap:6px">
+                  ${script.map((s) => `<div class="tiny"><strong class="primary">${esc(s.title)}:</strong> <span class="muted">${esc(s.text)}</span></div>`).join('')}
+                </div>
+              </details>` : ''}
+          </div>`;
+      })() : ''}
+
+      ${Array.isArray(activeBrief?.aiHighlights) && activeBrief.aiHighlights.length ? `
+        <div class="news-ai-picks mb-3">
+          <div class="row mb-2" style="gap:6px;align-items:center">
+            ${icon('sparkles', 13, 'primary')}
+            <span class="tiny bold">Destaques selecionados pela IA</span>
+          </div>
+          <div class="col" style="gap:8px">
+            ${activeBrief.aiHighlights.map((h) => {
+              const it = allItems[h.idx];
+              if (!it) return '';
+              const href = safeHref(it.url);
+              const inner = `
+                <span class="news-ai-badge">${esc(h.tag || it.category || 'Destaque')}</span>
+                <span class="news-title">${esc(it.title)}</span>
+                ${h.reason ? `<span class="news-ai-reason">${esc(h.reason)}</span>` : ''}`;
+              return href
+                ? `<a class="news-ai-card" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${inner}</a>`
+                : `<div class="news-ai-card">${inner}</div>`;
+            }).join('')}
+          </div>
+        </div>` : ''}
 
       ${briefView === 'yesterday' ? '<div class="label">Ontem</div>' : ''}
       ${itemCats.length > 1 ? `
@@ -649,6 +754,47 @@ function resolveBriefItem(el) {
 }
 
 const CLICK_ACTIONS = {
+  'news-speak-toggle': async (_, render) => {
+    const sp = getSpeechState();
+    if (sp.speaking) {
+      await stopSpeaking();
+      render();
+      return;
+    }
+    if (!isTtsSupported()) {
+      toast('Leitura em voz alta indisponível neste aparelho.', 'amber');
+      return;
+    }
+    const briefView = state.news.briefView === 'yesterday' && state.news.yesterdayBrief ? 'yesterday' : 'today';
+    const brief = briefView === 'yesterday' ? state.news.yesterdayBrief : state.news.todayBrief;
+    const items = brief?.feedItems || [];
+    const script = brief?.aiScript?.length ? brief.aiScript : buildLocalSpeechScript(items, state.userCity, liveWeatherState.data);
+    if (!script.length) {
+      toast('Atualize as notícias primeiro para ouvir o resumo.', 'amber');
+      return;
+    }
+    await speakSegments(script, {
+      rate: Number(state.ai?.voiceRate) || 1.0,
+      onError: (err) => toast(err?.message || 'Erro ao ler o resumo.', 'amber')
+    });
+    render();
+  },
+  'news-speak-rate': (_, render) => {
+    state.ai = state.ai || {};
+    const cur = Number(state.ai.voiceRate) || 1.0;
+    const idx = SPEECH_RATES.findIndex((r) => Math.abs(r - cur) < 0.05);
+    state.ai.voiceRate = SPEECH_RATES[(idx + 1) % SPEECH_RATES.length];
+    playSfx('click');
+    saveState({ notify: false });
+    render();
+  },
+  'news-ai-curate': (_, render) => {
+    if (!hasAiConfigured()) {
+      toast('Configure sua chave gratuita em Configurações › IA.', 'amber');
+      return;
+    }
+    runAiNewsCuration({ silent: false, render });
+  },
   'news-mode': (el, render) => {
     state.ui.newsMode = el.dataset.mode === 'creative' ? 'creative' : 'news';
     playSfx('click');

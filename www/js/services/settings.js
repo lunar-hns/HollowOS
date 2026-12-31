@@ -107,6 +107,15 @@ import {
   startUpdate,
   cancelUpdate
 } from './updater.js';
+import {
+  AI_PROVIDERS,
+  getActiveAiConfig,
+  hasAiConfigured,
+  testAiConnection
+} from './aiClient.js';
+
+let showAiKey = false;
+let aiTestStatus = '';
 
 export { applyThemePreferences };
 
@@ -822,6 +831,91 @@ function renderSettingsSyncTab() {
   `;
 }
 
+function renderSettingsIaTab() {
+  state.ai = state.ai || { provider: 'gemini', model: '', newsCurationEnabled: true, assistantAutoApply: false, voiceRate: 1.0 };
+  state.aiSecrets = state.aiSecrets || { geminiKey: '', groqKey: '', openrouterKey: '', customBaseUrl: '' };
+  const cfg = getActiveAiConfig();
+  const configured = hasAiConfigured();
+  const curRate = Number(state.ai.voiceRate) || 1.0;
+  const rates = [0.9, 1.0, 1.15, 1.3];
+  return `
+    <div class="col">
+      <div class="card col" style="gap:10px">
+        <div class="between">
+          <div>
+            <div class="small bold">Provedor e chave</div>
+            <div class="tiny muted">Salva só neste aparelho (nunca vai pro Drive nem backup)</div>
+          </div>
+          <span class="badge ${configured ? 'badge-emerald' : ''}">${configured ? 'Ativa' : 'Sem chave'}</span>
+        </div>
+
+        <div class="seg-control" role="tablist" aria-label="Provedor de IA">
+          ${Object.values(AI_PROVIDERS).map((p) => `
+            <button type="button" role="tab" aria-selected="${cfg.provider === p.id}" class="seg-option ${cfg.provider === p.id ? 'active' : ''}" data-action="ai-provider" data-id="${p.id}">${esc(p.id === 'gemini' ? 'Gemini' : (p.id === 'groq' ? 'Groq' : 'OpenRouter'))}</button>
+          `).join('')}
+        </div>
+
+        <div class="field mb-0">
+          <label class="label" for="cfg-ai-key">Chave de API (${esc(cfg.meta.label)})</label>
+          <div class="row" style="gap:6px">
+            <input class="input flex-1" id="cfg-ai-key" type="${showAiKey ? 'text' : 'password'}" value="${esc(cfg.apiKey)}" placeholder="Cole sua chave aqui" autocomplete="off" spellcheck="false" data-input-action="ai-secret-input">
+            <button type="button" class="btn btn-icon" data-action="ai-key-reveal" aria-label="${showAiKey ? 'Ocultar chave' : 'Mostrar chave'}">${icon(showAiKey ? 'eyeOff' : 'eye', 14)}</button>
+          </div>
+          <div class="tiny muted mt-1">
+            <a class="primary" href="${esc(safeHref(cfg.meta.helpUrl))}" target="_blank" rel="noopener noreferrer">${esc(cfg.meta.helpLabel)} ↗</a>
+          </div>
+        </div>
+
+        <div class="field mb-0">
+          <label class="label" for="cfg-ai-model">Modelo (opcional)</label>
+          <input class="input" id="cfg-ai-model" value="${esc(state.ai.model || '')}" placeholder="${esc(cfg.meta.defaultModel)}" autocomplete="off" spellcheck="false" data-input-action="ai-model-input">
+        </div>
+
+        ${cfg.provider === 'openrouter' ? `
+          <div class="field mb-0">
+            <label class="label" for="cfg-ai-baseurl">URL compatível com OpenAI (opcional)</label>
+            <input class="input" id="cfg-ai-baseurl" value="${esc(state.aiSecrets.customBaseUrl || '')}" placeholder="Ex: http://192.168.0.10:11434/v1/chat/completions" autocomplete="off" spellcheck="false" data-input-action="ai-baseurl-input">
+          </div>
+        ` : ''}
+
+        <div class="row-wrap" style="gap:6px">
+          <button type="button" class="btn btn-xs btn-primary" data-action="ai-test-conn">${icon('sparkles', 12)} Testar conexão</button>
+          ${cfg.apiKey ? `<button type="button" class="btn btn-xs btn-ghost" data-action="ai-key-clear">Limpar chave</button>` : ''}
+        </div>
+        ${aiTestStatus ? `<div class="tiny muted">${esc(aiTestStatus)}</div>` : ''}
+      </div>
+
+      <div class="card col" style="gap:10px">
+        <div class="between">
+          <div>
+            <div class="small bold">Curadoria nas Notícias</div>
+            <div class="tiny muted">Seleciona os melhores destaques e monta o roteiro falado</div>
+          </div>
+          ${switchBtn('ai-toggle-news', state.ai.newsCurationEnabled !== false, 'aria-label="Curadoria nas Notícias"')}
+        </div>
+        <div class="field mb-0">
+          <span class="label">Velocidade da voz</span>
+          <div class="seg-control">
+            ${rates.map((r) => `
+              <button type="button" class="seg-option ${Math.abs(curRate - r) < 0.05 ? 'active' : ''}" data-action="ai-voice-rate" data-rate="${r}">${r.toFixed(r % 1 === 0 ? 1 : 2)}×</button>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+
+      <div class="card col" style="gap:8px">
+        <div class="between">
+          <div>
+            <div class="small bold">Assistente: aplicar direto</div>
+            <div class="tiny muted">Desligado = mostra prévia com botão Aplicar (padrão)</div>
+          </div>
+          ${switchBtn('ai-toggle-autoapply', !!state.ai.assistantAutoApply, 'aria-label="Aplicar alterações direto"')}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 export function openSettingsModal(render = lastRenderFn, { resetScroll = false } = {}) {
   lastRenderFn = render;
   setDriveRenderFn(render);
@@ -830,6 +924,7 @@ export function openSettingsModal(render = lastRenderFn, { resetScroll = false }
   let bodyHtml;
   if (tab === 'aparencia') bodyHtml = renderSettingsAparenciaTab();
   else if (tab === 'som') bodyHtml = renderSettingsSomTab();
+  else if (tab === 'ia') bodyHtml = renderSettingsIaTab();
   else if (tab === 'notificacoes') bodyHtml = renderSettingsNotificacoesTab();
   else if (tab === 'sync') bodyHtml = renderSettingsSyncTab();
   else if (tab === 'sobre') bodyHtml = renderSettingsSobreTab();
@@ -841,6 +936,7 @@ export function openSettingsModal(render = lastRenderFn, { resetScroll = false }
         ['perfil', 'Perfil'],
         ['aparencia', 'Aparência'],
         ['som', 'Som'],
+        ['ia', 'IA'],
         ['notificacoes', 'Alertas'],
         ['sync', 'Backup'],
         ['sobre', 'Sobre']
@@ -1050,6 +1146,66 @@ export async function exportBackupJson() {
 const CLICK_ACTIONS = {
   'open-drive-modal': (_, render) => { playSfx('click'); openSettingsModal(render); },
   'open-sound-settings': (_, render) => { state.ui.settingsTab = 'som'; openSettingsModal(render); },
+  'open-ia-settings': (_, render) => { state.ui.settingsTab = 'ia'; openSettingsModal(render, { resetScroll: true }); },
+  'ai-provider': (el, render) => {
+    state.ai = state.ai || {};
+    state.ai.provider = AI_PROVIDERS[el.dataset.id] ? el.dataset.id : 'gemini';
+    state.ai.model = '';
+    aiTestStatus = '';
+    playSfx('click');
+    saveState({ notify: false });
+    openSettingsModal(render);
+  },
+  'ai-key-reveal': (_, render) => {
+    showAiKey = !showAiKey;
+    openSettingsModal(render);
+  },
+  'ai-key-clear': (_, render) => {
+    const cfg = getActiveAiConfig();
+    state.aiSecrets = state.aiSecrets || {};
+    state.aiSecrets[cfg.meta.keyField] = '';
+    if (cfg.provider === 'gemini') state.geminiApiKey = '';
+    aiTestStatus = '';
+    saveState({ notify: false });
+    openSettingsModal(render);
+    toast('Chave removida deste aparelho.', '');
+  },
+  'ai-test-conn': async (el, render) => {
+    el.disabled = true;
+    aiTestStatus = 'Testando conexão…';
+    openSettingsModal(render);
+    try {
+      const res = await testAiConnection();
+      aiTestStatus = `Conectado (${res.model} · ${res.latencyMs}ms).`;
+      toast('Conexão com a IA funcionando!', 'emerald');
+    } catch (err) {
+      aiTestStatus = err?.message || 'Falha ao testar conexão.';
+      toast(aiTestStatus, 'amber');
+    } finally {
+      openSettingsModal(render);
+    }
+  },
+  'ai-toggle-news': (_, render) => {
+    state.ai = state.ai || {};
+    state.ai.newsCurationEnabled = state.ai.newsCurationEnabled === false;
+    playSfx(state.ai.newsCurationEnabled ? 'toggle_on' : 'toggle_off');
+    saveState({ notify: false });
+    openSettingsModal(render);
+  },
+  'ai-voice-rate': (el, render) => {
+    state.ai = state.ai || {};
+    state.ai.voiceRate = Math.max(0.75, Math.min(1.5, Number(el.dataset.rate) || 1.0));
+    playSfx('click');
+    saveState({ notify: false });
+    openSettingsModal(render);
+  },
+  'ai-toggle-autoapply': (_, render) => {
+    state.ai = state.ai || {};
+    state.ai.assistantAutoApply = !state.ai.assistantAutoApply;
+    playSfx(state.ai.assistantAutoApply ? 'toggle_on' : 'toggle_off');
+    saveState({ notify: false });
+    openSettingsModal(render);
+  },
   'cfg-tab': (el, render) => {
     state.ui.settingsTab = el.dataset.tab;
     playSfx('click');
@@ -1690,6 +1846,28 @@ export function handleSettingsInput(act, el) {
     return true;
   }
 
+  if (act === 'ai-secret-input') {
+    const cfg = getActiveAiConfig();
+    state.aiSecrets = state.aiSecrets || {};
+    state.aiSecrets[cfg.meta.keyField] = String(el.value || '').trim();
+    saveState({ notify: false });
+    return true;
+  }
+
+  if (act === 'ai-model-input') {
+    state.ai = state.ai || {};
+    state.ai.model = String(el.value || '').trim();
+    saveState({ notify: false });
+    return true;
+  }
+
+  if (act === 'ai-baseurl-input') {
+    state.aiSecrets = state.aiSecrets || {};
+    state.aiSecrets.customBaseUrl = String(el.value || '').trim();
+    saveState({ notify: false });
+    return true;
+  }
+
   return false;
 }
 
@@ -1796,5 +1974,27 @@ export function handleSettingsChange(act, el, render) {
     el.value = '';
     return true;
   }
+  if (act === 'ai-secret-input') {
+    const cfg = getActiveAiConfig();
+    state.aiSecrets = state.aiSecrets || {};
+    state.aiSecrets[cfg.meta.keyField] = String(el.value || '').trim();
+    saveState({ notify: false });
+    return true;
+  }
+
+  if (act === 'ai-model-input') {
+    state.ai = state.ai || {};
+    state.ai.model = String(el.value || '').trim();
+    saveState({ notify: false });
+    return true;
+  }
+
+  if (act === 'ai-baseurl-input') {
+    state.aiSecrets = state.aiSecrets || {};
+    state.aiSecrets.customBaseUrl = String(el.value || '').trim();
+    saveState({ notify: false });
+    return true;
+  }
+
   return false;
 }
