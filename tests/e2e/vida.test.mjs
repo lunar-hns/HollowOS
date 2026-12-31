@@ -83,7 +83,7 @@ test('notícias: usa portais, descarta as antigas e volta para a Vida', async ()
   await ctx.route('**api.rss2json.com/**', (r) => {
     const feed = new URL(r.request().url()).searchParams.get('rss_url');
     asked.push(feed);
-    const old = feed.includes('/economia/');
+    const old = feed.includes('/economia/') || feed.includes('bbci');
     r.fulfill({ json: { status: 'ok', items: [{ title: `Matéria de ${feed}`, link: 'https://exemplo.com/x', pubDate: old ? '2018-07-23 10:00:00' : stamp(2) }] }, headers: { 'access-control-allow-origin': '*' } });
   });
   const { page, errors } = await openApp(ctx, server.url);
@@ -256,14 +256,14 @@ test('notícias: mostrar mais, salvar e tirar com o mesmo toque, levar a salva p
   await page.evaluate(async () => {
     const { state } = await import('./js/state.js');
     const { todayISO } = await import('./js/utils.js');
-    const feedItems = Array.from({ length: 10 }, (_, i) => ({ category: i % 2 ? 'Mundo' : 'Geral', title: `Manchete <i>${i}</i>`, source: 'site.com', url: `https://example.com/${i}`, pubDate: new Date().toISOString(), snippet: 'Resumo' }));
+    const feedItems = Array.from({ length: 18 }, (_, i) => ({ category: i % 2 ? 'Mundo' : 'Geral', title: `Manchete <i>${i}</i>`, source: 'site.com', url: `https://example.com/${i}`, pubDate: new Date().toISOString(), snippet: 'Resumo' }));
     Object.assign(state.news, { items: [], todayBrief: { date: todayISO(), fetchedAtMs: Date.now(), feedItems }, lastAutoBriefDate: todayISO(), todayEventsCache: { date: todayISO(), holidays: [], history: [] } });
   });
   await openVida(page, 'noticias');
   const cards = page.locator('.page-news-editorial .nw-card');
-  assert.equal(await cards.count(), 8);
+  assert.equal(await cards.count(), 14);
   await page.click('[data-action="news-more"]');
-  assert.equal(await cards.count(), 10);
+  assert.equal(await cards.count(), 18);
   const star = page.locator('[data-action="news-pin-headline"]').nth(1);
   const saved = () => page.evaluate(async () => (await import('./js/state.js')).state.news.items.length);
   await star.click(); assert.equal(await saved(), 1);

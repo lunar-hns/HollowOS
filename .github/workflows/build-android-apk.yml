@@ -73,6 +73,7 @@ jobs:
     name: Testes ponta a ponta (Playwright)
     needs: fast-checks
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -110,6 +111,7 @@ jobs:
     name: Compilar APK + Web PWA
     needs: fast-checks
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     outputs:
       name: ${{ steps.meta.outputs.name }}
 
