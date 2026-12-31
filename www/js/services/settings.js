@@ -877,7 +877,7 @@ function renderSettingsIaTab() {
         <div class="field mb-0">
           <label class="label" for="cfg-ai-key">Chave de API (${esc(cfg.meta.label)})</label>
           <div class="row" style="gap:6px">
-            <input class="input flex-1" id="cfg-ai-key" type="${showAiKey ? 'text' : 'password'}" value="${esc(cfg.apiKey)}" placeholder="Cole sua chave aqui" autocomplete="off" spellcheck="false" data-input-action="ai-secret-input">
+            <input class="input flex-1" id="cfg-ai-key" type="${showAiKey ? 'text' : 'password'}" value="${esc(cfg.apiKey)}" placeholder="Cole sua chave aqui" autocomplete="off" spellcheck="false" data-action="ai-secret-input">
             <button type="button" class="btn btn-icon" data-action="ai-key-reveal" aria-label="${showAiKey ? 'Ocultar chave' : 'Mostrar chave'}">${icon(showAiKey ? 'eyeOff' : 'eye', 14)}</button>
           </div>
           <div class="tiny muted mt-1">
@@ -887,18 +887,19 @@ function renderSettingsIaTab() {
 
         <div class="field mb-0">
           <label class="label" for="cfg-ai-model">Modelo (opcional)</label>
-          <input class="input" id="cfg-ai-model" value="${esc(state.ai.model || '')}" placeholder="${esc(cfg.meta.defaultModel)}" autocomplete="off" spellcheck="false" data-input-action="ai-model-input">
+          <input class="input" id="cfg-ai-model" value="${esc(state.ai.model || '')}" placeholder="${esc(cfg.meta.defaultModel)}" autocomplete="off" spellcheck="false" data-action="ai-model-input">
         </div>
 
         ${cfg.provider === 'openrouter' ? `
           <div class="field mb-0">
             <label class="label" for="cfg-ai-baseurl">URL compatível com OpenAI (opcional)</label>
-            <input class="input" id="cfg-ai-baseurl" value="${esc(state.aiSecrets.customBaseUrl || '')}" placeholder="Ex: http://192.168.0.10:11434/v1/chat/completions" autocomplete="off" spellcheck="false" data-input-action="ai-baseurl-input">
+            <input class="input" id="cfg-ai-baseurl" value="${esc(state.aiSecrets.customBaseUrl || '')}" placeholder="Ex: http://192.168.0.10:11434/v1/chat/completions" autocomplete="off" spellcheck="false" data-action="ai-baseurl-input">
           </div>
         ` : ''}
 
         <div class="row-wrap" style="gap:6px">
-          <button type="button" class="btn btn-xs btn-primary" data-action="ai-test-conn">${icon('sparkles', 12)} Testar conexão</button>
+          <button type="button" class="btn btn-xs btn-primary" data-action="ai-save-key">${icon('check', 12)} Salvar</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="ai-test-conn">${icon('sparkles', 12)} Testar conexão</button>
           ${cfg.apiKey ? `<button type="button" class="btn btn-xs btn-ghost" data-action="ai-key-clear">Limpar chave</button>` : ''}
         </div>
         ${aiTestStatus ? `<div class="tiny muted">${esc(aiTestStatus)}</div>` : ''}
@@ -1216,8 +1217,15 @@ const CLICK_ACTIONS = {
     openSettingsModal(render);
   },
   'ai-key-reveal': (_, render) => {
+    syncAiFieldsFromDom();
     showAiKey = !showAiKey;
     openSettingsModal(render);
+  },
+  'ai-save-key': (_, render) => {
+    syncAiFieldsFromDom();
+    playSfx('complete');
+    openSettingsModal(render);
+    toast('Configuração de IA salva neste aparelho!', 'emerald');
   },
   'ai-key-clear': (_, render) => {
     const cfg = getActiveAiConfig();
@@ -1230,6 +1238,7 @@ const CLICK_ACTIONS = {
     toast('Chave removida deste aparelho.', '');
   },
   'ai-test-conn': async (el, render) => {
+    syncAiFieldsFromDom();
     el.disabled = true;
     aiTestStatus = 'Testando conexão…';
     openSettingsModal(render);
@@ -1245,6 +1254,7 @@ const CLICK_ACTIONS = {
     }
   },
   'ai-toggle-news': (_, render) => {
+    syncAiFieldsFromDom();
     state.ai = state.ai || {};
     state.ai.newsCurationEnabled = state.ai.newsCurationEnabled === false;
     playSfx(state.ai.newsCurationEnabled ? 'toggle_on' : 'toggle_off');
@@ -1252,6 +1262,7 @@ const CLICK_ACTIONS = {
     openSettingsModal(render);
   },
   'ai-voice-rate': (el, render) => {
+    syncAiFieldsFromDom();
     state.ai = state.ai || {};
     state.ai.voiceRate = Math.max(0.75, Math.min(1.5, Number(el.dataset.rate) || 1.0));
     playSfx('click');
@@ -1259,6 +1270,7 @@ const CLICK_ACTIONS = {
     openSettingsModal(render);
   },
   'ai-toggle-autoapply': (_, render) => {
+    syncAiFieldsFromDom();
     state.ai = state.ai || {};
     state.ai.assistantAutoApply = !state.ai.assistantAutoApply;
     playSfx(state.ai.assistantAutoApply ? 'toggle_on' : 'toggle_off');
@@ -1964,7 +1976,35 @@ export function handleSettingsInput(act, el) {
   return false;
 }
 
+function syncAiFieldsFromDom() {
+  const cfg = getActiveAiConfig();
+  const keyEl = document.getElementById('cfg-ai-key');
+  const modelEl = document.getElementById('cfg-ai-model');
+  const baseEl = document.getElementById('cfg-ai-baseurl');
+  let changed = false;
+  if (keyEl) {
+    state.aiSecrets = state.aiSecrets || {};
+    state.aiSecrets[cfg.meta.keyField] = String(keyEl.value || '').trim();
+    changed = true;
+  }
+  if (modelEl) {
+    state.ai = state.ai || {};
+    state.ai.model = String(modelEl.value || '').trim();
+    changed = true;
+  }
+  if (baseEl) {
+    state.aiSecrets = state.aiSecrets || {};
+    state.aiSecrets.customBaseUrl = String(baseEl.value || '').trim();
+    changed = true;
+  }
+  if (changed) saveState({ notify: false });
+}
+
 export function handleSettingsChange(act, el, render) {
+  if (act === 'ai-secret-input' || act === 'ai-model-input' || act === 'ai-baseurl-input') {
+    return handleSettingsInput(act, el);
+  }
+
   if (act === 'icon-color-free') {
     const slot = el.dataset.slot;
     const hex = String(el.value || '').trim();

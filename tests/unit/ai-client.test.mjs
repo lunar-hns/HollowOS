@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
   extractJsonBlock,
   buildProviderRequest,
@@ -9,6 +10,7 @@ import {
 } from '../../www/js/services/aiClient.js';
 import { buildSyncPayload, buildExportPayload, state, normalizeState, hasLocalChangesSinceSync, saveState } from '../../www/js/state.js';
 import { audioManager } from '../../www/js/services/audioManager.js';
+import { handleSettingsInput, handleSettingsChange } from '../../www/js/services/settings.js';
 
 test('aiClient: extractJsonBlock tolera JSON puro, cercas markdown e texto em volta', () => {
   assert.deepEqual(extractJsonBlock('{"ok":true,"n":2}'), { ok: true, n: 2 });
@@ -88,5 +90,23 @@ test('regressão v7.9.1: syncPrefsFromState não altera sfxProfile nem gera fals
     assert.equal(state.dataUpdatedAt, prevTs);
   } finally {
     state.audio = prevAudio;
+  }
+});
+
+test('regressão v7.14.1: inputs da aba IA usam data-action e salvam chave em input/change', () => {
+  const src = fs.readFileSync(new URL('../../www/js/services/settings.js', import.meta.url), 'utf8');
+  assert.equal(src.includes('data-input-action='), false, 'settings.js não deve usar data-input-action');
+  const prevAi = state.ai;
+  const prevSec = state.aiSecrets;
+  try {
+    state.ai = { ...(state.ai || {}), provider: 'gemini' };
+    state.aiSecrets = { geminiKey: '', groqKey: '', openrouterKey: '', customBaseUrl: '' };
+    assert.equal(handleSettingsInput('ai-secret-input', { value: 'sk-test-123' }), true);
+    assert.equal(state.aiSecrets.geminiKey, 'sk-test-123');
+    assert.equal(handleSettingsChange('ai-secret-input', { value: 'sk-test-456' }, () => {}), true);
+    assert.equal(state.aiSecrets.geminiKey, 'sk-test-456');
+  } finally {
+    state.ai = prevAi;
+    state.aiSecrets = prevSec;
   }
 });
