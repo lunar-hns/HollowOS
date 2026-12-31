@@ -11,7 +11,20 @@ import { haptic } from '../../services/permissions.js';
 import { playSfx } from '../../services/sound.js';
 import { modData, modView } from '../../services/registry.js';
 import { countdownLabel, daysBetween } from '../../services/lifeModel.js';
-import { fetchAniListUserMedia, fetchMalUserFavorites, parseTrackerCsv, searchMediaCatalogOnline } from '../../services/trackers.js';
+import {
+  fetchAniListUserMedia,
+  fetchGoodreadsUserMedia,
+  fetchLetterboxdUserMedia,
+  fetchMalUserMedia,
+  fetchSteamUserMedia,
+  fetchTraktUserMedia,
+  hasConfiguredTracker,
+  parseTrackerCsv,
+  pushMediaProgressToTracker,
+  searchMediaCatalogOnline,
+  shouldAutoSyncTrackers,
+  syncAllTrackers
+} from '../../services/trackers.js';
 import {
   STATUS, TYPES, UNIT_IDS, defaultUnit, forecast, inProgress, isOneShot, loanAgenda, mergeImport, percent, pickQuote,
   progressText, readingToday, setProgress, setStatus, splitLoans, statusLabel, stepLabel, stepOf, unitName, yearCount
@@ -29,7 +42,8 @@ const FAV_MAX = 4;
 const FILTER_FROM = 6;
 
 /** Só da tela (não vale salvar): quantos itens da estante estão à mostra, citação escolhida, último tipo buscado. */
-const view = { shown: PAGE, quote: 0, searchType: 'Livro' };
+const view = { shown: PAGE, quote: 0, searchType: 'Livro', autoSyncRunning: false };
+const SOURCE_LABELS = { anilist: 'AniList', mal: 'MyAnimeList', letterboxd: 'Letterboxd', goodreads: 'Goodreads', trakt: 'Trakt.tv', steam: 'Steam' };
 
 const items = () => state.vida.mediaItems || [];
 const editItems = () => { if (!Array.isArray(state.vida.mediaItems)) state.vida.mediaItems = []; return state.vida.mediaItems; };
@@ -205,16 +219,72 @@ function renderReading(all, data) {
     </div>`;
 }
 
+function renderSyncBanner() {
+  const cfg = state.vida.trackerConfig || {};
+  const secrets = state.trackerSecrets || {};
+  if (!hasConfiguredTracker(cfg, secrets)) return '';
+  const active = [
+    cfg.anilistUser && 'AniList',
+    cfg.malUser && 'MAL',
+    cfg.letterboxdUser && 'Letterboxd',
+    cfg.goodreadsFeed && 'Goodreads',
+    cfg.traktUser && secrets.traktClientId && 'Trakt',
+    cfg.steamId && secrets.steamApiKey && 'Steam'
+  ].filter(Boolean);
+  const lastMs = Date.parse(cfg.lastSyncAt || '');
+  const when = Number.isFinite(lastMs)
+    ? (Date.now() - lastMs < 60_000 ? 'agora' : `há ${Math.max(1, Math.round((Date.now() - lastMs) / 60_000))} min`)
+    : 'pronto para sincronizar';
+  return `
+    <div class="between mb-2" style="gap:8px;flex-wrap:wrap;padding:6px 10px;border-radius:var(--radius-md);background:var(--surface-2);border:1px solid var(--border-subtle)">
+      <span class="tiny muted" style="min-width:0">${esc(active.join(', '))} · ${esc(when)}</span>
+      <button type="button" class="btn btn-xs btn-ghost" data-action="bib-sync-all">${icon('refresh', 12)} Sincronizar</button>
+    </div>`;
+}
+
+function maybeAutoSync(render) {
+  if (view.autoSyncRunning) return;
+  const cfg = state.vida.trackerConfig || {};
+  const secrets = state.trackerSecrets || {};
+  const online = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+  const webdriver = typeof navigator !== 'undefined' && !!navigator.webdriver;
+  if (!shouldAutoSyncTrackers(cfg, secrets, Date.now(), { online, webdriver })) return;
+  view.autoSyncRunning = true;
+  syncAllTrackers(cfg, secrets).then((res) => {
+    const merged = mergeImport(items(), res.items);
+    state.vida.mediaItems = merged.items;
+    state.vida.trackerConfig = { ...cfg, lastSyncAt: res.syncedAt };
+    saveState();
+    if (merged.added > 0 || merged.updated > 0) render();
+  }).catch(() => {}).finally(() => { view.autoSyncRunning = false; });
+}
+
+function maybePushTracker(item) {
+  if (!item || (item.source !== 'anilist' && item.source !== 'mal')) return;
+  if (typeof navigator !== 'undefined' && (navigator.onLine === false || navigator.webdriver)) return;
+  const secrets = state.trackerSecrets || {};
+  pushMediaProgressToTracker(item, secrets).then((res) => {
+    if (res.skipped) return;
+    if (res.ok) {
+      item.syncedAt = new Date().toISOString();
+      saveState();
+    } else if (res.status === 401 || res.status === 403) {
+      toast(`Token do ${SOURCE_LABELS[item.source] || item.source} expirado. Atualize em Contas.`, 'amber');
+    }
+  });
+}
+
 function renderPage() {
   const all = items();
   const data = read();
   const now = inProgress(all);
   const goal = data.goals?.[todayISO().slice(0, 4)] || {};
   const hasGoal = !!(goal.Livro || goal.Filme || data.pagesPerDay);
-  const actions = `<button type="button" class="btn btn-icon" data-action="bib-import" aria-label="Importar do Letterboxd, Goodreads, AniList ou MyAnimeList" title="Importar">${icon('refresh', 15)}</button>${addBtn('bib-add', 'Adicionar')}`;
+  const actions = `<button type="button" class="btn btn-icon" data-action="bib-import" aria-label="Contas e sincronização" title="Contas e sincronização">${icon('refresh', 15)}</button>${addBtn('bib-add', 'Adicionar')}`;
   return `
     <section class="panel">
       ${renderVidaHeader('biblioteca', { pencil: false, actions })}
+      ${renderSyncBanner()}
       ${renderReading(all, data)}
       ${now.length ? `
         <div class="label">Agora</div>
@@ -242,7 +312,7 @@ function openItem(item, render) {
       <div class="row" style="gap:12px;align-items:center">
         ${cover(item, 'is-md')}
         <div class="col flex-1" style="gap:4px;min-width:0">
-          <span class="tiny mono primary">${esc(item.type)}</span>
+          <span class="tiny mono primary">${esc(item.type)}${SOURCE_LABELS[item.source] ? ` · ${SOURCE_LABELS[item.source]}` : ''}${((item.source === 'anilist' && state.trackerSecrets?.anilistToken) || (item.source === 'mal' && state.trackerSecrets?.malToken)) ? ' · Sync bidirecional' : ''}</span>
           <span class="small bold">${esc(progressText(item))}</span>
           ${endText(item) ? `<span class="tiny muted">${endText(item)}</span>` : ''}
           ${item.notes && !item.notes.startsWith('Use o botão') ? `<span class="tiny muted">${esc(item.notes)}</span>` : ''}
@@ -281,6 +351,7 @@ function openItem(item, render) {
 /** Depois de mexer no item: grava, redesenha a página e o item, se ele estiver aberto. */
 function touched(item, render) {
   save(render);
+  maybePushTracker(item);
   if (isModalOpen() && byId('modal-title')?.textContent === item.title) openItem(item, render);
 }
 
@@ -467,18 +538,46 @@ async function runSearch(render) {
   });
 }
 
-/* ==================== IMPORTAR ==================== */
+/* ==================== CONTAS & SINCRONIZAÇÃO ==================== */
 function openImport(render) {
   const cfg = state.vida.trackerConfig || {};
+  const sec = state.trackerSecrets || {};
   const links = (state.vida.shelfLinks || []).filter((l) => safeHref(l.url));
-  const account = (source, id, label, user) => `
+  const configured = hasConfiguredTracker(cfg, sec);
+  const account = (source, id, label, user, extra = '') => `
     <div class="field"><label class="label" for="${id}">${label}</label>
-      <div class="row" style="gap:6px"><input class="input flex-1" id="${id}" value="${esc(user || '')}" placeholder="Nome de usuário" autocomplete="off">
-      <button type="button" class="btn btn-primary" data-action="bib-sync" data-source="${source}">Trazer</button></div></div>`;
-  openModal('Importar', `
-    ${account('anilist', 'bib-anilist', 'AniList (animes e mangás)', cfg.anilistUser)}
-    ${account('mal', 'bib-mal', 'MyAnimeList (favoritos)', cfg.malUser)}
-    <div class="field"><span class="label">Letterboxd ou Goodreads</span>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><input class="input flex-1" style="min-width:140px" id="${id}" value="${esc(user || '')}" placeholder="Nome de usuário" autocomplete="off">
+      <button type="button" class="btn btn-sm btn-primary" data-action="bib-sync" data-source="${source}">Sincronizar</button></div>${extra}</div>`;
+  openModal('Contas e sincronização', `
+    ${configured ? `<div class="between mb-2" style="gap:8px;flex-wrap:wrap">
+      <button type="button" class="btn btn-sm btn-primary" data-action="bib-sync-all">${icon('refresh', 13)} Sincronizar todas agora</button>
+      <button type="button" class="btn btn-xs ${cfg.autoSync !== false ? 'btn-cyan' : 'btn-ghost'}" data-action="bib-autosync-toggle" aria-pressed="${cfg.autoSync !== false}">${cfg.autoSync !== false ? 'Auto: ligado' : 'Auto: desligado'}</button>
+    </div>` : ''}
+    ${account('mal', 'bib-mal', 'MyAnimeList (lista completa)', cfg.malUser, `
+      <details class="tiny muted mt-1"><summary>Token OAuth2 (opcional · bidirecional)</summary>
+        <input class="input mt-1" id="bib-mal-tok" type="password" value="${esc(sec.malToken || '')}" placeholder="Bearer token da API v2 do MAL" autocomplete="off">
+      </details>`)}
+    ${account('anilist', 'bib-anilist', 'AniList (animes e mangás)', cfg.anilistUser, `
+      <details class="tiny muted mt-1"><summary>Access token (opcional · bidirecional)</summary>
+        <input class="input mt-1" id="bib-al-tok" type="password" value="${esc(sec.anilistToken || '')}" placeholder="Access token do AniList" autocomplete="off">
+      </details>`)}
+    ${account('letterboxd', 'bib-lb', 'Letterboxd (RSS automático)', cfg.letterboxdUser)}
+    ${account('goodreads', 'bib-gr', 'Goodreads (ID numérico ou URL RSS)', cfg.goodreadsFeed)}
+    <div class="field"><label class="label" for="bib-trakt">Trakt.tv (API v2)</label>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <input class="input flex-1" style="min-width:120px" id="bib-trakt" value="${esc(cfg.traktUser || '')}" placeholder="Usuário" autocomplete="off">
+        <button type="button" class="btn btn-sm btn-primary" data-action="bib-sync" data-source="trakt">Sincronizar</button>
+      </div>
+      <input class="input mt-1" id="bib-trakt-id" type="password" value="${esc(sec.traktClientId || '')}" placeholder="Client ID do app Trakt" autocomplete="off">
+    </div>
+    <div class="field"><label class="label" for="bib-steam">Steam (Web API)</label>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <input class="input flex-1" style="min-width:120px" id="bib-steam" value="${esc(cfg.steamId || '')}" placeholder="SteamID64 (17 dígitos)" autocomplete="off">
+        <button type="button" class="btn btn-sm btn-primary" data-action="bib-sync" data-source="steam">Sincronizar</button>
+      </div>
+      <input class="input mt-1" id="bib-steam-key" type="password" value="${esc(sec.steamApiKey || '')}" placeholder="Web API Key da Steam" autocomplete="off">
+    </div>
+    <div class="field"><span class="label">Letterboxd ou Goodreads (CSV)</span>
       <label class="btn btn-ghost bib-wide" style="cursor:pointer">Escolher arquivo CSV<input type="file" accept=".csv,text/csv" class="hidden" data-action="bib-csv"></label></div>
     ${links.length ? `<div class="label">Links salvos</div>
       ${links.map((l) => `<div class="between" style="gap:8px"><a class="small primary flex-1 bib-link" href="${esc(safeHref(l.url))}" target="_blank" rel="noopener noreferrer">${esc(l.label)}</a>
@@ -486,28 +585,77 @@ function openImport(render) {
   '', { noAutoFocus: true });
 }
 
+function saveTrackerFields() {
+  const cfg = { ...(state.vida.trackerConfig || {}) };
+  const sec = { ...(state.trackerSecrets || {}) };
+  if (byId('bib-mal')) cfg.malUser = val('bib-mal');
+  if (byId('bib-anilist')) cfg.anilistUser = val('bib-anilist');
+  if (byId('bib-lb')) cfg.letterboxdUser = val('bib-lb');
+  if (byId('bib-gr')) cfg.goodreadsFeed = val('bib-gr');
+  if (byId('bib-trakt')) cfg.traktUser = val('bib-trakt');
+  if (byId('bib-steam')) cfg.steamId = val('bib-steam');
+  if (byId('bib-mal-tok')) sec.malToken = byId('bib-mal-tok').value.trim();
+  if (byId('bib-al-tok')) sec.anilistToken = byId('bib-al-tok').value.trim();
+  if (byId('bib-trakt-id')) sec.traktClientId = byId('bib-trakt-id').value.trim();
+  if (byId('bib-steam-key')) sec.steamApiKey = byId('bib-steam-key').value.trim();
+  state.vida.trackerConfig = cfg;
+  state.trackerSecrets = sec;
+  saveState();
+  return { cfg, sec };
+}
+
 function receive(list, render) {
   const res = mergeImport(items(), list);
   state.vida.mediaItems = res.items;
+  state.vida.trackerConfig = { ...(state.vida.trackerConfig || {}), lastSyncAt: new Date().toISOString() };
   closeModal();
   save(render);
-  toast(res.added ? `${plural(res.added, 'item novo', 'itens novos')} na estante` : 'Tudo já estava na estante', 'emerald');
+  toast(res.added ? `${plural(res.added, 'item novo', 'itens novos')} na estante` : (res.updated ? `${plural(res.updated, 'item atualizado', 'itens atualizados')}` : 'Tudo já estava na estante'), 'emerald');
 }
 
 async function syncAccount(el, render) {
-  const mal = el.dataset.source === 'mal';
-  const user = val(mal ? 'bib-mal' : 'bib-anilist');
-  if (!user) return toast('Informe o nome de usuário.', 'amber');
-  state.vida.trackerConfig = { ...(state.vida.trackerConfig || {}), [mal ? 'malUser' : 'anilistUser']: user };
-  saveState();
+  const src = el.dataset.source;
+  const { cfg, sec } = saveTrackerFields();
   el.disabled = true;
-  el.textContent = 'Trazendo…';
+  el.textContent = 'Sincronizando…';
   try {
-    receive(await (mal ? fetchMalUserFavorites(user) : fetchAniListUserMedia(user)), render);
+    let list = [];
+    if (src === 'anilist') list = await fetchAniListUserMedia(cfg.anilistUser);
+    else if (src === 'mal') list = await fetchMalUserMedia(cfg.malUser);
+    else if (src === 'letterboxd') list = await fetchLetterboxdUserMedia(cfg.letterboxdUser);
+    else if (src === 'goodreads') list = await fetchGoodreadsUserMedia(cfg.goodreadsFeed);
+    else if (src === 'trakt') list = await fetchTraktUserMedia(cfg.traktUser, sec.traktClientId);
+    else if (src === 'steam') list = await fetchSteamUserMedia(cfg.steamId, sec.steamApiKey);
+    receive(list, render);
   } catch (err) {
-    toast(navigator.onLine === false ? 'Sem internet.' : (err.message || 'Não foi possível importar.'), 'amber');
+    toast(navigator.onLine === false ? 'Sem internet.' : (err.message || 'Não foi possível sincronizar.'), 'amber');
     el.disabled = false;
-    el.textContent = 'Trazer';
+    el.textContent = 'Sincronizar';
+  }
+}
+
+async function syncAll(el, render) {
+  const { cfg, sec } = saveTrackerFields();
+  if (!hasConfiguredTracker(cfg, sec)) return toast('Configure ao menos uma conta primeiro.', 'amber');
+  if (el) { el.disabled = true; el.textContent = 'Sincronizando…'; }
+  try {
+    const res = await syncAllTrackers(cfg, sec);
+    const merged = mergeImport(items(), res.items);
+    state.vida.mediaItems = merged.items;
+    const bySrc = { ...(cfg.lastSyncBySource || {}) };
+    res.results.forEach((r) => { bySrc[r.source] = { ok: r.ok, count: r.count, error: r.error, at: res.syncedAt }; });
+    state.vida.trackerConfig = { ...cfg, lastSyncAt: res.syncedAt, lastSyncBySource: bySrc };
+    if (isModalOpen()) closeModal();
+    save(render);
+    const okCount = res.results.filter((r) => r.ok).length;
+    const failNames = res.results.filter((r) => !r.ok).map((r) => r.label);
+    const msg = failNames.length
+      ? `${okCount} ok · falha em ${failNames.join(', ')}`
+      : (merged.added ? `${plural(merged.added, 'item novo', 'itens novos')}` : (merged.updated ? `${plural(merged.updated, 'item atualizado', 'itens atualizados')}` : 'Tudo atualizado'));
+    toast(msg, failNames.length ? 'amber' : 'emerald');
+  } catch (err) {
+    toast(err.message || 'Não foi possível sincronizar.', 'amber');
+    if (el) { el.disabled = false; el.textContent = 'Sincronizar'; }
   }
 }
 
@@ -522,7 +670,11 @@ export const bibliotecaModule = {
   id: 'biblioteca',
   label: 'Biblioteca',
   ico: 'book',
-  render: () => renderPage(),
+  render: () => {
+    const html = renderPage();
+    if (typeof queueMicrotask === 'function') queueMicrotask(() => maybeAutoSync(() => {}));
+    return html;
+  },
   status: () => {
     const now = items().filter((i) => i.status === 'Consumindo').length;
     const today = todayISO();
@@ -540,6 +692,13 @@ export const bibliotecaModule = {
     'bib-search': (_, render) => { runSearch(render); },
     'bib-import': (_, render) => openImport(render),
     'bib-sync': (el, render) => { syncAccount(el, render); },
+    'bib-sync-all': (el, render) => { syncAll(el, render); },
+    'bib-autosync-toggle': (_el, render) => {
+      const cfg = saveTrackerFields().cfg;
+      state.vida.trackerConfig = { ...cfg, autoSync: cfg.autoSync === false };
+      saveState();
+      openImport(render);
+    },
     'bib-link-del': (el, render) => {
       state.vida.shelfLinks = (state.vida.shelfLinks || []).filter((l) => l.id !== el.dataset.id);
       save(render);

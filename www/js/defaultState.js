@@ -176,6 +176,12 @@ export function createDefaultState() {
       openrouterKey: '',
       customBaseUrl: ''
     },
+    trackerSecrets: {
+      anilistToken: '',
+      malToken: '',
+      traktClientId: '',
+      steamApiKey: ''
+    },
     userCity: '',
 
     /* -------------------- TRACKER DIÁRIO & HISTÓRICO -------------------- */
@@ -555,7 +561,14 @@ export function createDefaultState() {
       ],
       trackerConfig: {
         anilistUser: '',
-        malUser: ''
+        malUser: '',
+        letterboxdUser: '',
+        goodreadsFeed: '',
+        traktUser: '',
+        steamId: '',
+        autoSync: true,
+        lastSyncAt: '',
+        lastSyncBySource: {}
       },
       mediaItems: []
     },

@@ -578,6 +578,10 @@ export function normalizeState(parsed) {
       if (!s.geminiKey && migrated.geminiApiKey) s.geminiKey = String(migrated.geminiApiKey).trim();
       return s;
     })(),
+    trackerSecrets: {
+      ...defaults.trackerSecrets,
+      ...(migrated.trackerSecrets || {})
+    },
     vida: {
       ...defaults.vida,
       ...(migrated.vida || {}),
@@ -587,7 +591,8 @@ export function normalizeState(parsed) {
       selfReflectionLog: Array.isArray(migrated.vida?.selfReflectionLog) ? migrated.vida.selfReflectionLog : [],
       trackerConfig: {
         ...defaults.vida.trackerConfig,
-        ...(migrated.vida?.trackerConfig || {})
+        ...(migrated.vida?.trackerConfig || {}),
+        lastSyncBySource: { ...(migrated.vida?.trackerConfig?.lastSyncBySource || {}) }
       }
     },
     subs: Array.isArray(migrated.subs) ? migrated.subs : defaults.subs,
@@ -602,7 +607,7 @@ export function normalizeState(parsed) {
  */
 const LOCAL_ONLY_TOP_KEYS = ['activeTab', 'subTabs', 'updatedAt', 'dataUpdatedAt', 'driveLastSync', 'driveLastSyncAt', 'driveAccount', 'syncMeta', 'driveAutoSync'];
 /** Segredos: nunca saem do aparelho (nem no Drive, nem em backups exportados). */
-const SECRET_TOP_KEYS = ['geminiApiKey', 'driveClientId', 'aiSecrets'];
+const SECRET_TOP_KEYS = ['geminiApiKey', 'driveClientId', 'aiSecrets', 'trackerSecrets'];
 /** Conta Google ligada a este aparelho: não sai em backups e sobrevive a importar/resetar. */
 const DEVICE_LINK_KEYS = ['driveAccount', 'driveAutoSync', 'driveLastSync', 'driveLastSyncAt'];
 /** Preferências de `ui` que são do usuário (sincronizam). O resto de `ui` é estado de navegação local. */

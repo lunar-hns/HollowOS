@@ -155,6 +155,7 @@ const sameTitle = (a, b) => a.type === b.type && String(a.title).trim().toLowerC
 export function mergeImport(existing, imported) {
   const items = [...(existing || [])];
   const fresh = [];
+  let updated = 0;
   (imported || []).forEach((n) => {
     // Dois links diferentes da mesma fonte são obras diferentes com o mesmo nome (refilmagens).
     const match = (i) => i.id === n.id || (n.url && i.url === n.url) || (sameTitle(i, n) && !(n.url && i.url && i.source === n.source));
@@ -162,15 +163,26 @@ export function mergeImport(existing, imported) {
     if (at < 0) { if (!fresh.some(match)) fresh.push(n); return; }
     const old = items[at];
     const ahead = int(old.progress) > int(n.progress) || old.status === 'Concluído';
-    items[at] = {
+    const next = {
       ...n, ...old,
+      externalId: old.externalId || n.externalId || '',
       total: int(n.total) || int(old.total),
       progress: ahead ? old.progress : n.progress,
       status: ahead ? old.status : n.status,
       rating: int(old.rating) || int(n.rating),
+      finishedAt: old.finishedAt || n.finishedAt || '',
       coverUrl: old.coverUrl || n.coverUrl || '',
       url: old.url || n.url || ''
     };
+    if (
+      next.progress !== old.progress ||
+      next.status !== old.status ||
+      next.rating !== old.rating ||
+      next.coverUrl !== old.coverUrl
+    ) {
+      updated += 1;
+    }
+    items[at] = next;
   });
-  return { items: [...fresh, ...items], added: fresh.length };
+  return { items: [...fresh, ...items], added: fresh.length, updated };
 }
