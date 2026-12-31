@@ -193,3 +193,22 @@ test('montar com pouco tempo: só pratos rápidos, sem repetir no mesmo dia', as
   assert.ok(res.find((r) => r.id === 'rapido').max <= 20);
   await ctx.close();
 });
+
+test('cozinha: depois que o último timer toca com a cozinha fechada, o relógio de fundo para', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  const { page, errors } = await openApp(ctx, server.url);
+  const tick = () => page.evaluate(async () => (await import('./js/services/kitchen.js')).kitchen.tickId);
+  await page.evaluate(async () => {
+    const K = await import('./js/services/kitchen.js');
+    K.openKitchenMode();
+    K.addKitchenTimer('Arroz', 10);
+    K.closeKitchenMode();
+  });
+  assert.ok(await tick(), 'timer rodando mantém o relógio');
+  // O timer acaba com a cozinha fechada.
+  await page.evaluate(async () => { (await import('./js/services/kitchen.js')).kitchen.timers[0].endTime = Date.now() - 1; });
+  await page.waitForTimeout(900); // 3 tiques de 250 ms: toca no primeiro, para no seguinte
+  assert.equal(await tick(), null);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

@@ -83,7 +83,12 @@ function syncKitchenTimersNow() {
 function ensureKitchenTicker() {
   if (kitchen.tickId) return;
   kitchen.tickId = setInterval(() => {
-    if (!kitchen.active && !kitchen.timers.some(t => t.running)) return;
+    if (!kitchen.active && !kitchen.timers.some(t => t.running)) {
+      // Cozinha fechada e o último timer tocou: para o relógio (antes ficava rodando 4x/s para sempre).
+      clearInterval(kitchen.tickId);
+      kitchen.tickId = null;
+      return;
+    }
     syncKitchenTimersNow();
   }, 250);
 }
