@@ -75,7 +75,7 @@ for (const themeId of THEMES) {
       }
     };
     const main = document.getElementById('app-main');
-    for (const tab of ['01', '02', '03', '04', '05', '06', '07', '08']) {
+    for (const tab of ['01', '02', '03', '04', '05', '06', '07', '08', '09']) {
       S.state.activeTab = tab; app.render(); await new Promise((r) => setTimeout(r, 60)); scan(tab);
       const done = new Set();
       for (let g = 0; g < 40; g++) {

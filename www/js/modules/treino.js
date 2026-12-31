@@ -33,6 +33,7 @@ import { plain } from '../services/dietModel.js';
 import { getTodayScheduledWorkout } from '../services/sessionBuilders.js';
 import { haptic } from '../services/permissions.js';
 import { renderBodyStreakWidget } from './dados.js';
+import { healthShell, healthSub, healthTool, heroBar, heroRow } from './healthShell.js';
 import {
   PLAN_GROUP, PLAN_TEMPLATES, allSeries, applyPlan, commonRest, dropAutoLoad, entryLabel, exerciseLoadLabel, exerciseSeries,
   fmtKg, isTimed, logLoad, parseKg, parseReps, planSplits, recentRecords, removeLoad, renameLoads, repeatLastLoad, scheduledDays,
@@ -408,8 +409,8 @@ function renderWeekGoal() {
   const { done, goal } = weekProgress(state.workout, state.tracker, todayISO());
   return `
     <button type="button" class="treino-goal" data-action="workout-goal" aria-label="${plural(done, 'treino', 'treinos')} na semana, meta de ${goal}. Mudar meta">
-      <span class="treino-goal-dots" aria-hidden="true">${Array.from({ length: goal }, (_, i) => `<i class="${i < done ? 'on' : ''}"></i>`).join('')}</span>
       <span class="tiny"><b class="mono">${done}/${goal}</b> na semana</span>
+      ${heroBar(goal ? (done / goal) * 100 : 0)}
     </button>`;
 }
 
@@ -603,42 +604,24 @@ function renderWorkoutHub() {
   const groups = getWorkoutGroups();
   const todayPal = !sched.isOff && sched.split ? getSplitPalette(sched.split, 0) : GROUP_PALETTES[3];
   const editMode = !!state.ui.workoutEditMode;
+  const hasSplit = !sched.isOff && sched.split;
 
-  return `
-    <section class="panel panel-hero page-mind-calm page-workout-calm fit-panel">
-      <div class="between mb-2">
-        <div class="sec-title">Treino</div>
-        <div class="row" style="gap:6px">
-          ${editMode ? `<button type="button" class="btn btn-xs btn-primary" data-action="workout-group-add">+ Grupo</button>` : renderWeekGoal()}
-          <button
-            type="button"
-            class="btn btn-icon edit-pencil-btn ${editMode ? 'active' : ''}"
-            data-action="workout-toggle-edit"
-            aria-pressed="${editMode}"
-            aria-label="Modo edição"
-            title="Editar"
-          >${icon('edit', 15)}</button>
-        </div>
-      </div>
+  // Hero: o treino do dia (ou o descanso) e a meta da semana.
+  const hero = editMode ? '' : `
+    <div class="workout-calm-today" style="--orb-glow:${todayPal.glow};--orb-ring:${todayPal.ring};--orb-bg:${todayPal.bg}">
+      ${heroRow({
+        ico: hasSplit ? 'dumbbell' : 'activity',
+        kicker: `<span class="workout-calm-pill">${esc(sched.day)} · ${sched.isOff ? 'DESCANSO' : (workoutDone ? 'FEITO ✓' : 'HOJE')}</span>`,
+        title: hasSplit ? esc(sched.split.name.split('—')[0].trim()) : 'Descanso',
+        action: hasSplit
+          ? `<button type="button" class="calm-orb-cta hh-cta" data-action="workout-start-today">${icon('play', 11)} Treinar</button>`
+          : `<button type="button" class="calm-orb-cta hh-cta" data-action="workout-open-group" data-group="alongamento">${icon('activity', 11)} Alongar</button>`,
+        bar: renderWeekGoal()
+      })}
+    </div>`;
 
-      ${!editMode ? `
-        <div
-          class="workout-calm-today mb-2"
-          style="--orb-glow:${todayPal.glow};--orb-ring:${todayPal.ring};--orb-bg:${todayPal.bg}"
-        >
-          <div class="workout-calm-today-left">
-            <span class="workout-calm-pill">${esc(sched.day)} · ${sched.isOff ? 'DESCANSO' : (workoutDone ? 'FEITO ✓' : 'HOJE')}</span>
-            <strong class="workout-calm-today-title trunc-1">${!sched.isOff && sched.split ? esc(sched.split.name.split('—')[0].trim()) : 'Descanso'}</strong>
-          </div>
-          ${!sched.isOff && sched.split ? `
-            <button type="button" class="calm-orb-cta" style="margin:0;padding:7px 14px" data-action="workout-start-today">${icon('play', 11)} Treinar</button>
-          ` : `
-            <button type="button" class="calm-orb-cta" style="margin:0;padding:7px 14px" data-action="workout-open-group" data-group="alongamento">${icon('activity', 11)} Alongar</button>
-          `}
-        </div>
-      ` : ''}
-
-      <!-- Grade 2×2 estilo Calm: Todos os Grupos de Treinos (incluindo Alongamento) -->
+  // Grade 2×2 estilo Calm: todos os grupos de treinos (incluindo Alongamento)
+  const grid = `
       <div class="workout-group-grid ${groups.length > 4 ? `cols-3 rest-${groups.length % 3}` : ''}" role="region" aria-label="Grupos de treinos">
         ${groups.map(grp => {
           const isTodayGroup = !sched.isOff && sched.loc === grp.id;
@@ -671,20 +654,24 @@ function renderWorkoutHub() {
             </div>
           `;
         }).join('')}
-      </div>
+      </div>`;
 
-      <div class="hub-grid is-dock mt-2">
-        ${[['workout-open-exercises', 'dumbbell', 'Exercícios', 'emerald'], ['workout-open-schedule', 'calendar', 'Semana', 'sky'],
-          ['workout-plans', 'layers', 'Modelos', 'violet'], ['workout-open-contents', 'link', 'Links', 'slate']].map(([act, ico, label, tone]) => `
-          <button type="button" class="hub-tile" data-tone="${tone}" data-action="${act}">
-            <span class="hub-tile-ico">${icon(ico, 16)}</span>
-            <span class="hub-tile-title">${label}</span>
-          </button>`).join('')}
-      </div>
-      ${renderEvolution()}
-    </section>
-    ${renderBodyStreakWidget('workout')}
-  `;
+  return healthShell({
+    id: 'treino',
+    title: 'Treino',
+    cls: 'page-mind-calm page-workout-calm',
+    primary: editMode ? '<button type="button" class="btn btn-xs btn-primary" data-action="workout-group-add">+ Grupo</button>' : '',
+    tool: healthTool({ action: 'workout-toggle-edit', pressed: editMode }),
+    hero,
+    body: grid + renderEvolution(),
+    dock: [
+      { ico: 'dumbbell', label: 'Exercícios', tone: 'emerald', attrs: 'data-action="workout-open-exercises"' },
+      { ico: 'calendar', label: 'Semana', tone: 'sky', attrs: 'data-action="workout-open-schedule"' },
+      { ico: 'layers', label: 'Modelos', tone: 'violet', attrs: 'data-action="workout-plans"' },
+      { ico: 'link', label: 'Links', tone: 'slate', attrs: 'data-action="workout-open-contents"' }
+    ],
+    streak: renderBodyStreakWidget('workout')
+  });
 }
 
 /* ==================== NÍVEL 2: DENTRO DE UM GRUPO -> SEUS TREINOS ==================== */
@@ -1151,10 +1138,10 @@ export function useWorkoutPlan(id) {
 
 export function renderTreino() {
   const ctx = getOpenWorkoutContext();
-  if (ctx.view === 'exercises') return renderUnifiedExercisesScreen();
-  if (ctx.view === 'contents') return renderWorkoutContentsScreen();
-  if (ctx.view === 'split' && ctx.split) return renderSplitDetailView(ctx.locKey, ctx.split);
-  if (ctx.view === 'group' && ctx.locKey) return renderGroupDetailView(ctx.locKey);
+  if (ctx.view === 'exercises') return healthSub('treino', renderUnifiedExercisesScreen());
+  if (ctx.view === 'contents') return healthSub('treino', renderWorkoutContentsScreen());
+  if (ctx.view === 'split' && ctx.split) return healthSub('treino', renderSplitDetailView(ctx.locKey, ctx.split));
+  if (ctx.view === 'group' && ctx.locKey) return healthSub('treino', renderGroupDetailView(ctx.locKey));
   return renderWorkoutHub();
 }
 

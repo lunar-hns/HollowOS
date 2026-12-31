@@ -7,6 +7,7 @@ import { haptic } from '../services/permissions.js';
 import { startCustomSession } from '../services/session.js';
 import { renderSwipeRow } from '../services/swipe.js';
 import { renderBodyStreakWidget } from './dados.js';
+import { healthShell, healthSub, healthTool, heroRow } from './healthShell.js';
 
 function markMindToday() {
   const today = todayISO();
@@ -73,34 +74,53 @@ function renderVideosScreen() {
   `;
 }
 
+/** Prática sugerida pela hora: manhã ativa, tarde com foco, noite para acalmar e dormir. */
+const SUGGEST_BY_HOUR = [
+  [5, 11, 'manhã', /energ|foco|clar|despert/i],
+  [11, 17, 'tarde', /foco|clar|calm|alív|aliv/i],
+  [17, 21, 'fim do dia', /calm|alív|aliv|relax/i],
+  [21, 29, 'noite', /sono|dorm|4.?7.?8|relax/i]
+];
+function suggestedPractice(patterns, hour = new Date().getHours()) {
+  const h = hour < 5 ? hour + 24 : hour;
+  const [, , when, re] = SUGGEST_BY_HOUR.find(([a, b]) => h >= a && h < b) || SUGGEST_BY_HOUR[0];
+  const pat = patterns.find((p) => re.test(p.name || '')) || patterns[0] || null;
+  return { pat, when };
+}
+
+/** Hero: a sessão sugerida para agora, com o tempo de respiração ao lado. */
+function renderMindHero(patterns) {
+  const { pat, when } = suggestedPractice(patterns);
+  const beats = pat ? beatsOf(pat) : [];
+  const min = pat ? Math.max(1, Math.round((beats.reduce((a, b) => a + b, 0) * breathCycles(pat)) / 60)) : 0;
+  const pal = ORB_PALETTES[pat ? (patterns.indexOf(pat) + 1) % ORB_PALETTES.length : 0];
+  return `
+    <div class="mind-hero" style="--orb-glow:${pal.glow};--orb-ring:${pal.ring};--orb-bg:${pal.bg}">
+      ${heroRow({
+        kicker: `Sugerida · ${when}`,
+        title: pat ? esc(pat.name) : 'Meditação Livre',
+        meta: pat ? `<span class="mono">${beats.join('·')} · ${min} min</span>` : '<span class="mono">no seu ritmo, sem hora</span>',
+        action: pat
+          ? `<button type="button" class="calm-orb-cta hh-cta" data-action="mind-start-breath" data-id="${esc(pat.id)}">${icon('play', 11)} Respirar</button>`
+          : `<button type="button" class="calm-orb-cta hh-cta" data-action="mind-start-free">${icon('play', 11)} Iniciar</button>`,
+        cls: 'mind-hero-row'
+      })}
+      ${patterns.length ? `<div class="mind-times" role="group" aria-label="Tempo de respiração">${BREATH_TIMES.map(([m, label]) => `<button type="button" class="notes-tag-pill ${breathMin() === m ? 'active' : ''}" data-action="mind-time" data-min="${m}" aria-pressed="${breathMin() === m}">${label}</button>`).join('')}</div>` : ''}
+    </div>`;
+}
+
 /* -------------------- HUB PRINCIPAL DE MENTE (ESTILO CALM: ESFERAS) -------------------- */
 export function renderMente() {
   if (state.ui.mindView === 'videos') {
-    return renderVideosScreen();
+    return healthSub('mente', renderVideosScreen());
   }
 
   const mind = state.workout?.mind || { breathingPatterns: [], meditationLinks: [] };
   const patterns = mind.breathingPatterns || [];
+  const links = mind.meditationLinks || [];
   const editMode = !!state.ui.mindEditMode;
 
-  return `
-    <section class="panel panel-hero page-mind-calm fit-panel">
-      <div class="between mb-2">
-        <div class="sec-title">Mente</div>
-        <div class="row" style="gap:6px">
-          ${editMode ? `<button type="button" class="btn btn-xs btn-primary" data-action="mind-breath-add">+ Respiração</button>`
-            : patterns.length ? `<div class="mind-times" role="group" aria-label="Tempo de respiração">${BREATH_TIMES.map(([m, label]) => `<button type="button" class="notes-tag-pill ${breathMin() === m ? 'active' : ''}" data-action="mind-time" data-min="${m}" aria-pressed="${breathMin() === m}">${label}</button>`).join('')}</div>` : ''}
-          <button
-            type="button"
-            class="btn btn-icon edit-pencil-btn ${editMode ? 'active' : ''}"
-            data-action="mind-toggle-edit"
-            aria-pressed="${editMode}"
-            aria-label="Modo edição"
-            title="Editar"
-          >${icon('edit', 15)}</button>
-        </div>
-      </div>
-
+  const grid = `
       <!-- Todas as práticas à vista (1ª = Meditação Livre) -->
       <div class="calm-grid ${patterns.length + 1 > 6 ? `cols-3 rest-${(patterns.length + 1) % 3}` : ''}" role="region" aria-label="Práticas de respiração e meditação">
         <!-- Esfera 1: Meditação Livre -->
@@ -161,19 +181,23 @@ export function renderMente() {
             </div>
           `;
         }).join('')}
-      </div>
+      </div>`;
 
-      <!-- Hub de Atalhos (Conteúdos / Referências) -->
-      <div class="hub-grid mt-4">
-        <button type="button" class="hub-tile hub-tile-wide" data-action="mind-view-videos">
-          <span class="hub-tile-ico">${icon('link', 16)}</span>
-          <strong class="small">Conteúdos</strong>
-          <span class="dim" style="margin-left:auto">${icon('chevronRight', 15)}</span>
-        </button>
-      </div>
-    </section>
-    ${renderBodyStreakWidget('mind')}
-  `;
+  return healthShell({
+    id: 'mente',
+    title: 'Mente',
+    cls: 'page-mind-calm',
+    primary: editMode ? '<button type="button" class="btn btn-xs btn-primary" data-action="mind-breath-add">+ Respiração</button>' : '',
+    tool: healthTool({ action: 'mind-toggle-edit', pressed: editMode }),
+    hero: editMode ? '' : renderMindHero(patterns),
+    body: grid,
+    dock: [
+      { ico: 'play', label: 'Livre', tone: 'teal', attrs: 'data-action="mind-start-free"', hint: 'Meditação livre, sem hora' },
+      { ico: 'link', label: 'Conteúdos', tone: 'sky', attrs: 'data-action="mind-view-videos"', hint: links.length ? `${links.length} salvos` : 'Links e referências' },
+      { ico: 'plus', label: 'Nova', tone: 'violet', attrs: 'data-action="mind-breath-add"', hint: 'Nova respiração' }
+    ],
+    streak: renderBodyStreakWidget('mind')
+  });
 }
 
 /* -------------------- MODAIS DE MENTE -------------------- */

@@ -382,9 +382,6 @@ button.est-rev-card { cursor: pointer; }
 /* ===== treino e dieta ===== */
 .treino-goal { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 6px; border: 0; background: none; color: var(--muted); font: inherit; cursor: pointer; }
 .treino-goal b { color: var(--text); }
-.treino-goal-dots { display: flex; gap: 3px; }
-.treino-goal-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--border-default); }
-.treino-goal-dots i.on { background: var(--accent); }
 .treino-opts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .treino-opts .btn { min-height: 44px; padding: 0 4px; }
 .treino-rest-cfg { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }

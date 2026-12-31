@@ -13,7 +13,7 @@ import {
   uid
 } from '../utils.js';
 import { closeModal, openModal } from '../ui.js';
-import { dayItems, scoreOf } from '../services/dayPlan.js';
+import { dayItems, scoreOf, waterProgress } from '../services/dayPlan.js';
 import { icon } from '../icons.js';
 import { haptic } from '../services/permissions.js';
 import { playSfx } from '../services/sound.js';
@@ -391,6 +391,13 @@ export function renderBodyStreakWidget(kind = 'workout') {
       return (h.meals || 0) >= 3;
     }
     if (kind === 'mind') return !!h.mind || (h.routines || 0) >= 1;
+    // Corpo: dia com a meta de água batida (o hábito diário que a tela registra).
+    if (kind === 'body') {
+      const w = waterProgress(state.tracker);
+      if (dateIso === todayISO()) return w.done;
+      const ml = h.waterMl != null ? Number(h.waterMl) || 0 : (Number(h.water) || 0) * 500;
+      return ml > 0 && ml >= w.goalMl;
+    }
     return calcDayScore(dateIso) >= 25;
   };
 

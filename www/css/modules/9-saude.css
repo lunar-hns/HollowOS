@@ -1,0 +1,188 @@
+/* Parte de css/modules/ — carregado depois de 8-telas.css.
+   Fileira Saúde (Corpo, Treino, Dieta, Mente): a moldura comum de healthShell.js.
+   Cabeçalho → hero (resumo de hoje) → conteúdo → doca de atalhos → faixa Sequência.
+   Animações só com transform/opacity; somem com prefers-reduced-motion e data-animations="off". */
+
+/* ===== painel: cabe na tela junto com a doca e a Sequência ===== */
+.health-panel { --fit-rest: 318px; }
+@media (max-width: 720px) {
+  .health-panel.fit-panel .health-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+}
+
+/* ===== cabeçalho: título + selo | ação principal + ferramenta (sempre por último) ===== */
+.health-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  margin-bottom: 10px;
+}
+.health-head-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.health-head-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.health-tool { flex-shrink: 0; }
+
+/* ===== hero: o resumo de hoje ===== */
+.health-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 10px;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in srgb, var(--tone, var(--accent)) 24%, var(--border-subtle));
+  background:
+    radial-gradient(circle at 12% 20%, color-mix(in srgb, var(--tone, var(--accent)) 12%, transparent), transparent 62%),
+    var(--surface-2);
+}
+:root[data-mode="light"][data-surface="glass"] .health-hero { background: rgba(244, 247, 251, 0.78); }
+
+/* Treino e Mente pintam o hero com a cor da prática do dia. */
+.health-hero > .workout-calm-today,
+.health-hero > .mind-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin: -12px;
+  padding: 12px;
+  border: 0;
+  border-radius: 0;
+  background: radial-gradient(circle at 10% 30%, var(--orb-bg, var(--accent-soft)), transparent 70%);
+}
+.health-hero .workout-calm-pill { color: color-mix(in srgb, var(--orb-ring, var(--accent)) 55%, var(--text)); }
+
+/* Dieta: o anel e os macros ocupam o hero inteiro, sem caixa dentro de caixa. */
+.health-panel .health-hero .diet-hero-stage { padding: 0; border: 0; background: none; gap: 0; }
+.health-panel .diet-macro-row .hh-bar { margin-top: 4px; height: 5px; }
+
+.hh-row { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.hh-row + .hh-row { padding-top: 10px; border-top: 1px solid var(--border-subtle); }
+.hh-row-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.hh-ico { width: 34px; height: 34px; }
+.hh-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.hh-kicker {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--tone, var(--accent)) 55%, var(--text));
+}
+.hh-title { font-size: 15px; font-weight: 600; line-height: 1.25; color: var(--text); font-variant-numeric: tabular-nums; }
+.hh-dim { font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.hh-meta { font-size: 11.5px; color: var(--muted); }
+.hh-value { flex-shrink: 0; font-size: 11.5px; color: var(--muted); }
+.hh-row.is-done .hh-title { color: var(--text); }
+.health-panel .hh-cta {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0 14px;
+  min-height: 36px;
+  border: 0;
+  cursor: pointer;
+  transition: transform var(--dur-fast, 0.14s) var(--ease-out), opacity var(--dur-fast, 0.14s) ease;
+}
+.health-panel .hh-cta:active { transform: scale(0.95); opacity: 0.88; }
+
+/* Barra do hero: cresce por scaleX, então animar não mexe no layout. */
+.hh-bar {
+  display: block;
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--bar, var(--tone, var(--accent))) 16%, var(--surface-3));
+}
+.hh-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--bar, var(--tone, var(--accent)));
+  transform-origin: left center;
+  transform: scaleX(var(--p, 0));
+  transition: transform 0.5s var(--ease-out);
+}
+
+/* Meta da semana do Treino: rótulo + barra, tocável. */
+.health-panel .treino-goal {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  width: 100%;
+  min-height: 0;
+  padding: 2px 0 0;
+  text-align: left;
+  transition: opacity var(--dur-fast, 0.14s) ease;
+}
+.health-panel .treino-goal:active { opacity: 0.7; }
+
+/* Mente: sessão sugerida + tempo de respiração. */
+.mind-hero .hh-kicker { color: color-mix(in srgb, var(--orb-ring, var(--accent)) 55%, var(--text)); }
+.mind-hero .mind-times { flex-wrap: wrap; }
+.mind-hero .mind-times .notes-tag-pill { flex: 1; min-height: 36px; justify-content: center; }
+.mind-hero .hh-row-top::before {
+  content: "";
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--orb-ring, var(--accent)) 60%, transparent);
+  background: radial-gradient(circle, color-mix(in srgb, var(--orb-glow, var(--accent)) 45%, transparent) 0 38%, transparent 70%);
+}
+
+/* O hero ocupa o lugar dos chips do cabeçalho antigo: as esferas encolhem um pouco para a tela caber sem rolar. */
+.health-panel .calm-grid .calm-orb-card { padding: 8px 6px; gap: 4px; }
+.health-panel .calm-grid .calm-orb-visual { width: 78px; height: 78px; }
+.health-panel .calm-grid .calm-orb-ring.inner { inset: 8px; }
+.health-panel .calm-grid .calm-orb-core { width: 56px; height: 56px; }
+@media (max-width: 720px) and (max-height: 760px) {
+  .health-panel .calm-grid .calm-orb-visual { width: 68px; height: 68px; }
+  .health-panel .calm-grid .calm-orb-core { width: 50px; height: 50px; }
+}
+
+/* ===== Corpo: registro rápido e remédios ===== */
+.corpo-log { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.sleep-preset-btn { transition: transform 0.14s var(--ease-out), border-color 0.14s, background-color 0.14s; }
+.sleep-preset-btn:active { transform: scale(0.96); }
+.corpo-meds .list-stack { gap: 6px; }
+
+/* ===== doca de atalhos (mesma de Estudos/Projetos) ===== */
+.health-dock { margin: 0 0 10px; }
+.hub-grid.is-dock.cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.hub-grid.is-dock.cols-5 .hub-tile-title { font-size: 10.5px; }
+.health-dock .hub-tile { min-height: 62px; }
+.health-dock .pending-badge.is-soft { --tone: var(--tone, var(--accent)); }
+
+/* ===== Sequência ===== */
+.health-streak .body-streak-card { margin: 0; padding: 0 12px; height: 50px; }
+
+/* ===== subtelas (Pratos, grupo de treino, Conteúdos...) ===== */
+.health-sub { display: block; }
+
+/* ===== movimento: só ao abrir a tela, nunca a cada render ===== */
+@keyframes hhBarIn { from { transform: scaleX(0); } }
+@keyframes hhRise { from { opacity: 0; transform: translate3d(0, 8px, 0); } }
+@keyframes hhSlideFwd { from { opacity: 0; transform: translate3d(18px, 0, 0); } }
+@keyframes hhSlideBack { from { opacity: 0; transform: translate3d(-18px, 0, 0); } }
+@keyframes hhBreath {
+  0%, 100% { transform: scale(0.9); opacity: 0.7; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* fill-mode backwards: depois de terminar, o :active e as transições voltam a valer. */
+  :root:not([data-animations="off"]) .health-panel[data-intro] .health-hero { animation: hhRise 0.36s var(--ease-out) backwards; }
+  :root:not([data-animations="off"]) .health-panel[data-intro] .hh-bar > i { animation: hhBarIn 0.8s var(--ease-out) 0.14s backwards; }
+  :root:not([data-animations="off"]) .health-dock[data-intro] .hub-tile { animation: hhRise 0.32s var(--ease-out) backwards; animation-delay: calc(90ms + var(--i, 0) * 40ms); }
+  :root:not([data-animations="off"]) .health-sub[data-enter="fwd"] { animation: hhSlideFwd 0.28s var(--ease-out) backwards; }
+  :root:not([data-animations="off"]) .health-panel[data-enter="back"] { animation: hhSlideBack 0.28s var(--ease-out) backwards; }
+  :root:not([data-animations="off"]) .mind-hero .hh-row-top::before { animation: hhBreath 6s ease-in-out infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hh-bar > i, .health-panel .hh-cta, .sleep-preset-btn { transition: none; }
+}
+:root[data-animations="off"] .hh-bar > i { transition: none; }
