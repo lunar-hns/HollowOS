@@ -193,7 +193,7 @@ export function renderInspiracaoPage(render) {
   const modeTabs = `
     <div class="seg-control mb-3" role="tablist" aria-label="Modo de Inspiração">
       <button type="button" role="tab" aria-selected="${inspMode === 'home'}" class="seg-option ${inspMode === 'home' ? 'active' : ''}" data-action="insp-mode" data-mode="home">Início</button>
-      <button type="button" role="tab" aria-selected="${inspMode === 'pinterest'}" class="seg-option ${inspMode === 'pinterest' ? 'active' : ''}" data-action="insp-mode" data-mode="pinterest">Pinterest</button>
+      <button type="button" role="tab" aria-selected="${inspMode === 'pinterest'}" class="seg-option ${inspMode === 'pinterest' ? 'active' : ''}" data-action="insp-mode" data-mode="pinterest">Mural</button>
       <button type="button" role="tab" aria-selected="${inspMode === 'collections'}" class="seg-option ${inspMode === 'collections' ? 'active' : ''}" data-action="insp-mode" data-mode="collections">Coleções (${data.saved.length})</button>
     </div>`;
 
@@ -225,7 +225,7 @@ export function renderInspiracaoPage(render) {
         ${savedInCol.length
           ? `<div class="between mb-2" style="gap:8px;flex-wrap:wrap">
                <span class="tiny muted">${savedInCol.length} item(ns) salvo(s)</span>
-               <button type="button" class="btn btn-xs btn-primary" data-action="insp-col-to-board">${icon('maximize', 12)} Abrir no PureRef</button>
+               <button type="button" class="btn btn-xs btn-primary" data-action="insp-col-to-board">${icon('maximize', 12)} Abrir no Ateliê</button>
              </div>
              <div class="insp-masonry">${savedInCol.map((it) => renderArtCard(it, { isSaved: true })).join('')}</div>`
           : `<div class="empty-state-box"><div class="small bold">Coleção vazia</div><button type="button" class="btn btn-sm btn-primary mt-2" data-action="insp-mode" data-mode="pinterest">Explorar artes</button></div>`}
@@ -270,7 +270,7 @@ export function renderInspiracaoPage(render) {
       </div>
       ${previewArts.length
         ? `<div class="insp-masonry">${previewArts.map((it) => renderArtCard(it)).join('')}</div>
-           <button type="button" class="btn btn-primary w-full mt-3" data-action="insp-mode" data-mode="pinterest">${icon('sparkles', 14)} Mostrar mais (Modo Pinterest)</button>`
+           <button type="button" class="btn btn-primary w-full mt-3" data-action="insp-mode" data-mode="pinterest">${icon('sparkles', 14)} Mostrar mais (Modo Mural)</button>`
         : `<div class="empty-state-box"><div class="small bold">${loadingFeed ? 'Carregando artes…' : (feedError || 'Nenhuma arte carregada')}</div><button type="button" class="btn btn-sm btn-primary mt-2" data-action="insp-refresh">Buscar artes</button></div>`}
     </section>`;
 }
@@ -366,7 +366,7 @@ export const INSPIRACAO_ACTIONS = {
     board.view = fitViewToItems(board);
     state.subTabs.vida = 'referencias';
     saveState();
-    toast(res.added ? `${res.added} referência(s) aberta(s) no PureRef!` : 'Coleção já está no quadro.', 'emerald');
+    toast(res.added ? `${res.added} referência(s) aberta(s) no Ateliê!` : 'Coleção já está no quadro.', 'emerald');
     render();
   }
 };

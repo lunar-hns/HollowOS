@@ -32,6 +32,25 @@
     color-mix(in srgb, var(--tone) 13%, var(--surface-2));
   border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--border-subtle));
 }
+:root:not([data-mode="light"]) [data-tone] .hub-tile-ico,
+:root:not([data-mode="light"]) .hub-tile-ico[data-tone] {
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--tone) 10%, #0b0d12), #050608 78%);
+  border: 1px solid color-mix(in srgb, var(--tone) 26%, var(--border-subtle));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 3px 10px rgba(0, 0, 0, 0.4);
+}
+:root:not([data-mode="light"]) .area-ring {
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--tone) 9%, #0b0d12), #050608 78%);
+  border: 1px solid color-mix(in srgb, var(--tone) 26%, var(--border-subtle));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 14px rgba(0, 0, 0, 0.45), 0 0 12px color-mix(in srgb, var(--tone) 14%, transparent);
+}
+:root:not([data-mode="light"]) .area-ring svg:first-child circle {
+  stroke: color-mix(in srgb, var(--tone) 24%, transparent);
+  stroke-width: 2.2;
+}
+:root:not([data-mode="light"]) .area-ring svg:first-child circle.fg {
+  stroke: var(--tone);
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--tone) 40%, transparent));
+}
 .vida-hub[data-tone] .hub-tile {
   border-color: color-mix(in srgb, var(--tone) 18%, var(--border-subtle));
   background: var(--surface-2);

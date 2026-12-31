@@ -5,7 +5,7 @@
 import { uid } from '../utils.js';
 
 export const BOARD_BG_PRESETS = [
-  { id: 'pureref', label: 'PureRef', hex: '#14161b' },
+  { id: 'pureref', label: 'Grafite', hex: '#14161b' },
   { id: 'oled', label: 'Preto', hex: '#050608' },
   { id: 'midgray', label: 'Cinza 50%', hex: '#6e737c' },
   { id: 'paper', label: 'Papel', hex: '#ebe6dc' }

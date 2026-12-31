@@ -135,7 +135,7 @@ export function renderRefBoardPage() {
 
   return `
     <section class="panel panel-hero rb-page ${fullscreen ? 'is-fullscreen' : ''}">
-      ${fullscreen ? '' : renderVidaHeader('referencias', { pencil: false, actions: headActions, title: 'PureRef · Quadro' })}
+      ${fullscreen ? '' : renderVidaHeader('referencias', { pencil: false, actions: headActions, title: 'Ateliê' })}
       ${fullscreen ? '' : boardTabs}
       ${toolbar}
       <div id="rb-canvas" class="rb-canvas ${board.grid ? 'has-grid' : ''} ${board.grayscale ? 'is-gray' : ''}" style="--rb-bg:${esc(board.bg)}">
