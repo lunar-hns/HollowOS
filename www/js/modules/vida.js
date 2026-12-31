@@ -9,6 +9,7 @@ import { addDays, countdownLabel, daysBetween, eventDate, nextYearly } from '../
 import { parseReminderTime } from '../services/notifications.js';
 import { renderNoticiasSection } from './noticias.js';
 import { renderInspiracaoPage, INSPIRACAO_ACTIONS } from './inspiracao.js';
+import { renderRefBoardPage, REFBOARD_ACTIONS, handleRefBoardChange } from './refBoardUi.js';
 import { dayItems } from '../services/dayPlan.js';
 import { renderFillCard } from './preencher.js';
 import { getModule, getModules, modulesStatus } from '../services/registry.js';
@@ -183,6 +184,7 @@ const ORG_HUB_ITEMS = [
 
 const EXTRAS_HUB_ITEMS = [
   { id: 'inspiracao', label: 'Inspiração', ico: 'sparkles', tone: 'pink', sub: 'Brincadeiras artísticas, ideias e mural Pinterest' },
+  { id: 'referencias', label: 'PureRef · Quadro', ico: 'layers', tone: 'indigo', sub: 'Quadro infinito de referências com zoom, P&B e coleções' },
   { id: 'pomodoro', label: 'Pomodoro', ico: 'clock', tone: 'violet', sub: 'Cronômetro e rotina de foco configurável' },
   { id: 'noticias', label: 'Notícias', ico: 'globe', tone: 'sky', sub: 'Manchetes do dia, Modo Jornal e clima' },
   { id: 'conquistas', label: 'Conquistas', ico: 'trophy', tone: 'slate', sub: 'Medalhas e marcos alcançados' },
@@ -204,6 +206,7 @@ export function renderVida(render = () => {}) {
     return renderNoticiasSection(render, state.ui.vidaReturnTo === 'vida' ? { action: 'vida-sub' } : { action: 'go-home' });
   }
   if (sub === 'inspiracao') return renderInspiracaoPage(render);
+  if (sub === 'referencias') return renderRefBoardPage(render);
   if (sub === 'bemestar') return renderBemEstar();
   if (GESTAO_RENDERERS[sub]) return GESTAO_RENDERERS[sub]();
   if (sub === 'dados') return renderDadosSection();
@@ -666,6 +669,7 @@ const CLICK_ACTIONS = {
   ...DADOS_ACTIONS,
   ...FUNDOS_ACTIONS,
   ...INSPIRACAO_ACTIONS,
+  ...REFBOARD_ACTIONS,
   'vida-sub': (el, render) => {
     const cur = vidaSub();
     if (el.dataset.sub !== 'hoje' && state.activeTab === '07') {
@@ -730,6 +734,7 @@ export function handleVidaClick(act, el, render) {
 }
 
 export function handleVidaChange(act, el, render) {
+  if (handleRefBoardChange(act, el, render)) return true;
   const mod = getModules().find((m) => m.changes?.[act]);
   if (mod) { mod.changes[act](el, render); return true; }
   return false;

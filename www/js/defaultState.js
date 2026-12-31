@@ -242,6 +242,18 @@ export function createDefaultState() {
       saved: [],
       cache: { fetchedAtMs: 0, items: [] }
     },
+    refBoard: {
+      activeBoardId: 'rb_default',
+      boards: [{
+        id: 'rb_default',
+        name: 'Quadro Principal',
+        bg: '#14161b',
+        grayscale: false,
+        grid: false,
+        view: { x: 0, y: 0, zoom: 1 },
+        items: []
+      }]
+    },
 
     /* -------------------- ABA 02: DIETA & PREPARO SEMANAL -------------------- */
     diet: {

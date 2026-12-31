@@ -1,2 +1,2 @@
 // Gerado por scripts/sync-version.mjs a partir do package.json. Não edite à mão.
-export const APP_VERSION = '7.14.1';
+export const APP_VERSION = '7.15.0';

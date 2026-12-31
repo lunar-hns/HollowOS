@@ -37,6 +37,7 @@ import { renderMente, handleMenteClick } from './modules/mente.js';
 import { renderDiario, hydrateDiaryView, handleDiarioClick, handleDiarioChange, handleDiarioInput } from './modules/diario.js';
 import { renderProjetos, handleProjetosClick, handleProjetosChange, handleProjetosInput } from './modules/projetos.js';
 import { renderVida, handleVidaClick, handleVidaChange } from './modules/vida.js';
+import { mountRefBoardCanvas } from './modules/refBoardUi.js';
 import { handleFundosChange, handleFundosInput } from './modules/fundos.js';
 import { resolveProfileTheme } from './services/models/profileKit.js';
 import { LIFE_MODULES } from './modules/mod/index.js';
@@ -130,6 +131,7 @@ function syncActiveTabTone(isProfileThemed = false) {
     if (sub === 'biblioteca') tone = 'violet';
     else if (sub === 'organizacao') tone = 'gold';
     else if (sub === 'inspiracao') tone = 'pink';
+    else if (sub === 'referencias') tone = 'indigo';
     else if (sub === 'extras' || sub === 'noticias') tone = 'cyan';
   }
   if (tone) {
@@ -563,6 +565,7 @@ export function render() {
     // elementos (editor, arrastar exercícios), então continuam sendo recriados por inteiro.
     if (isSameTab && MORPH_TABS.has(state.activeTab)) morphInnerHTML(main, renderGroupSwitcher() + tabHtml(renderTab));
     else main.innerHTML = renderGroupSwitcher() + tabHtml(renderTab);
+    mountRefBoardCanvas(render);
     restoreDirtyFields(main, dirtyFields);
     restoreFocus(main, focusSnap);
     hydrateVisibleExerciseGifs(main);

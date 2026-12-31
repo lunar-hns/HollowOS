@@ -1,4 +1,5 @@
 import { WEEK_DAYS, migrateWeekPlan } from './services/dietModel.js';
+import { ensureRefBoardState } from './services/refBoard.js';
 import { logError } from './services/logger.js';
 import { todayISO, uid } from './utils.js';
 import { createDefaultState } from './defaultState.js';
@@ -529,6 +530,7 @@ export function normalizeState(parsed) {
         ? migrated.inspiration.cache
         : { fetchedAtMs: 0, items: [] }
     },
+    refBoard: ensureRefBoardState(migrated.refBoard),
     diet: {
       ...defaults.diet,
       ...(migrated.diet || {}),

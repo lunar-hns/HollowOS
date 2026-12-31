@@ -59,7 +59,8 @@ export const VIDA_WORDS = {
   dinheiro: 'conta gasto fatura dívida salário orçamento finanças', casa: 'limpeza compras mercado manutenção', pet: 'cachorro gato ração veterinário',
   documentos: 'garantia seguro contrato validade', relacoes: 'pessoas amigos família aniversário presente', viagens: 'mala passagem hotel roteiro',
   biblioteca: 'livro filme série jogo leitura emprestado', noticias: 'jornal manchetes clima', eu: 'frase carta reflexão fotos', carreira: 'trabalho vaga emprego entrega',
-  conquistas: 'medalha', dados: 'gráfico revisão da semana histórico', pomodoro: 'foco cronômetro timer blocos rotina'
+  conquistas: 'medalha', dados: 'gráfico revisão da semana histórico', pomodoro: 'foco cronômetro timer blocos rotina',
+  referencias: 'pureref quadro referencias desenho arte moodboard zoom'
 };
 export const vidaSub = () => VIDA_ALIASES[state.subTabs.vida] || state.subTabs.vida || 'hoje';
 
@@ -182,7 +183,7 @@ export function renderScopedHub(title, tone, items, status, pendingScope = '') {
     </section>`;
 }
 
-const EXTRA_TITLES = { pomodoro: 'Pomodoro', fundos: 'Fundos' };
+const EXTRA_TITLES = { pomodoro: 'Pomodoro', fundos: 'Fundos', referencias: 'PureRef · Quadro' };
 
 /* ---------- cabeçalho das seções ---------- */
 export function renderVidaHeader(sub, { pencil = true, actions = '', discreetBack = false, backSub = '' } = {}) {

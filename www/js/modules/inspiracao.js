@@ -19,6 +19,7 @@ import {
   removeFromCollection,
   saveToCollection
 } from '../services/inspiration.js';
+import { createBoard, ensureRefBoardState, fitViewToItems, importCollectionToBoard } from '../services/refBoard.js';
 import { renderVidaHeader } from './vidaShell.js';
 
 const CACHE_TTL_MS = 45 * 60 * 1000;
@@ -222,7 +223,11 @@ export function renderInspiracaoPage(render) {
           ${data.collections.map((c) => `<button type="button" class="seg-chip ${activeColId === c.id ? 'active' : ''}" data-action="insp-col-pick" data-id="${esc(c.id)}">${esc(c.name)} (${data.saved.filter((s) => s.collectionId === c.id).length})</button>`).join('')}
         </div>
         ${savedInCol.length
-          ? `<div class="insp-masonry">${savedInCol.map((it) => renderArtCard(it, { isSaved: true })).join('')}</div>`
+          ? `<div class="between mb-2" style="gap:8px;flex-wrap:wrap">
+               <span class="tiny muted">${savedInCol.length} item(ns) salvo(s)</span>
+               <button type="button" class="btn btn-xs btn-primary" data-action="insp-col-to-board">${icon('maximize', 12)} Abrir no PureRef</button>
+             </div>
+             <div class="insp-masonry">${savedInCol.map((it) => renderArtCard(it, { isSaved: true })).join('')}</div>`
           : `<div class="empty-state-box"><div class="small bold">Coleção vazia</div><button type="button" class="btn btn-sm btn-primary mt-2" data-action="insp-mode" data-mode="pinterest">Explorar artes</button></div>`}
       </section>`;
   }
@@ -342,5 +347,26 @@ export const INSPIRACAO_ACTIONS = {
       closeModal();
       render();
     };
+  },
+  'insp-col-to-board': (_, render) => {
+    const data = inspData();
+    const col = data.collections.find((c) => c.id === activeColId) || data.collections[0];
+    const pins = data.saved.filter((s) => s.collectionId === col.id && s.image);
+    if (!pins.length) return toast('Salve pelo menos uma arte com imagem.', 'amber');
+    state.refBoard = ensureRefBoardState(state.refBoard);
+    let board = state.refBoard.boards.find((b) => b.name.toLowerCase() === col.name.toLowerCase());
+    if (board) {
+      state.refBoard.activeBoardId = board.id;
+    } else {
+      const created = createBoard(state.refBoard, col.name);
+      state.refBoard = created.state;
+      board = created.board;
+    }
+    const res = importCollectionToBoard(board, pins);
+    board.view = fitViewToItems(board);
+    state.subTabs.vida = 'referencias';
+    saveState();
+    toast(res.added ? `${res.added} referência(s) aberta(s) no PureRef!` : 'Coleção já está no quadro.', 'emerald');
+    render();
   }
 };
