@@ -7,7 +7,8 @@ import {
   getActiveAiConfig,
   hasAiConfigured
 } from '../../www/js/services/aiClient.js';
-import { buildSyncPayload, buildExportPayload, state, normalizeState } from '../../www/js/state.js';
+import { buildSyncPayload, buildExportPayload, state, normalizeState, hasLocalChangesSinceSync, saveState } from '../../www/js/state.js';
+import { audioManager } from '../../www/js/services/audioManager.js';
 
 test('aiClient: extractJsonBlock tolera JSON puro, cercas markdown e texto em volta', () => {
   assert.deepEqual(extractJsonBlock('{"ok":true,"n":2}'), { ok: true, n: 2 });
@@ -69,5 +70,23 @@ test('state: aiSecrets nunca sai no sync nem no backup e migra geminiApiKey lega
     assert.equal(JSON.stringify(exp).includes('secret-2'), false);
   } finally {
     state.aiSecrets = prev;
+  }
+});
+
+test('regressão v7.9.1: syncPrefsFromState não altera sfxProfile nem gera falso conflito de sync', () => {
+  const norm = normalizeState({});
+  assert.equal(norm.audio.sfxProfile, 'soft');
+  const prevAudio = state.audio;
+  const prevTs = state.dataUpdatedAt;
+  state.audio = { ...norm.audio };
+  try {
+    const before = hasLocalChangesSinceSync();
+    audioManager.syncPrefsFromState();
+    saveState({ notify: false, immediate: true });
+    assert.equal(state.audio.sfxProfile, 'soft');
+    assert.equal(hasLocalChangesSinceSync(), before);
+    assert.equal(state.dataUpdatedAt, prevTs);
+  } finally {
+    state.audio = prevAudio;
   }
 });

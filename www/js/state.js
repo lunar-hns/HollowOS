@@ -412,6 +412,7 @@ export function normalizeState(parsed) {
     audio: {
       ...defaults.audio,
       ...(migrated.audio || {}),
+      sfxProfile: ['soft', 'subtle', 'original'].includes(migrated.audio?.sfxProfile) ? migrated.audio.sfxProfile : 'soft',
       customSoundThemes: Array.isArray(migrated.audio?.customSoundThemes) ? migrated.audio.customSoundThemes : [],
       customPlaylists: Array.isArray(migrated.audio?.customPlaylists) ? migrated.audio.customPlaylists : []
     },

@@ -36,6 +36,7 @@ export function createDefaultState() {
     audio: {
       sfxEnabled: true,
       sfxVolume: 0.7,
+      sfxProfile: 'soft',
       musicEnabled: true,
       musicVolume: 0.45,
       customEventNames: {}
