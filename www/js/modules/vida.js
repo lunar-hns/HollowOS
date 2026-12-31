@@ -194,8 +194,8 @@ function allVidaStatus() {
 export function renderVida(render = () => {}) {
   const sub = vidaSub();
   if (sub === 'hoje') return renderVidaTodaySubTab();
-  if (sub === 'organizacao') return renderScopedHub('Organização', 'violet', ORG_HUB_ITEMS, allVidaStatus());
-  if (sub === 'extras') return renderScopedHub('Ferramentas', 'sky', EXTRAS_HUB_ITEMS, allVidaStatus());
+  if (sub === 'organizacao') return renderScopedHub('Organização', 'violet', ORG_HUB_ITEMS, allVidaStatus(), 'org');
+  if (sub === 'extras') return renderScopedHub('Ferramentas', 'sky', EXTRAS_HUB_ITEMS, allVidaStatus(), 'extras');
   const mod = getModule(sub);
   if (mod?.render) return mod.render(render);
   if (sub === 'noticias') {
@@ -482,7 +482,7 @@ function bindPhotoField(id, initial, onChange) {
   };
   show(initial);
   document.getElementById(`${id}-img-file`).onchange = (e) => {
-    compressImageFileToDataUrl(e.target.files?.[0], 900, 0.82, { aspect: '16:9', title: 'Ajustar capa do evento' })
+    compressImageFileToDataUrl(e.target.files?.[0], 900, 0.82, { aspect: '16:9', previewMode: 'cover', title: 'Ajustar capa do evento' })
       .then((url) => { onChange(url); show(url); })
       .catch((err) => { if (!err?.cancelled) toast('Não foi possível ler esta imagem.', 'rose'); });
   };

@@ -4,7 +4,8 @@ import {
   CROP_ASPECTS,
   computeCoverMetrics,
   clampPan,
-  computeCropRect
+  computeCropRect,
+  createBatchCropState
 } from '../../www/js/services/imageCropper.js';
 
 test('imageCropper: proporções válidas e limites de cover/pan impedem bordas vazias', () => {
@@ -44,4 +45,13 @@ test('imageCropper: computeCropRect calcula recorte centralizado e deslocado com
   assert.equal(Math.round(zoomed.sy), 250);
   assert.equal(Math.round(zoomed.sw), 500);
   assert.equal(Math.round(zoomed.sh), 500);
+});
+
+test('imageCropper: createBatchCropState cria estado independente por foto', () => {
+  const batch = createBatchCropState(3, '1:1');
+  assert.equal(batch.length, 3);
+  assert.equal(batch[0].aspect, '1:1');
+  batch[0].zoom = 2;
+  assert.equal(batch[1].zoom, 1);
+  assert.equal(createBatchCropState(1, 'invalido')[0].aspect, 'free');
 });

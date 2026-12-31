@@ -9,8 +9,9 @@ import {
   GIFT_STATES, allMoments, guestFood, markTalk, nextGiftDate, nextGiftState, openGifts, peopleAgenda, peopleToday, personDates,
   splitPeople, turningAge, unmarkTalk
 } from '../../services/models/relacoes.js';
+import { closeModal, openModal } from '../../ui.js';
 import { addBtn, adds, byId, empty, field, input, num, openForm, select, suggest, val } from '../formKit.js';
-import { renderEuHubBar, renderVidaHeader, vidaEdit } from '../vidaShell.js';
+import { renderEuHubBar, renderPendingDrawer, renderVidaHeader, vidaEdit } from '../vidaShell.js';
 import { avatarFrameClass, normalizeProfile, profileThemeStyle, whatsappUrl } from '../../services/models/profileKit.js';
 import { createProfileHandlers, renderMiniMedals, renderProfileHero, renderProfileMuralAndQa, renderProfileTraitsAndFavs } from '../profileKitUi.js';
 import { block, checkRow, goTo, quickAdd, takeQuick } from './viagens.js';
@@ -69,6 +70,7 @@ function personRow({ p, date }, today) {
         </span>
       </button>
       <div class="row" style="gap:4px;flex-shrink:0">
+        ${vidaEdit() ? `<button type="button" class="btn btn-icon danger" data-action="relacoes-del" data-pid="${esc(p.id)}" aria-label="Apagar ${esc(p.name)}" title="Apagar">${icon('trash', 15)}</button>` : ''}
         ${wa ? `<a class="btn btn-icon pk-wa-ico" href="${esc(wa)}" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp de ${esc(p.name)}">${icon('message', 15)}</a>` : ''}
         ${talkBtn(p, today)}
       </div>
@@ -126,8 +128,9 @@ function renderList() {
     </div>` : '');
   return `
     <section class="panel" id="rel-list">
-      ${renderVidaHeader('relacoes', { pencil: false, discreetBack: true, actions: addBtn('relacoes-add', 'Pessoa') })}
+      ${renderVidaHeader('relacoes', { pencil: true, discreetBack: true, actions: addBtn('relacoes-add', 'Pessoa') })}
       ${renderEuHubBar('relacoes')}
+      ${renderPendingDrawer('eu', { title: 'Pendências em Eu, Relações e Pets' })}
       ${group('Agora', near)}
       ${group(near.length ? 'Outras pessoas' : 'Pessoas', rest)}
       ${list.length ? `
@@ -163,7 +166,7 @@ function renderPerson(p) {
           <span class="pk-page-title">Relações</span>
         </div>
         <div class="row" style="gap:6px;flex-shrink:0">
-          ${editing ? `<button type="button" class="btn btn-xs btn-ghost" data-action="relacoes-edit" aria-label="Editar pessoa">${icon('sliders', 13)} Dados</button>` : ''}
+          ${editing ? `<button type="button" class="btn btn-xs btn-ghost" data-action="relacoes-edit" aria-label="Editar pessoa">${icon('sliders', 13)} Dados</button><button type="button" class="btn btn-xs btn-ghost danger" data-action="relacoes-del" data-pid="${id}" aria-label="Apagar ${esc(p.name)}">${icon('trash', 13)} Apagar</button>` : ''}
           <button type="button" class="btn-back-discreet edit-pencil-btn ${editing ? 'active' : ''}" data-action="vida-toggle-edit" aria-pressed="${editing}" aria-label="Modo edição" title="${editing ? 'Concluir edição' : 'Editar'}">${icon(editing ? 'check' : 'edit', 15)}</button>
         </div>
       </div>
@@ -231,6 +234,12 @@ function openPersonForm(item, render) {
       ${field('Lembrar de falar a cada quantos dias (opcional)', input('rel-e', item?.everyDays || '', 'type="number" min="0" inputmode="numeric" placeholder="Sem lembrete"') + suggest('rel-e', [['7', '1 semana'], ['15', '15 dias'], ['30', '1 mês'], ['90', '3 meses']]))}
       ${field('Notas (opcional)', `<textarea class="textarea" id="rel-o">${esc(item?.notes || '')}</textarea>`, true)}`,
     list, item, make: { lastContact: '' }, render,
+    onDelete: (removed) => {
+      if (state.ui.openPersonId === removed?.id) {
+        state.ui.openPersonId = '';
+        state.ui.vidaEditMode = false;
+      }
+    },
     read: () => (val('rel-n') ? { name: val('rel-n'), relation: val('rel-r'), birthday: val('rel-b'), everyDays: num('rel-e'), notes: val('rel-o') } : 'Informe o nome.')
   });
 }
@@ -382,6 +391,34 @@ export const relacoesModule = {
     'relacoes-add': (_, render) => openPersonForm(null, render),
     'relacoes-open': (el, render) => { state.ui.vidaEditMode = false; goTo('openPersonId', el.dataset.id || '', render); },
     'relacoes-edit': withPerson((p, el, render) => openPersonForm(p, render)),
+    'relacoes-del': withPerson((p, _el, render) => {
+      openModal(
+        `Apagar ${p.name}?`,
+        '<p class="small muted">Esta pessoa e seus combinados, presentes e momentos serão removidos. Você pode desfazer logo em seguida.</p>',
+        `<button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
+         <button type="button" class="btn btn-danger" id="rel-del-confirm">Apagar</button>`,
+        { noAutoFocus: true }
+      );
+      byId('rel-del-confirm').onclick = () => {
+        const list = peopleLive();
+        const idx = list.findIndex((x) => x.id === p.id);
+        if (idx < 0) return;
+        const [removed] = list.splice(idx, 1);
+        if (state.ui.openPersonId === p.id) {
+          state.ui.openPersonId = '';
+          state.ui.vidaEditMode = false;
+        }
+        haptic('warning');
+        saveState();
+        closeModal();
+        render();
+        toastUndo(`"${removed.name}" apagado`, () => {
+          list.splice(Math.min(idx, list.length), 0, removed);
+          saveState();
+          render();
+        });
+      };
+    }),
     'relacoes-tastes': withPerson((p, el, render) => openTastesForm(p, render)),
     'relacoes-talk': withPerson((p, el, render) => {
       const today = todayISO();

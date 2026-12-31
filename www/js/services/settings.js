@@ -72,7 +72,7 @@ import {
   deleteCustomSfxFile,
   playSfx
 } from './sound.js';
-import { audioManager, MUSIC_TRACKS } from './audioManager.js';
+import { audioManager, MUSIC_TRACKS, SFX_PROFILES } from './audioManager.js';
 import { haptic, isNativeAndroid } from './permissions.js';
 import { stopMusic } from './musicPlayer.js';
 import { detectCurrentCity } from './weather.js';
@@ -544,6 +544,12 @@ function renderSettingsSomTab() {
           <button type="button" class="btn btn-xs btn-ghost" data-action="sfx-test">▶ Testar</button>
         </div>
         <input type="range" class="range-input" min="5" max="100" value="${sfxVolPct}" data-action="sfx-volume" aria-label="Volume dos efeitos sonoros">
+        <div class="col" style="gap:6px;padding-top:4px">
+          <span class="tiny muted">Timbre dos sons</span>
+          <div class="seg-control" role="radiogroup" aria-label="Timbre dos sons">
+            ${SFX_PROFILES.map((p) => `<button type="button" class="seg-option ${audioManager.getSfxProfile() === p.id ? 'active' : ''}" data-action="sfx-profile-set" data-id="${p.id}" aria-pressed="${audioManager.getSfxProfile() === p.id}">${esc(p.label)}</button>`).join('')}
+          </div>
+        </div>
         <div class="between" style="padding-top:8px;border-top:1px solid var(--border-subtle)">
           <span class="small bold">Vibração</span>
           ${switchBtn('cfg-haptics', state.ui.permissions?.haptics !== false, 'aria-label="Vibração"')}
@@ -1084,6 +1090,11 @@ const CLICK_ACTIONS = {
     render();
     openSettingsModal(render);
     toast('Ordem padrão restaurada!', 'emerald');
+  },
+  'sfx-profile-set': (el, render) => {
+    audioManager.setSfxProfile(el.dataset.id || 'soft');
+    audioManager.playSfx('task_complete', { ignoreCooldown: true, force: true });
+    openSettingsModal(render);
   },
   'sfx-toggle': (_, render) => {
     const next = !audioManager.isSfxEnabled();
@@ -1722,7 +1733,7 @@ export function handleSettingsChange(act, el, render) {
   if (act === 'prof-avatar-upload' && el.files?.[0]) {
     const file = el.files[0];
     el.value = '';
-    compressImageFileToDataUrl(file, 240, 0.85, { aspect: '1:1', round: true, title: 'Foto de perfil' }).then((dataUrl) => {
+    compressImageFileToDataUrl(file, 240, 0.85, { aspect: '1:1', round: true, previewMode: 'avatar', title: 'Foto de perfil' }).then((dataUrl) => {
       state.profile = state.profile || {};
       state.profile.avatarUrl = dataUrl;
       saveState();

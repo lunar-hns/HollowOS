@@ -15,6 +15,26 @@ import { state, saveState } from '../state.js';
 
 const PREFS_STORAGE_KEY = 'hollowos_audio_prefs_v1';
 
+export const SFX_PROFILES = [
+  { id: 'soft', label: 'Suave' },
+  { id: 'subtle', label: 'Discreto' },
+  { id: 'original', label: 'Original' }
+];
+
+const SFX_PROFILE_TUNING = {
+  task_complete: { soft: { freq: 1950, gain: 0.44, pitch: 0.96 }, subtle: { freq: 1650, gain: 0.26, pitch: 0.94 } },
+  timer_finish:  { soft: { freq: 2400, gain: 0.64, pitch: 0.98 }, subtle: { freq: 2100, gain: 0.42, pitch: 0.96 } },
+  error:         { soft: { freq: 1600, gain: 0.48, pitch: 0.97 }, subtle: { freq: 1400, gain: 0.30, pitch: 0.95 } },
+  _default:      { soft: { freq: 3200, gain: 0.72, pitch: 1.0 },  subtle: { freq: 2600, gain: 0.45, pitch: 0.99 } }
+};
+
+export function resolveSfxTuning(eventId, profile = 'soft') {
+  if (profile === 'original') return { filterFreq: 0, gainScale: 1, pitchScale: 1 };
+  const p = profile === 'subtle' ? 'subtle' : 'soft';
+  const entry = SFX_PROFILE_TUNING[eventId]?.[p] || SFX_PROFILE_TUNING._default[p];
+  return { filterFreq: entry.freq, gainScale: entry.gain, pitchScale: entry.pitch };
+}
+
 export const SFX_MANIFEST = {
   tap_primary:   { url: './assets/audio/sfx/tap_primary.mp3',   gain: 0.85, pitchVar: true,  cooldownMs: 55,  label: 'Botão primário' },
   tap_soft:      { url: './assets/audio/sfx/tap_soft.mp3',      gain: 0.72, pitchVar: true,  cooldownMs: 45,  label: 'Navegação / toque sutil' },
@@ -232,6 +252,7 @@ class AudioManager {
     this.prefs = {
       sfxEnabled: true,
       sfxVolume: 0.7,
+      sfxProfile: 'soft',
       musicEnabled: true,
       musicVolume: 0.45
     };
@@ -252,9 +273,12 @@ class AudioManager {
   syncPrefsFromState() {
     const stored = loadStoredPrefs();
     const cfg = state.audio || {};
+    const rawProfile = cfg.sfxProfile ?? stored?.sfxProfile ?? 'soft';
+    const sfxProfile = SFX_PROFILES.some((p) => p.id === rawProfile) ? rawProfile : 'soft';
     this.prefs = {
       sfxEnabled: cfg.sfxEnabled !== undefined ? cfg.sfxEnabled !== false : (stored?.sfxEnabled !== false),
       sfxVolume: clamp01(cfg.sfxVolume ?? stored?.sfxVolume, 0.7),
+      sfxProfile,
       musicEnabled: cfg.musicEnabled !== undefined ? cfg.musicEnabled !== false : (stored?.musicEnabled !== false),
       musicVolume: clamp01(cfg.musicVolume ?? stored?.musicVolume, 0.45)
     };
@@ -262,6 +286,7 @@ class AudioManager {
       ...(state.audio || {}),
       sfxEnabled: this.prefs.sfxEnabled,
       sfxVolume: this.prefs.sfxVolume,
+      sfxProfile: this.prefs.sfxProfile,
       musicEnabled: this.prefs.musicEnabled,
       musicVolume: this.prefs.musicVolume
     };
@@ -473,23 +498,47 @@ class AudioManager {
   _playDecodedBuffer(buffer, spec, options = {}, mark = null) {
     const ctx = this.ctx;
     if (!ctx || !buffer || !this.sfxGain || mark?.stopped) return;
+    const isCustom = Boolean(mark?.eventId && this.customBuffers.has(mark.eventId));
+    const tuning = isCustom ? { filterFreq: 0, gainScale: 1, pitchScale: 1 } : resolveSfxTuning(mark?.eventId, this.prefs.sfxProfile);
+
     const source = ctx.createBufferSource();
     source.buffer = buffer;
 
-    // Micro-variação orgânica de pitch (0.97 a 1.03) em toques repetitivos
+    // Micro-variação orgânica de pitch em toques repetitivos
     if (options.pitchRate) {
       source.playbackRate.value = options.pitchRate;
     } else if (spec.pitchVar) {
-      source.playbackRate.value = 0.97 + Math.random() * 0.06;
+      source.playbackRate.value = tuning.pitchScale * (0.97 + Math.random() * 0.06);
+    } else if (mark?.eventId === 'task_complete' && tuning.filterFreq > 0) {
+      source.playbackRate.value = tuning.pitchScale * (0.98 + Math.random() * 0.04);
     } else {
-      source.playbackRate.value = 1.0;
+      source.playbackRate.value = tuning.pitchScale;
     }
 
     const gainNode = ctx.createGain();
-    const volMult = options.volumeScale ?? spec.gain ?? 0.85;
-    gainNode.gain.value = Math.max(0.05, Math.min(1.2, volMult));
+    const volMult = Math.max(0.03, Math.min(1.2, (options.volumeScale ?? spec.gain ?? 0.85) * tuning.gainScale));
+    const now = ctx.currentTime;
+    const dur = buffer.duration / Math.max(0.5, source.playbackRate.value);
+    if (tuning.filterFreq > 0 && dur > 0.06) {
+      // Ataque e fade-out suaves para evitar estalos e deixar o som mais acolhedor.
+      gainNode.gain.setValueAtTime(0.001, now);
+      gainNode.gain.linearRampToValueAtTime(volMult, now + 0.008);
+      gainNode.gain.setValueAtTime(volMult, Math.max(now + 0.01, now + dur - 0.045));
+      gainNode.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    } else {
+      gainNode.gain.value = volMult;
+    }
 
-    source.connect(gainNode);
+    if (tuning.filterFreq > 0 && typeof ctx.createBiquadFilter === 'function') {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = tuning.filterFreq;
+      filter.Q.value = 0.5;
+      source.connect(filter);
+      filter.connect(gainNode);
+    } else {
+      source.connect(gainNode);
+    }
     gainNode.connect(this.sfxGain);
     source.start(0);
     if (mark) mark.source = source;
@@ -502,6 +551,15 @@ class AudioManager {
 
   getSfxVolume() {
     return this.prefs.sfxVolume;
+  }
+
+  getSfxProfile() {
+    return this.prefs.sfxProfile || 'soft';
+  }
+
+  setSfxProfile(profile) {
+    this.prefs.sfxProfile = SFX_PROFILES.some((p) => p.id === profile) ? profile : 'soft';
+    this._persistPrefs();
   }
 
   setSfxEnabled(enabled) {

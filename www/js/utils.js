@@ -286,10 +286,42 @@ export function dispatchAction(actions, act, el, render) {
 }
 
 let imageCropperHook = null;
+let multiImageCropperHook = null;
 
 /** Registra o editor visual de recorte/zoom chamado automaticamente ao enviar uma foto. */
 export function setImageCropper(fn) {
   imageCropperHook = typeof fn === 'function' ? fn : null;
+}
+
+/** Registra o editor visual em lote estilo Instagram para seleção múltipla de fotos. */
+export function setMultiImageCropper(fn) {
+  multiImageCropperHook = typeof fn === 'function' ? fn : null;
+}
+
+/** Processa vários arquivos de imagem de uma vez (com editor em lote estilo Instagram quando fora de webdriver). */
+export async function compressImageFilesToDataUrls(files, maxSize = 1280, quality = 0.82, options = {}) {
+  const list = Array.from(files || []).filter(Boolean);
+  if (!list.length) return [];
+  const allowCrop = options.crop !== false
+    && typeof multiImageCropperHook === 'function'
+    && typeof document !== 'undefined'
+    && (Boolean(options.forceCrop) || Boolean(globalThis.__HOLLOW_FORCE_CROP) || !globalThis.navigator?.webdriver);
+  if (allowCrop) {
+    return multiImageCropperHook(list, {
+      maxSize,
+      quality,
+      aspect: options.aspect || 'free',
+      round: Boolean(options.round),
+      previewMode: options.previewMode || '',
+      title: options.title || 'Ajustar fotos'
+    });
+  }
+  const out = [];
+  for (const file of list) {
+    const url = await compressImageFileToDataUrl(file, maxSize, quality, { ...options, crop: false });
+    if (url) out.push(url);
+  }
+  return out;
 }
 
 /** Comprime uma imagem enviada pelo dispositivo para DataURL leve (ideal p/ avatar e wallpapers). */
@@ -305,6 +337,7 @@ export function compressImageFileToDataUrl(file, maxSize = 1280, quality = 0.82,
       quality,
       aspect: options.aspect || 'free',
       round: Boolean(options.round),
+      previewMode: options.previewMode || '',
       title: options.title || 'Ajustar foto'
     });
   }

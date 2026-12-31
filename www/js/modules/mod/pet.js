@@ -13,9 +13,10 @@ import {
   CARE_MODELS, HEALTH_TYPES, SPECIES, careCount, healthTitle, petAge, petBirthday, petPending, petProgress,
   petSpending, repeatHealth, sortWeights, stepCare, weightPoints
 } from '../../services/models/pet.js';
+import { closeModal, openModal } from '../../ui.js';
 import { addBtn, byId, empty, field, input, num, openForm, select, val } from '../formKit.js';
 import { fillChips, moreAdd, openRadarForm } from '../saude.js';
-import { caresOf, lateCares, renderEuHubBar, renderVidaHeader, vidaEdit } from '../vidaShell.js';
+import { caresOf, lateCares, renderEuHubBar, renderPendingDrawer, renderVidaHeader, vidaEdit } from '../vidaShell.js';
 import { avatarFrameClass, normalizeProfile, profileThemeStyle } from '../../services/models/profileKit.js';
 import { createProfileHandlers, renderMiniMedals, renderProfileHero, renderProfileMuralAndQa, renderProfileTraitsAndFavs } from '../profileKitUi.js';
 import { appendTo, checkBtn, daysField, feedback, readDays, renderCareRow, toggleRadar } from './autocuidado.js';
@@ -240,7 +241,9 @@ function renderPetRow(p, today) {
           ${pendingHealth ? `<span class="tiny amber trunc-1">${esc(healthTitle(pendingHealth.rec))} · ${countdownLabel(daysBetween(today, pendingHealth.date))}</span>` : ''}
         </span>
       </button>
-      <span class="dim" aria-hidden="true">${icon('chevronRight', 15)}</span>
+      ${vidaEdit()
+        ? `<button type="button" class="btn btn-icon danger" data-action="pet-del" data-id="${esc(p.id)}" aria-label="Apagar ${esc(p.name)}" title="Apagar">${icon('trash', 15)}</button>`
+        : `<span class="dim" aria-hidden="true">${icon('chevronRight', 15)}</span>`}
     </article>`;
 }
 
@@ -249,8 +252,9 @@ function renderPetList(all, today) {
   const bag = sharedBagView();
   return `
     <section class="panel" id="pet-list">
-      ${renderVidaHeader(ID, { pencil: false, discreetBack: true, actions: addBtn('pet-add', 'Pet') })}
+      ${renderVidaHeader(ID, { pencil: true, discreetBack: true, actions: addBtn('pet-add', 'Pet') })}
       ${renderEuHubBar(ID)}
+      ${renderPendingDrawer('eu', { title: 'Pendências em Eu, Relações e Pets' })}
       ${all.length ? `
         ${renderCareList(bag, today, {
           title: 'Cuidados para todos',
@@ -292,7 +296,7 @@ function renderPetDetail(p, all, today) {
           <span class="pk-page-title">Pets</span>
         </div>
         <div class="row" style="gap:6px;flex-shrink:0">
-          ${editing ? `<button type="button" class="btn btn-xs btn-ghost pet-card" data-action="pet-edit" data-id="${esc(p.id)}" aria-label="Editar ${esc(p.name)}">${icon('sliders', 13)} Dados</button>` : ''}
+          ${editing ? `<button type="button" class="btn btn-xs btn-ghost pet-card" data-action="pet-edit" data-id="${esc(p.id)}" aria-label="Editar ${esc(p.name)}">${icon('sliders', 13)} Dados</button><button type="button" class="btn btn-xs btn-ghost danger" data-action="pet-del" data-id="${esc(p.id)}" aria-label="Apagar ${esc(p.name)}">${icon('trash', 13)} Apagar</button>` : ''}
           <button type="button" class="btn-back-discreet edit-pencil-btn ${editing ? 'active' : ''}" data-action="vida-toggle-edit" aria-pressed="${editing}" aria-label="Modo edição" title="${editing ? 'Concluir edição' : 'Editar'}">${icon(editing ? 'check' : 'edit', 15)}</button>
         </div>
       </div>
@@ -352,7 +356,7 @@ function bindPhoto(initial, size) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    compressImageFileToDataUrl(file, size, 0.8, { aspect: '1:1', title: 'Ajustar foto do pet' })
+    compressImageFileToDataUrl(file, size, 0.8, { aspect: '1:1', previewMode: 'avatar', title: 'Ajustar foto do pet' })
       .then((x) => { if (!safeImageUrl(x)) throw new Error('formato'); url = x; if (byId('pet-img')) show(); })
       .catch((err) => { if (!err?.cancelled) toast('Não foi possível ler esta imagem.', 'rose'); });
   };
@@ -372,6 +376,16 @@ function openPetForm(item, renderFn) {
       ${photoField}`,
     list: item ? list : appendTo(list, (x) => { state.ui.petId = x.id; state.ui.openPetId = x.id; }),
     item, make: structuredClone(LISTS), render: renderFn,
+    onDelete: (removed) => {
+      if (state.ui.openPetId === removed?.id) {
+        state.ui.openPetId = '';
+        state.ui.vidaEditMode = false;
+      }
+      if (state.ui.petId === removed?.id) {
+        const next = list.find((x) => x.id !== removed.id);
+        state.ui.petId = next ? next.id : '';
+      }
+    },
     read: () => (val('pet-n') ? { name: val('pet-n'), species: val('pet-s'), birth: val('pet-b'), photo: photo() } : 'Informe o nome.')
   });
   photo = bindPhoto(item?.photo, 480);
@@ -552,6 +566,39 @@ export const petModule = {
     ...PET_PROFILE.actions,
     'pet-add': (_, renderFn) => openPetForm(null, renderFn),
     'pet-edit': (_, renderFn) => { const p = current(); if (p) openPetForm(p, renderFn); },
+    'pet-del': (el, renderFn) => {
+      const list = petModData().pets;
+      const targetId = el.dataset.id || state.ui.openPetId || state.ui.petId;
+      const p = list.find((x) => x.id === targetId);
+      if (!p) return;
+      openModal(
+        `Apagar ${p.name}?`,
+        '<p class="small muted">Este pet e seu histórico de cuidados, saúde, peso e diário serão removidos. Você pode desfazer logo em seguida.</p>',
+        `<button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
+         <button type="button" class="btn btn-danger" id="pet-del-confirm">Apagar</button>`,
+        { noAutoFocus: true }
+      );
+      byId('pet-del-confirm').onclick = () => {
+        const idx = list.findIndex((x) => x.id === p.id);
+        if (idx < 0) return;
+        const [removed] = list.splice(idx, 1);
+        if (state.ui.openPetId === p.id) {
+          state.ui.openPetId = '';
+          state.ui.vidaEditMode = false;
+        }
+        if (state.ui.petId === p.id) {
+          state.ui.petId = list[0]?.id || '';
+        }
+        saveState();
+        closeModal();
+        renderFn();
+        toastUndo(`"${removed.name}" apagado`, () => {
+          list.splice(Math.min(idx, list.length), 0, removed);
+          saveState();
+          renderFn();
+        });
+      };
+    },
     'pet-open': (el, renderFn) => {
       const id = el.dataset.id || '';
       state.ui.openPetId = id;

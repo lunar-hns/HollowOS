@@ -155,10 +155,39 @@
 
 /* Vitrine: uma fileira deslizante por categoria */
 .dish-shelf { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
-.dish-shelf-row { display: grid; grid-auto-flow: column; grid-auto-columns: 152px; gap: 8px; overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x proximity; scrollbar-width: none; }
+.dish-shelf-row { display: grid; grid-auto-flow: column; grid-auto-columns: 148px; gap: 8px; overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x proximity; scrollbar-width: none; }
 .dish-shelf-row::-webkit-scrollbar { display: none; }
 .dish-shelf-row .dish-card { scroll-snap-align: start; }
-.diet-tags-row.scroll, .diet-tags-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+
+/* Foto-card de prato, seletor de visualização, mosaico 3x e lista compacta */
+.diet-view-switch { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: var(--radius-md); background: var(--surface-2); border: 1px solid var(--border-subtle); flex-shrink: 0; }
+.diet-view-switch .btn-icon { width: 30px; height: 30px; border: 0; background: transparent; color: var(--muted); border-radius: var(--radius-sm); }
+.diet-view-switch .btn-icon.is-on { background: var(--accent); color: var(--accent-fg); }
+
+.dish-card.is-photo-card { padding: 0; gap: 0; overflow: hidden; border-top: 1px solid var(--border-subtle); min-height: 0; }
+.dish-card-media { position: relative; width: 100%; aspect-ratio: 16 / 10; background: color-mix(in srgb, var(--cat) 14%, var(--surface-2)); overflow: hidden; display: block; }
+.dish-card-body { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 8px 9px 10px; }
+.dish-card.is-photo-card .dish-mine { top: 6px; right: 6px; width: 20px; height: 20px; border-radius: 50%; background: rgba(6, 10, 14, 0.72); display: grid; place-items: center; font-size: 10px; color: #fbbf24; }
+
+.dish-thumb.is-card { position: relative; width: 100%; height: 100%; border-radius: 0; display: grid; place-items: center; overflow: hidden; }
+.dish-thumb.is-card svg { width: 68%; height: 68%; }
+.dish-thumb.has-hybrid-photo { position: relative; overflow: hidden; }
+.dish-real-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.28s ease; display: block; }
+.dish-real-photo.is-loaded { opacity: 1; }
+
+.dish-mosaic-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 106px; grid-auto-flow: dense; gap: 6px; }
+.dish-mosaic-tile { position: relative; padding: 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: color-mix(in srgb, var(--cat) 14%, var(--surface-2)); overflow: hidden; cursor: pointer; display: block; color: #f8fafc; }
+.dish-mosaic-tile.is-big { grid-column: span 2; grid-row: span 2; }
+.dish-mosaic-tile.is-tall { grid-row: span 2; }
+.dish-mosaic-cap { position: absolute; inset: auto 0 0 0; padding: 18px 6px 5px; background: linear-gradient(180deg, transparent, rgba(5, 8, 12, 0.86)); display: flex; flex-direction: column; gap: 1px; text-align: left; }
+.dish-mosaic-name { font-size: 10.5px; font-weight: 600; line-height: 1.18; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.dish-mosaic-tile .dish-mine { top: 5px; right: 5px; width: 18px; height: 18px; border-radius: 50%; background: rgba(6, 10, 14, 0.72); display: grid; place-items: center; font-size: 9px; color: #fbbf24; }
+
+.dish-list-stack { display: flex; flex-direction: column; gap: 6px; }
+.dish-list-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px 6px 6px; border-radius: var(--radius-md); border: 1px solid var(--border-subtle); background: var(--card); color: inherit; cursor: pointer; font: inherit; }
+.dish-list-row:hover { border-color: color-mix(in srgb, var(--cat) 50%, var(--border-default)); }
+.dish-list-media { width: 52px; height: 52px; border-radius: var(--radius-sm); overflow: hidden; flex-shrink: 0; background: color-mix(in srgb, var(--cat) 14%, var(--surface-2)); }
+.dish-tags-row.scroll, .diet-tags-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
 .diet-tags-row::-webkit-scrollbar { display: none; }
 .diet-tags-row .notes-tag-pill { flex-shrink: 0; }
 

@@ -1472,7 +1472,7 @@ export function handleDiarioChange(act, el, render) {
   if (act === 'nb-draft-cover-img' && el.files?.[0]) {
     const file = el.files[0];
     el.value = '';
-    compressImageFileToDataUrl(file, 640, 0.82, { aspect: '4:3', title: 'Ajustar capa do caderno' }).then((dataUrl) => {
+    compressImageFileToDataUrl(file, 640, 0.82, { aspect: '4:3', previewMode: 'cover', title: 'Ajustar capa do caderno' }).then((dataUrl) => {
       const draft = ensureBookDraft();
       draft.coverImage = dataUrl;
       playSfx('task_complete');

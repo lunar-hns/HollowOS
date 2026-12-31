@@ -5,14 +5,14 @@
  * Respeita modo visualização padrão + modo edição ativado pelo lápis.
  */
 import { saveState } from '../state.js';
-import { compressImageFileToDataUrl, esc, fmtFullDateBR, safeImageUrl, toast, toastUndo, todayISO, uid } from '../utils.js';
+import { compressImageFileToDataUrl, compressImageFilesToDataUrls, esc, fmtFullDateBR, safeImageUrl, toast, toastUndo, todayISO, uid } from '../utils.js';
 import { closeModal, openModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { haptic } from '../services/permissions.js';
 import { playSfx } from '../services/sound.js';
 import {
   AVATAR_FRAMES, BADGE_TONES, COVER_THEMES, DEFAULT_QA_PROMPTS, MAX_PINNED_BADGES, TRAIT_CATALOG,
-  avatarFrameClass, coverThemeOf, mapsQueryUrl, normalizeProfile, profileThemeStyle, sortedBadges, togglePinBadge, whatsappUrl
+  avatarFrameClass, mapsQueryUrl, normalizeProfile, profileThemeStyle, resolveProfileTheme, sortedBadges, togglePinBadge, whatsappUrl
 } from '../services/models/profileKit.js';
 import { TEAM_CATALOG, resolveBadgeArt } from '../services/models/badgeArt.js';
 import { byId, field, input, suggest, val } from './formKit.js';
@@ -22,8 +22,11 @@ const MAX_MURAL = 24;
 const RELATION_SUGGESTIONS = ['Família', 'Amizade', 'Amor', 'Trabalho', 'Colega', 'Vizinho'];
 const CATEGORY_LABELS = {
   team: 'Time do coração',
-  neuro: 'Acessibilidade & Neurodivergência',
-  sims: 'Traço de personalidade',
+  neuro: 'Neuro & PCD',
+  sims: 'Personalidade',
+  hobbies: 'Hobbies & Arte',
+  lifestyle: 'Estilo & Sabores',
+  zodiac: 'Signo',
   pet: 'Traço de Pet',
   identity: 'Paixão & Identidade',
   custom: 'Medalha personalizada'
@@ -197,7 +200,7 @@ export function renderProfileMuralAndQa({ profile, prefix, includePhotos = true,
       <div class="between">
         <span class="small bold">Mural</span>
         ${editing
-          ? `<label class="btn btn-xs btn-ghost" style="cursor:pointer">${icon('image', 12)} + Foto<input type="file" accept="image/*" class="eu-file" data-action="${prefix}-mural-add"></label>`
+          ? `<label class="btn btn-xs btn-ghost" style="cursor:pointer">${icon('image', 12)} + Fotos<input type="file" accept="image/*" multiple class="eu-file" data-action="${prefix}-mural-add"></label>`
           : `<span class="tiny muted">${p.mural.length} ${p.mural.length === 1 ? 'foto' : 'fotos'}</span>`}
       </div>
       ${p.mural.length ? `
@@ -295,6 +298,8 @@ export function openBadgeViewModal({ badge, profile, editing = false, onSave, re
 export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', profile, relation = '', onRelationSave = null, onSave, render }) {
   const cur = normalizeProfile(profile);
   let coverBg = cur.coverBg;
+  let customBg = cur.customBg || '#13404a';
+  let customAccent = cur.customAccent || '#40eac4';
   let coverImage = cur.coverImage;
   let avatar = cur.avatar;
   let frame = cur.frame || 'accent';
@@ -304,7 +309,7 @@ export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', pro
     title,
     `
       <div class="col" style="gap:12px">
-        <div class="pk-edit-prev is-themed" id="pk-prev-cover" style="${profileThemeStyle({ coverBg })}">
+        <div class="pk-edit-prev is-themed" id="pk-prev-cover" style="${profileThemeStyle({ coverBg, customBg, customAccent })}">
           <img id="pk-prev-cover-img" class="pk-theme-photo" alt="" ${safeImageUrl(coverImage) ? `src="${esc(safeImageUrl(coverImage))}"` : 'hidden'}>
           <span class="pk-theme-veil" aria-hidden="true"></span>
           <div class="pk-edit-av ${avatarFrameClass({ frame })}" id="pk-prev-av">
@@ -327,13 +332,26 @@ export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', pro
         </div>
 
         <div>
-          <span class="label">Tema do perfil</span>
-          <div class="pk-theme-grid">
+          <div class="between mb-1">
+            <span class="label mb-0">Tema do perfil (${COVER_THEMES.length})</span>
+            <button type="button" class="tiny pk-custom-link ${coverBg === 'custom' ? 'active' : ''}" id="pk-use-custom">Cor livre</button>
+          </div>
+          <div class="pk-theme-grid is-scroll">
             ${COVER_THEMES.map((t) => `
               <button type="button" class="pk-theme-swatch ${coverBg === t.id ? 'active' : ''}" data-pk-bg="${t.id}" aria-label="${t.label}">
                 <span class="pk-theme-dot" style="background:${t.bg};border-color:${t.accent}"><i style="background:${t.accent}"></i></span>
                 <span class="tiny trunc-1">${t.label}</span>
               </button>`).join('')}
+          </div>
+          <div class="pk-custom-colors mt-2">
+            <label class="pk-color-pick">
+              <span class="wp-orb-swatch" style="background:${esc(customBg)}"><input type="color" id="pk-custom-bg" value="${esc(customBg)}" aria-label="Cor do fundo"></span>
+              <span class="tiny muted">Fundo livre</span>
+            </label>
+            <label class="pk-color-pick">
+              <span class="wp-orb-swatch" style="background:${esc(customAccent)}"><input type="color" id="pk-custom-acc" value="${esc(customAccent)}" aria-label="Cor de destaque"></span>
+              <span class="tiny muted">Destaque</span>
+            </label>
           </div>
         </div>
 
@@ -362,7 +380,7 @@ export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', pro
   const paint = () => {
     const cov = byId('pk-prev-cover');
     const cImg = byId('pk-prev-cover-img');
-    const th = coverThemeOf(coverBg);
+    const th = resolveProfileTheme({ coverBg, customBg, customAccent });
     if (cov) {
       cov.style.setProperty('--pk-bg', th.bg);
       cov.style.setProperty('--pk-accent', th.accent);
@@ -381,12 +399,20 @@ export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', pro
     if (byId('pk-av-clear')) byId('pk-av-clear').hidden = !avatar;
     if (byId('pk-cv-clear')) byId('pk-cv-clear').hidden = !coverImage;
     document.querySelectorAll('[data-pk-bg]').forEach((b) => b.classList.toggle('active', b.dataset.pkBg === coverBg));
+    byId('pk-use-custom')?.classList.toggle('active', coverBg === 'custom');
     document.querySelectorAll('[data-pk-frame]').forEach((b) => b.classList.toggle('on', b.dataset.pkFrame === frame));
+    const bgOrb = byId('pk-custom-bg')?.parentElement;
+    if (bgOrb) bgOrb.style.background = customBg;
+    const accOrb = byId('pk-custom-acc')?.parentElement;
+    if (accOrb) accOrb.style.background = customAccent;
   };
 
   document.querySelectorAll('[data-pk-bg]').forEach((b) => {
     b.onclick = () => { coverBg = b.dataset.pkBg; paint(); };
   });
+  byId('pk-use-custom').onclick = () => { coverBg = 'custom'; paint(); };
+  byId('pk-custom-bg').oninput = (e) => { customBg = e.target.value; coverBg = 'custom'; paint(); };
+  byId('pk-custom-acc').oninput = (e) => { customAccent = e.target.value; coverBg = 'custom'; paint(); };
   document.querySelectorAll('[data-pk-frame]').forEach((b) => {
     b.onclick = () => { frame = b.dataset.pkFrame; paint(); };
   });
@@ -394,7 +420,7 @@ export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', pro
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
-    compressImageFileToDataUrl(f, 360, 0.84, { aspect: '1:1', title: 'Ajustar foto de perfil' })
+    compressImageFileToDataUrl(f, 360, 0.84, { aspect: '1:1', previewMode: 'avatar', title: 'Ajustar foto de perfil' })
       .then((u) => { avatar = u; paint(); })
       .catch((err) => { if (!err?.cancelled) toast('Não consegui abrir esta foto.', 'rose'); });
   };
@@ -402,7 +428,7 @@ export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', pro
     const f = e.target.files?.[0];
     e.target.value = '';
     if (!f) return;
-    compressImageFileToDataUrl(f, 900, 0.82, { aspect: '16:9', title: 'Ajustar capa' })
+    compressImageFileToDataUrl(f, 900, 0.82, { aspect: '16:9', previewMode: 'cover', title: 'Ajustar capa' })
       .then((u) => { coverImage = u; paint(); })
       .catch((err) => { if (!err?.cancelled) toast('Não consegui abrir esta imagem.', 'rose'); });
   };
@@ -430,6 +456,8 @@ export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', pro
     const next = {
       ...cur,
       coverBg,
+      customBg: coverBg === 'custom' ? customBg : cur.customBg,
+      customAccent: coverBg === 'custom' ? customAccent : cur.customAccent,
       coverImage,
       avatar,
       frame,
@@ -447,180 +475,236 @@ export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', pro
   };
 }
 
-/** Modal para adicionar Medalha (Traço ilustrado, Escudo de Time embutido ou imagem personalizada). */
+/** Modal visual em abas com multi-seleção para escolher medalhas bordadas. */
 export function openAddBadgeModal({ kind = 'eu', profile, onSave, render }) {
   const cur = normalizeProfile(profile);
-  const groups = kind === 'pet'
-    ? ['pet', 'neuro', 'identity']
-    : ['neuro', 'sims', 'identity'];
-  const existing = new Set(cur.badges.map((b) => b.label.toLowerCase()));
+  const tabs = kind === 'pet'
+    ? [['all', 'Todas'], ['pet', 'Pet'], ['sims', 'Personalidade'], ['neuro', 'Neuro/PCD'], ['create', 'Criar']]
+    : [['all', 'Todas'], ['sims', 'Personalidade'], ['hobbies', 'Hobbies'], ['lifestyle', 'Estilo'], ['neuro', 'Neuro/PCD'], ['zodiac', 'Signos'], ['teams', 'Times'], ['create', 'Criar']];
+  let activeTab = tabs[0][0];
+  let query = '';
   let chosenTone = 'violet';
   let customImage = '';
 
-  const renderTeamChips = (query = '') => {
-    const q = String(query || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-    const list = q
-      ? TEAM_CATALOG.filter((t) => `${t.name} ${t.abbr} ${t.group}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(q))
-      : TEAM_CATALOG;
-    if (!list.length) return '<span class="tiny muted">Nenhum time encontrado — crie abaixo com imagem.</span>';
-    return list.map((t) => {
-      const has = existing.has(t.name.toLowerCase());
-      return `
-        <button type="button" class="fill-chip pk-img-chip ${has ? 'on' : ''}" data-pk-team="${esc(t.id)}" ${has ? 'disabled' : ''}>
-          <img class="pk-badge-img" src="${esc(t.image)}" alt="" loading="lazy">
-          <span>${esc(t.name)}</span>
-        </button>`;
-    }).join('');
+  const selectedMap = new Map(cur.badges.map((b) => [b.label.toLowerCase(), { ...b }]));
+  const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+  const buildAllCatalogItems = () => {
+    const list = [];
+    for (const [tk] of tabs) {
+      if (tk === 'create' || tk === 'all') continue;
+      if (tk === 'teams') {
+        TEAM_CATALOG.forEach((t) => list.push({ label: t.name, category: 'team', tone: t.tone, ico: 'flag', teamId: t.id, art: t.image }));
+      } else {
+        const g = TRAIT_CATALOG[tk];
+        if (!g) continue;
+        g.items.forEach((lbl) => list.push({ label: lbl, category: tk, tone: g.tone, ico: g.ico, teamId: '', art: resolveBadgeArt({ label: lbl, tone: g.tone }, safeImageUrl) }));
+      }
+    }
+    return list;
   };
+  const allItems = buildAllCatalogItems();
 
-  openModal(
-    'Adicionar medalha',
-    `
-      <div class="col" style="gap:14px">
-        ${kind !== 'pet' ? `
-          <div class="card col" style="gap:8px">
-            <div class="between">
-              <span class="label mb-0">Times do coração (escudos embutidos)</span>
-              <span class="tiny dim">${TEAM_CATALOG.length} clubes</span>
-            </div>
-            <input class="input" id="pk-team-q" type="search" placeholder="Filtrar time (Ex: Flamengo, Palmeiras, Real...)" autocomplete="off">
-            <div class="fill-chips pk-teams-scroll" id="pk-teams-list">
-              ${renderTeamChips('')}
-            </div>
-          </div>` : ''}
-
-        ${groups.map((gk) => {
-          const g = TRAIT_CATALOG[gk];
-          return `
-            <div>
-              <span class="label">${esc(g.label)}</span>
-              <div class="fill-chips">
-                ${g.items.map((lbl) => {
-                  const has = existing.has(lbl.toLowerCase());
-                  const art = resolveBadgeArt({ label: lbl, tone: g.tone }, safeImageUrl);
-                  return `
-                    <button type="button" class="fill-chip pk-img-chip ${has ? 'on' : ''}" data-pk-preset="${esc(lbl)}" data-cat="${gk}" data-tone="${g.tone}" data-ico="${g.ico}" ${has ? 'disabled' : ''}>
-                      <img class="pk-badge-img" src="${esc(art)}" alt="" loading="lazy">
-                      <span>${esc(lbl)}</span>
-                    </button>`;
-                }).join('')}
-              </div>
-            </div>`;
-        }).join('')}
-
+  const renderGridHtml = () => {
+    const q = norm(query);
+    if (activeTab === 'create' && !q) {
+      return `
         <div class="card col" style="gap:8px">
-          <span class="label mb-0">Medalha personalizada com imagem</span>
           <div class="row" style="gap:8px;align-items:center">
-            <img id="pk-b-prev" class="pk-badge-prev" src="${esc(resolveBadgeArt({ label: '★', tone: chosenTone }, safeImageUrl))}" alt="">
-            <div class="flex-1">
-              ${input('pk-b-lbl', '', 'maxlength="36" placeholder="Ex: Meu time, Signo, Banda, Personagem"')}
-            </div>
+            <img id="pk-b-prev" class="pk-badge-prev" src="${esc(resolveBadgeArt({ label: '★', tone: chosenTone, image: customImage }, safeImageUrl))}" alt="">
+            <div class="flex-1">${input('pk-b-lbl', '', 'maxlength="36" placeholder="Ex: Meu time, Banda, Curso..."')}</div>
           </div>
           <div class="row-wrap" style="gap:6px">
-            <label class="btn btn-xs btn-cyan" style="cursor:pointer">${icon('image', 12)} Imagem do aparelho<input type="file" accept="image/*" class="hidden" id="pk-b-file"></label>
-            <button type="button" class="btn btn-xs btn-ghost" id="pk-b-img-clear" hidden>Limpar imagem</button>
+            <label class="btn btn-xs btn-cyan" style="cursor:pointer">${icon('image', 12)} Imagem<input type="file" accept="image/*" class="hidden" id="pk-b-file"></label>
+            <button type="button" class="btn btn-xs btn-ghost" id="pk-b-img-clear" ${customImage ? '' : 'hidden'}>Limpar</button>
           </div>
-          ${input('pk-b-url', '', 'type="url" placeholder="Ou cole URL de imagem online (https://...)"')}
+          ${input('pk-b-url', '', 'type="url" placeholder="Ou URL de imagem (https://...)"')}
           <div class="fill-chips" id="pk-b-tones">
             ${BADGE_TONES.map(([id, lbl]) => `<button type="button" class="fill-chip ${id === chosenTone ? 'on' : ''}" data-pk-tone="${id}">${lbl}</button>`).join('')}
           </div>
-          <label class="row" style="gap:8px;cursor:pointer">
-            <input type="checkbox" id="pk-b-pin" ${cur.badges.filter((b) => b.pinned).length < MAX_PINNED_BADGES ? 'checked' : ''}>
-            <span class="small">Fixar no topo do perfil</span>
-          </label>
-          <button type="button" class="btn btn-sm btn-primary" id="pk-b-custom-add">Adicionar medalha</button>
+          <button type="button" class="btn btn-sm btn-primary" id="pk-b-custom-add">Adicionar à seleção</button>
+        </div>`;
+    }
+    const renderPickBtn = (it) => {
+      const on = selectedMap.has(it.label.toLowerCase());
+      return `
+        <button type="button" class="pk-badge-pick ${on ? 'active' : ''}" data-pk-pick-lbl="${esc(it.label)}" data-cat="${esc(it.category)}" data-tone="${esc(it.tone)}" data-ico="${esc(it.ico)}" data-team="${esc(it.teamId)}" aria-pressed="${on}">
+          <span class="pk-badge-pick-art">
+            <img src="${esc(it.art)}" alt="" loading="lazy">
+            ${on ? `<span class="pk-badge-pick-chk" aria-hidden="true">${icon('check', 10)}</span>` : ''}
+          </span>
+          <span class="pk-badge-pick-lbl">${esc(it.label)}</span>
+        </button>`;
+    };
+    if (activeTab === 'all' && !q) {
+      const sections = tabs
+        .filter(([tk]) => tk !== 'all' && tk !== 'create')
+        .map(([tk, lbl]) => {
+          const secItems = allItems.filter((it) => (tk === 'teams' ? it.category === 'team' : it.category === tk));
+          if (!secItems.length) return '';
+          return `
+            <div class="pk-badge-sec">
+              <div class="between pk-badge-sec-head">
+                <span class="label mb-0">${esc(lbl)}</span>
+                <span class="tiny dim mono">${secItems.length}</span>
+              </div>
+              <div class="pk-badge-picker-grid is-all">
+                ${secItems.map(renderPickBtn).join('')}
+              </div>
+            </div>`;
+        })
+        .join('');
+      return `<div class="pk-badge-all-scroll">${sections}</div>`;
+    }
+    const items = q
+      ? allItems.filter((it) => norm(it.label).includes(q))
+      : allItems.filter((it) => (activeTab === 'teams' ? it.category === 'team' : it.category === activeTab));
+    if (!items.length) return '<p class="tiny muted" style="text-align:center;padding:18px 0">Nenhuma medalha encontrada.</p>';
+    return `<div class="pk-badge-picker-grid">${items.map(renderPickBtn).join('')}</div>`;
+  };
+
+  const syncFooter = () => {
+    const btn = byId('pk-b-save-all');
+    if (btn) btn.textContent = `Salvar medalhas (${selectedMap.size})`;
+  };
+
+  const bindGrid = () => {
+    document.querySelectorAll('[data-pk-pick-lbl]').forEach((btn) => {
+      btn.onclick = () => {
+        const label = btn.dataset.pkPickLbl;
+        const key = label.toLowerCase();
+        if (selectedMap.has(key)) {
+          selectedMap.delete(key);
+          btn.classList.remove('active');
+          btn.setAttribute('aria-pressed', 'false');
+          btn.querySelector('.pk-badge-pick-chk')?.remove();
+        } else {
+          selectedMap.set(key, {
+            id: uid('bd'),
+            label,
+            category: btn.dataset.cat,
+            tone: btn.dataset.tone,
+            ico: btn.dataset.ico,
+            image: '',
+            teamId: btn.dataset.team || '',
+            pinned: false
+          });
+          btn.classList.add('active');
+          btn.setAttribute('aria-pressed', 'true');
+          btn.querySelector('.pk-badge-pick-art')?.insertAdjacentHTML('beforeend', `<span class="pk-badge-pick-chk" aria-hidden="true">${icon('check', 10)}</span>`);
+        }
+        playSfx('click');
+        haptic('light');
+        syncFooter();
+      };
+    });
+
+    if (activeTab === 'create' && !norm(query)) {
+      const paintPrev = () => {
+        const prev = byId('pk-b-prev');
+        const clr = byId('pk-b-img-clear');
+        const img = customImage || safeImageUrl(val('pk-b-url'));
+        if (prev) prev.src = resolveBadgeArt({ label: val('pk-b-lbl') || '★', tone: chosenTone, image: img }, safeImageUrl);
+        if (clr) clr.hidden = !customImage && !val('pk-b-url');
+      };
+      document.querySelectorAll('[data-pk-tone]').forEach((btn) => {
+        btn.onclick = () => {
+          chosenTone = btn.dataset.pkTone;
+          document.querySelectorAll('[data-pk-tone]').forEach((x) => x.classList.toggle('on', x.dataset.pkTone === chosenTone));
+          paintPrev();
+        };
+      });
+      if (byId('pk-b-lbl')) byId('pk-b-lbl').oninput = paintPrev;
+      if (byId('pk-b-url')) byId('pk-b-url').oninput = paintPrev;
+      if (byId('pk-b-file')) {
+        byId('pk-b-file').onchange = (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (!f) return;
+          compressImageFileToDataUrl(f, 160, 0.85, { aspect: '1:1', round: true, title: 'Ajustar ícone da medalha' })
+            .then((u) => { customImage = u; paintPrev(); })
+            .catch((err) => { if (!err?.cancelled) toast('Não consegui abrir esta imagem.', 'rose'); });
+        };
+      }
+      if (byId('pk-b-img-clear')) {
+        byId('pk-b-img-clear').onclick = () => { customImage = ''; if (byId('pk-b-url')) byId('pk-b-url').value = ''; paintPrev(); };
+      }
+      if (byId('pk-b-custom-add')) {
+        byId('pk-b-custom-add').onclick = () => {
+          const clean = val('pk-b-lbl');
+          if (!clean) return toast('Escreva o nome da medalha.', 'amber');
+          const rawUrl = val('pk-b-url');
+          const safeUrl = rawUrl ? safeImageUrl(rawUrl) : '';
+          if (rawUrl && !safeUrl) return toast('Cole uma URL válida começando com https://', 'amber');
+          selectedMap.set(clean.toLowerCase(), {
+            id: uid('bd'),
+            label: clean,
+            category: 'custom',
+            tone: chosenTone,
+            ico: 'flag',
+            image: customImage || safeUrl,
+            teamId: '',
+            pinned: false
+          });
+          customImage = '';
+          if (byId('pk-b-lbl')) byId('pk-b-lbl').value = '';
+          if (byId('pk-b-url')) byId('pk-b-url').value = '';
+          paintPrev();
+          syncFooter();
+          playSfx('pop');
+          toast(`"${clean}" adicionada à seleção!`, 'emerald');
+        };
+      }
+    }
+  };
+
+  openModal(
+    'Escolher medalhas',
+    `
+      <div class="col" style="gap:10px">
+        <input class="input" id="pk-badge-q" type="search" placeholder="Buscar medalha, signo ou time..." autocomplete="off">
+        <div class="pk-badge-tabs" role="tablist" aria-label="Categorias de medalhas">
+          ${tabs.map(([tid, lbl]) => `<button type="button" role="tab" aria-selected="${tid === activeTab}" class="pk-badge-tab ${tid === activeTab ? 'active' : ''}" data-pk-btab="${tid}">${esc(lbl)}</button>`).join('')}
         </div>
+        <div id="pk-badge-stage">${renderGridHtml()}</div>
       </div>
     `,
-    '<button type="button" class="btn btn-ghost" data-action="close-modal">Fechar</button>',
+    `<button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
+     <button type="button" class="btn btn-primary" id="pk-b-save-all">Salvar medalhas (${selectedMap.size})</button>`,
     { noAutoFocus: true }
   );
 
-  const pushBadge = (label, category, tone, ico, pin, extra = {}) => {
-    const clean = String(label || '').trim();
-    if (!clean) return toast('Escreva o nome da medalha.', 'amber');
-    if (cur.badges.some((b) => b.label.toLowerCase() === clean.toLowerCase())) return toast('Essa medalha já está no perfil.', 'amber');
-    const canPin = pin && cur.badges.filter((b) => b.pinned).length < MAX_PINNED_BADGES;
-    cur.badges.push({
-      id: uid('bd'),
-      label: clean,
-      category,
-      tone,
-      ico,
-      image: String(extra.image || ''),
-      teamId: String(extra.teamId || ''),
-      pinned: canPin
+  const repaintStage = () => {
+    const stage = byId('pk-badge-stage');
+    if (stage) stage.innerHTML = renderGridHtml();
+    document.querySelectorAll('[data-pk-btab]').forEach((b) => {
+      const on = b.dataset.pkBtab === activeTab;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
     });
+    bindGrid();
+  };
+
+  document.querySelectorAll('[data-pk-btab]').forEach((b) => {
+    b.onclick = () => { activeTab = b.dataset.pkBtab; query = ''; if (byId('pk-badge-q')) byId('pk-badge-q').value = ''; repaintStage(); };
+  });
+  byId('pk-badge-q').oninput = (e) => { query = e.target.value; repaintStage(); };
+  byId('pk-b-save-all').onclick = () => {
+    const nextList = [...selectedMap.values()];
+    let pinnedCount = nextList.filter((b) => b.pinned).length;
+    for (const b of nextList) {
+      if (pinnedCount >= MAX_PINNED_BADGES) break;
+      if (!b.pinned) { b.pinned = true; pinnedCount++; }
+    }
+    cur.badges = nextList;
     onSave(cur);
-    playSfx('pop');
-    haptic('light');
+    playSfx('task_complete');
+    haptic('success');
     saveState();
     closeModal();
     render();
   };
-
-  const bindTeamClicks = () => {
-    document.querySelectorAll('[data-pk-team]').forEach((btn) => {
-      btn.onclick = () => {
-        const tm = TEAM_CATALOG.find((t) => t.id === btn.dataset.pkTeam);
-        if (!tm) return;
-        pushBadge(tm.name, 'team', tm.tone, 'flag', cur.badges.filter((b) => b.pinned).length < MAX_PINNED_BADGES, { teamId: tm.id });
-      };
-    });
-  };
-  bindTeamClicks();
-
-  const teamQ = byId('pk-team-q');
-  if (teamQ) {
-    teamQ.oninput = () => {
-      const box = byId('pk-teams-list');
-      if (!box) return;
-      box.innerHTML = renderTeamChips(teamQ.value);
-      bindTeamClicks();
-    };
-  }
-
-  document.querySelectorAll('[data-pk-preset]').forEach((btn) => {
-    btn.onclick = () => pushBadge(btn.dataset.pkPreset, btn.dataset.cat, btn.dataset.tone, btn.dataset.ico, cur.badges.filter((b) => b.pinned).length < MAX_PINNED_BADGES);
-  });
-
-  const paintCustomPrev = () => {
-    const prev = byId('pk-b-prev');
-    const clr = byId('pk-b-img-clear');
-    const urlVal = safeImageUrl(val('pk-b-url'));
-    const img = customImage || urlVal;
-    if (prev) prev.src = resolveBadgeArt({ label: val('pk-b-lbl') || '★', tone: chosenTone, image: img }, safeImageUrl);
-    if (clr) clr.hidden = !customImage && !val('pk-b-url');
-  };
-
-  document.querySelectorAll('[data-pk-tone]').forEach((btn) => {
-    btn.onclick = () => {
-      chosenTone = btn.dataset.pkTone;
-      document.querySelectorAll('[data-pk-tone]').forEach((x) => x.classList.toggle('on', x.dataset.pkTone === chosenTone));
-      paintCustomPrev();
-    };
-  });
-  byId('pk-b-lbl').oninput = paintCustomPrev;
-  byId('pk-b-url').oninput = paintCustomPrev;
-  byId('pk-b-file').onchange = (e) => {
-    const f = e.target.files?.[0];
-    e.target.value = '';
-    if (!f) return;
-    compressImageFileToDataUrl(f, 160, 0.85, { aspect: '1:1', round: true, title: 'Ajustar ícone da medalha' })
-      .then((u) => { customImage = u; paintCustomPrev(); })
-      .catch((err) => { if (!err?.cancelled) toast('Não consegui abrir esta imagem.', 'rose'); });
-  };
-  byId('pk-b-img-clear').onclick = () => {
-    customImage = '';
-    if (byId('pk-b-url')) byId('pk-b-url').value = '';
-    paintCustomPrev();
-  };
-  byId('pk-b-custom-add').onclick = () => {
-    const rawUrl = val('pk-b-url');
-    const safeUrl = rawUrl ? safeImageUrl(rawUrl) : '';
-    if (rawUrl && !safeUrl) return toast('Cole uma URL válida começando com https://', 'amber');
-    pushBadge(val('pk-b-lbl'), 'custom', chosenTone, 'flag', !!byId('pk-b-pin')?.checked, { image: customImage || safeUrl });
-  };
+  bindGrid();
 }
 
 /** Modal de Favoritos (Ama / Gosta / Não gosta). */
@@ -822,24 +906,38 @@ export function createProfileHandlers({ prefix, kind, getProfile, setProfile, ge
 
   const changes = {
     [`${prefix}-mural-add`]: async (el, render) => {
-      const file = el.files?.[0];
+      const files = Array.from(el.files || []);
       el.value = '';
-      if (!file) return;
+      if (!files.length) return;
       const p = getProfile();
       if (!p) return;
       const cur = normalizeProfile(p);
-      if (cur.mural.length >= MAX_MURAL) return toast(`O mural guarda até ${MAX_MURAL} fotos.`, 'amber');
+      const left = MAX_MURAL - cur.mural.length;
+      if (left <= 0) return toast(`O mural guarda até ${MAX_MURAL} fotos.`, 'amber');
+      const batch = files.slice(0, left);
       try {
-        const src = safeImageUrl(await compressImageFileToDataUrl(file, 900, 0.8, { aspect: 'free', title: 'Ajustar foto do mural' }));
-        if (!src) throw new Error('formato');
-        const photo = { id: uid('mf'), src, caption: '', addedOn: todayISO() };
-        cur.mural.unshift(photo);
+        const urls = batch.length === 1
+          ? [await compressImageFileToDataUrl(batch[0], 900, 0.8, { aspect: 'free', title: 'Ajustar foto do mural' })]
+          : await compressImageFilesToDataUrls(batch, 900, 0.8, { aspect: 'free', title: 'Ajustar fotos do mural' });
+        const added = [];
+        for (const raw of urls) {
+          const src = safeImageUrl(raw);
+          if (!src) continue;
+          const photo = { id: uid('mf'), src, caption: '', addedOn: todayISO() };
+          cur.mural.unshift(photo);
+          added.push(photo);
+        }
+        if (!added.length) throw new Error('formato');
         setProfile(cur);
         saveState();
         render();
-        openMuralPhotoModal({ profile: cur, item: photo, editing: true, onSave: setProfile, render });
+        if (added.length === 1) {
+          openMuralPhotoModal({ profile: cur, item: added[0], editing: true, onSave: setProfile, render });
+        } else {
+          toast(`${added.length} fotos adicionadas ao mural!`, 'emerald');
+        }
       } catch (err) {
-        if (!err?.cancelled) toast('Não consegui abrir esta foto.', 'amber');
+        if (!err?.cancelled) toast('Não consegui abrir essas fotos.', 'amber');
       }
     }
   };

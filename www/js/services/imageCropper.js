@@ -1,7 +1,9 @@
 /**
- * Editor interativo de fotos (redimensionar/zoom + reposicionar/arrastar + proporção)
- * usado automaticamente ao adicionar qualquer foto no app (perfis, capas, murais, fundos, pratos).
- * Renderiza em overlay próprio acima de qualquer modal aberto sem fechar o formulário por baixo.
+ * Editor interativo de fotos (redimensionar/zoom + reposicionar/arrastar + proporção):
+ * - Renderiza o palco em <canvas> usando a MESMA função computeCropRect() da exportação
+ *   (elimina qualquer deslocamento vertical/horizontal no Android WebView).
+ * - Prévia contextual ao vivo para 'avatar' (quadrada arredondada + redonda) e 'cover' (cartão de capa).
+ * - Modo em lote estilo Instagram (openMultiImageCropper) com faixa de miniaturas e recorte por foto.
  */
 import { esc } from '../utils.js';
 import { icon } from '../icons.js';
@@ -54,6 +56,18 @@ export function computeCropRect(imgW, imgH, boxW, boxH, zoom = 1, tx = 0, ty = 0
   return { sx, sy, sw, sh };
 }
 
+/** Cria o estado inicial de edição para uma fila de fotos (helper puro testável). */
+export function createBatchCropState(count, defaultAspect = 'free') {
+  const aspect = CROP_ASPECTS.some((a) => a.id === defaultAspect) ? defaultAspect : 'free';
+  return Array.from({ length: Math.max(0, Number(count) || 0) }, () => ({
+    aspect,
+    zoom: 1,
+    tx: 0,
+    ty: 0,
+    useFull: false
+  }));
+}
+
 function loadFileToImage(file) {
   return new Promise((resolve, reject) => {
     const readWithReader = () => {
@@ -61,7 +75,7 @@ function loadFileToImage(file) {
       reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
       reader.onload = () => {
         const img = new Image();
-        img.onload = () => resolve({ img, cleanup: () => {} });
+        img.onload = () => resolve({ img, src: img.src, cleanup: () => {} });
         img.onerror = () => reject(new Error('Formato de imagem não suportado.'));
         img.src = String(reader.result || '');
       };
@@ -73,7 +87,7 @@ function loadFileToImage(file) {
       try {
         objUrl = URL.createObjectURL(file);
         const img = new Image();
-        img.onload = () => resolve({ img, cleanup: () => URL.revokeObjectURL(objUrl) });
+        img.onload = () => resolve({ img, src: objUrl, cleanup: () => URL.revokeObjectURL(objUrl) });
         img.onerror = () => {
           URL.revokeObjectURL(objUrl);
           readWithReader();
@@ -107,26 +121,58 @@ function renderCroppedDataUrl(img, rect, maxSize, quality) {
   return canvas.toDataURL('image/jpeg', quality);
 }
 
-/**
- * Abre o editor visual de recorte, zoom e posição para o arquivo escolhido.
- * Resolve com o DataURL recortado (ou imagem inteira se tocar em "Usar inteira").
- * Rejeita com `{ cancelled: true }` se o usuário cancelar.
- */
-export function openImageCropper(file, {
+function drawCanvasCover(canvas, img, rect) {
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, canvas.width, canvas.height);
+}
+
+function previewBlockHtml(previewMode) {
+  if (previewMode === 'cover') {
+    return `
+      <div class="icr-live-preview is-cover" aria-label="Prévia da capa">
+        <canvas id="icr-prev-cover" width="320" height="120"></canvas>
+        <span class="icr-prev-veil" aria-hidden="true"></span>
+        <div class="icr-prev-overlay" aria-hidden="true">
+          <span class="icr-prev-av"></span>
+          <span class="icr-prev-lines"><i></i><b></b></span>
+        </div>
+        <span class="icr-prev-tag">Prévia da capa</span>
+      </div>`;
+  }
+  if (previewMode === 'avatar') {
+    return `
+      <div class="icr-live-preview is-avatar" aria-label="Prévia da foto de perfil">
+        <div class="icr-prev-av-item">
+          <canvas class="icr-prev-sq" id="icr-prev-sq" width="96" height="96"></canvas>
+          <span class="tiny muted">Perfil</span>
+        </div>
+        <div class="icr-prev-av-item">
+          <canvas class="icr-prev-rd" id="icr-prev-rd" width="96" height="96"></canvas>
+          <span class="tiny muted">Menu</span>
+        </div>
+      </div>`;
+  }
+  return '';
+}
+
+function openCropperSession(loadedItems, {
   maxSize = 1280,
   quality = 0.82,
   aspect = 'free',
   round = false,
+  previewMode = '',
   title = 'Ajustar foto'
 } = {}) {
-  return loadFileToImage(file).then(({ img, cleanup }) => new Promise((resolve, reject) => {
-    const imgW = img.naturalWidth || img.width || maxSize;
-    const imgH = img.naturalHeight || img.height || maxSize;
-    let curAspect = CROP_ASPECTS.some((a) => a.id === aspect) ? aspect : 'free';
-    let zoom = 1;
-    let tx = 0;
-    let ty = 0;
+  const isBatch = loadedItems.length > 1;
+  const states = createBatchCropState(loadedItems.length, aspect);
+  let activeIdx = 0;
 
+  return new Promise((resolve, reject) => {
     const existing = document.getElementById('img-crop-overlay');
     if (existing) existing.remove();
 
@@ -141,18 +187,27 @@ export function openImageCropper(file, {
       <div class="img-crop-card">
         <div class="between img-crop-head">
           <div class="col" style="gap:1px;min-width:0">
-            <strong class="small trunc-1">${esc(title)}</strong>
+            <div class="row" style="gap:6px;align-items:center">
+              <strong class="small trunc-1">${esc(title)}</strong>
+              ${isBatch ? '<span class="badge mono" id="icr-counter">1/' + loadedItems.length + '</span>' : ''}
+            </div>
             <span class="tiny muted">Arraste para posicionar · pinça ou controle para ampliar</span>
           </div>
           <button type="button" class="btn btn-icon" id="icr-close" aria-label="Cancelar">${icon('x', 16)}</button>
         </div>
 
+        ${previewBlockHtml(previewMode)}
+
         <div class="img-crop-stage-wrap">
-          <div class="img-crop-frame ${round && curAspect === '1:1' ? 'is-round' : ''}" id="icr-frame">
-            <img class="img-crop-img" id="icr-img" alt="" draggable="false">
+          ${isBatch ? `<button type="button" class="icr-nav-btn is-prev" id="icr-prev" aria-label="Foto anterior">${icon('chevronLeft', 18)}</button>` : ''}
+          <div class="img-crop-frame ${round && aspect === '1:1' ? 'is-round' : ''}" id="icr-frame">
+            <canvas class="img-crop-canvas" id="icr-canvas"></canvas>
             <div class="img-crop-grid" aria-hidden="true"></div>
           </div>
+          ${isBatch ? `<button type="button" class="icr-nav-btn is-next" id="icr-next" aria-label="Próxima foto">${icon('chevronRight', 18)}</button>` : ''}
         </div>
+
+        ${isBatch ? '<div class="icr-batch-strip" id="icr-strip" role="tablist" aria-label="Fotos selecionadas"></div>' : ''}
 
         <div class="img-crop-controls col" style="gap:10px">
           <div class="img-crop-zoom-row">
@@ -164,15 +219,15 @@ export function openImageCropper(file, {
 
           <div class="img-crop-aspects" role="radiogroup" aria-label="Proporção do recorte">
             ${CROP_ASPECTS.map((a) => `
-              <button type="button" class="img-crop-pill ${a.id === curAspect ? 'active' : ''}" data-icr-aspect="${a.id}" aria-pressed="${a.id === curAspect}">${esc(a.label)}</button>
+              <button type="button" class="img-crop-pill ${a.id === aspect ? 'active' : ''}" data-icr-aspect="${a.id}" aria-pressed="${a.id === aspect}">${esc(a.label)}</button>
             `).join('')}
           </div>
         </div>
 
         <div class="img-crop-foot">
           <button type="button" class="btn btn-ghost btn-sm" id="icr-reset">Centralizar</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="icr-full">Usar inteira</button>
-          <button type="button" class="btn btn-primary btn-sm flex-1" id="icr-apply">${icon('check', 14)} Aplicar</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="icr-full">${isBatch ? 'Inteira' : 'Usar inteira'}</button>
+          <button type="button" class="btn btn-primary btn-sm flex-1" id="icr-apply">${icon('check', 14)} <span id="icr-apply-lbl">${isBatch ? `Adicionar ${loadedItems.length} fotos` : 'Aplicar'}</span></button>
         </div>
       </div>
     `;
@@ -180,26 +235,47 @@ export function openImageCropper(file, {
     document.body.appendChild(overlay);
 
     const frame = overlay.querySelector('#icr-frame');
-    const imgEl = overlay.querySelector('#icr-img');
+    const canvas = overlay.querySelector('#icr-canvas');
     const zoomInp = overlay.querySelector('#icr-zoom');
     const zoomVal = overlay.querySelector('#icr-zval');
-    imgEl.src = img.src;
+    const stripEl = overlay.querySelector('#icr-strip');
+    const counterEl = overlay.querySelector('#icr-counter');
+    const applyLbl = overlay.querySelector('#icr-apply-lbl');
 
-    const getRatio = () => {
-      const spec = CROP_ASPECTS.find((a) => a.id === curAspect);
+    const curItem = () => loadedItems[activeIdx];
+    const curState = () => states[activeIdx];
+    const imgSize = (it) => ({
+      w: it.img.naturalWidth || it.img.width || maxSize,
+      h: it.img.naturalHeight || it.img.height || maxSize
+    });
+
+    const getRatio = (it, st) => {
+      const spec = CROP_ASPECTS.find((a) => a.id === st.aspect);
       if (spec && spec.ratio > 0) return spec.ratio;
-      return Math.max(0.45, Math.min(2.2, imgW / imgH));
+      const { w, h } = imgSize(it);
+      return Math.max(0.45, Math.min(2.2, w / h));
     };
 
-    const getBoxSize = () => {
-      const r = frame.getBoundingClientRect();
-      return { w: Math.max(120, r.width || 280), h: Math.max(120, r.height || 280) };
+    const getBoxSize = () => ({
+      w: Math.max(120, frame.clientWidth || frame.getBoundingClientRect().width || 280),
+      h: Math.max(120, frame.clientHeight || frame.getBoundingClientRect().height || 280)
+    });
+
+    const syncAspectPills = () => {
+      const st = curState();
+      overlay.querySelectorAll('[data-icr-aspect]').forEach((b) => {
+        const on = b.dataset.icrAspect === st.aspect;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
     };
 
     const syncFrameAspect = () => {
-      const ratio = getRatio();
-      const maxW = Math.min(320, Math.max(220, window.innerWidth - 56));
-      const maxH = Math.min(340, Math.max(200, Math.round(window.innerHeight * 0.44)));
+      const it = curItem();
+      const st = curState();
+      const ratio = getRatio(it, st);
+      const maxW = Math.min(320, Math.max(210, window.innerWidth - (isBatch ? 92 : 56)));
+      const maxH = Math.min(isBatch ? 270 : 320, Math.max(180, Math.round(window.innerHeight * (previewMode ? 0.34 : 0.42))));
       let w = maxW;
       let h = w / ratio;
       if (h > maxH) {
@@ -208,29 +284,96 @@ export function openImageCropper(file, {
       }
       frame.style.width = `${Math.round(w)}px`;
       frame.style.height = `${Math.round(h)}px`;
-      frame.classList.toggle('is-round', Boolean(round && curAspect === '1:1'));
+      frame.classList.toggle('is-round', Boolean(round && st.aspect === '1:1'));
     };
 
     const paint = () => {
+      const it = curItem();
+      const st = curState();
+      const { w: imgW, h: imgH } = imgSize(it);
       const { w, h } = getBoxSize();
-      const { drawW, drawH, maxTx, maxTy } = computeCoverMetrics(imgW, imgH, w, h, zoom);
-      const clamped = clampPan(tx, ty, maxTx, maxTy);
-      tx = clamped.tx;
-      ty = clamped.ty;
-      imgEl.style.width = `${drawW.toFixed(2)}px`;
-      imgEl.style.height = `${drawH.toFixed(2)}px`;
-      imgEl.style.transform = `translate3d(calc(-50% + ${tx.toFixed(2)}px), calc(-50% + ${ty.toFixed(2)}px), 0)`;
-      const pct = Math.round(zoom * 100);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cw = Math.max(1, Math.round(w * dpr));
+      const ch = Math.max(1, Math.round(h * dpr));
+      if (canvas.width !== cw || canvas.height !== ch) {
+        canvas.width = cw;
+        canvas.height = ch;
+      }
+      const { maxTx, maxTy } = computeCoverMetrics(imgW, imgH, w, h, st.zoom);
+      const clamped = clampPan(st.tx, st.ty, maxTx, maxTy);
+      st.tx = clamped.tx;
+      st.ty = clamped.ty;
+
+      const rect = st.useFull
+        ? { sx: 0, sy: 0, sw: imgW, sh: imgH }
+        : computeCropRect(imgW, imgH, w, h, st.zoom, st.tx, st.ty);
+      drawCanvasCover(canvas, it.img, rect);
+
+      if (previewMode === 'cover') {
+        drawCanvasCover(overlay.querySelector('#icr-prev-cover'), it.img, rect);
+      } else if (previewMode === 'avatar') {
+        drawCanvasCover(overlay.querySelector('#icr-prev-sq'), it.img, rect);
+        drawCanvasCover(overlay.querySelector('#icr-prev-rd'), it.img, rect);
+      }
+
+      const pct = Math.round(st.zoom * 100);
       zoomInp.value = String(pct);
       zoomVal.textContent = `${pct}%`;
     };
 
+    const renderStrip = () => {
+      if (!stripEl) return;
+      stripEl.innerHTML = loadedItems.map((it, i) => `
+        <div class="icr-strip-item ${i === activeIdx ? 'active' : ''}">
+          <button type="button" class="icr-strip-hit" data-icr-idx="${i}" aria-label="Editar foto ${i + 1}">
+            <img src="${esc(it.src)}" alt="">
+          </button>
+          <button type="button" class="icr-strip-del" data-icr-rm="${i}" aria-label="Remover foto ${i + 1}">✕</button>
+        </div>
+      `).join('');
+      if (counterEl) counterEl.textContent = `${activeIdx + 1}/${loadedItems.length}`;
+      if (applyLbl) applyLbl.textContent = loadedItems.length === 1 ? 'Adicionar foto' : `Adicionar ${loadedItems.length} fotos`;
+      stripEl.querySelectorAll('[data-icr-idx]').forEach((b) => {
+        b.onclick = () => {
+          activeIdx = Number(b.dataset.icrIdx) || 0;
+          syncAspectPills();
+          syncFrameAspect();
+          renderStrip();
+          paint();
+        };
+      });
+      stripEl.querySelectorAll('[data-icr-rm]').forEach((b) => {
+        b.onclick = () => {
+          const ri = Number(b.dataset.icrRm);
+          const [removed] = loadedItems.splice(ri, 1);
+          states.splice(ri, 1);
+          removed?.cleanup?.();
+          if (!loadedItems.length) {
+            finishCancel();
+            return;
+          }
+          activeIdx = Math.min(activeIdx, loadedItems.length - 1);
+          syncAspectPills();
+          syncFrameAspect();
+          renderStrip();
+          paint();
+        };
+      });
+      const prevBtn = overlay.querySelector('#icr-prev');
+      const nextBtn = overlay.querySelector('#icr-next');
+      if (prevBtn) prevBtn.disabled = loadedItems.length <= 1;
+      if (nextBtn) nextBtn.disabled = loadedItems.length <= 1;
+    };
+
     const setZoom = (nextZoom) => {
-      zoom = Math.max(1, Math.min(3.5, Number(nextZoom) || 1));
+      const st = curState();
+      st.useFull = false;
+      st.zoom = Math.max(1, Math.min(3.5, Number(nextZoom) || 1));
       paint();
     };
 
     syncFrameAspect();
+    renderStrip();
     requestAnimationFrame(paint);
 
     // Gestos: arrastar com 1 dedo/mouse + pinça com 2 dedos + roda do mouse
@@ -243,13 +386,15 @@ export function openImageCropper(file, {
       frame.setPointerCapture?.(e.pointerId);
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       frame.classList.add('is-dragging');
+      const st = curState();
+      st.useFull = false;
       if (activePointers.size === 1) {
-        dragStart = { x: e.clientX, y: e.clientY, tx, ty };
+        dragStart = { x: e.clientX, y: e.clientY, tx: st.tx, ty: st.ty };
         pinchStart = null;
       } else if (activePointers.size === 2) {
         const pts = [...activePointers.values()];
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-        pinchStart = { dist: Math.max(1, dist), zoom };
+        pinchStart = { dist: Math.max(1, dist), zoom: st.zoom };
         dragStart = null;
       }
     };
@@ -257,33 +402,35 @@ export function openImageCropper(file, {
     const onPointerMove = (e) => {
       if (!activePointers.has(e.pointerId)) return;
       activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const st = curState();
       if (activePointers.size === 2 && pinchStart) {
         const pts = [...activePointers.values()];
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
         setZoom(pinchStart.zoom * (dist / pinchStart.dist));
       } else if (activePointers.size === 1 && dragStart) {
-        tx = dragStart.tx + (e.clientX - dragStart.x);
-        ty = dragStart.ty + (e.clientY - dragStart.y);
+        st.tx = dragStart.tx + (e.clientX - dragStart.x);
+        st.ty = dragStart.ty + (e.clientY - dragStart.y);
         paint();
       }
     };
 
     const onPointerEnd = (e) => {
       activePointers.delete(e.pointerId);
+      const st = curState();
       if (activePointers.size === 0) {
         frame.classList.remove('is-dragging');
         dragStart = null;
         pinchStart = null;
       } else if (activePointers.size === 1) {
         const [pt] = activePointers.values();
-        dragStart = { x: pt.x, y: pt.y, tx, ty };
+        dragStart = { x: pt.x, y: pt.y, tx: st.tx, ty: st.ty };
         pinchStart = null;
       }
     };
 
     const onWheel = (e) => {
       e.preventDefault();
-      setZoom(zoom + (e.deltaY < 0 ? 0.12 : -0.12));
+      setZoom(curState().zoom + (e.deltaY < 0 ? 0.12 : -0.12));
     };
 
     const onKeyDown = (e) => {
@@ -294,11 +441,11 @@ export function openImageCropper(file, {
       }
     };
 
-    const closeOverlay = () => {
+    const cleanupAll = () => {
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('resize', onResize);
       overlay.remove();
-      cleanup();
+      loadedItems.forEach((it) => it?.cleanup?.());
     };
 
     const onResize = () => {
@@ -307,7 +454,7 @@ export function openImageCropper(file, {
     };
 
     const finishCancel = () => {
-      closeOverlay();
+      cleanupAll();
       const err = new Error('Edição de foto cancelada.');
       err.cancelled = true;
       reject(err);
@@ -321,13 +468,32 @@ export function openImageCropper(file, {
     window.addEventListener('keydown', onKeyDown, true);
     window.addEventListener('resize', onResize);
 
+    if (isBatch) {
+      overlay.querySelector('#icr-prev')?.addEventListener('click', () => {
+        activeIdx = (activeIdx - 1 + loadedItems.length) % loadedItems.length;
+        syncAspectPills();
+        syncFrameAspect();
+        renderStrip();
+        paint();
+      });
+      overlay.querySelector('#icr-next')?.addEventListener('click', () => {
+        activeIdx = (activeIdx + 1) % loadedItems.length;
+        syncAspectPills();
+        syncFrameAspect();
+        renderStrip();
+        paint();
+      });
+    }
+
     zoomInp.addEventListener('input', () => setZoom(Number(zoomInp.value) / 100));
-    overlay.querySelector('#icr-zout').addEventListener('click', () => setZoom(zoom - 0.2));
-    overlay.querySelector('#icr-zin').addEventListener('click', () => setZoom(zoom + 0.2));
+    overlay.querySelector('#icr-zout').addEventListener('click', () => setZoom(curState().zoom - 0.2));
+    overlay.querySelector('#icr-zin').addEventListener('click', () => setZoom(curState().zoom + 0.2));
     overlay.querySelector('#icr-reset').addEventListener('click', () => {
-      zoom = 1;
-      tx = 0;
-      ty = 0;
+      const st = curState();
+      st.useFull = false;
+      st.zoom = 1;
+      st.tx = 0;
+      st.ty = 0;
       paint();
     });
     overlay.querySelector('#icr-close').addEventListener('click', finishCancel);
@@ -337,31 +503,82 @@ export function openImageCropper(file, {
 
     overlay.querySelectorAll('[data-icr-aspect]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        curAspect = btn.dataset.icrAspect || 'free';
-        overlay.querySelectorAll('[data-icr-aspect]').forEach((b) => {
-          const on = b.dataset.icrAspect === curAspect;
-          b.classList.toggle('active', on);
-          b.setAttribute('aria-pressed', String(on));
-        });
+        const st = curState();
+        st.useFull = false;
+        st.aspect = btn.dataset.icrAspect || 'free';
+        st.tx = 0;
+        st.ty = 0;
+        syncAspectPills();
         syncFrameAspect();
         paint();
       });
     });
 
     overlay.querySelector('#icr-full').addEventListener('click', () => {
-      const out = renderCroppedDataUrl(img, { sx: 0, sy: 0, sw: imgW, sh: imgH }, maxSize, quality);
-      closeOverlay();
-      if (out) resolve(out);
-      else reject(new Error('Não foi possível processar a imagem.'));
+      if (!isBatch) {
+        const it = curItem();
+        const { w: imgW, h: imgH } = imgSize(it);
+        const out = renderCroppedDataUrl(it.img, { sx: 0, sy: 0, sw: imgW, sh: imgH }, maxSize, quality);
+        cleanupAll();
+        if (out) resolve([out]);
+        else reject(new Error('Não foi possível processar a imagem.'));
+        return;
+      }
+      curState().useFull = true;
+      paint();
     });
 
     overlay.querySelector('#icr-apply').addEventListener('click', () => {
-      const { w, h } = getBoxSize();
-      const rect = computeCropRect(imgW, imgH, w, h, zoom, tx, ty);
-      const out = renderCroppedDataUrl(img, rect, maxSize, quality);
-      closeOverlay();
-      if (out) resolve(out);
+      const outputs = [];
+      for (let i = 0; i < loadedItems.length; i++) {
+        const it = loadedItems[i];
+        const st = states[i];
+        const { w: imgW, h: imgH } = imgSize(it);
+        const ratio = getRatio(it, st);
+        const refW = 300;
+        const refH = refW / ratio;
+        const rect = st.useFull
+          ? { sx: 0, sy: 0, sw: imgW, sh: imgH }
+          : (i === activeIdx
+            ? computeCropRect(imgW, imgH, getBoxSize().w, getBoxSize().h, st.zoom, st.tx, st.ty)
+            : computeCropRect(imgW, imgH, refW, refH, st.zoom, st.tx, st.ty));
+        const url = renderCroppedDataUrl(it.img, rect, maxSize, quality);
+        if (url) outputs.push(url);
+      }
+      cleanupAll();
+      if (outputs.length) resolve(outputs);
       else reject(new Error('Não foi possível recortar a imagem.'));
     });
-  }));
+  });
+}
+
+/**
+ * Abre o editor visual de recorte, zoom e posição para 1 arquivo.
+ * Resolve com o DataURL recortado; rejeita com `{ cancelled: true }` se cancelado.
+ */
+export function openImageCropper(file, options = {}) {
+  return loadFileToImage(file)
+    .then((loaded) => openCropperSession([loaded], options))
+    .then((list) => list[0] || '');
+}
+
+/**
+ * Abre o editor visual em lote estilo Instagram para 1 ou mais arquivos.
+ * Resolve com o array de DataURLs recortados.
+ */
+export async function openMultiImageCropper(files, options = {}) {
+  const list = Array.from(files || []).filter(Boolean);
+  if (!list.length) return [];
+  if (list.length === 1) {
+    const one = await openImageCropper(list[0], options);
+    return one ? [one] : [];
+  }
+  const loaded = [];
+  for (const f of list) {
+    try {
+      loaded.push(await loadFileToImage(f));
+    } catch { /* ignora arquivo ilegível */ }
+  }
+  if (!loaded.length) throw new Error('Nenhuma imagem válida foi selecionada.');
+  return openCropperSession(loaded, options);
 }

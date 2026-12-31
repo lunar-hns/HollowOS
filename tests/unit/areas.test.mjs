@@ -8,6 +8,7 @@ const { AREAS, areaOf, areaStats } = await import(appModule('js/services/areas.j
 const { dayItems } = await import(appModule('js/services/dayPlan.js'));
 const { VIDA_TABS } = await import(appModule('js/modules/vidaShell.js'));
 const { dishArt, dishThumb, hasArt } = await import(appModule('js/services/dishArt.js'));
+const { resolveCatalogDishPhoto } = await import(appModule('js/services/dishPhotos.js'));
 const { DISH_CATALOG } = await import(appModule('js/services/dishCatalog.js'));
 const { userDishes } = await import(appModule('js/services/dietModel.js'));
 
@@ -32,4 +33,6 @@ test('todo prato tem figura própria e toda chave tem desenho', () => {
   assert.ok(all.every((d) => /<svg/.test(dishThumb(d, 54)) && !/NaN|undefined/.test(dishThumb(d, 54))));
   assert.ok(all.every((d) => dishArt(d).length <= 3));
   assert.deepEqual(dishArt(null), ['plate']);
+  assert.ok(DISH_CATALOG.every((d) => /^https:\/\//.test(resolveCatalogDishPhoto(d))), 'todo prato do catálogo tem URL de foto HTTPS');
+  assert.ok(dishThumb(DISH_CATALOG[0], 84, { variant: 'card' }).includes('dish-thumb is-card'));
 });

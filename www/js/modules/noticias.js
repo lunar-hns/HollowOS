@@ -1,13 +1,20 @@
 import { state, saveState } from '../state.js';
-import { uid, esc, safeHref, todayISO, fmtFullDateBR, nowHHMM, toast, toastUndo, dispatchAction } from '../utils.js';
+import { uid, esc, safeHref, safeImageUrl, todayISO, fmtFullDateBR, nowHHMM, toast, toastUndo, dispatchAction } from '../utils.js';
 import { openModal, closeModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
-import { fetchLiveNewsDetailed, buildNewsSummary } from '../services/news.js';
+import { fetchLiveNewsDetailed, fetchCreativeInspiration, buildNewsSummary } from '../services/news.js';
 import { fetchCurrentWeather, detectCurrentCity, fetchTodayCalendarEvents } from '../services/weather.js';
 
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutos
+const CREATIVE_TOPICS = [
+  ['tudo', 'Tudo'],
+  ['artes', 'Artes'],
+  ['design', 'Design'],
+  ['3d', '3D'],
+  ['musica', 'Música']
+];
 
 const DEFAULT_NEWS_CATEGORIES = [
   'Tecnologia',
@@ -23,6 +30,9 @@ const DEFAULT_NEWS_CATEGORIES = [
 
 let liveWeatherState = { cityKey: '', loading: false, data: null, error: '' };
 let fetchingNews = false;
+let fetchingCreative = false;
+let creativeTopic = 'tudo';
+let creativeError = '';
 /** Depois de uma falha, só tenta de novo sozinho passados alguns minutos. */
 const RETRY_MS = 5 * 60 * 1000;
 let lastFailMs = 0;
@@ -31,7 +41,7 @@ let fetchingCalendar = false;
 let schedulerStarted = false;
 let activeReaderCat = 'Todas';
 /** Quantas notícias ficam à mostra (só da tela). */
-const PAGE = 8;
+const PAGE = 14;
 let shown = PAGE;
 
 /* -------------------- TEMPO RELATIVO ("há 2h", "há 18m") -------------------- */
@@ -351,17 +361,133 @@ function openCategoriesModal(render) {
   }
 }
 
+async function runCreativeFetch({ silent = false, render = () => {} } = {}) {
+  if (fetchingCreative) return false;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    creativeError = 'Sem conexão com a internet.';
+    if (!silent) toast('Você está offline.', 'amber');
+    render();
+    return false;
+  }
+  fetchingCreative = true;
+  creativeError = '';
+  if (!silent) render();
+  try {
+    const { items } = await fetchCreativeInspiration('tudo');
+    state.news.creativeCache = { fetchedAtMs: Date.now(), items };
+    saveState({ notify: false });
+    if (!items.length) creativeError = 'Os portais criativos não responderam agora.';
+    else if (!silent) toast(`${items.length} inspirações atualizadas!`, 'emerald');
+    return items.length > 0;
+  } catch (err) {
+    creativeError = err.message || 'Falha ao carregar galeria criativa.';
+    return false;
+  } finally {
+    fetchingCreative = false;
+    render();
+  }
+}
+
+function openCreativeLightbox(item, render) {
+  if (!item) return;
+  const img = safeImageUrl(item.image);
+  const href = safeHref(item.url);
+  openModal(
+    item.title || item.source,
+    `
+      <div class="col" style="gap:10px">
+        ${img ? `<img class="creative-lightbox-img" src="${esc(img)}" alt="">` : ''}
+        <div class="between">
+          <span class="badge">${esc(item.source)}</span>
+          <span class="tiny muted">${esc(formatRelativeTime(item.pubDate))}</span>
+        </div>
+        ${item.snippet ? `<p class="small muted">${esc(item.snippet)}</p>` : ''}
+      </div>
+    `,
+    `<button type="button" class="btn btn-ghost" id="cr-save-btn">${icon('star', 13)} Salvar</button>
+     ${href ? `<a class="btn btn-primary" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Abrir original ↗</a>` : '<button type="button" class="btn btn-primary" data-action="close-modal">Fechar</button>'}`,
+    { noAutoFocus: true }
+  );
+  const saveBtn = document.getElementById('cr-save-btn');
+  if (saveBtn) {
+    saveBtn.onclick = () => {
+      state.news.items = state.news.items || [];
+      state.news.items.unshift({
+        id: uid('br'),
+        category: item.topic || 'Criativo',
+        title: item.title,
+        summary: item.snippet || `${item.source} · Inspiração criativa`,
+        url: item.url || ''
+      });
+      playSfx('pop');
+      saveState();
+      closeModal();
+      render();
+      toast('Salvo nas suas notícias!', 'emerald');
+    };
+  }
+}
+
 /* -------------------- RENDER PRINCIPAL: BRIEFING DIÁRIO -------------------- */
 /** `back`: ação do botão voltar (a tela abre tanto pelo Início quanto pela Vida). */
 export function renderNoticiasSection(render, back = { action: 'routine-sub' }) {
   const news = state.news;
+  const mode = state.ui.newsMode === 'creative' ? 'creative' : 'news';
   const briefView = news.briefView === 'yesterday' && news.yesterdayBrief ? 'yesterday' : 'today';
   const activeBrief = briefView === 'yesterday' ? news.yesterdayBrief : news.todayBrief;
   const allItems = activeBrief?.feedItems || [];
   const pinnedUrls = new Set((news.items || []).map(i => (i.url || i.title || '').toLowerCase()));
 
-  // Auto-refresh silencioso quando cache > 30 min e usuário está online
   const online = typeof navigator === 'undefined' ? true : navigator.onLine !== false;
+  if (mode === 'creative') {
+    const cache = news.creativeCache || { fetchedAtMs: 0, items: [] };
+    const stale = !cache.items?.length || Date.now() - Number(cache.fetchedAtMs || 0) > CACHE_TTL_MS;
+    if (online && !fetchingCreative && stale) {
+      setTimeout(() => runCreativeFetch({ silent: (cache.items || []).length > 0, render }), 30);
+    }
+    const list = (cache.items || []).filter((it) => creativeTopic === 'tudo' || it.topic === creativeTopic);
+    return `
+      <section class="panel panel-hero page-news-editorial">
+        <div class="news-masthead mb-3">
+          <div class="between" style="gap:10px">
+            <div class="row" style="gap:8px;min-width:0">
+              <button type="button" class="btn btn-icon" data-action="${back.action}" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+              <div class="sec-title">Criativo</div>
+            </div>
+            <button type="button" class="btn btn-icon" data-action="news-creative-refresh" aria-label="Atualizar galeria" ${fetchingCreative ? 'disabled' : ''}>${icon('refresh', 15)}</button>
+          </div>
+        </div>
+        <div class="seg-control mb-3" role="tablist" aria-label="Modo de leitura">
+          <button type="button" role="tab" aria-selected="false" class="seg-option" data-action="news-mode" data-mode="news">Notícias</button>
+          <button type="button" role="tab" aria-selected="true" class="seg-option active" data-action="news-mode" data-mode="creative">Criativo</button>
+        </div>
+        <div class="seg-scroll mb-3" role="group" aria-label="Filtrar tema criativo">
+          ${CREATIVE_TOPICS.map(([id, lbl]) => `<button type="button" class="seg-chip nw-chip ${creativeTopic === id ? 'active' : ''}" data-action="news-creative-topic" data-topic="${id}" aria-pressed="${creativeTopic === id}">${lbl}</button>`).join('')}
+        </div>
+        ${fetchingCreative && !list.length ? renderNewsSkeleton() : list.length ? `
+          <div class="creative-grid">
+            ${list.map((it) => {
+              const img = safeImageUrl(it.image);
+              return `
+                <button type="button" class="creative-card" data-action="news-creative-open" data-id="${esc(it.id)}">
+                  <span class="creative-img-wrap">
+                    ${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : `<span class="dim">${icon('sparkles', 22)}</span>`}
+                  </span>
+                  <span class="creative-meta">
+                    <span class="tiny muted trunc-1">${esc(it.source)}</span>
+                    <span class="creative-title">${esc(it.title)}</span>
+                  </span>
+                </button>`;
+            }).join('')}
+          </div>` : `
+          <div class="empty-state-box">
+            <div class="small bold">${creativeError ? esc(creativeError) : 'Nenhuma inspiração carregada ainda'}</div>
+            <button type="button" class="btn btn-sm btn-primary mt-2" data-action="news-creative-refresh">${icon('refresh', 13)} Atualizar</button>
+          </div>`}
+      </section>`;
+  }
+
+  // Auto-refresh silencioso quando cache > 30 min e usuário está online
   if (briefView === 'today' && online && !fetchingNews && Date.now() - lastFailMs > RETRY_MS && isBriefCacheStale(news.todayBrief)) {
     setTimeout(() => runNewsBriefingFetch({ silent: allItems.length > 0, render }), 30);
   }
@@ -392,6 +518,11 @@ export function renderNoticiasSection(render, back = { action: 'routine-sub' }) 
             <button type="button" class="btn btn-icon" data-action="news-fetch-real" aria-label="${fetchingNews ? 'Atualizando' : 'Atualizar'}" title="Atualizar" ${fetchingNews ? 'disabled' : ''}>${icon('refresh', 15)}</button>
           </div>
         </div>
+      </div>
+
+      <div class="seg-control mb-3" role="tablist" aria-label="Modo de leitura">
+        <button type="button" role="tab" aria-selected="true" class="seg-option active" data-action="news-mode" data-mode="news">Notícias</button>
+        <button type="button" role="tab" aria-selected="false" class="seg-option" data-action="news-mode" data-mode="creative">Criativo</button>
       </div>
 
       ${briefView === 'yesterday' ? '<div class="label">Ontem</div>' : ''}
@@ -428,9 +559,10 @@ export function renderNoticiasSection(render, back = { action: 'routine-sub' }) 
                 <span class="tiny muted trunc-1">${meta}</span>
                 <span class="news-title">${esc(item.title)}</span>
                 ${isLead && item.snippet ? `<span class="news-snippet">${esc(item.snippet)}</span>` : ''}`;
+              const thumb = safeImageUrl(item.image);
               return `
                 <article class="news-card nw-card ${isLead ? 'news-card-lead' : ''}">
-                  ${href ? `<a class="nw-main" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${body}</a>` : `<div class="nw-main">${body}</div>`}
+                  ${href ? `<a class="nw-main nw-has-thumb" href="${esc(href)}" target="_blank" rel="noopener noreferrer"><span class="flex-1 col" style="gap:3px;min-width:0">${body}</span>${thumb ? `<img class="nw-thumb" src="${esc(thumb)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}</a>` : `<div class="nw-main">${body}</div>`}
                   <button type="button" class="btn btn-icon nw-save ${saved ? 'on' : ''}" data-action="news-pin-headline" data-idx="${allItems.indexOf(item)}" data-view="${briefView}" aria-pressed="${saved}" aria-label="${saved ? 'Tirar dos salvos' : 'Salvar'}: ${esc(item.title)}">${icon('star', 16)}</button>
                 </article>`;
             }).join('')}
@@ -517,6 +649,22 @@ function resolveBriefItem(el) {
 }
 
 const CLICK_ACTIONS = {
+  'news-mode': (el, render) => {
+    state.ui.newsMode = el.dataset.mode === 'creative' ? 'creative' : 'news';
+    playSfx('click');
+    saveState({ notify: false });
+    render();
+  },
+  'news-creative-topic': (el, render) => {
+    creativeTopic = el.dataset.topic || 'tudo';
+    playSfx('click');
+    render();
+  },
+  'news-creative-refresh': (_, render) => runCreativeFetch({ silent: false, render }),
+  'news-creative-open': (el, render) => {
+    const item = (state.news.creativeCache?.items || []).find((x) => x.id === el.dataset.id);
+    if (item) openCreativeLightbox(item, render);
+  },
   'news-detect-city': async (_, render) => {
     toast('Detectando cidade...', '');
     try {

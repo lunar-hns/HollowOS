@@ -6,6 +6,7 @@
 import { state } from '../state.js';
 import { safeImageUrl } from '../utils.js';
 import { resolveIngredient } from './dietModel.js';
+import { resolveCatalogDishPhoto } from './dishPhotos.js';
 
 /* ---------- traços básicos ---------- */
 const n1 = (v) => Math.round(v * 10) / 10;
@@ -349,11 +350,21 @@ export const dishPhoto = (id) => {
 };
 
 const svgs = new WeakMap();
-/** Miniatura redonda do prato. `size` em px. */
-export function dishThumb(dish, size = 56) {
-  const photo = dish && dishPhoto(dish.id);
-  if (photo) return `<span class="dish-thumb is-photo" style="--dt:${size}px" aria-hidden="true"><img src="${photo}" alt="" loading="lazy"></span>`;
+/**
+ * Miniatura redonda (ou banner de card) do prato.
+ * Prioridade: 1) foto do usuário, 2) foto real do catálogo (lazy online), 3) ilustração SVG offline.
+ */
+export function dishThumb(dish, size = 56, { variant = 'circle' } = {}) {
+  const userPhoto = dish && dishPhoto(dish.id);
+  const cls = variant === 'card' ? 'dish-thumb is-card' : 'dish-thumb';
+  if (userPhoto) {
+    return `<span class="${cls} is-photo" style="--dt:${size}px" aria-hidden="true"><img src="${userPhoto}" alt="" loading="lazy"></span>`;
+  }
   const scene = sceneOf(dish);
   if (!svgs.has(scene)) svgs.set(scene, `<svg viewBox="0 0 64 64" focusable="false">${draw(scene)}</svg>`);
-  return `<span class="dish-thumb" style="--dt:${size}px" aria-hidden="true">${svgs.get(scene)}</span>`;
+  const catalogPhoto = dish ? resolveCatalogDishPhoto(dish) : '';
+  const photoLayer = catalogPhoto
+    ? `<img class="dish-real-photo" src="${catalogPhoto}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
+    : '';
+  return `<span class="${cls} has-hybrid-photo" style="--dt:${size}px" aria-hidden="true">${svgs.get(scene)}${photoLayer}</span>`;
 }

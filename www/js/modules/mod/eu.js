@@ -4,7 +4,7 @@
  * (selfKnowledge, selfReflectionLog); o resto em state.mods.eu. Contrato em docs/MODULOS.md.
  */
 import { state, saveState } from '../../state.js';
-import { compressImageFileToDataUrl, esc, fmtFullDateBR, fmtShortDate, safeImageUrl, toast, toastUndo, todayISO, uid } from '../../utils.js';
+import { compressImageFileToDataUrl, compressImageFilesToDataUrls, esc, fmtFullDateBR, fmtShortDate, safeImageUrl, toast, toastUndo, todayISO, uid } from '../../utils.js';
 import { closeModal, openModal } from '../../ui.js';
 import { icon } from '../../icons.js';
 import { haptic } from '../../services/permissions.js';
@@ -14,7 +14,7 @@ import { addDays } from '../../services/lifeModel.js';
 import { isFoodOrWeight, letterReady, moveBlock, pauseBest, pauseMinutes, sortLetters, spanLabel, waitLabel } from '../../services/models/eu.js';
 import { adds, byId, field, input, openForm, removeWithUndo, suggest, val } from '../formKit.js';
 import { weekKeyFor } from '../revisao.js';
-import { renderEuHubBar, renderVidaHeader, vidaEdit } from '../vidaShell.js';
+import { renderEuHubBar, renderPendingDrawer, renderVidaHeader, vidaEdit } from '../vidaShell.js';
 import { normalizeProfile, profileThemeStyle } from '../../services/models/profileKit.js';
 import { createProfileHandlers, muralGridClass, renderProfileHero, renderProfileMuralAndQa, renderProfileTraitsAndFavs } from '../profileKitUi.js';
 
@@ -179,7 +179,7 @@ function renderPhotos(editing = false) {
       <div class="between">
         <span class="small bold">Mural</span>
         ${editing
-          ? `<label class="btn btn-xs btn-ghost" style="cursor:pointer">${icon('image', 12)} + Foto<input type="file" accept="image/*" class="eu-file" data-action="eu-foto"></label>`
+          ? `<label class="btn btn-xs btn-ghost" style="cursor:pointer">${icon('image', 12)} + Fotos<input type="file" accept="image/*" multiple class="eu-file" data-action="eu-foto"></label>`
           : `<span class="tiny muted">${photos.length} ${photos.length === 1 ? 'foto' : 'fotos'}</span>`}
       </div>
       ${photos.length ? `
@@ -341,6 +341,7 @@ function renderEu() {
     <section class="panel eu pk-themed-page" style="${profileThemeStyle(prof)}">
       ${renderVidaHeader('eu', { pencil: true, discreetBack: true })}
       ${renderEuHubBar('eu')}
+      ${renderPendingDrawer('eu', { title: 'Pendências em Eu, Relações e Pets' })}
       ${renderProfileHero({
         name: state.profile?.name || 'Meu perfil',
         subtitle: m ? `“${m.content}”` : '',
@@ -425,22 +426,35 @@ export const euModule = {
   changes: {
     ...EU_PROFILE.changes,
     'eu-foto': async (el, render) => {
-      const file = el.files?.[0];
-      if (!file) return;
+      const files = Array.from(el.files || []);
+      el.value = '';
+      if (!files.length) return;
       const { photos } = data();
-      if (photos.length >= MAX_PHOTOS) return toast(`O mural guarda até ${MAX_PHOTOS} fotos. Apague uma para trocar.`, 'amber');
+      const left = MAX_PHOTOS - photos.length;
+      if (left <= 0) return toast(`O mural guarda até ${MAX_PHOTOS} fotos. Apague uma para trocar.`, 'amber');
+      const batch = files.slice(0, left);
       try {
-        const src = safeImageUrl(await compressImageFileToDataUrl(file, 900, 0.8, { aspect: 'free', title: 'Ajustar foto do mural' }));
-        if (!src) throw new Error('formato');
-        const photo = { id: uid('ft'), src, caption: '', label: 'Foto', addedOn: todayISO() };
-        photos.unshift(photo);
-        el.value = '';
+        const urls = batch.length === 1
+          ? [await compressImageFileToDataUrl(batch[0], 900, 0.8, { aspect: 'free', title: 'Ajustar foto do mural' })]
+          : await compressImageFilesToDataUrls(batch, 900, 0.8, { aspect: 'free', title: 'Ajustar fotos do mural' });
+        const added = [];
+        for (const raw of urls) {
+          const src = safeImageUrl(raw);
+          if (!src) continue;
+          const photo = { id: uid('ft'), src, caption: '', label: 'Foto', addedOn: todayISO() };
+          photos.unshift(photo);
+          added.push(photo);
+        }
+        if (!added.length) throw new Error('formato');
         saveState();
         render();
-        openPhoto(photo, render, true);
+        if (added.length === 1) {
+          openPhoto(added[0], render, true);
+        } else {
+          toast(`${added.length} fotos adicionadas ao mural!`, 'emerald');
+        }
       } catch (err) {
-        el.value = '';
-        if (!err?.cancelled) toast('Não consegui abrir essa foto.', 'amber');
+        if (!err?.cancelled) toast('Não consegui abrir essas fotos.', 'amber');
       }
     }
   }

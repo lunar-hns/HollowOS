@@ -160,15 +160,15 @@ function hash2d(x, y, seed) {
   return n - Math.floor(n);
 }
 
-function smoothstep(t) {
-  return t * t * (3 - 2 * t);
+function smootherstep(t) {
+  return t * t * t * (t * (t * 6 - 15) + 10);
 }
 
 function valueNoise(x, y, seed) {
   const xi = Math.floor(x);
   const yi = Math.floor(y);
-  const xf = smoothstep(x - xi);
-  const yf = smoothstep(y - yi);
+  const xf = smootherstep(x - xi);
+  const yf = smootherstep(y - yi);
 
   const a = hash2d(xi, yi, seed);
   const b = hash2d(xi + 1, yi, seed);
@@ -181,15 +181,10 @@ function valueNoise(x, y, seed) {
 }
 
 function fbm(x, y, seed) {
-  let val = 0;
-  let amp = 0.56;
-  let freq = 1;
-  for (let i = 0; i < 3; i++) {
-    val += amp * valueNoise(x * freq, y * freq, seed + i * 19);
-    freq *= 2.02;
-    amp *= 0.46;
-  }
-  return val;
+  return (
+    0.68 * valueNoise(x, y, seed) +
+    0.32 * valueNoise(x * 2.0, y * 2.0, seed + 19)
+  );
 }
 
 function lerpEdge(v1, v2, level) {
@@ -203,7 +198,7 @@ function setupCanvas(canvas) {
   if (!ctx) return null;
   const w = window.innerWidth || 1280;
   const h = window.innerHeight || 720;
-  const dpr = w <= 720 ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
   canvas.width = Math.round(w * dpr);
   canvas.height = Math.round(h * dpr);
   canvas.style.width = `${w}px`;
@@ -211,6 +206,99 @@ function setupCanvas(canvas) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
   return { ctx, w, h };
+}
+
+/** Encadeia segmentos soltos do Marching Squares em polilinhas contínuas para suavização Bézier. */
+export function chainContourSegments(segs) {
+  if (!Array.isArray(segs) || !segs.length) return [];
+  const key = (pt) => `${Math.round(pt[0] * 2)},${Math.round(pt[1] * 2)}`;
+  const adj = new Map();
+  const used = new Uint8Array(segs.length);
+
+  for (let i = 0; i < segs.length; i++) {
+    const [a, b] = segs[i];
+    const ka = key(a);
+    const kb = key(b);
+    if (!adj.has(ka)) adj.set(ka, []);
+    if (!adj.has(kb)) adj.set(kb, []);
+    adj.get(ka).push(i);
+    adj.get(kb).push(i);
+  }
+
+  const nextEdge = (k) => {
+    const list = adj.get(k);
+    if (!list) return -1;
+    for (let j = 0; j < list.length; j++) {
+      if (!used[list[j]]) return list[j];
+    }
+    return -1;
+  };
+
+  const chains = [];
+  for (let i = 0; i < segs.length; i++) {
+    if (used[i]) continue;
+    used[i] = 1;
+    const pts = [segs[i][0], segs[i][1]];
+
+    // Estende para frente
+    while (true) {
+      const k = key(pts[pts.length - 1]);
+      const ei = nextEdge(k);
+      if (ei < 0) break;
+      used[ei] = 1;
+      const [a, b] = segs[ei];
+      pts.push(key(a) === k ? b : a);
+    }
+
+    // Estende para trás
+    const prefix = [];
+    while (true) {
+      const k = key(prefix.length ? prefix[prefix.length - 1] : pts[0]);
+      const ei = nextEdge(k);
+      if (ei < 0) break;
+      used[ei] = 1;
+      const [a, b] = segs[ei];
+      prefix.push(key(a) === k ? b : a);
+    }
+
+    if (prefix.length) {
+      prefix.reverse();
+      chains.push(prefix.concat(pts));
+    } else {
+      chains.push(pts);
+    }
+  }
+  return chains;
+}
+
+function strokeSmoothChain(ctx, pts) {
+  const n = pts.length;
+  if (n < 2) return;
+  if (n === 2) {
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    ctx.lineTo(pts[1][0], pts[1][1]);
+    return;
+  }
+  const closed = Math.hypot(pts[0][0] - pts[n - 1][0], pts[0][1] - pts[n - 1][1]) < 1.5;
+  if (closed && n >= 4) {
+    const startX = (pts[n - 2][0] + pts[0][0]) / 2;
+    const startY = (pts[n - 2][1] + pts[0][1]) / 2;
+    ctx.moveTo(startX, startY);
+    for (let i = 0; i < n - 1; i++) {
+      const cur = pts[i];
+      const next = pts[(i + 1) % (n - 1)];
+      ctx.quadraticCurveTo(cur[0], cur[1], (cur[0] + next[0]) / 2, (cur[1] + next[1]) / 2);
+    }
+    ctx.closePath();
+    return;
+  }
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < n - 1; i++) {
+    const midX = (pts[i][0] + pts[i + 1][0]) / 2;
+    const midY = (pts[i][1] + pts[i + 1][1]) / 2;
+    ctx.quadraticCurveTo(pts[i][0], pts[i][1], midX, midY);
+  }
+  ctx.lineTo(pts[n - 1][0], pts[n - 1][1]);
 }
 
 function renderTopographicCanvas(canvas, cfg) {
@@ -225,10 +313,10 @@ function renderTopographicCanvas(canvas, cfg) {
   const seed = Number(cfg.seed) || 42;
   const levels = Math.max(6, Math.min(20, Number(cfg.levels) || 12));
   const opacity = Math.max(0.04, Math.min(0.45, Number(cfg.opacity) || 0.16));
-  const cell = w < 720 ? 16 : 18;
+  const cell = w < 720 ? 11 : 13;
   const cols = Math.ceil(w / cell) + 2;
   const rows = Math.ceil(h / cell) + 2;
-  const scale = 0.0024;
+  const scale = 0.0021;
 
   const field = new Float32Array(cols * rows);
   for (let r = 0; r < rows; r++) {
@@ -237,14 +325,13 @@ function renderTopographicCanvas(canvas, cfg) {
     }
   }
 
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
   for (let li = 1; li < levels; li++) {
     const level = 0.16 + (li / levels) * 0.68;
     const isMajor = li % 3 === 0;
-
-    ctx.beginPath();
-    ctx.strokeStyle = isMajor ? primary : (isLight ? '#222222' : '#d6e2e0');
-    ctx.globalAlpha = isMajor ? opacity * 1.15 : opacity * 0.55;
-    ctx.lineWidth = isMajor ? 1.15 : 0.65;
+    const segs = [];
 
     for (let r = 0; r < rows - 1; r++) {
       for (let c = 0; c < cols - 1; c++) {
@@ -268,7 +355,6 @@ function renderTopographicCanvas(canvas, cfg) {
         const bot = [x + lerpEdge(v3, v2, level) * cell, y + cell];
         const left = [x, y + lerpEdge(v0, v3, level) * cell];
 
-        const segs = [];
         switch (idx) {
           case 1: case 14: segs.push([left, bot]); break;
           case 2: case 13: segs.push([bot, right]); break;
@@ -279,13 +365,16 @@ function renderTopographicCanvas(canvas, cfg) {
           case 7: case 8: segs.push([left, top]); break;
           case 10: segs.push([top, right], [left, bot]); break;
         }
-
-        for (const [pA, pB] of segs) {
-          ctx.moveTo(pA[0], pA[1]);
-          ctx.lineTo(pB[0], pB[1]);
-        }
       }
     }
+
+    if (!segs.length) continue;
+    const chains = chainContourSegments(segs);
+    ctx.beginPath();
+    ctx.strokeStyle = isMajor ? primary : (isLight ? '#222222' : '#d6e2e0');
+    ctx.globalAlpha = isMajor ? opacity * 1.15 : opacity * 0.55;
+    ctx.lineWidth = isMajor ? 1.25 : 0.72;
+    for (const chain of chains) strokeSmoothChain(ctx, chain);
     ctx.stroke();
   }
 
@@ -330,16 +419,18 @@ function renderPatternCanvas(canvas, custom) {
       }
     }
   } else if (custom.pattern === 'waves') {
-    ctx.lineWidth = 1.1;
+    ctx.lineWidth = 1.15;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     const rows = Math.ceil(h / 46) + 2;
     for (let r = 0; r < rows; r++) {
       const baseY = r * 46;
-      ctx.beginPath();
-      for (let x = 0; x <= w; x += 12) {
-        const y = baseY + Math.sin(x * 0.014 + r * 0.8 + custom.seed) * 14;
-        if (x === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+      const pts = [];
+      for (let x = 0; x <= w + 24; x += 24) {
+        pts.push([x, baseY + Math.sin(x * 0.014 + r * 0.8 + custom.seed) * 14]);
       }
+      ctx.beginPath();
+      strokeSmoothChain(ctx, pts);
       ctx.stroke();
     }
   } else if (custom.pattern === 'stars') {

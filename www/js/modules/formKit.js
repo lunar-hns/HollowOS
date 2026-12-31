@@ -77,9 +77,9 @@ if (typeof document !== 'undefined') {
 }
 
 /** Modal de formulário: `read()` devolve os dados ou uma mensagem de erro (texto). */
-export function openForm({ title, body, list, item, make, read, render, done }) {
+export function openForm({ title, body, list, item, make, read, render, done, onDelete = null }) {
   openModal(title, body, `
-    ${item ? '<button type="button" class="btn btn-ghost" id="vg-del">Apagar</button>' : ''}
+    ${item ? '<button type="button" class="btn btn-ghost danger" id="vg-del">Apagar</button>' : ''}
     <button type="button" class="btn btn-primary" id="vg-save">Salvar</button>`);
   new Set([...document.querySelectorAll('[data-fill]')].map((b) => b.dataset.fill)).forEach(paintSuggestions);
   byId('vg-save').onclick = () => {
@@ -94,7 +94,7 @@ export function openForm({ title, body, list, item, make, read, render, done }) 
     if (done) toast(done, 'emerald');
   };
   const del = byId('vg-del');
-  if (del) del.onclick = () => { closeModal(); removeWithUndo(list, item, render); };
+  if (del) del.onclick = () => { closeModal(); if (onDelete) onDelete(item); removeWithUndo(list, item, render); };
 }
 
 export function removeWithUndo(list, item, render) {

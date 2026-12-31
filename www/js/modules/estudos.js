@@ -132,7 +132,7 @@ function bindStudyCoverPicker() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    compressImageFileToDataUrl(file, 640, 0.82, { aspect: '4:3', title: 'Ajustar capa do curso' })
+    compressImageFileToDataUrl(file, 640, 0.82, { aspect: '4:3', previewMode: 'cover', title: 'Ajustar capa do curso' })
       .then((url) => { img.value = url; paint(); })
       .catch((err) => { if (!err?.cancelled) toast('Não consegui abrir essa foto.', 'amber'); });
   };

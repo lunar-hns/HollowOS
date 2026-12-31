@@ -13,7 +13,19 @@ export const COVER_THEMES = [
   { id: 'forest', label: 'Bosque', bg: 'linear-gradient(145deg, #0c2c1f 0%, #1b5b3e 52%, #071811 100%)', accent: '#4ade80' },
   { id: 'ocean', label: 'Oceano', bg: 'linear-gradient(145deg, #0c2340 0%, #154d7a 52%, #071324 100%)', accent: '#38bdf8' },
   { id: 'ruby', label: 'Rubi', bg: 'linear-gradient(145deg, #3c101b 0%, #781d34 52%, #1c070c 100%)', accent: '#fb7185' },
-  { id: 'obsidian', label: 'Obsidiana', bg: 'linear-gradient(145deg, #171922 0%, #2b3040 52%, #0d0f15 100%)', accent: '#94a3b8' }
+  { id: 'obsidian', label: 'Obsidiana', bg: 'linear-gradient(145deg, #171922 0%, #2b3040 52%, #0d0f15 100%)', accent: '#94a3b8' },
+  { id: 'coral', label: 'Coral', bg: 'linear-gradient(145deg, #431814 0%, #863128 52%, #220b09 100%)', accent: '#fb923c' },
+  { id: 'lavender', label: 'Lavanda', bg: 'linear-gradient(145deg, #271b47 0%, #52398e 52%, #150e28 100%)', accent: '#a78bfa' },
+  { id: 'mint', label: 'Menta', bg: 'linear-gradient(145deg, #082e2a 0%, #126158 52%, #041917 100%)', accent: '#2dd4bf' },
+  { id: 'indigo', label: 'Índigo', bg: 'linear-gradient(145deg, #151b45 0%, #28358a 52%, #0a0d24 100%)', accent: '#818cf8' },
+  { id: 'crimson', label: 'Vinho', bg: 'linear-gradient(145deg, #330b1c 0%, #661738 52%, #1a050e 100%)', accent: '#f43f5e' },
+  { id: 'honey', label: 'Girassol', bg: 'linear-gradient(145deg, #362908 0%, #6e5210 52%, #1c1504 100%)', accent: '#facc15' },
+  { id: 'jade', label: 'Esmeralda', bg: 'linear-gradient(145deg, #072d22 0%, #115e46 52%, #031711 100%)', accent: '#34d399' },
+  { id: 'sky', label: 'Celeste', bg: 'linear-gradient(145deg, #0c263f 0%, #174c7d 52%, #061422 100%)', accent: '#60a5fa' },
+  { id: 'magenta', label: 'Fúcsia', bg: 'linear-gradient(145deg, #381038 0%, #721f72 52%, #1d081d 100%)', accent: '#e879f9' },
+  { id: 'terracotta', label: 'Terracota', bg: 'linear-gradient(145deg, #3b1c12 0%, #753723 52%, #1e0e09 100%)', accent: '#f59e0b' },
+  { id: 'ice', label: 'Gelo Ártico', bg: 'linear-gradient(145deg, #112432 0%, #224a66 52%, #09131a 100%)', accent: '#67e8f9' },
+  { id: 'charcoal', label: 'Grafite', bg: 'linear-gradient(145deg, #18181b 0%, #32323a 52%, #0b0b0e 100%)', accent: '#eab308' }
 ];
 
 export const AVATAR_FRAMES = [
@@ -39,24 +51,58 @@ export const BADGE_TONES = [
 ];
 
 export const TRAIT_CATALOG = {
-  neuro: {
-    label: 'Acessibilidade & Neurodivergência',
-    tone: 'sky',
-    ico: 'sparkles',
-    items: [
-      'Autismo (TEA)', 'TDAH', 'PCD', 'Altas Habilidades',
-      'Dislexia', 'Sensibilidade sensorial', 'Baixa visão', 'Libras / Surdez'
-    ]
-  },
   sims: {
-    label: 'Traços (The Sims)',
+    label: 'Personalidade',
     tone: 'violet',
     ico: 'star',
     items: [
-      'Criativo', 'Introvertido', 'Extrovertido', 'Curioso',
-      'Geek', 'Amante de música', 'Gastrônomo', 'Caseiro',
-      'Aventureiro', 'Leitor', 'Noturno', 'Empático',
-      'Perfeccionista', 'Protetor', 'Cozinheiro', 'Artista'
+      'Criativo', 'Introvertido', 'Extrovertido', 'Ambivertido',
+      'Curioso', 'Empático', 'Perfeccionista', 'Protetor',
+      'Caseiro', 'Aventureiro', 'Noturno', 'Matutino',
+      'Sonhador', 'Calmo', 'Intenso', 'Bem-humorado',
+      'Organizado', 'Leal', 'Romântico', 'Independente'
+    ]
+  },
+  hobbies: {
+    label: 'Hobbies & Arte',
+    tone: 'sky',
+    ico: 'sparkles',
+    items: [
+      'Gamer', 'Geek', 'Otaku', 'Leitor',
+      'Cinéfilo', 'Séries', 'Amante de música', 'Toca instrumento',
+      'Artista', 'Fotografia', 'Escrita', 'Cozinheiro',
+      'Gastrônomo', 'Artesanato', 'Jardinagem', 'Viajante'
+    ]
+  },
+  lifestyle: {
+    label: 'Estilo & Sabores',
+    tone: 'emerald',
+    ico: 'flag',
+    items: [
+      'Café', 'Chá', 'Matcha', 'Doces',
+      'Picante', 'Vegano', 'Vegetariano', 'Fitness',
+      'Corrida', 'Yoga', 'Ciclismo', 'Natureza',
+      'Praia', 'Montanha'
+    ]
+  },
+  neuro: {
+    label: 'Neuro & PCD',
+    tone: 'pink',
+    ico: 'heart',
+    items: [
+      'Autismo (TEA)', 'TDAH', 'PCD', 'Altas Habilidades',
+      'Dislexia', 'Sensibilidade sensorial', 'Baixa visão', 'Libras / Surdez',
+      'Ansiedade', 'Dor crônica'
+    ]
+  },
+  zodiac: {
+    label: 'Signos',
+    tone: 'amber',
+    ico: 'moon',
+    items: [
+      'Áries', 'Touro', 'Gêmeos', 'Câncer',
+      'Leão', 'Virgem', 'Libra', 'Escorpião',
+      'Sagitário', 'Capricórnio', 'Aquário', 'Peixes'
     ]
   },
   pet: {
@@ -66,16 +112,8 @@ export const TRAIT_CATALOG = {
     items: [
       'Brincalhão', 'Carinhoso', 'Calmo', 'Protetor',
       'Comilão', 'Curioso', 'Medo de fogos', 'Sociável',
-      'Independente', 'Dorminhoco', 'Vocal', 'PCD / Cuidado especial'
-    ]
-  },
-  identity: {
-    label: 'Identidade & Paixões',
-    tone: 'emerald',
-    ico: 'flag',
-    items: [
-      'Gamer', 'Otaku', 'Cinéfilo',
-      'Café', 'Chá', 'Vegano', 'Vegetariano'
+      'Independente', 'Dorminhoco', 'Vocal', 'Energético',
+      'Tímido', 'Ciumento', 'Ama passear', 'PCD / Cuidado especial'
     ]
   }
 };
@@ -142,8 +180,12 @@ export function normalizeProfile(raw = {}, fallback = {}) {
     }))
     : [];
   const aff = Number(p.affinity);
+  const validHex = (v) => (/^#[0-9a-f]{6}$/i.test(String(v || '').trim()) ? String(v).trim().toLowerCase() : '');
+  const isCustomBg = p.coverBg === 'custom' && validHex(p.customBg);
   return {
-    coverBg: COVER_THEMES.some((t) => t.id === p.coverBg) ? p.coverBg : (fallback.coverBg || 'azuma'),
+    coverBg: isCustomBg ? 'custom' : (COVER_THEMES.some((t) => t.id === p.coverBg) ? p.coverBg : (fallback.coverBg || 'azuma')),
+    customBg: validHex(p.customBg),
+    customAccent: validHex(p.customAccent),
     coverImage: String(p.coverImage || ''),
     avatar: String(p.avatar || fallback.avatar || ''),
     frame: AVATAR_FRAMES.some((f) => f.id === p.frame) ? p.frame : (fallback.frame || 'accent'),
@@ -166,9 +208,39 @@ export function coverThemeOf(id) {
   return COVER_THEMES.find((t) => t.id === id) || COVER_THEMES[0];
 }
 
+function shadeHex(hex, factor) {
+  const clean = String(hex || '#13404a').replace(/^#/, '');
+  const r = Math.max(0, Math.min(255, Math.round(parseInt(clean.slice(0, 2), 16) * factor)));
+  const g = Math.max(0, Math.min(255, Math.round(parseInt(clean.slice(2, 4), 16) * factor)));
+  const b = Math.max(0, Math.min(255, Math.round(parseInt(clean.slice(4, 6), 16) * factor)));
+  return `#${[r, g, b].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** Gera um gradiente 3 pontos harmônico a partir de qualquer cor hex escolhida pelo usuário. */
+export function buildCustomProfileGradient(bgHex = '#13404a', accentHex = '#40eac4') {
+  const base = /^#[0-9a-f]{6}$/i.test(bgHex) ? bgHex : '#13404a';
+  const hi = shadeHex(base, 1.38);
+  const lo = shadeHex(base, 0.42);
+  const acc = /^#[0-9a-f]{6}$/i.test(accentHex) ? accentHex : '#40eac4';
+  return {
+    id: 'custom',
+    label: 'Personalizado',
+    bg: `linear-gradient(145deg, ${shadeHex(base, 0.72)} 0%, ${hi} 52%, ${lo} 100%)`,
+    accent: acc
+  };
+}
+
+/** Resolve o tema visual efetivo de um perfil (preset ou cor livre customizada). */
+export function resolveProfileTheme(profile, fallbackBg = 'azuma') {
+  if (profile?.coverBg === 'custom' && /^#[0-9a-f]{6}$/i.test(profile?.customBg || '')) {
+    return buildCustomProfileGradient(profile.customBg, profile.customAccent || '#40eac4');
+  }
+  return coverThemeOf(profile?.coverBg || fallbackBg);
+}
+
 /** CSS custom properties para aplicar o tema personalizado de um perfil em cards, listas e páginas. */
 export function profileThemeStyle(profile, fallbackBg = 'azuma') {
-  const theme = coverThemeOf(profile?.coverBg || fallbackBg);
+  const theme = resolveProfileTheme(profile, fallbackBg);
   return `--pk-accent:${theme.accent};--pk-bg:${theme.bg}`;
 }
 

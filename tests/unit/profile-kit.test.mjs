@@ -2,13 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   AVATAR_FRAMES,
+  COVER_THEMES,
   MAX_PINNED_BADGES,
+  TRAIT_CATALOG,
   affinityMeta,
   avatarFrameClass,
+  buildCustomProfileGradient,
   mapsQueryUrl,
   normalizePhoneDigits,
   normalizeProfile,
   profileThemeStyle,
+  resolveProfileTheme,
   sortedBadges,
   togglePinBadge,
   whatsappUrl
@@ -85,4 +89,21 @@ test('badgeArt: catálogo de times embutidos e resolução de arte para badges',
   assert.ok(tdahArt.startsWith('data:image/svg+xml;utf8,'));
   const customFallback = resolveBadgeArt({ label: 'RPG de Mesa', tone: 'violet' });
   assert.equal(customFallback, fallbackBadgeArt('RPG de Mesa', 'violet'));
+});
+
+test('profileKit: 20 temas, cores livres customizadas e medalhas bordadas para todo TRAIT_CATALOG', () => {
+  assert.ok(COVER_THEMES.length >= 20, `esperado >= 20 temas, obtido ${COVER_THEMES.length}`);
+  const custom = normalizeProfile({ coverBg: 'custom', customBg: '#224466', customAccent: '#ffaa00' });
+  assert.equal(custom.coverBg, 'custom');
+  const resolved = resolveProfileTheme(custom);
+  assert.equal(resolved.accent, '#ffaa00');
+  assert.ok(resolved.bg.includes('linear-gradient'));
+  assert.equal(buildCustomProfileGradient('#112233', '#445566').accent, '#445566');
+
+  const allTraits = Object.values(TRAIT_CATALOG).flatMap((g) => g.items);
+  assert.ok(allTraits.length >= 80, `esperado >= 80 traços, obtido ${allTraits.length}`);
+  for (const label of allTraits) {
+    const art = resolveBadgeArt({ label, tone: 'violet' });
+    assert.ok(art.startsWith('data:image/svg+xml;utf8,'), `arte inválida para ${label}`);
+  }
 });

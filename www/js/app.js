@@ -2,14 +2,14 @@ import { quietSyncDrive, setDriveRenderFn } from './services/drive.js';
 import { logError, installGlobalErrorHandlers } from './services/logger.js';
 import { state, saveState, checkRollover, getStartupIssue, resolveStartupIssue, hydrateStateMedia, pruneUnusedMedia, setScoreProvider, onStateSaved, onStorageTrouble, restoreReserve } from './state.js';
 import { saveSnapshot, listSnapshots, getSnapshot, saveFile } from './services/localBackup.js';
-import { getOrderedNavGroups, getGroupForTab, NAV_GROUPS, todayISO, esc, toast, toastUndo, setImageCropper } from './utils.js';
+import { getOrderedNavGroups, getGroupForTab, NAV_GROUPS, todayISO, esc, toast, toastUndo, setImageCropper, setMultiImageCropper } from './utils.js';
 import { icon } from './icons.js';
 import { openModal, closeModal, dismissModal, isModalOpen, closePickerSheet, isPickerOpen, initThemedSelects, initKeyboardFit, formDraftTitle } from './ui.js';
 import { applyThemePreferences, openSettingsModal, handleSettingsClick, handleSettingsChange, handleSettingsInput, exportBackupJson } from './services/settings.js';
 import { handleSessionClick, session, restoreActiveSessionIfAny, applyPendingWidgetState } from './services/session.js';
 import { scheduleStartupUpdateCheck, dismissUpdate } from './services/updater.js';
 import { applyAppIconWeb, getAppIconById } from './services/appIcons.js';
-import { openImageCropper } from './services/imageCropper.js';
+import { openImageCropper, openMultiImageCropper } from './services/imageCropper.js';
 import { refreshRoutineWidget } from './services/routineWidget.js';
 import { startNotificationScheduler, scheduleNativeRemindersSoon, onNotificationOpen } from './services/notifications.js';
 import { handlePermissionsClick, haptic, isNativeAndroid, requestInitialMobilePermissions, requestPhotosPermission } from './services/permissions.js';
@@ -37,7 +37,7 @@ import { renderDiario, hydrateDiaryView, handleDiarioClick, handleDiarioChange, 
 import { renderProjetos, handleProjetosClick, handleProjetosChange, handleProjetosInput } from './modules/projetos.js';
 import { renderVida, handleVidaClick, handleVidaChange } from './modules/vida.js';
 import { handleFundosChange, handleFundosInput } from './modules/fundos.js';
-import { coverThemeOf } from './services/models/profileKit.js';
+import { resolveProfileTheme } from './services/models/profileKit.js';
 import { LIFE_MODULES } from './modules/mod/index.js';
 import { awardText, checkAwards } from './modules/mod/conquistas.js';
 import { registerModules } from './services/registry.js';
@@ -77,21 +77,23 @@ const IMMERSIVE_VIDA_SUBS = new Set(['eu', 'perfil', 'autoconhecimento', 'carrei
 
 function syncActiveProfileTheme() {
   const root = document.documentElement;
-  let themeId = '';
+  let profileObj = null;
+  let fallbackBg = 'azuma';
   if (state.activeTab === '07') {
     const rawSub = state.subTabs?.vida || '';
     if (['eu', 'perfil', 'autoconhecimento'].includes(rawSub)) {
-      themeId = state.mods?.eu?.profile?.coverBg || 'azuma';
+      profileObj = state.mods?.eu?.profile || {};
+      fallbackBg = 'azuma';
     } else if (['relacoes', 'pessoas'].includes(rawSub) && state.ui.openPersonId) {
       const person = (state.vida?.people || []).find((p) => p.id === state.ui.openPersonId);
-      if (person) themeId = person.profile?.coverBg || 'azuma';
+      if (person) { profileObj = person.profile || {}; fallbackBg = 'azuma'; }
     } else if (['pet', 'pets'].includes(rawSub) && state.ui.openPetId) {
       const pet = (state.mods?.pet?.pets || []).find((p) => p.id === state.ui.openPetId);
-      if (pet) themeId = pet.profile?.coverBg || 'amber';
+      if (pet) { profileObj = pet.profile || {}; fallbackBg = 'amber'; }
     }
   }
-  if (themeId) {
-    const theme = coverThemeOf(themeId);
+  if (profileObj) {
+    const theme = resolveProfileTheme(profileObj, fallbackBg);
     root.setAttribute('data-profile-theme', 'on');
     root.style.setProperty('--profile-accent', theme.accent);
     root.style.setProperty('--profile-bg', theme.bg);
@@ -1133,6 +1135,20 @@ window.addEventListener('online', () => quietSyncDrive(render));
 
 checkRollover();
 setImageCropper(openImageCropper);
+setMultiImageCropper(openMultiImageCropper);
+// Fotos reais dos pratos: fade-in suave ao carregar e fallback silencioso para o SVG se offline.
+document.addEventListener('load', (e) => {
+  const t = e.target;
+  if (t && t.tagName === 'IMG' && t.classList.contains('dish-real-photo')) {
+    t.classList.add('is-loaded');
+  }
+}, true);
+document.addEventListener('error', (e) => {
+  const t = e.target;
+  if (t && t.tagName === 'IMG' && t.classList.contains('dish-real-photo')) {
+    t.remove();
+  }
+}, true);
 audioManager.init();
 applyThemePreferences();
 applyAppIconWeb(state.ui.appIcon);

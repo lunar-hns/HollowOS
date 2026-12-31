@@ -9,6 +9,8 @@ import { esc, todayISO } from '../utils.js';
 import { icon } from '../icons.js';
 import { isHidden } from '../services/registry.js';
 import { daysBetween } from '../services/lifeModel.js';
+import { dayItems } from '../services/dayPlan.js';
+import { areaOf } from '../services/areas.js';
 
 /** Botões da Vida, em grupos. Módulos (docs/MODULOS.md) e telas antigas convivem na mesma grade. */
 export const VIDA_GROUPS = [
@@ -88,7 +90,47 @@ export const EU_HUB_TABS = [
   { id: 'pet', label: 'Pets', ico: 'paw' }
 ];
 
+function pendingItemsForScope(scope) {
+  const today = todayISO();
+  const items = dayItems(today).filter((i) => !i.done);
+  if (scope === 'eu') return items.filter((i) => ['eu', 'carreira', 'relacoes', 'pet'].includes(i.mod));
+  if (scope === 'org') return items.filter((i) => areaOf(i) === 'casa' || i.mod === 'viagens');
+  if (scope === 'corpo') return items.filter((i) => areaOf(i) === 'corpo' && i.kind !== 'workout');
+  if (scope === 'extras') return items.filter((i) => i.kind === 'news' || i.mod === 'conquistas');
+  if (scope === 'estudos') return items.filter((i) => i.kind === 'study' || i.mod === 'estudos');
+  if (scope === 'biblioteca') return items.filter((i) => i.mod === 'biblioteca');
+  return [];
+}
+
+/** Menu recolhível no topo das abas/hubs mostrando exatamente o que gerou a bolinha de notificação. */
+export function renderPendingDrawer(scope, { title = 'Pendências de hoje' } = {}) {
+  const list = pendingItemsForScope(scope);
+  if (!list.length) return '';
+  return `
+    <details class="vida-details pending-drawer mb-3" open>
+      <summary>
+        <span class="small bold">${esc(title)}</span>
+        <span class="pending-badge">${list.length}</span>
+      </summary>
+      <div class="pending-drawer-list">
+        ${list.map((i) => `
+          <button type="button" class="diet-pick-row" ${i.attrs || ''}>
+            <span class="hub-tile-ico" aria-hidden="true">${icon(i.ico || 'check', 14)}</span>
+            <span class="flex-1" style="min-width:0;text-align:left">
+              <strong class="small trunc-1" style="display:block">${esc(i.title)}</strong>
+              ${i.sub || i.group ? `<span class="tiny muted trunc-1" style="display:block">${esc(i.sub || i.group)}</span>` : ''}
+            </span>
+            ${i.nav ? `<span class="dim" aria-hidden="true">${icon('chevronRight', 14)}</span>` : '<span class="chk" aria-hidden="true"></span>'}
+          </button>`).join('')}
+      </div>
+    </details>`;
+}
+
 export function renderEuHubBar(active) {
+  const today = todayISO();
+  const pending = dayItems(today).filter((i) => !i.done && ['eu', 'relacoes', 'pet'].includes(i.mod));
+  const counts = {};
+  for (const it of pending) counts[it.mod] = (counts[it.mod] || 0) + 1;
   return `
     <div class="eu-hub-bar mb-3" role="tablist" aria-label="Seções de Eu">
       ${EU_HUB_TABS.map((t) => `
@@ -99,13 +141,19 @@ export function renderEuHubBar(active) {
           class="eu-hub-pill ${t.id === active ? 'active' : ''}"
           data-action="vida-sub"
           data-sub="${t.id}"
-        >${icon(t.ico, 13)}<span>${t.label}</span></button>`).join('')}
+        >${icon(t.ico, 13)}<span>${t.label}</span>${counts[t.id] ? `<span class="eu-hub-badge mono">${counts[t.id]}</span>` : ''}</button>`).join('')}
     </div>`;
 }
 
-/** Hub dedicado da tela inicial (Organização ou Extras). */
-export function renderScopedHub(title, tone, items, status) {
+/** Hub dedicado da tela inicial (Organização ou Ferramentas). */
+export function renderScopedHub(title, tone, items, status, pendingScope = '') {
   const backBtn = `<button type="button" class="btn btn-icon" data-action="go-home" aria-label="Voltar para Hoje">${icon('chevronLeft', 18)}</button>`;
+  const pendingList = pendingScope ? pendingItemsForScope(pendingScope) : [];
+  const modCounts = {};
+  for (const it of pendingList) {
+    const key = it.mod || (it.kind === 'news' ? 'noticias' : '');
+    if (key) modCounts[key] = (modCounts[key] || 0) + 1;
+  }
   return `
     <section class="panel panel-hero" data-tone="${tone}">
       <div class="between mb-3" style="gap:8px">
@@ -114,9 +162,11 @@ export function renderScopedHub(title, tone, items, status) {
           <div class="sec-title">${esc(title)}</div>
         </div>
       </div>
+      ${pendingScope ? renderPendingDrawer(pendingScope) : ''}
       <div class="col" style="gap:8px">
         ${items.map((it) => {
           const st = status[it.id] || {};
+          const b = st.badge || modCounts[it.id] || 0;
           return `
             <button type="button" class="diet-pick-row scoped-hub-row" data-tone="${it.tone || tone}" data-action="vida-sub" data-sub="${it.id}">
               <span class="hub-tile-ico" aria-hidden="true">${icon(it.ico, 16)}</span>
@@ -124,7 +174,7 @@ export function renderScopedHub(title, tone, items, status) {
                 <strong class="small trunc-1" style="display:block">${esc(it.label)}</strong>
                 <span class="tiny muted trunc-1" style="display:block">${esc(st.text || it.sub || '')}</span>
               </span>
-              ${st.badge ? `<span class="pending-badge">${st.badge}</span>` : ''}
+              ${b ? `<span class="pending-badge">${b}</span>` : ''}
               <span class="dim" aria-hidden="true">${icon('chevronRight', 15)}</span>
             </button>`;
         }).join('')}

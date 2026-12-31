@@ -342,14 +342,47 @@ export function renderDietWeek() {
 function dishCard(dish) {
   const cat = catOf(dish);
   const n = dishNutrition(dish, 1);
-  const tags = dishTags(dish).filter((t) => t !== 'alcool').slice(0, 2);
   return `
-    <button type="button" class="dish-card" data-action="diet-dish-open" data-id="${esc(dish.id)}" style="--cat:${cat.color}">
-      ${dishThumb(dish, 58)}
-      <span class="dish-name">${esc(dish.name)}</span>
-      <span class="dish-meta mono">${[n.kcal || dish.source !== 'mine' ? `${n.kcal} kcal · ${n.proteinG} g prot` : '', dish.timeMin ? `${dish.timeMin} min` : ''].filter(Boolean).join(' · ')}</span>
-      ${tags.length ? `<span class="dish-tags">${tags.map((t) => `<span class="dish-tag">${esc(TAG_LABEL[t])}</span>`).join('')}</span>` : ''}
+    <button type="button" class="dish-card is-photo-card" data-action="diet-dish-open" data-id="${esc(dish.id)}" style="--cat:${cat.color}">
+      <span class="dish-card-media">
+        ${dishThumb(dish, 84, { variant: 'card' })}
+        ${dish.source === 'mine' ? '<span class="dish-mine" title="Seu prato">★</span>' : ''}
+      </span>
+      <span class="dish-card-body">
+        <span class="dish-name">${esc(dish.name)}</span>
+        <span class="dish-meta mono">${[n.kcal || dish.source !== 'mine' ? `${n.kcal} kcal · ${n.proteinG}g P` : '', dish.timeMin ? `${dish.timeMin} min` : ''].filter(Boolean).join(' · ')}</span>
+      </span>
+    </button>
+  `;
+}
+
+function dishMosaicTile(dish, idx) {
+  const cat = catOf(dish);
+  const n = dishNutrition(dish, 1);
+  const spanCls = idx % 7 === 0 ? 'is-big' : (idx % 7 === 4 ? 'is-tall' : '');
+  return `
+    <button type="button" class="dish-mosaic-tile ${spanCls}" data-action="diet-dish-open" data-id="${esc(dish.id)}" style="--cat:${cat.color}" aria-label="${esc(dish.name)}">
+      ${dishThumb(dish, 96, { variant: 'card' })}
+      <span class="dish-mosaic-cap">
+        <span class="dish-mosaic-name">${esc(dish.name)}</span>
+        <span class="tiny mono">${n.kcal} kcal</span>
+      </span>
       ${dish.source === 'mine' ? '<span class="dish-mine" title="Seu prato">★</span>' : ''}
+    </button>
+  `;
+}
+
+function dishListRow(dish) {
+  const cat = catOf(dish);
+  const n = dishNutrition(dish, 1);
+  return `
+    <button type="button" class="dish-list-row" data-action="diet-dish-open" data-id="${esc(dish.id)}" style="--cat:${cat.color}">
+      <span class="dish-list-media">${dishThumb(dish, 52, { variant: 'card' })}</span>
+      <span class="col flex-1" style="gap:2px;min-width:0;text-align:left">
+        <span class="small bold trunc-1">${esc(dish.name)}${dish.source === 'mine' ? ' ★' : ''}</span>
+        <span class="tiny muted mono">${[n.kcal || dish.source !== 'mine' ? `${n.kcal} kcal · ${n.proteinG}g prot` : '', dish.timeMin ? `${dish.timeMin} min` : ''].filter(Boolean).join(' · ')}</span>
+      </span>
+      <span class="dim" aria-hidden="true">${icon('chevronRight', 14)}</span>
     </button>
   `;
 }
@@ -370,14 +403,14 @@ function renderShelves() {
 
 export function renderDietCatalog() {
   const source = state.ui.dietSource === 'mine' ? 'mine' : 'catalog';
+  const viewMode = ['shelf', 'mosaic', 'list'].includes(state.ui.dietView) ? state.ui.dietView : 'shelf';
   const col = source === 'catalog' && COL_BY_ID[state.ui.dietCollection] ? state.ui.dietCollection : '';
   const cat = CAT_BY_ID[state.ui.dietCat] ? state.ui.dietCat : '';
   const tag = FILTER_TAGS.includes(state.ui.dietTag) ? state.ui.dietTag : '';
   const query = String(state.ui.dietQuery || '');
   const results = searchDishes(state, { category: cat, query, tag, source }).filter((d) => !col || d.collection === col);
   const mineCount = (state.diet.combos || []).length;
-  // Sem coleção, categoria, busca ou filtro: vitrine com uma fileira por categoria.
-  const showShelves = source === 'catalog' && !col && !cat && !tag && !query.trim();
+  const showShelves = viewMode === 'shelf' && source === 'catalog' && !col && !cat && !tag && !query.trim();
   const heading = cat && col
     ? `${CAT_BY_ID[cat].label} · ${COL_BY_ID[col].short}`
     : cat ? CAT_BY_ID[cat].label
@@ -387,7 +420,7 @@ export function renderDietCatalog() {
   return `
     <section class="panel page-diet-panel">
       ${renderDietHeader('cardapio', { pencil: false })}
-      <div class="row mb-2" style="gap:8px">
+      <div class="row mb-2" style="gap:6px">
         <label class="search-field flex-1">
           <span class="dim" aria-hidden="true">${icon('search', 14)}</span>
           <input class="input" id="diet-search" type="search" placeholder="Buscar prato ou ingrediente" value="${esc(query)}" data-action="diet-search" aria-label="Buscar prato ou ingrediente" autocomplete="off">
@@ -395,40 +428,41 @@ export function renderDietCatalog() {
         <button type="button" class="btn btn-sm btn-primary" data-action="diet-dish-new">+ Criar</button>
       </div>
 
-      <div class="seg-control mb-2" role="tablist" aria-label="Origem">
-        <button type="button" role="tab" aria-selected="${source === 'catalog'}" class="seg-option ${source === 'catalog' ? 'active' : ''}" data-action="diet-source" data-source="catalog">Catálogo (${DISH_CATALOG.length})</button>
-        <button type="button" role="tab" aria-selected="${source === 'mine'}" class="seg-option ${source === 'mine' ? 'active' : ''}" data-action="diet-source" data-source="mine">Meus pratos (${mineCount})</button>
+      <div class="between mb-2" style="gap:6px">
+        <div class="seg-control flex-1" role="tablist" aria-label="Origem">
+          <button type="button" role="tab" aria-selected="${source === 'catalog'}" class="seg-option ${source === 'catalog' ? 'active' : ''}" data-action="diet-source" data-source="catalog">Catálogo (${DISH_CATALOG.length})</button>
+          <button type="button" role="tab" aria-selected="${source === 'mine'}" class="seg-option ${source === 'mine' ? 'active' : ''}" data-action="diet-source" data-source="mine">Meus (${mineCount})</button>
+        </div>
+        <div class="diet-view-switch" role="group" aria-label="Modo de visualização">
+          <button type="button" class="btn btn-icon ${viewMode === 'shelf' ? 'is-on' : ''}" data-action="diet-view" data-view="shelf" aria-pressed="${viewMode === 'shelf'}" title="Vitrine">${icon('layers', 14)}</button>
+          <button type="button" class="btn btn-icon ${viewMode === 'mosaic' ? 'is-on' : ''}" data-action="diet-view" data-view="mosaic" aria-pressed="${viewMode === 'mosaic'}" title="Mosaico 3x">${icon('grid', 14)}</button>
+          <button type="button" class="btn btn-icon ${viewMode === 'list' ? 'is-on' : ''}" data-action="diet-view" data-view="list" aria-pressed="${viewMode === 'list'}" title="Lista">${icon('list', 14)}</button>
+        </div>
       </div>
 
-      ${source === 'catalog' ? `
-        <div class="diet-tags-row mb-2" role="tablist" aria-label="Coleções">
-          <button type="button" role="tab" aria-selected="${!col}" class="notes-tag-pill ${!col ? 'active' : ''}" data-action="diet-col" data-col="">Todos</button>
-          ${DISH_COLLECTIONS.map((c) => {
-            const count = DISH_CATALOG.filter((d) => d.collection === c.id).length;
-            return `<button type="button" role="tab" aria-selected="${col === c.id}" class="notes-tag-pill ${col === c.id ? 'active' : ''}" data-action="diet-col" data-col="${c.id}">${esc(c.label)} (${count})</button>`;
-          }).join('')}
-        </div>` : ''}
-
-      <div class="diet-cats" role="tablist" aria-label="Categorias">
-        <button type="button" role="tab" aria-selected="${!cat}" class="diet-cat ${!cat ? 'active' : ''}" data-action="diet-cat" data-cat="" style="--cat:var(--accent)">
-          <span class="diet-cat-ico">${icon('layers', 15)}</span><span>Todos</span>
-        </button>
+      <div class="diet-cats compact mb-1" role="tablist" aria-label="Categorias">
+        <button type="button" role="tab" aria-selected="${!cat}" class="diet-cat ${!cat ? 'active' : ''}" data-action="diet-cat" data-cat="" style="--cat:var(--accent)"><span>Todos</span></button>
         ${DISH_CATEGORIES.map((c) => `
-          <button type="button" role="tab" aria-selected="${cat === c.id}" class="diet-cat ${cat === c.id ? 'active' : ''}" data-action="diet-cat" data-cat="${c.id}" style="--cat:${c.color}">
-            <span class="diet-cat-ico">${icon(c.icon, 15)}</span><span>${esc(c.short)}</span>
-          </button>`).join('')}
+          <button type="button" role="tab" aria-selected="${cat === c.id}" class="diet-cat ${cat === c.id ? 'active' : ''}" data-action="diet-cat" data-cat="${c.id}" style="--cat:${c.color}"><span>${esc(c.short)}</span></button>`).join('')}
       </div>
 
-      <div class="diet-tags-row" aria-label="Filtrar por dieta">
+      <div class="diet-tags-row mb-2" aria-label="Filtros e coleções">
+        ${source === 'catalog' ? DISH_COLLECTIONS.map((c) => `<button type="button" class="notes-tag-pill ${col === c.id ? 'active' : ''}" data-action="diet-col" data-col="${col === c.id ? '' : c.id}" aria-pressed="${col === c.id}">${esc(c.short)}</button>`).join('') : ''}
         ${FILTER_TAGS.map((t) => `<button type="button" class="notes-tag-pill ${tag === t ? 'active' : ''}" data-action="diet-tag" data-tag="${t}" aria-pressed="${tag === t}">${esc(TAG_LABEL[t])}</button>`).join('')}
       </div>
 
-      <div class="between mt-2 mb-2">
+      <div class="between mt-1 mb-2">
         <span class="label mb-0">${esc(heading)}</span>
         ${showShelves ? '' : `<span class="tiny muted">${results.length} ${results.length === 1 ? 'prato' : 'pratos'}</span>`}
       </div>
 
-      ${showShelves ? renderShelves() : results.length ? `<div class="dish-grid">${results.map(dishCard).join('')}</div>` : `
+      ${showShelves ? renderShelves() : results.length ? (
+        viewMode === 'mosaic'
+          ? `<div class="dish-mosaic-grid">${results.map(dishMosaicTile).join('')}</div>`
+          : viewMode === 'list'
+            ? `<div class="dish-list-stack">${results.map(dishListRow).join('')}</div>`
+            : `<div class="dish-grid">${results.map(dishCard).join('')}</div>`
+      ) : `
         <div class="diet-empty">
           <div class="small">${source === 'mine' && !mineCount ? 'Você ainda não criou pratos.' : 'Nenhum prato encontrado.'}</div>
           ${source === 'mine' && !mineCount ? '<button type="button" class="btn btn-sm btn-primary" data-action="diet-dish-new">Criar meu primeiro prato</button>' : ''}
@@ -804,6 +838,7 @@ const CLICK = {
   'diet-more': () => openMore(),
   'diet-open-goals': (_, render) => openGoals(render),
   'diet-source': (el, render) => { state.ui.dietSource = el.dataset.source; saveState(); render(); },
+  'diet-view': (el, render) => { state.ui.dietView = el.dataset.view || 'shelf'; saveState({ notify: false }); render(); },
   'diet-col': (el, render) => { state.ui.dietCollection = el.dataset.col || ''; saveState(); render(); },
   'diet-cat': (el, render) => { state.ui.dietCat = el.dataset.cat || ''; saveState(); render(); },
   'diet-tag': (el, render) => { state.ui.dietTag = state.ui.dietTag === el.dataset.tag ? '' : el.dataset.tag; saveState(); render(); },

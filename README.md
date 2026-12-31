@@ -8,7 +8,7 @@ Rotinas guiadas, hábitos, tarefas, treino, dieta com quase 300 receitas, estudo
 Funciona sem internet, sem conta e sem anúncios.
 
 [![PWA](https://img.shields.io/badge/PWA-funciona%20offline-40eac4?style=flat-square)](#como-rodar-localmente)
-[![Android](https://img.shields.io/badge/Android-APK%20v7.7.10-38bdf8?style=flat-square)](https://github.com/lunar-hns/HollowOS/releases/latest)
+[![Android](https://img.shields.io/badge/Android-APK%20v7.8.0-38bdf8?style=flat-square)](https://github.com/lunar-hns/HollowOS/releases/latest)
 [![Privacidade](https://img.shields.io/badge/Dados-ficam%20no%20aparelho-4ade80?style=flat-square)](#privacidade--segurança)
 
 ![Hoje, Vida, Dieta e Estudos](docs/telas.jpg)
