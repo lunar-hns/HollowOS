@@ -280,7 +280,6 @@
   .fit-panel { display: flex; flex-direction: column; min-height: calc(100dvh - var(--fit-rest, 242px) - var(--safe-bottom, 0px)); }
   .fit-panel .workout-group-grid, .fit-panel .calm-grid, .fit-panel .diet-meal-list { flex: 1; grid-auto-rows: minmax(min-content, 1fr); }
   body:not(:has(#music-mini-bar:not(.hidden), #session-mini-bar:not(.hidden), #routine-dock:not(.hidden))):has(.fit-panel, .life-panel) .container { padding-bottom: calc(var(--mob-nav-h) + var(--safe-bottom) + 8px); }
-  .fit-panel + .body-streak-card { margin: 8px 0 0 0; padding: 0 12px; height: 50px; }
 }
 .body-streak-days { gap: 5px; }
 .body-streak-dot { width: 20px; height: 20px; }
@@ -1810,30 +1809,7 @@ body.no-topbar .main-nav { top: var(--safe-top); }
   text-overflow: ellipsis;
 }
 
-/* 5. Corpo › Geral (Água em gotas, Sono rápido, Atalhos) & Cuidados */
-.corpo-tracker-card {
-  padding: 12px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-2);
-}
-.corpo-tracker-card.is-done {
-  border-color: var(--tone-line, var(--accent-line));
-}
-.water-prog-bar {
-  width: 100%;
-  height: 6px;
-  border-radius: 99px;
-  background: var(--surface-3);
-  overflow: hidden;
-}
-.water-prog-bar i {
-  display: block;
-  height: 100%;
-  border-radius: 99px;
-  background: #38bdf8;
-  transition: width 0.25s var(--ease-out);
-}
+/* 5. Corpo: registro rápido de água e sono (a moldura fica em 9-saude.css) */
 .water-quick-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1885,68 +1861,6 @@ body.no-topbar .main-nav { top: var(--safe-top); }
 .sleep-preset-btn.active {
   border-color: var(--tone-line, var(--accent-line));
   background: var(--accent-soft);
-}
-.corpo-summary-shortcuts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-.corpo-shortcut-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-height: 38px;
-  padding: 6px 6px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-default);
-  background: var(--surface-2);
-  color: var(--text);
-  font-size: 11.5px;
-  font-weight: 500;
-  cursor: pointer;
-}
-.corpo-quick-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.corpo-quick-tile {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 10px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-2);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-  min-width: 0;
-}
-.corpo-sub-pills {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  padding: 4px;
-  border-radius: var(--radius-md);
-  background: var(--surface-1);
-  border: 1px solid var(--border-subtle);
-}
-.corpo-sub-pill {
-  min-height: 36px;
-  border-radius: var(--radius-sm);
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.corpo-sub-pill.active {
-  background: var(--surface-2);
-  border-color: var(--accent-line);
-  color: var(--text);
 }
 
 /* Submenus superiores sempre simétricos sem cortes (ex.: 3 abas em Foco: Estudos · Projetos · Cadernos) */
@@ -2131,28 +2045,6 @@ body.no-topbar .main-nav { top: var(--safe-top); }
   position: static;
   display: flex;
   gap: 4px;
-}
-.hub-grid.is-dock.diet-utils-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 8px;
-}
-.hub-grid.is-dock.diet-utils-grid .hub-tile {
-  min-height: 44px;
-  padding: 6px 6px;
-  flex-direction: row;
-  justify-content: center;
-  gap: 6px;
-}
-.hub-grid.is-dock.diet-utils-grid .hub-tile-ico {
-  width: 24px;
-  height: 24px;
-}
-.hub-grid.is-dock.diet-utils-grid .hub-tile-title {
-  font-size: 11.5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* 7. Rotinas como Ferramenta Guiada: Mini-Player Fixo no Rodapé + Tela Limpa + Drag Touch */

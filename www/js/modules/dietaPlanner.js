@@ -9,6 +9,7 @@ import { state, saveState } from '../state.js';
 import { compressImageFileToDataUrl, esc, uid, todayDayPT, todayISO, nowHHMM, fmtShortDate, safeHref, safeImageUrl, toast, toastUndo, dispatchAction } from '../utils.js';
 import { openModal, closeModal } from '../ui.js';
 import { icon } from '../icons.js';
+import { healthShell, healthTool, heroBar } from './healthShell.js';
 import { playSfx } from '../services/sound.js';
 import { haptic } from '../services/permissions.js';
 import { FOODS, FOOD_LIST, formatAmount } from '../services/foodDb.js';
@@ -94,8 +95,8 @@ export function renderDietHeader(sub, { pencil = true, badge = '' } = {}) {
         ${badge}
       </div>
       <div class="row" style="gap:6px;flex-shrink:0">
-        ${pencil ? `<button type="button" class="btn btn-xs edit-pencil-btn ${editMode() ? 'active' : ''}" data-action="diet-toggle-edit" aria-pressed="${editMode()}" aria-label="Modo edição" title="Editar">${icon('edit', 14)}<span>${editMode() ? 'Concluir' : 'Editar'}</span></button>` : ''}
         <button type="button" class="btn btn-icon" data-action="diet-more" aria-label="Mais opções da dieta" title="Mais">${icon('moreVert', 16)}</button>
+        ${pencil ? healthTool({ action: 'diet-toggle-edit', pressed: editMode() }) : ''}
       </div>
     </div>
   `;
@@ -114,10 +115,10 @@ function renderSummary(consumed) {
         <span class="diet-macro-lbl"><i style="background:${color}"></i>${label}</span>
         <span class="tiny mono"><strong>${val}</strong><span class="muted">/${target || '—'}g</span></span>
       </div>
-      <div class="diet-macro-bar"><i style="width:${target ? Math.min(100, Math.round((val / target) * 100)) : 0}%;background:${color}"></i></div>
+      ${heroBar(target ? (val / target) * 100 : 0, { tone: color, label: `${label}: ${val} de ${target || 0} g` })}
     </div>`;
   return `
-    <div class="diet-hero-stage mb-2">
+    <div class="diet-hero-stage">
       <div class="diet-hero-grid">
         <button type="button" class="diet-kcal-ring-wrap diet-kcal-ring-btn" data-action="diet-open-goals" aria-label="${consumed.kcal} de ${goal || 0} calorias. Editar metas" title="Editar metas">
           <svg class="diet-kcal-svg" viewBox="0 0 104 104" aria-hidden="true">
@@ -193,26 +194,17 @@ function renderMealCard(item, day) {
     </article>`;
 }
 
-function renderDietTiles() {
+/** Doca da Dieta. Metas e Montar seguem no menu "Mais" (e no anel de calorias / chips das refeições). */
+function dietDock() {
   const filled = WEEK_DAYS.filter((d) => getDay(state, d).free || dayFilled(state, d).filled > 0).length;
   const offToday = (state.diet.offPlan || []).filter((x) => x.date === todayISO()).length;
-  const tiles = [
-    ['utensils', 'Pratos', 'amber', `${DISH_CATALOG.length + userDishes(state).length} receitas`, 'data-action="diet-sub" data-sub="cardapio"'],
-    ['calendar', 'Semana', 'sky', `${filled} de 7 dias`, 'data-action="diet-sub" data-sub="plan"'],
-    ['check', 'Compras', 'emerald', 'lista pronta', 'data-action="diet-sub" data-sub="prep"'],
-    ['target', 'Metas', 'rose', 'calorias e macros', 'data-action="diet-open-goals"'],
-    ['sparkles', 'Montar', 'violet', 'preenche a semana', 'data-action="diet-autofill-open"'],
-    ['edit', 'Extras', 'orange', offToday ? `${offToday} fora do plano hoje` : 'anotar o que comeu fora do plano', 'data-action="diet-off-all"', offToday]
+  return [
+    { ico: 'utensils', label: 'Pratos', tone: 'amber', hint: `${DISH_CATALOG.length + userDishes(state).length} receitas`, attrs: 'data-action="diet-sub" data-sub="cardapio"' },
+    { ico: 'calendar', label: 'Semana', tone: 'sky', hint: `${filled} de 7 dias`, attrs: 'data-action="diet-sub" data-sub="plan"' },
+    { ico: 'check', label: 'Compras', tone: 'emerald', hint: 'lista pronta', attrs: 'data-action="diet-sub" data-sub="prep"' },
+    { ico: 'edit', label: 'Extras', tone: 'orange', hint: offToday ? `${offToday} fora do plano hoje` : 'anotar o que comeu fora do plano', attrs: 'data-action="diet-off-all"', badge: offToday, softBadge: true },
+    { ico: 'moreVert', label: 'Mais', tone: 'slate', hint: 'metas, montar a semana, porções e conteúdos', attrs: 'data-action="diet-more"' }
   ];
-  return `
-    <div class="hub-grid is-dock diet-utils-grid mt-3" role="group" aria-label="Utilitários da dieta">
-      ${tiles.map(([ico, title, tone, sub, attrs, badge]) => `
-        <button type="button" class="hub-tile" data-tone="${tone}" aria-label="${title}: ${sub}" ${attrs}>
-          <span class="hub-tile-ico">${icon(ico, 16)}</span>
-          <span class="hub-tile-title">${title}</span>
-          ${badge ? `<span class="pending-badge is-soft">${badge}</span>` : ''}
-        </button>`).join('')}
-    </div>`;
 }
 
 /** O que comeu fora do plano: só texto. state.diet.offPlan = [{ id, date, time, title }]. */
@@ -260,7 +252,7 @@ function renderMealRow(item, day) {
   `;
 }
 
-export function renderDietToday({ loggedNutrition = () => null } = {}) {
+export function renderDietToday({ loggedNutrition = () => null, streak = '' } = {}) {
   const day = todayDayPT();
   const list = dayMeals(state, day);
   const consumed = list.filter((m) => m.meal.done).reduce((acc, m) => {
@@ -270,22 +262,27 @@ export function renderDietToday({ loggedNutrition = () => null } = {}) {
   const planned = dayNutrition(state, day);
   const done = list.filter((m) => m.meal.done).length;
   const dayInfo = getDay(state, day);
+  const allDone = list.length && done === list.length;
 
-  return `
-    <section class="panel panel-hero page-diet-panel page-diet-luminous fit-panel">
-      ${renderDietHeader('today', { badge: `<span class="${list.length && done === list.length ? 'done-pill' : 'badge'}">${list.length && done === list.length ? 'Concluído ✓' : `${done}/${list.length}`}</span>` })}
-      ${renderSummary(consumed)}
+  return healthShell({
+    id: 'dieta',
+    title: 'Dieta',
+    cls: 'page-diet-panel page-diet-luminous',
+    badge: `<span class="${allDone ? 'done-pill' : 'badge'}">${allDone ? 'Concluído ✓' : `${done}/${list.length}`}</span>`,
+    primary: editMode() ? '<button type="button" class="btn btn-xs btn-primary" data-action="meal-add">+ Refeição</button>' : '',
+    tool: healthTool({ action: 'diet-toggle-edit', pressed: editMode() }),
+    hero: renderSummary(consumed),
+    body: `
       <div class="between mb-2">
         <span class="label mb-0">${esc(DAY_FULL[day] || day)}${dayInfo.free ? ' · dia livre' : ''}</span>
-        ${editMode() ? '' : `<span class="tiny muted">Planejado: <b class="mono">${planned.kcal}</b> kcal</span>`}
-        ${editMode() ? '<button type="button" class="btn btn-xs btn-primary" data-action="meal-add">+ Refeição</button>' : ''}
+        <span class="tiny muted">Planejado: <b class="mono">${planned.kcal}</b> kcal</span>
       </div>
       <div class="diet-meal-list">
         ${list.map((m) => renderMealCard(m, day)).join('')}
-      </div>
-      ${renderDietTiles()}
-    </section>
-  `;
+      </div>`,
+    dock: dietDock(),
+    streak
+  });
 }
 
 /* ==================== SEMANA ==================== */

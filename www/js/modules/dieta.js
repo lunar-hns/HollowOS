@@ -22,6 +22,7 @@ import { addDays } from '../services/lifeModel.js';
 import { isHidden, modView } from '../services/registry.js';
 import { CASA_DEFAULTS, shopping } from '../services/models/casa.js';
 import { renderBodyStreakWidget } from './dados.js';
+import { healthSub } from './healthShell.js';
 import {
   renderDietHeader, renderDietToday, renderDietWeek, renderDietCatalog,
   handleDietPlannerClick, handleDietPlannerInput, handleDietPlannerChange, CLICK_FALLBACK
@@ -348,11 +349,11 @@ function renderPrepSubTab() {
 
 export function renderDieta() {
   const sub = state.subTabs.diet || 'today';
-  if (sub === 'cardapio' || sub === 'recipes') return renderDietCatalog();
-  if (sub === 'plan' || sub === 'week') return renderDietWeek();
-  if (sub === 'prep') return renderPrepSubTab();
-  if (sub === 'conteudos') return renderDietContentsSubTab();
-  return renderDietToday({ loggedNutrition: loggedMealNutrition }) + renderBodyStreakWidget('diet');
+  if (sub === 'cardapio' || sub === 'recipes') return healthSub('dieta', renderDietCatalog());
+  if (sub === 'plan' || sub === 'week') return healthSub('dieta', renderDietWeek());
+  if (sub === 'prep') return healthSub('dieta', renderPrepSubTab());
+  if (sub === 'conteudos') return healthSub('dieta', renderDietContentsSubTab());
+  return renderDietToday({ loggedNutrition: loggedMealNutrition, streak: renderBodyStreakWidget('diet') });
 }
 
 /** Refeição livre com alimentos registrados hoje: soma o que foi registrado. */

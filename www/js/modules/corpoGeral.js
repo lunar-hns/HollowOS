@@ -1,12 +1,12 @@
 /**
  * Corpo (tab '09') — página dedicada ao físico e saúde geral.
- * Reúne marcador de água configurável (+250ml / +500ml), sono rápido,
- * remédios de hoje, peso/medidas e acesso direto a Autocuidado e Saúde.
+ * Segue a moldura da fileira Saúde (healthShell.js): hero com água e sono de hoje,
+ * registro rápido (+250ml / +500ml, horas de sono), remédios de hoje e a doca com
+ * Autocuidado, Saúde, Medidas e Bem-estar.
  * Treino ('04'), Dieta ('02') e Mente ('08') vivem em páginas próprias independentes.
  */
 import { state, saveState } from '../state.js';
 import { esc, todayISO, toast, uid } from '../utils.js';
-import { icon } from '../icons.js';
 import { openModal, closeModal } from '../ui.js';
 import { haptic } from '../services/permissions.js';
 import { playSfx } from '../services/sound.js';
@@ -15,6 +15,8 @@ import { latest, bmi } from '../services/models/saude.js';
 import { autocuidadoModule } from './mod/autocuidado.js';
 import { saudeModule } from './mod/saude.js';
 import { isHidden } from '../services/registry.js';
+import { renderBodyStreakWidget } from './dados.js';
+import { healthShell, healthTool, heroBar, heroRow } from './healthShell.js';
 
 const WATER_GOAL_PRESETS = [2000, 2500, 3000, 3500, 4000];
 const SLEEP_PRESETS = [6, 7, 7.5, 8];
@@ -22,52 +24,41 @@ const SLEEP_PRESETS = [6, 7, 7.5, 8];
 const dec = (n) => String(n).replace('.', ',');
 const fmtL = (ml) => (ml / 1000).toFixed(ml % 500 === 0 ? 1 : 2).replace('.', ',');
 
-function renderWaterCard() {
+function sleepInfo() {
+  const hours = Math.max(0, Number(state.tracker?.sleepHours) || 0);
+  const goal = Math.max(4, Math.min(12, Number(state.tracker?.sleepGoal) || 8));
+  return { hours, goal, done: hours >= goal, pct: Math.min(100, Math.round((hours / goal) * 100)) };
+}
+
+/** Hero: o resumo do dia (água e sono), com a mesma barra das outras telas da fileira. */
+function renderCorpoHero() {
   const w = waterProgress(state.tracker);
+  const sl = sleepInfo();
   return `
-    <div class="corpo-tracker-card ${w.done ? 'is-done' : ''}" data-tone="sky">
-      <div class="between mb-2" style="gap:8px">
-        <div class="row" style="gap:8px;min-width:0">
-          <span class="hub-tile-ico">${icon('droplet', 16)}</span>
-          <div style="min-width:0">
-            <strong class="small" style="display:block">Água</strong>
-            <span class="tiny mono muted">${fmtL(w.ml)} / ${fmtL(w.goalMl)} L · ${w.pct}%</span>
-          </div>
-        </div>
-        <div class="row" style="gap:6px;flex-shrink:0">
-          ${w.done ? '<span class="done-pill">Meta ✓</span>' : ''}
-          <button type="button" class="btn btn-xs btn-ghost" data-action="corpo-water-goal-open" aria-label="Configurar meta de água">Meta</button>
-        </div>
-      </div>
+    ${heroRow({
+      ico: 'droplet', tone: 'sky', kicker: 'Água', cls: w.done ? 'is-done' : '',
+      title: `${fmtL(w.ml)} <span class="hh-dim">/ ${fmtL(w.goalMl)} L</span>`,
+      value: w.done ? '<span class="done-pill">Meta ✓</span>' : `<span class="mono">${w.pct}%</span>`,
+      bar: heroBar(w.pct, { label: `Hidratação do dia: ${w.pct}%` })
+    })}
+    ${heroRow({
+      ico: 'moon', tone: 'violet', kicker: 'Sono', cls: sl.done ? 'is-done' : '',
+      title: sl.hours > 0 ? `${dec(sl.hours)}h <span class="hh-dim">/ ${sl.goal}h</span>` : `<span class="hh-dim">Meta de ${sl.goal}h</span>`,
+      action: `<button type="button" class="btn btn-xs" data-action="sleep-log-open">${sl.hours > 0 ? 'Ajustar' : 'Anotar'}</button>`,
+      bar: heroBar(sl.pct, { label: `Sono: ${sl.pct}% da meta` })
+    })}`;
+}
 
-      <div class="water-prog-bar mb-3" role="progressbar" aria-valuenow="${w.pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Hidratação do dia: ${w.pct}%">
-        <i style="width:${w.pct}%"></i>
-      </div>
-
+/** Registrar rápido: água em ml e horas de sono, um toque cada. */
+function renderQuickLog() {
+  const w = waterProgress(state.tracker);
+  const { hours } = sleepInfo();
+  return `
+    <div class="corpo-log">
       <div class="water-quick-row" role="group" aria-label="Registrar água">
         <button type="button" class="water-inc-btn is-minus" data-action="corpo-water-add" data-ml="-250" ${w.ml <= 0 ? 'disabled' : ''} aria-label="Remover 250 ml">−250 ml</button>
         <button type="button" class="water-inc-btn" data-action="corpo-water-add" data-ml="250" aria-label="Somar 250 ml">+250 ml</button>
         <button type="button" class="water-inc-btn is-primary" data-action="corpo-water-add" data-ml="500" aria-label="Somar 500 ml">+500 ml</button>
-      </div>
-    </div>`;
-}
-
-function renderSleepCard() {
-  const hours = Math.max(0, Number(state.tracker?.sleepHours) || 0);
-  const goal = Math.max(4, Math.min(12, Number(state.tracker?.sleepGoal) || 8));
-  const done = hours >= goal;
-  const pct = Math.min(100, Math.round((hours / goal) * 100));
-  return `
-    <div class="corpo-tracker-card ${done ? 'is-done' : ''}" data-tone="violet">
-      <div class="between mb-2">
-        <div class="row" style="gap:8px">
-          <span class="hub-tile-ico">${icon('moon', 16)}</span>
-          <div>
-            <strong class="small" style="display:block">Sono</strong>
-            <span class="tiny mono muted">${hours > 0 ? `${dec(hours)}h de ${goal}h · ${pct}%` : `Meta de ${goal}h`}</span>
-          </div>
-        </div>
-        <button type="button" class="btn btn-xs" data-action="sleep-log-open">${hours > 0 ? 'Ajustar' : 'Anotar'}</button>
       </div>
       <div class="sleep-presets-row" role="group" aria-label="Atalhos de sono">
         ${SLEEP_PRESETS.map((h) => {
@@ -78,20 +69,20 @@ function renderSleepCard() {
     </div>`;
 }
 
-function renderQuickMedsCard() {
+function renderQuickMeds() {
   const meds = (state.healthGroups || []).flatMap((g) =>
     (g.items || []).map((item) => ({ gid: g.id, group: g.name, item }))
   );
   if (!meds.length) return '';
   const taken = meds.filter((m) => m.item.taken).length;
   return `
-    <section class="panel" data-tone="rose">
+    <div class="corpo-meds" data-tone="rose">
       <div class="between mb-2">
         <div class="row" style="gap:8px">
-          <strong class="small">Remédios & Suplementos</strong>
-          <span class="badge">${taken}/${meds.length}</span>
+          <span class="label mb-0">Remédios & Suplementos</span>
+          <span class="${taken === meds.length ? 'done-pill' : 'badge'}">${taken === meds.length ? 'Tudo ✓' : `${taken}/${meds.length}`}</span>
         </div>
-        <button type="button" class="btn btn-xs btn-ghost" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="saude">Abrir Saúde</button>
+        ${isHidden('saude') ? '<button type="button" class="btn btn-xs btn-ghost" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="saude">Abrir Saúde</button>' : ''}
       </div>
       <div class="list-stack">
         ${meds.map(({ gid, item }) => `
@@ -103,52 +94,24 @@ function renderQuickMedsCard() {
             </span>
           </button>`).join('')}
       </div>
-    </section>`;
+    </div>`;
 }
 
-function renderCareAndHealthLinks() {
+/** Doca: Autocuidado, Saúde & Exames, Medidas e Bem-estar (os que não estão ocultos). */
+function corpoDock() {
   const list = state.diet?.bioimpedance || [];
   const lastW = latest(list, 'weightKg');
   const imc = bmi(list);
   const weightText = lastW ? `${dec(lastW.v)} kg${imc ? ` · IMC ${dec(imc)}` : ''}` : 'Peso e medidas';
   const acSt = isHidden('autocuidado') ? null : autocuidadoModule.status();
   const sdSt = isHidden('saude') ? null : saudeModule.status();
-  return `
-    <section class="panel">
-      <div class="corpo-quick-grid">
-        ${acSt ? `
-          <button type="button" class="corpo-quick-tile" data-tone="pink" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="autocuidado">
-            <span class="hub-tile-ico">${icon('sparkles', 16)}</span>
-            <span class="col" style="gap:2px;min-width:0;text-align:left">
-              <strong class="small trunc-1">Autocuidado</strong>
-              <span class="tiny muted trunc-1">${esc(acSt.text || 'Manhã e noite')}</span>
-            </span>
-          </button>` : ''}
-        ${sdSt ? `
-          <button type="button" class="corpo-quick-tile" data-tone="rose" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="saude">
-            <span class="hub-tile-ico">${icon('heart', 16)}</span>
-            <span class="col" style="gap:2px;min-width:0;text-align:left">
-              <strong class="small trunc-1">Saúde & Exames</strong>
-              <span class="tiny muted trunc-1">${esc(sdSt.text || 'Consultas e vacinas')}</span>
-            </span>
-          </button>` : ''}
-        <button type="button" class="corpo-quick-tile" data-tone="emerald" data-action="corpo-weight-quick">
-          <span class="hub-tile-ico">${icon('activity', 16)}</span>
-          <span class="col" style="gap:2px;min-width:0;text-align:left">
-            <strong class="small trunc-1">Medidas</strong>
-            <span class="tiny muted trunc-1">${esc(weightText)}</span>
-          </span>
-        </button>
-        ${!isHidden('bemestar') ? `
-          <button type="button" class="corpo-quick-tile" data-tone="lime" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="bemestar">
-            <span class="hub-tile-ico">${icon('sun', 16)}</span>
-            <span class="col" style="gap:2px;min-width:0;text-align:left">
-              <strong class="small trunc-1">Bem-estar</strong>
-              <span class="tiny muted trunc-1">Energia, humor e hábitos</span>
-            </span>
-          </button>` : ''}
-      </div>
-    </section>`;
+  const go = (sub) => `data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="${sub}"`;
+  return [
+    acSt && { ico: 'sparkles', label: 'Autocuidado', tone: 'pink', attrs: go('autocuidado'), hint: acSt.text || 'Manhã e noite', badge: acSt.badge },
+    sdSt && { ico: 'heart', label: 'Saúde', tone: 'rose', attrs: go('saude'), hint: sdSt.text || 'Consultas e vacinas', badge: sdSt.badge },
+    { ico: 'activity', label: 'Medidas', tone: 'emerald', attrs: 'data-action="corpo-weight-quick"', hint: weightText },
+    !isHidden('bemestar') && { ico: 'sun', label: 'Bem-estar', tone: 'lime', attrs: go('bemestar'), hint: 'Energia, humor e hábitos' }
+  ];
 }
 
 function openWaterGoalModal(render) {
@@ -179,23 +142,15 @@ function openWaterGoalModal(render) {
 }
 
 export function renderCorpoGeral() {
-  return `
-    <section class="panel panel-hero corpo-hero" data-tone="rose">
-      <div class="between mb-3" style="gap:8px">
-        <div>
-          <div class="sec-title">Corpo</div>
-          <p class="tiny muted mt-1">Hidratação, sono, remédios e cuidados físicos.</p>
-        </div>
-      </div>
-
-      <div class="col" style="gap:10px">
-        ${renderWaterCard()}
-        ${renderSleepCard()}
-      </div>
-    </section>
-    ${renderQuickMedsCard()}
-    ${renderCareAndHealthLinks()}
-  `;
+  return healthShell({
+    id: 'corpo',
+    title: 'Corpo',
+    tool: healthTool({ action: 'corpo-water-goal-open', ico: 'target', label: 'Meta de água' }),
+    hero: renderCorpoHero(),
+    body: renderQuickLog() + renderQuickMeds(),
+    dock: corpoDock(),
+    streak: renderBodyStreakWidget('body')
+  });
 }
 
 export function handleCorpoGeralClick(act, el, render) {
