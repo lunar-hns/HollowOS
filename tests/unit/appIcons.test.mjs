@@ -1,5 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import {
   APP_ICONS,
   getAppIconById,
@@ -61,5 +65,72 @@ test('appIcons: applyAppIcon chama plugin nativo no Android e faz fallback segur
     assert.equal(nativeRes.changed, true);
   } finally {
     globalThis.window = prevWin;
+  }
+});
+
+test('appIcons: patch-android-manifest gera ícones adaptativos em mipmap-anydpi-v26 dentro da zona segura', () => {
+  const repoRoot = path.resolve(import.meta.dirname, '../..');
+  const scriptPath = path.join(repoRoot, 'scripts/patch-android-manifest.mjs');
+  const monoPath = path.join(repoRoot, 'android-res/drawable/ic_hollow_mono.xml');
+  const monoXml = fs.readFileSync(monoPath, 'utf8');
+  const monoScaleMatch = monoXml.match(/android:scaleX="([0-9.]+)"/);
+  assert.ok(monoScaleMatch, 'ic_hollow_mono.xml deve definir scaleX');
+  assert.ok(Number(monoScaleMatch[1]) <= 0.62, `ic_hollow_mono.xml scaleX=${monoScaleMatch[1]} deve ficar <= 0.62`);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hollow-icon-test-'));
+  try {
+    const manifestDir = path.join(tmpDir, 'android/app/src/main');
+    const resDir = path.join(manifestDir, 'res');
+    fs.mkdirSync(resDir, { recursive: true });
+    fs.mkdirSync(path.join(resDir, 'drawable-v26'), { recursive: true });
+    fs.writeFileSync(path.join(resDir, 'drawable-v26/ic_appicon_default.xml'), '<adaptive-icon />', 'utf8');
+    fs.writeFileSync(
+      path.join(manifestDir, 'AndroidManifest.xml'),
+      `<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+`,
+      'utf8'
+    );
+
+    execFileSync(process.execPath, [scriptPath], { cwd: tmpDir, stdio: 'pipe' });
+
+    const manifest = fs.readFileSync(path.join(manifestDir, 'AndroidManifest.xml'), 'utf8');
+    assert.ok(!manifest.includes('@drawable/ic_appicon_'), 'Manifesto não deve referenciar @drawable/ic_appicon_');
+
+    for (const ic of APP_ICONS) {
+      assert.ok(manifest.includes(`android:icon="@mipmap/ic_appicon_${ic.id}"`), `alias ${ic.id} deve usar @mipmap/`);
+      assert.ok(manifest.includes(`android:roundIcon="@mipmap/ic_appicon_${ic.id}"`), `alias ${ic.id} roundIcon deve usar @mipmap/`);
+
+      const adaptivePath = path.join(resDir, `mipmap-anydpi-v26/ic_appicon_${ic.id}.xml`);
+      const compatPath = path.join(resDir, `mipmap-anydpi/ic_appicon_${ic.id}.xml`);
+      const legacyV26Path = path.join(resDir, `drawable-v26/ic_appicon_${ic.id}.xml`);
+      const fgPath = path.join(resDir, `drawable/ic_appicon_fg_${ic.id}.xml`);
+      const bgPath = path.join(resDir, `drawable/ic_appicon_bg_${ic.id}.xml`);
+
+      assert.ok(fs.existsSync(adaptivePath), `deve gerar ${adaptivePath}`);
+      assert.ok(fs.existsSync(compatPath), `deve gerar ${compatPath}`);
+      assert.ok(!fs.existsSync(legacyV26Path), `não deve deixar ${legacyV26Path}`);
+
+      const fgXml = fs.readFileSync(fgPath, 'utf8');
+      const ringMatch = fgXml.match(/a(\d+),(\d+) 0,1 0,0/);
+      assert.ok(ringMatch, `fg ${ic.id} deve ter anel orbital`);
+      assert.ok(Number(ringMatch[1]) <= 140, `anel ${ic.id} raio=${ringMatch[1]} deve ficar <= 140`);
+      const scaleMatch = fgXml.match(/android:scaleX="([0-9.]+)"/);
+      assert.ok(scaleMatch && Number(scaleMatch[1]) <= 0.56, `fg ${ic.id} scaleX deve ficar <= 0.56`);
+
+      const bgXml = fs.readFileSync(bgPath, 'utf8');
+      assert.ok(bgXml.includes('xmlns:aapt=') && bgXml.includes('<gradient'), `bg ${ic.id} deve usar gradiente aapt`);
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

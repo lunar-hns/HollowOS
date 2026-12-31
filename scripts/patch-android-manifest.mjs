@@ -405,54 +405,108 @@ if (fs.existsSync(path.dirname(appIconDest)) && fs.existsSync(appIconSrc)) {
 }
 
 const APP_ICON_SPECS = [
-  { id: 'default', alias: '.LauncherDefault', bg: '#071015', bg2: '#13323D', glow: '#40EAC4', fg: '#5EF4D2', ring: '#40EAC4' },
-  { id: 'light', alias: '.LauncherLight', bg: '#E6EDF6', bg2: '#FFFFFF', glow: '#94A3B8', fg: '#0F172A', ring: '#334155' },
-  { id: 'mono', alias: '.LauncherMono', bg: '#070709', bg2: '#1B1C24', glow: '#D4D4D8', fg: '#FFFFFF', ring: '#A1A1AA' },
-  { id: 'violet', alias: '.LauncherViolet', bg: '#0E0720', bg2: '#31145C', glow: '#C084FC', fg: '#D8B4FE', ring: '#C084FC' },
-  { id: 'ember', alias: '.LauncherEmber', bg: '#1B070C', bg2: '#4B1424', glow: '#FB7185', fg: '#FDA4AF', ring: '#FB7185' },
-  { id: 'gold', alias: '.LauncherGold', bg: '#140F05', bg2: '#3A280A', glow: '#FBBF24', fg: '#FDE047', ring: '#FBBF24' },
-  { id: 'emerald', alias: '.LauncherEmerald', bg: '#041710', bg2: '#0D3B2A', glow: '#34D399', fg: '#6EE7B7', ring: '#34D399' },
-  { id: 'sky', alias: '.LauncherSky', bg: '#051224', bg2: '#0E325C', glow: '#38BDF8', fg: '#7DD3FC', ring: '#38BDF8' }
+  { id: 'default', alias: '.LauncherDefault', bg: '#071015', bg2: '#13323D', glow: '#40EAC4', fg: '#7CF7DC', fg2: '#22C9A6', ring: '#40EAC4', light: false },
+  { id: 'light', alias: '.LauncherLight', bg: '#E6EDF6', bg2: '#FFFFFF', glow: '#94A3B8', fg: '#0F172A', fg2: '#334155', ring: '#334155', light: true },
+  { id: 'mono', alias: '.LauncherMono', bg: '#070709', bg2: '#1B1C24', glow: '#D4D4D8', fg: '#FFFFFF', fg2: '#A1A1AA', ring: '#A1A1AA', light: false },
+  { id: 'violet', alias: '.LauncherViolet', bg: '#0E0720', bg2: '#31145C', glow: '#C084FC', fg: '#E9D5FF', fg2: '#A855F7', ring: '#C084FC', light: false },
+  { id: 'ember', alias: '.LauncherEmber', bg: '#1B070C', bg2: '#4B1424', glow: '#FB7185', fg: '#FECDD3', fg2: '#F43F5E', ring: '#FB7185', light: false },
+  { id: 'gold', alias: '.LauncherGold', bg: '#140F05', bg2: '#3A280A', glow: '#FBBF24', fg: '#FEF08A', fg2: '#EAB308', ring: '#FBBF24', light: false },
+  { id: 'emerald', alias: '.LauncherEmerald', bg: '#041710', bg2: '#0D3B2A', glow: '#34D399', fg: '#A7F3D0', fg2: '#10B981', ring: '#34D399', light: false },
+  { id: 'sky', alias: '.LauncherSky', bg: '#051224', bg2: '#0E325C', glow: '#38BDF8', fg: '#BAE6FD', fg2: '#0EA5E9', ring: '#38BDF8', light: false }
 ];
 const HOLLOW_VECTOR_PATH = 'M106,256a150,150 0,1 0,300 0a150,150 0,1 0,-300 0Z M188,244a92,92 0,1 0,184 0a92,92 0,1 0,-184 0Z M256,244a24,24 0,1 0,48 0a24,24 0,1 0,-48 0Z';
-const HOLLOW_RING_PATH = 'M256,74a182,182 0,1 0,0.01 0Z';
+// Zona segura Android 108dp->66dp (raio 156px em viewport 512) e HyperOS squircle/parallax (~58dp / 137px).
+const HOLLOW_ADAPTIVE_RING_PATH = 'M256,126a130,130 0,1 0,0 260a130,130 0,1 0,0 -260Z';
+const HOLLOW_COMPAT_RING_PATH = 'M256,64a192,192 0,1 0,0 384a192,192 0,1 0,0 -384Z';
+
+function hexWithAlpha(hex, alphaHex = 'FF') {
+  return `#${alphaHex}${String(hex).replace(/^#/, '').toUpperCase()}`;
+}
 
 const resRoot = path.resolve(process.cwd(), 'android/app/src/main/res');
 if (fs.existsSync(resRoot)) {
   const drawableDir = path.join(resRoot, 'drawable');
   const drawableV26Dir = path.join(resRoot, 'drawable-v26');
+  const mipmapAnyDpiDir = path.join(resRoot, 'mipmap-anydpi');
+  const mipmapAnyDpiV26Dir = path.join(resRoot, 'mipmap-anydpi-v26');
   fs.mkdirSync(drawableDir, { recursive: true });
-  fs.mkdirSync(drawableV26Dir, { recursive: true });
+  fs.mkdirSync(mipmapAnyDpiDir, { recursive: true });
+  fs.mkdirSync(mipmapAnyDpiV26Dir, { recursive: true });
   for (const spec of APP_ICON_SPECS) {
+    const glowAlpha = spec.light ? '3D' : '54';
+    const ringAlpha = spec.light ? '0.24' : '0.34';
     const bgXml = `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="512" android:viewportHeight="512">
-    <path android:fillColor="${spec.bg}" android:pathData="M0,0h512v512h-512z" />
-    <path android:fillColor="${spec.bg2}" android:fillAlpha="0.82" android:pathData="M256,112m-260,0a260,260 0,1 1,520 0a260,260 0,1 1,-520 0" />
-    <path android:fillColor="${spec.glow}" android:fillAlpha="0.22" android:pathData="M256,120m-190,0a190,190 0,1 1,380 0a190,190 0,1 1,-380 0" />
+    <path android:pathData="M0,0h512v512h-512z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="61" android:startY="0" android:endX="451" android:endY="512">
+                <item android:offset="0" android:color="${hexWithAlpha(spec.bg2)}" />
+                <item android:offset="1" android:color="${hexWithAlpha(spec.bg)}" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0,0h512v512h-512z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="256" android:centerY="168" android:gradientRadius="260">
+                <item android:offset="0" android:color="${hexWithAlpha(spec.glow, glowAlpha)}" />
+                <item android:offset="1" android:color="${hexWithAlpha(spec.glow, '00')}" />
+            </gradient>
+        </aapt:attr>
+    </path>
 </vector>
 `;
     const fgXml = `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="512" android:viewportHeight="512">
-    <path android:fillColor="#00000000" android:strokeColor="${spec.ring}" android:strokeAlpha="0.34" android:strokeWidth="6" android:pathData="${HOLLOW_RING_PATH}" />
-    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.62" android:scaleY="0.62">
-        <path android:fillColor="${spec.fg}" android:fillType="evenOdd" android:pathData="${HOLLOW_VECTOR_PATH}" />
+    <path android:fillColor="#00000000" android:strokeColor="${spec.ring}" android:strokeAlpha="${ringAlpha}" android:strokeWidth="4.5" android:pathData="${HOLLOW_ADAPTIVE_RING_PATH}" />
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.50" android:scaleY="0.50">
+        <path android:fillType="evenOdd" android:pathData="${HOLLOW_VECTOR_PATH}">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="140" android:startY="140" android:endX="372" android:endY="372">
+                    <item android:offset="0" android:color="${hexWithAlpha(spec.fg)}" />
+                    <item android:offset="1" android:color="${hexWithAlpha(spec.fg2)}" />
+                </gradient>
+            </aapt:attr>
+        </path>
     </group>
 </vector>
 `;
     const compatXml = `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="512" android:viewportHeight="512">
-    <path android:fillColor="${spec.bg}" android:pathData="M0,0h512v512h-512z" />
-    <path android:fillColor="${spec.bg2}" android:fillAlpha="0.82" android:pathData="M256,112m-260,0a260,260 0,1 1,520 0a260,260 0,1 1,-520 0" />
-    <path android:fillColor="${spec.glow}" android:fillAlpha="0.22" android:pathData="M256,120m-190,0a190,190 0,1 1,380 0a190,190 0,1 1,-380 0" />
-    <path android:fillColor="#00000000" android:strokeColor="${spec.ring}" android:strokeAlpha="0.34" android:strokeWidth="6" android:pathData="${HOLLOW_RING_PATH}" />
+    <path android:pathData="M0,0h512v512h-512z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="61" android:startY="0" android:endX="451" android:endY="512">
+                <item android:offset="0" android:color="${hexWithAlpha(spec.bg2)}" />
+                <item android:offset="1" android:color="${hexWithAlpha(spec.bg)}" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M0,0h512v512h-512z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="256" android:centerY="168" android:gradientRadius="260">
+                <item android:offset="0" android:color="${hexWithAlpha(spec.glow, glowAlpha)}" />
+                <item android:offset="1" android:color="${hexWithAlpha(spec.glow, '00')}" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#00000000" android:strokeColor="${spec.ring}" android:strokeAlpha="${ringAlpha}" android:strokeWidth="6" android:pathData="${HOLLOW_COMPAT_RING_PATH}" />
     <group android:pivotX="256" android:pivotY="256" android:scaleX="0.68" android:scaleY="0.68">
-        <path android:fillColor="${spec.fg}" android:fillType="evenOdd" android:pathData="${HOLLOW_VECTOR_PATH}" />
+        <path android:fillType="evenOdd" android:pathData="${HOLLOW_VECTOR_PATH}">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="140" android:startY="140" android:endX="372" android:endY="372">
+                    <item android:offset="0" android:color="${hexWithAlpha(spec.fg)}" />
+                    <item android:offset="1" android:color="${hexWithAlpha(spec.fg2)}" />
+                </gradient>
+            </aapt:attr>
+        </path>
     </group>
 </vector>
 `;
@@ -465,10 +519,13 @@ if (fs.existsSync(resRoot)) {
 `;
     fs.writeFileSync(path.join(drawableDir, `ic_appicon_bg_${spec.id}.xml`), bgXml, 'utf8');
     fs.writeFileSync(path.join(drawableDir, `ic_appicon_fg_${spec.id}.xml`), fgXml, 'utf8');
-    fs.writeFileSync(path.join(drawableDir, `ic_appicon_${spec.id}.xml`), compatXml, 'utf8');
-    fs.writeFileSync(path.join(drawableV26Dir, `ic_appicon_${spec.id}.xml`), adaptiveXml, 'utf8');
+    fs.writeFileSync(path.join(mipmapAnyDpiDir, `ic_appicon_${spec.id}.xml`), compatXml, 'utf8');
+    fs.writeFileSync(path.join(mipmapAnyDpiV26Dir, `ic_appicon_${spec.id}.xml`), adaptiveXml, 'utf8');
+    // Remove cópias legadas em drawable/ e drawable-v26/ se existirem de builds anteriores.
+    fs.rmSync(path.join(drawableDir, `ic_appicon_${spec.id}.xml`), { force: true });
+    fs.rmSync(path.join(drawableV26Dir, `ic_appicon_${spec.id}.xml`), { force: true });
   }
-  console.log(`[patch-android-manifest] Gerados ${APP_ICON_SPECS.length} ícones adaptativos HollowOS.`);
+  console.log(`[patch-android-manifest] Gerados ${APP_ICON_SPECS.length} ícones adaptativos HollowOS em mipmap-anydpi-v26/.`);
 }
 
 /* ==================== FILEPROVIDER (CACHE DE ATUALIZAÇÕES APK) ==================== */
@@ -535,8 +592,8 @@ if (fs.existsSync(manifestPath)) {
             android:name="${spec.alias}"
             android:enabled="${spec.id === 'default' ? 'true' : 'false'}"
             android:exported="true"
-            android:icon="@drawable/ic_appicon_${spec.id}"
-            android:roundIcon="@drawable/ic_appicon_${spec.id}"
+            android:icon="@mipmap/ic_appicon_${spec.id}"
+            android:roundIcon="@mipmap/ic_appicon_${spec.id}"
             android:label="@string/title_activity_main"
             android:targetActivity=".MainActivity">
             <intent-filter>
@@ -547,5 +604,9 @@ if (fs.existsSync(manifestPath)) {
     xml = xml.replace('</application>', `${aliasesXml}\n    </application>`);
     fs.writeFileSync(manifestPath, xml, 'utf8');
     console.log(`[patch-android-manifest] ${APP_ICON_SPECS.length} activity-aliases de ícone registrados no manifesto.`);
+  } else if (xml.includes('@drawable/ic_appicon_')) {
+    xml = xml.replace(/@drawable\/ic_appicon_/g, '@mipmap/ic_appicon_');
+    fs.writeFileSync(manifestPath, xml, 'utf8');
+    console.log('[patch-android-manifest] Referências de ícone nos activity-aliases migradas de @drawable/ para @mipmap/.');
   }
 }

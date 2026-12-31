@@ -1,0 +1,23 @@
+{
+  "neon-quality-gates": {
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./scripts/post-edit-lint.js",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./scripts/verify-before-stop.js",
+        "timeout": 60
+      }
+    ]
+  }
+}
