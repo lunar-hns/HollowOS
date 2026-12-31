@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  BOARD_BG_PRESETS,
   IDB_REF_PREFIX,
+  boardInk,
   addImageItem,
   addNoteItem,
   addPaletteItem,
@@ -98,4 +100,31 @@ test('refBoard: múltiplos quadros (renomear, duplicar) e chaves idb:rb_', () =>
   assert.equal(del.deleted, true);
   assert.equal(del.state.boards.length, 1);
   assert.equal(del.state.activeBoardId, firstId);
+});
+
+test('refBoard: boardInk dá texto legível (AA) sobre todo fundo de quadro', () => {
+  const lum = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * f((n >> 16) & 255) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255);
+  };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  for (const { hex } of BOARD_BG_PRESETS) assert.ok(ratio(boardInk(hex), hex) >= 4.5, `${hex}: ${ratio(boardInk(hex), hex).toFixed(2)}`);
+  assert.equal(boardInk('#ebe6dc'), '#14161b');
+  assert.equal(boardInk('#050608'), '#f8fafc');
+  assert.equal(boardInk('lixo'), '#f8fafc'); // valor inválido cai no grafite padrão
+});
+
+test('refBoard: getActiveBoard devolve o quadro vivo (zoom, fundo e grade não se perdem)', () => {
+  const rb = ensureRefBoardState(null);
+  const board = getActiveBoard(rb);
+  board.view.zoom = 2;
+  board.grid = true;
+  board.bg = '#ebe6dc';
+  assert.equal(getActiveBoard(rb), rb.boards[0]);
+  assert.equal(rb.boards[0].view.zoom, 2);
+  assert.equal(rb.boards[0].grid, true);
+  assert.equal(rb.boards[0].bg, '#ebe6dc');
+  // Estado cru (sem quadros) continua sendo normalizado.
+  assert.equal(getActiveBoard({}).id, 'rb_default');
 });

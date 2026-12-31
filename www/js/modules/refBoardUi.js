@@ -11,6 +11,7 @@ import { ensureInspirationState } from '../services/inspiration.js';
 import { deleteMedia, getMedia, putMedia } from '../services/mediaStore.js';
 import {
   BOARD_BG_PRESETS,
+  boardInk,
   IDB_REF_PREFIX,
   addImageItem,
   addNoteItem,
@@ -239,7 +240,7 @@ export function renderRefBoardPage() {
       ${fullscreen ? '' : renderVidaHeader('referencias', { pencil: false, actions: headActions, title: 'Ateliê' })}
       ${fullscreen ? '' : boardTabs}
       ${toolbar}
-      <div id="rb-canvas" class="rb-canvas ${board.grid ? 'has-grid' : ''} ${board.grayscale ? 'is-gray' : ''}" style="--rb-bg:${esc(board.bg)}">
+      <div id="rb-canvas" class="rb-canvas ${board.grid ? 'has-grid' : ''} ${board.grayscale ? 'is-gray' : ''}" style="--rb-bg:${esc(board.bg)};--rb-ink:${boardInk(board.bg)}">
         <div id="rb-stage" class="rb-stage" style="transform:translate(${board.view.x}px,${board.view.y}px) scale(${board.view.zoom})">
           ${board.items.map(renderItem).join('')}
         </div>
@@ -249,12 +250,17 @@ export function renderRefBoardPage() {
     </section>`;
 }
 
+/* Canvas que já tem os gestos. WeakSet em vez de data-atributo: o morph.js remove atributos que
+   não estão no template, e o canvas sobrevive aos renders — com atributo, cada render somava
+   mais uma cópia dos listeners (e a roda do mouse dava zoom N vezes). */
+const boundCanvases = new WeakSet();
+
 /** Anexa gestos touch/mouse de pan, pinch-to-zoom, arraste e redimensionamento ao canvas. */
 export function mountRefBoardCanvas(render) {
   hydrateBoardImages();
   const canvas = document.getElementById('rb-canvas');
-  if (!canvas || canvas.dataset.rbBound === '1') return;
-  canvas.dataset.rbBound = '1';
+  if (!canvas || boundCanvases.has(canvas)) return;
+  boundCanvases.add(canvas);
 
   const pointers = new Map();
   let mode = ''; // 'pan' | 'pinch' | 'drag' | 'resize'

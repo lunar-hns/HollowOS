@@ -11,6 +11,16 @@ export const BOARD_BG_PRESETS = [
   { id: 'paper', label: 'Papel', hex: '#ebe6dc' }
 ];
 
+/** Cor de texto legível direto sobre o fundo do quadro (o fundo é escolha do usuário, não do tema). */
+export function boardInk(bg) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(bg || '').trim());
+  const n = m ? parseInt(m[1], 16) : 0x14161b;
+  const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const L = 0.2126 * f((n >> 16) & 255) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255);
+  // Escolhe o lado (claro/escuro) de maior contraste: (1.05 / (L + .05)) vs ((L + .05) / .05)
+  return 1.05 / (L + 0.05) >= (L + 0.05) / 0.05 ? '#f8fafc' : '#14161b';
+}
+
 export const clampZoom = (z) => {
   const n = Number(z);
   if (!Number.isFinite(n)) return 1;
@@ -47,8 +57,10 @@ export function ensureRefBoardState(raw) {
   return { activeBoardId, boards };
 }
 
+/** Quadro ativo. Em estado já normalizado devolve o PRÓPRIO objeto (não uma cópia): a tela muda
+ *  zoom, fundo, grade e cinza direto nele, e uma cópia fazia essas mudanças se perderem. */
 export function getActiveBoard(rb) {
-  const s = ensureRefBoardState(rb);
+  const s = rb && Array.isArray(rb.boards) && rb.boards.length ? rb : ensureRefBoardState(rb);
   return s.boards.find((b) => b.id === s.activeBoardId) || s.boards[0];
 }
 

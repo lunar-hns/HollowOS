@@ -188,7 +188,10 @@
   padding: 20px;
   text-align: center;
   pointer-events: none;
+  color: var(--rb-ink, #f8fafc);
 }
+/* Texto sobre o fundo do quadro (escolhido pelo usuário), não sobre o painel do tema. */
+.rb-empty .muted { color: inherit; }
 .rb-item {
   position: absolute;
   top: 0;
