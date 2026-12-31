@@ -356,9 +356,10 @@ const svgs = new WeakMap();
  */
 export function dishThumb(dish, size = 56, { variant = 'circle' } = {}) {
   const userPhoto = dish && dishPhoto(dish.id);
+  const importedPhoto = !userPhoto && dish?.photoUrl ? safeImageUrl(dish.photoUrl) : '';
   const cls = variant === 'card' ? 'dish-thumb is-card' : 'dish-thumb';
-  if (userPhoto) {
-    return `<span class="${cls} is-photo" style="--dt:${size}px" aria-hidden="true"><img src="${userPhoto}" alt="" loading="lazy"></span>`;
+  if (userPhoto || importedPhoto) {
+    return `<span class="${cls} is-photo" style="--dt:${size}px" aria-hidden="true"><img src="${userPhoto || importedPhoto}" alt="" loading="lazy" referrerpolicy="no-referrer"></span>`;
   }
   const scene = sceneOf(dish);
   if (!svgs.has(scene)) svgs.set(scene, `<svg viewBox="0 0 64 64" focusable="false">${draw(scene)}</svg>`);

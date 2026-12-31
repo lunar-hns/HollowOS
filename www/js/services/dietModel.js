@@ -57,6 +57,8 @@ export function normalizeUserDish(c) {
     timeMin: Number(c.timeMin) || 0,
     ingredients: Array.isArray(c.ingredients) ? c.ingredients : [],
     steps: Array.isArray(c.steps) ? c.steps : (c.prepNote ? [c.prepNote] : []),
+    sourceUrl: c.sourceUrl || '',
+    photoUrl: c.photoUrl || '',
     source: 'mine'
   };
 }

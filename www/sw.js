@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hollowos-shell-7.15.0';
+const CACHE_NAME = 'hollowos-shell-7.16.0';
 // Músicas ficam num cache separado que NÃO é apagado a cada versão (são grandes e não mudam).
 const MEDIA_CACHE = 'hollowos-media-v1';
 
@@ -119,6 +119,7 @@ const APP_SHELL = [
   './js/services/dietModel.js',
   './js/services/dishCatalog.js',
   './js/services/dishPhotos.js',
+  './js/services/recipeImporter.js',
   './js/services/foodDb.js',
   './js/services/backupPreview.js',
   './js/services/checkins.js',

@@ -6,7 +6,7 @@
  * com o lápis (state.ui.dietEditMode), o plano pode ser alterado.
  */
 import { state, saveState } from '../state.js';
-import { compressImageFileToDataUrl, esc, uid, todayDayPT, todayISO, nowHHMM, fmtShortDate, toast, toastUndo, dispatchAction } from '../utils.js';
+import { compressImageFileToDataUrl, esc, uid, todayDayPT, todayISO, nowHHMM, fmtShortDate, safeHref, safeImageUrl, toast, toastUndo, dispatchAction } from '../utils.js';
 import { openModal, closeModal } from '../ui.js';
 import { icon } from '../icons.js';
 import { playSfx } from '../services/sound.js';
@@ -20,6 +20,7 @@ import {
 } from '../services/dietModel.js';
 import { dishPhoto, dishThumb } from '../services/dishArt.js';
 import { openKitchenMode } from '../services/kitchen.js';
+import { importRecipeFromUrl, parseFreeTextRecipe } from '../services/recipeImporter.js';
 import { byId, field, input, openForm, val } from './formKit.js';
 
 const DAY_FULL = { Seg: 'Segunda', Ter: 'Terça', Qua: 'Quarta', Qui: 'Quinta', Sex: 'Sexta', Sáb: 'Sábado', Dom: 'Domingo' };
@@ -420,11 +421,12 @@ export function renderDietCatalog() {
   return `
     <section class="panel page-diet-panel">
       ${renderDietHeader('cardapio', { pencil: false })}
-      <div class="row mb-2" style="gap:6px">
-        <label class="search-field flex-1">
+      <div class="row mb-2" style="gap:6px;min-width:0">
+        <label class="search-field flex-1" style="min-width:0">
           <span class="dim" aria-hidden="true">${icon('search', 14)}</span>
           <input class="input" id="diet-search" type="search" placeholder="Buscar prato ou ingrediente" value="${esc(query)}" data-action="diet-search" aria-label="Buscar prato ou ingrediente" autocomplete="off">
         </label>
+        <button type="button" class="btn btn-sm btn-ghost" data-action="diet-dish-import" title="Importar receita de site">${icon('globe', 13)} Link</button>
         <button type="button" class="btn btn-sm btn-primary" data-action="diet-dish-new">+ Criar</button>
       </div>
 
@@ -496,9 +498,10 @@ function openDishSheet(id, ctx = {}) {
         <div class="col" style="gap:2px">
           <span class="tiny muted">${esc(cat.label)}${dish.collection && COL_BY_ID[dish.collection] ? ` · ${esc(COL_BY_ID[dish.collection].label)}` : ''}${dish.source === 'mine' ? ' · seu prato' : ''}</span>
           <span class="tiny muted">${dish.timeMin ? `${dish.timeMin} min · ` : ''}rende ${dish.servings} ${dish.servings === 1 ? 'porção' : 'porções'}</span>
-          <span class="row" style="gap:6px">
+          <span class="row" style="gap:6px;flex-wrap:wrap">
             <label class="btn btn-xs btn-ghost" style="cursor:pointer">${icon('image', 12)} ${dishPhoto(dish.id) ? 'Trocar foto' : 'Minha foto'}<input type="file" accept="image/*" class="hidden" data-action="diet-dish-photo" data-id="${esc(dish.id)}"></label>
             ${dishPhoto(dish.id) ? `<button type="button" class="btn btn-xs btn-ghost" data-action="diet-dish-photo-del" data-id="${esc(dish.id)}">Tirar</button>` : ''}
+            ${safeHref(dish.sourceUrl) ? `<a class="btn btn-xs btn-ghost" href="${esc(safeHref(dish.sourceUrl))}" target="_blank" rel="noopener noreferrer">${icon('globe', 12)} Original ↗</a>` : ''}
           </span>
         </div>
       </div>
@@ -707,8 +710,8 @@ function renderEditorBody() {
 
 function openEditor(dish = null) {
   draft = dish
-    ? { id: dish.id, name: dish.name, category: dish.category, servings: dish.servings, timeMin: dish.timeMin, ingredients: dish.ingredients.map((i) => ({ ...i })), steps: [...(dish.steps || [])], fromCatalog: dish.source === 'catalog' }
-    : { id: '', name: '', category: state.ui.dietCat && CAT_BY_ID[state.ui.dietCat] ? state.ui.dietCat : 'prato', servings: 1, timeMin: 0, ingredients: [], steps: [] };
+    ? { id: dish.id, name: dish.name, category: dish.category, servings: dish.servings, timeMin: dish.timeMin, ingredients: dish.ingredients.map((i) => ({ ...i })), steps: [...(dish.steps || [])], sourceUrl: dish.sourceUrl || '', photoUrl: dish.photoUrl || '', fromCatalog: dish.source === 'catalog' }
+    : { id: '', name: '', category: state.ui.dietCat && CAT_BY_ID[state.ui.dietCat] ? state.ui.dietCat : 'prato', servings: 1, timeMin: 0, ingredients: [], steps: [], sourceUrl: '', photoUrl: '' };
   const editing = dish && !draft.fromCatalog;
   openModal(editing ? 'Editar prato' : 'Novo prato', renderEditorBody(), `
     ${editing ? `<button type="button" class="btn btn-ghost btn-sm danger" data-action="diet-dish-del" data-id="${esc(dish.id)}">Excluir</button>` : ''}
@@ -812,6 +815,105 @@ function openMore() {
   `, '<button type="button" class="btn btn-primary btn-sm" data-action="close-modal">Fechar</button>', { noAutoFocus: true });
 }
 
+function openImportRecipeModal(render) {
+  let parsed = null;
+  openModal('Importar receita de site', `
+    <div class="col" style="gap:10px">
+      <div class="field mb-0">
+        <label class="label" for="di-url">Link da receita</label>
+        <div class="row" style="gap:6px;flex-wrap:wrap">
+          <input class="input flex-1" style="min-width:160px" id="di-url" type="url" placeholder="https://www.tudogostoso.com.br/receita/..." autocomplete="off">
+          <button type="button" class="btn btn-sm btn-primary" id="di-fetch">Converter</button>
+        </div>
+        <span class="tiny muted mt-1" style="display:block">Lê automaticamente ingredientes, passos, tempo, porções e foto de sites com schema Recipe.</span>
+      </div>
+      <details class="vida-details">
+        <summary><span class="tiny muted">Ou colar texto da receita</span></summary>
+        <div class="col mt-2" style="gap:6px">
+          <textarea class="textarea" id="di-text" rows="5" placeholder="Nome da receita&#10;Ingredientes:&#10;- 200 g de frango&#10;Modo de preparo:&#10;1. Grelhe..."></textarea>
+          <button type="button" class="btn btn-sm btn-ghost" id="di-parse-text">Converter texto</button>
+        </div>
+      </details>
+      <div id="di-preview"></div>
+    </div>`,
+  '<button type="button" class="btn btn-ghost btn-sm" data-action="close-modal">Fechar</button>',
+  { noAutoFocus: true });
+
+  const showPreview = (rec) => {
+    parsed = rec;
+    const box = document.getElementById('di-preview');
+    if (!box) return;
+    const n = dishNutrition(rec, 1);
+    const img = safeImageUrl(rec.photoUrl);
+    box.innerHTML = `
+      <div class="card col" style="gap:8px">
+        <div class="row" style="gap:10px;align-items:center">
+          ${img ? `<img src="${esc(img)}" alt="" style="width:60px;height:60px;border-radius:10px;object-fit:cover;flex-shrink:0" referrerpolicy="no-referrer">` : ''}
+          <div class="col flex-1" style="min-width:0;gap:2px">
+            <strong class="small trunc-1">${esc(rec.name)}</strong>
+            <span class="tiny muted">${esc(CAT_BY_ID[rec.category]?.label || 'Prato')} · ${rec.timeMin ? `${rec.timeMin} min · ` : ''}${rec.servings} ${rec.servings === 1 ? 'porção' : 'porções'}</span>
+            <span class="tiny mono primary">${n.kcal} kcal · ${n.proteinG}g prot · ${n.carbsG}g carbo · ${n.fatG}g gord</span>
+          </div>
+        </div>
+        <span class="tiny muted">${rec.matchedCount} de ${rec.totalIngredients} ingrediente(s) reconhecido(s) na base nutricional · ${rec.steps.length} passo(s)</span>
+        <div class="row-wrap" style="gap:6px">
+          <button type="button" class="btn btn-sm btn-primary" id="di-save">Salvar em Meus pratos</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="di-edit">Ajustar no editor</button>
+        </div>
+      </div>`;
+    document.getElementById('di-save').onclick = () => {
+      if (!parsed) return;
+      const saved = {
+        id: uid('cb'),
+        name: parsed.name,
+        category: parsed.category,
+        servings: parsed.servings,
+        timeMin: parsed.timeMin,
+        ingredients: parsed.ingredients,
+        steps: parsed.steps,
+        ...(parsed.sourceUrl ? { sourceUrl: parsed.sourceUrl } : {}),
+        ...(parsed.photoUrl ? { photoUrl: parsed.photoUrl } : {})
+      };
+      state.diet.combos.push(saved);
+      state.ui.dietSource = 'mine';
+      saveState();
+      playSfx('complete');
+      closeModal();
+      render();
+      openDishSheet(saved.id);
+      toast('Receita importada para Meus pratos!', 'emerald');
+    };
+    document.getElementById('di-edit').onclick = () => {
+      if (parsed) openEditor({ ...parsed, id: '', source: 'mine' });
+    };
+  };
+
+  document.getElementById('di-fetch').onclick = async (e) => {
+    const btn = e.currentTarget;
+    const url = document.getElementById('di-url')?.value.trim();
+    const box = document.getElementById('di-preview');
+    if (!url) return toast('Cole o link da receita.', 'amber');
+    btn.disabled = true;
+    btn.textContent = 'Convertendo…';
+    if (box) box.innerHTML = '<p class="tiny muted">Buscando e convertendo receita em tempo real…</p>';
+    try {
+      showPreview(await importRecipeFromUrl(url));
+    } catch (err) {
+      if (box) box.innerHTML = `<p class="tiny amber">${esc(err?.message || 'Não foi possível importar esta receita.')}</p>`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Converter';
+    }
+  };
+
+  document.getElementById('di-parse-text').onclick = () => {
+    const txt = document.getElementById('di-text')?.value.trim();
+    const rec = parseFreeTextRecipe(txt);
+    if (!rec) return toast('Cole o texto da receita.', 'amber');
+    showPreview(rec);
+  };
+}
+
 function openGoals(render) {
   const t = state.diet.targets || {};
   const field = (id, label, v) => `<label class="field" style="margin:0"><span class="label">${label}</span><input class="input" id="${id}" type="number" min="0" value="${Number(v) || ''}"></label>`;
@@ -851,6 +953,7 @@ const CLICK = {
     openDishSheet(el.dataset.id);
   },
   'diet-dish-new': () => openEditor(null),
+  'diet-dish-import': (_, render) => openImportRecipeModal(render),
   'diet-dish-edit': (el) => { const d = findDish(state, el.dataset.id); if (d) openEditor(d); },
   'diet-dish-copy': (el) => { const d = findDish(state, el.dataset.id); if (d) openEditor({ ...d, name: `${d.name} (minha versão)` }); },
   'diet-dish-cook': (el) => { closeModal(); openKitchenMode(el.dataset.id); },
@@ -985,7 +1088,9 @@ const CLICK = {
       servings: Math.max(1, Math.min(20, Math.round(Number(draft.servings) || 1))),
       timeMin: Math.max(0, Math.round(Number(draft.timeMin) || 0)),
       ingredients: draft.ingredients,
-      steps: draft.steps.filter(Boolean)
+      steps: draft.steps.filter(Boolean),
+      ...(draft.sourceUrl ? { sourceUrl: draft.sourceUrl } : {}),
+      ...(draft.photoUrl ? { photoUrl: draft.photoUrl } : {})
     };
     const existing = !draft.fromCatalog && draft.id ? state.diet.combos.find((c) => c.id === draft.id) : null;
     if (existing) {
