@@ -1528,10 +1528,6 @@ body.no-topbar .main-nav { top: var(--safe-top); }
 :root[data-animations="on"] .orb-stage::before {
   animation: orbHaloBreathe 4.4s ease-in-out infinite;
 }
-:root[data-animations="on"] .orb-stage,
-:root[data-animations="on"] .orb-quick-face {
-  animation: orbFaceIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
 :root[data-animations="on"] .orb-hero.is-full .orb-btn {
   animation: orbFullGlow 3.2s ease-in-out infinite;
 }
@@ -2619,29 +2615,92 @@ body:has(#music-mini-bar:not(.hidden)):has(#routine-dock:not(.hidden), #session-
   width: 100%;
 }
 
-/* ==================== AGORA: MINI-WIDGETS + SLIDE ==================== */
-@keyframes orbSlideLeft {
-  from { opacity: 0.25; transform: translateX(26px); }
-  to { opacity: 1; transform: translateX(0); }
+/* ==================== ORB CARROSSEL REAL + AGORA DECK ==================== */
+.orb-viewport { width: 100%; overflow: hidden; }
+.orb-track {
+  display: flex;
+  width: 200%;
+  align-items: center;
+  transform: translate3d(0, 0, 0);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
 }
-@keyframes orbSlideRight {
-  from { opacity: 0.25; transform: translateX(-26px); }
-  to { opacity: 1; transform: translateX(0); }
+.orb-track.is-quick { transform: translate3d(-50%, 0, 0); }
+.orb-track.is-dragging { transition: none; }
+.orb-slide {
+  width: 50%;
+  flex: 0 0 50%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-.orb-stage.is-slide-left, .orb-quick-face.is-slide-left { animation: orbSlideLeft 260ms cubic-bezier(0.22, 1, 0.36, 1); }
-.orb-stage.is-slide-right, .orb-quick-face.is-slide-right { animation: orbSlideRight 260ms cubic-bezier(0.22, 1, 0.36, 1); }
-@keyframes nowSlideIn {
-  from { opacity: 0; transform: translateX(18px); }
-  to { opacity: 1; transform: translateX(0); }
+.orb-slide .orb-quick-face { width: 100%; }
+:root[data-animations="off"] .orb-track { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .orb-track { transition: none; }
 }
-.now-card.is-widget {
+
+.now-deck-wrap { display: flex; flex-direction: column; gap: 4px; width: 100%; min-width: 0; }
+.now-deck {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  gap: 8px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.now-deck::-webkit-scrollbar { display: none; }
+.now-deck > .now-card,
+.now-deck > .now-deck-card {
+  flex: 0 0 100%;
+  width: 100%;
+  min-width: 100%;
+  box-sizing: border-box;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  margin: 0;
+}
+.now-deck-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border-color: var(--accent-line);
+}
+.now-card.is-widget,
+.now-deck-card.is-widget {
   border-color: color-mix(in srgb, var(--tone, var(--primary)) 32%, var(--border-subtle));
   background: linear-gradient(110deg, color-mix(in srgb, var(--tone, var(--primary)) 10%, var(--surface-2)), var(--surface-1) 70%);
-  animation: nowSlideIn 220ms var(--ease-out, cubic-bezier(0.22, 1, 0.36, 1));
 }
-.now-card.is-widget .now-ico {
+.now-card.is-widget .now-ico,
+.now-deck-card.is-widget .now-ico {
   color: var(--tone-ink, var(--tone, var(--primary)));
   background: color-mix(in srgb, var(--tone, var(--primary)) 16%, var(--surface-2));
+}
+.now-deck-dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  height: 10px;
+}
+.now-deck-dot {
+  width: 5px;
+  height: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 99px;
+  background: var(--border-strong);
+  cursor: pointer;
+  transition: width 0.2s ease, background-color 0.2s ease;
+}
+.now-deck-dot.on {
+  width: 14px;
+  background: var(--accent);
 }
 .now-kind-pill {
   align-self: flex-start;

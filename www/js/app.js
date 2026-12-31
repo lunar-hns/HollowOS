@@ -24,7 +24,7 @@ import {
   isMusicPlaying
 } from './services/musicPlayer.js';
 import { kitchen, closeKitchenMode, handleKitchenClick, handleKitchenChange } from './services/kitchen.js';
-import { renderTrackerAndRoutines, handleRotinaClick, handleRotinaChange, renderRoutineDock, bindRoutineTouchDrag } from './modules/rotina.js';
+import { renderTrackerAndRoutines, handleRotinaClick, handleRotinaChange, renderRoutineDock, bindRoutineTouchDrag, mountHomeCarousels } from './modules/rotina.js';
 import { renderCorpoGeral, handleCorpoGeralClick } from './modules/corpoGeral.js';
 import { renderNoticiasSection, handleNoticiasClick, startDailyNewsScheduler } from './modules/noticias.js';
 import { handleAssistantClick } from './modules/assistantUi.js';
@@ -566,6 +566,7 @@ export function render() {
     if (isSameTab && MORPH_TABS.has(state.activeTab)) morphInnerHTML(main, renderGroupSwitcher() + tabHtml(renderTab));
     else main.innerHTML = renderGroupSwitcher() + tabHtml(renderTab);
     mountRefBoardCanvas(render);
+    mountHomeCarousels();
     restoreDirtyFields(main, dirtyFields);
     restoreFocus(main, focusSnap);
     hydrateVisibleExerciseGifs(main);

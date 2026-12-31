@@ -436,8 +436,8 @@ function renderCheckinSlot(today) {
     </section>`;
 }
 
-let orbSlideDir = '';
 let nowSkip = 0;
+let nowDeckIdx = 0;
 
 /** Rotina para sugerir agora: só com passo aberto, e a da manhã não volta à tarde (a não ser que a pessoa a tenha aberto). */
 function routineForNow(today) {
@@ -450,62 +450,171 @@ function routineForNow(today) {
   return list.find((r) => shift.test(r.name)) || list.find((r) => hour < 12 || !/manh|acord/i.test(r.name)) || null;
 }
 
-/** Uma coisa por vez: evita ter que escolher no meio da lista. */
-function renderNowCard(today) {
+/** Monta os slides compactos do carrossel do "Agora" (mesma altura do card único). */
+export function buildNowDeckSlides(today = todayISO()) {
   const dayKey = todayDayPT();
   const rt = routineForNow(today);
-  const open = rt
-    ? routineSteps(rt).filter((t) => !t.done)
-    : [];
+  const open = rt ? routineSteps(rt).filter((t) => !t.done) : [];
   const tasks = (state.standaloneTasks || []).filter((t) => isStandaloneTaskActiveToday(t, dayKey, today) && !isStandaloneTaskDoneToday(t, today));
   const d = new Date();
   const nowMin = d.getHours() * 60 + d.getMinutes();
-  // Com hora marcada, a tarefa só aparece perto dela.
   const near = tasks.filter((t) => !t.time || minutesOf(t.time) <= nowMin + 45).sort((a, b) => (minutesOf(a.time) ?? 1440) - (minutesOf(b.time) ?? 1440));
   const list = suggestNow(state, nowMin, {
     routine: open.length ? { id: rt.id, name: rt.name, next: open[0].title, left: open.length } : null,
     tasks: near
   });
-  if (!list.length) return '';
-  const it = list[nowSkip % list.length];
-  const toneMap = { med: 'rose', routine: 'amber', meal: 'lime', task: 'emerald', water: 'cyan' };
-  const labelMap = { med: 'Remédio', routine: 'Rotina', meal: 'Refeição', task: 'Tarefa', water: 'Hidratação' };
-  const look = {
-    med: ['heart', 'Já tomei', `data-action="med-toggle" data-gid="${esc(it.gid)}" data-id="${esc(it.id)}"`],
-    routine: ['play', 'Começar', `data-action="session-start-routine" data-id="${esc(it.id)}"`],
-    meal: ['utensils', 'Já comi', `data-action="meal-toggle" data-id="${esc(it.id)}"`],
-    task: it.time ? ['clock', 'Feito', `data-action="standalone-task-toggle" data-id="${esc(it.id)}"`] : ['target', 'Só 5 min', `data-action="session-start-task-focus" data-id="${esc(it.id)}" data-title="${esc(it.title)}" data-min="5"`],
-    water: ['droplet', '+250 ml', 'data-action="water-quick-inc"']
-  }[it.kind];
-  let miniProg = '';
-  let titleText = it.title;
-  let subText = it.sub;
-  if (it.kind === 'water') {
+  const slides = [];
+  let primaryKind = '';
+  let primaryId = '';
+
+  if (list.length) {
+    const it = list[nowSkip % list.length];
+    primaryKind = it.kind;
+    primaryId = it.id;
+    const toneMap = { med: 'rose', routine: 'amber', meal: 'lime', task: 'emerald', water: 'cyan' };
+    const labelMap = { med: 'Remédio', routine: 'Rotina', meal: 'Refeição', task: 'Tarefa', water: 'Hidratação' };
+    const look = {
+      med: ['heart', 'Já tomei', `data-action="med-toggle" data-gid="${esc(it.gid)}" data-id="${esc(it.id)}"`],
+      routine: ['play', 'Começar', `data-action="session-start-routine" data-id="${esc(it.id)}"`],
+      meal: ['utensils', 'Já comi', `data-action="meal-toggle" data-id="${esc(it.id)}"`],
+      task: it.time ? ['clock', 'Feito', `data-action="standalone-task-toggle" data-id="${esc(it.id)}"`] : ['target', 'Só 5 min', `data-action="session-start-task-focus" data-id="${esc(it.id)}" data-title="${esc(it.title)}" data-min="5"`],
+      water: ['droplet', '+250 ml', 'data-action="water-quick-inc"']
+    }[it.kind];
+    let miniProg = '';
+    let titleText = it.title;
+    let subText = it.sub;
+    if (it.kind === 'water') {
+      const wp = waterProgress();
+      titleText = 'Beber água';
+      subText = `${wp.label}`;
+      miniProg = `<div class="now-mini-prog"><i style="width:${wp.pct}%"></i></div>`;
+    } else if (it.kind === 'routine') {
+      const rtObj = state.routines.find((r) => r.id === it.id);
+      const allSteps = rtObj ? routineSteps(rtObj) : [];
+      const doneSteps = allSteps.filter((s) => s.done).length;
+      const pct = allSteps.length ? Math.round((doneSteps / allSteps.length) * 100) : 0;
+      miniProg = `<div class="now-mini-prog"><i style="width:${pct}%"></i></div>`;
+    }
+    slides.push(`
+      <section class="panel now-card is-widget" data-tone="${toneMap[it.kind] || 'emerald'}" aria-label="Agora">
+        <span class="now-ico" aria-hidden="true">${icon(look[0], 18)}</span>
+        <span class="now-body">
+          <span class="now-kind-pill">${labelMap[it.kind] || 'Agora'}</span>
+          <strong class="small now-title">${esc(titleText)}</strong>
+          <span class="tiny muted">${esc(subText)}</span>
+          ${miniProg}
+        </span>
+        <span class="now-actions">
+          <button type="button" class="btn btn-sm btn-primary" ${look[2]}>${look[1]}</button>
+          ${list.length > 1 ? '<button type="button" class="btn btn-xs btn-ghost" data-action="now-other">Outra ›</button>' : ''}
+        </span>
+      </section>`);
+  }
+
+  // Mini-widget: Hidratação (sem duplicar se já for o card principal)
+  if (primaryKind !== 'water') {
     const wp = waterProgress();
-    titleText = 'Beber água';
-    subText = `${wp.label}`;
-    miniProg = `<div class="now-mini-prog"><i style="width:${wp.pct}%"></i></div>`;
-  } else if (it.kind === 'routine') {
-    const rtObj = state.routines.find((r) => r.id === it.id);
-    const allSteps = rtObj ? routineSteps(rtObj) : [];
+    slides.push(`
+      <article class="panel now-deck-card is-widget" data-tone="cyan" aria-label="Hidratação">
+        <span class="now-ico" aria-hidden="true">${icon('droplet', 18)}</span>
+        <span class="now-body">
+          <span class="now-kind-pill">Hidratação</span>
+          <strong class="small now-title">Beber água</strong>
+          <span class="tiny muted">${esc(wp.label)}</span>
+          <div class="now-mini-prog"><i style="width:${wp.pct}%"></i></div>
+        </span>
+        <span class="now-actions">
+          <button type="button" class="btn btn-sm btn-primary" data-action="water-quick-inc">+250 ml</button>
+        </span>
+      </article>`);
+  }
+
+  // Mini-widget: Rotina do turno (se houver e não for o card principal)
+  if (rt && !(primaryKind === 'routine' && primaryId === rt.id)) {
+    const allSteps = routineSteps(rt);
     const doneSteps = allSteps.filter((s) => s.done).length;
     const pct = allSteps.length ? Math.round((doneSteps / allSteps.length) * 100) : 0;
-    miniProg = `<div class="now-mini-prog"><i style="width:${pct}%"></i></div>`;
+    slides.push(`
+      <article class="panel now-deck-card is-widget" data-tone="amber" aria-label="Rotina">
+        <span class="now-ico" aria-hidden="true">${icon(getRoutineShiftIcon(rt), 18)}</span>
+        <span class="now-body">
+          <span class="now-kind-pill">Rotina</span>
+          <strong class="small now-title">${esc(rt.name)}</strong>
+          <span class="tiny muted">${doneSteps}/${allSteps.length} passos</span>
+          <div class="now-mini-prog"><i style="width:${pct}%"></i></div>
+        </span>
+        <span class="now-actions">
+          <button type="button" class="btn btn-sm btn-primary" data-action="session-start-routine" data-id="${esc(rt.id)}">Começar</button>
+        </span>
+      </article>`);
   }
-  return `
-    <section class="panel now-card is-widget" data-tone="${toneMap[it.kind] || 'emerald'}" aria-label="Agora">
-      <span class="now-ico" aria-hidden="true">${icon(look[0], 18)}</span>
+
+  // Mini-widget: Foco / Pomodoro
+  const focusMin = Number(state.pomodoro?.focusMin) || 25;
+  slides.push(`
+    <article class="panel now-deck-card is-widget" data-tone="violet" aria-label="Foco">
+      <span class="now-ico" aria-hidden="true">${icon('clock', 18)}</span>
       <span class="now-body">
-        <span class="now-kind-pill">${labelMap[it.kind] || 'Agora'}</span>
-        <strong class="small now-title">${esc(titleText)}</strong>
-        <span class="tiny muted">${esc(subText)}</span>
-        ${miniProg}
+        <span class="now-kind-pill">Foco</span>
+        <strong class="small now-title">Pomodoro · ${focusMin} min</strong>
+        <span class="tiny muted">Sessão rápida de foco</span>
       </span>
       <span class="now-actions">
-        <button type="button" class="btn btn-sm btn-primary" ${look[2]}>${look[1]}</button>
-        ${list.length > 1 ? '<button type="button" class="btn btn-xs btn-ghost" data-action="now-other">Outra ›</button>' : ''}
+        <button type="button" class="btn btn-sm btn-primary" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="pomodoro">Abrir</button>
       </span>
-    </section>`;
+    </article>`);
+
+  // Mini-widget: Sono
+  const sleep = Number(state.tracker?.sleepHours) || 0;
+  const sleepGoal = Number(state.tracker?.sleepGoal) || 8;
+  const sleepPct = Math.min(100, Math.round((sleep / Math.max(1, sleepGoal)) * 100));
+  slides.push(`
+    <article class="panel now-deck-card is-widget" data-tone="indigo" aria-label="Sono">
+      <span class="now-ico" aria-hidden="true">${icon('moon', 18)}</span>
+      <span class="now-body">
+        <span class="now-kind-pill">Sono</span>
+        <strong class="small now-title">Sono de hoje</strong>
+        <span class="tiny muted">${sleep > 0 ? `${sleep}h / ${sleepGoal}h` : 'Ainda não registrado'}</span>
+        ${sleep > 0 ? `<div class="now-mini-prog"><i style="width:${sleepPct}%"></i></div>` : ''}
+      </span>
+      <span class="now-actions">
+        <button type="button" class="btn btn-sm btn-primary" data-action="sleep-log-open">${sleep > 0 ? 'Editar' : 'Anotar'}</button>
+      </span>
+    </article>`);
+
+  // Mini-widget: Agenda
+  const nextEv = (state.vida?.events || []).filter((e) => !e.done && e.date && e.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
+  slides.push(`
+    <article class="panel now-deck-card is-widget" data-tone="emerald" aria-label="Agenda">
+      <span class="now-ico" aria-hidden="true">${icon('calendar', 18)}</span>
+      <span class="now-body">
+        <span class="now-kind-pill">Agenda</span>
+        <strong class="small now-title">${esc(nextEv ? nextEv.title : 'Dia livre na agenda')}</strong>
+        <span class="tiny muted">${esc(nextEv ? nextEv.date : `${tasks.length} tarefa(s) hoje`)}</span>
+      </span>
+      <span class="now-actions">
+        <button type="button" class="btn btn-sm btn-primary" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="agenda">Abrir</button>
+      </span>
+    </article>`);
+
+  return slides;
+}
+
+/** Carrossel horizontal de mini-widgets no espaço do "Agora". */
+function renderNowCard(today) {
+  const slides = buildNowDeckSlides(today);
+  if (!slides.length) return '';
+  const safeIdx = Math.min(nowDeckIdx, slides.length - 1);
+  return `
+    <div class="now-deck-wrap" id="now-deck-wrap">
+      <div class="now-deck" id="now-deck" role="region" aria-label="Widgets rápidos">
+        ${slides.join('')}
+      </div>
+      ${slides.length > 1 ? `
+        <div class="now-deck-dots" aria-label="Trocar widget">
+          ${slides.map((_, i) => `<button type="button" class="now-deck-dot ${i === safeIdx ? 'on' : ''}" data-action="now-deck-go" data-idx="${i}" aria-label="Widget ${i + 1} de ${slides.length}"></button>`).join('')}
+        </div>` : ''}
+    </div>`;
 }
 
 /** Som ao fechar o dia: só na passagem para 100% com o app aberto, uma vez por dia. */
@@ -546,8 +655,6 @@ function renderTodayStrip(today, items) {
   const playing = isMusicPlaying();
   const showCheckinPill = !hasCheckins && !state.ui?.hideCheckins;
 
-  const slideCls = orbSlideDir ? ` is-slide-${orbSlideDir}` : '';
-  orbSlideDir = '';
   return `
     ${isClassic
       ? `<div class="classic-user-bar"><button type="button" class="classic-user-chip" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="eu" aria-label="Abrir perfil">${renderTopGreeting()}</button></div>`
@@ -564,47 +671,54 @@ function renderTodayStrip(today, items) {
         </div>`}
     <section class="panel panel-hero gh-widget orb-hero ${full ? 'is-full' : ''}" id="orb-hero-card">
 
-      ${!quickMode ? `
-        <div class="orb-stage${slideCls}">
-          <button
-            type="button"
-            class="gh-rings-wrap orb-btn"
-            data-action="day-left-open"
-            aria-label="Dia em ${scoreToday}%. ${left ? `${left === 1 ? 'Falta 1 item' : `Faltam ${left} itens`}` : 'Tudo feito'}. Toque para ver barras por área e o que falta"
-          >
-            <svg class="gh-rings-svg orb-svg" viewBox="0 0 128 128" aria-hidden="true">
-              <circle class="gh-ring-bg orb-track" cx="64" cy="64" r="${r}"></circle>
-              <circle
-                class="gh-ring-fg orb-arc"
-                cx="64"
-                cy="64"
-                r="${r}"
-                stroke="var(--accent)"
-                stroke-dasharray="${circ.toFixed(2)}"
-                stroke-dashoffset="${offset}"
-              ></circle>
-            </svg>
-            <div class="gh-rings-center">
-              <span class="gh-score-val">${scoreToday}%</span>
-              <span class="gh-score-sub">${left ? `${left === 1 ? 'FALTA' : 'FALTAM'} ${left}` : 'FEITO'}</span>
+      <div class="orb-viewport">
+        <div class="orb-track ${quickMode ? 'is-quick' : ''}" id="orb-track">
+          <div class="orb-slide" aria-hidden="${quickMode ? 'true' : 'false'}">
+            <div class="orb-stage">
+              <button
+                type="button"
+                class="gh-rings-wrap orb-btn"
+                data-action="day-left-open"
+                aria-label="Dia em ${scoreToday}%. ${left ? `${left === 1 ? 'Falta 1 item' : `Faltam ${left} itens`}` : 'Tudo feito'}. Toque para ver barras por área e o que falta"
+              >
+                <svg class="gh-rings-svg orb-svg" viewBox="0 0 128 128" aria-hidden="true">
+                  <circle class="gh-ring-bg orb-track" cx="64" cy="64" r="${r}"></circle>
+                  <circle
+                    class="gh-ring-fg orb-arc"
+                    cx="64"
+                    cy="64"
+                    r="${r}"
+                    stroke="var(--accent)"
+                    stroke-dasharray="${circ.toFixed(2)}"
+                    stroke-dashoffset="${offset}"
+                  ></circle>
+                </svg>
+                <div class="gh-rings-center">
+                  <span class="gh-score-val">${scoreToday}%</span>
+                  <span class="gh-score-sub">${left ? `${left === 1 ? 'FALTA' : 'FALTAM'} ${left}` : 'FEITO'}</span>
+                </div>
+              </button>
             </div>
-          </button>
-        </div>` : `
-        <div class="orb-quick-face${slideCls}" role="region" aria-label="Completar rápido">
-          ${quickItems.length ? `
-            <div class="orb-quick-grid">
-              ${quickItems.map((it) => `
-                <button type="button" class="orb-quick-chip" ${it.attrs}>
-                  <span class="orb-quick-ico" aria-hidden="true">${icon(it.ico, 13)}</span>
-                  <span class="orb-quick-lbl trunc-1">${esc(it.title)}</span>
-                  <span class="orb-quick-chk" aria-hidden="true">${icon('check', 12)}</span>
-                </button>`).join('')}
-            </div>` : `
-            <div class="orb-quick-empty">
-              <span class="small primary bold">Tudo em dia agora ✓</span>
-              <span class="tiny muted">${scoreToday}% concluído</span>
-            </div>`}
-        </div>`}
+          </div>
+          <div class="orb-slide" aria-hidden="${!quickMode ? 'true' : 'false'}">
+            <div class="orb-quick-face" role="region" aria-label="Completar rápido">
+              ${quickItems.length ? `
+                <div class="orb-quick-grid">
+                  ${quickItems.map((it) => `
+                    <button type="button" class="orb-quick-chip" ${it.attrs}>
+                      <span class="orb-quick-ico" aria-hidden="true">${icon(it.ico, 13)}</span>
+                      <span class="orb-quick-lbl trunc-1">${esc(it.title)}</span>
+                      <span class="orb-quick-chk" aria-hidden="true">${icon('check', 12)}</span>
+                    </button>`).join('')}
+                </div>` : `
+                <div class="orb-quick-empty">
+                  <span class="small primary bold">Tudo em dia agora ✓</span>
+                  <span class="tiny muted">${scoreToday}% concluído</span>
+                </div>`}
+            </div>
+          </div>
+        </div>
+      </div>
 
       <div class="orb-foot">
         <button type="button" class="orb-dots" data-action="orb-flip" aria-label="Alternar vista do widget">
@@ -1314,19 +1428,75 @@ if (typeof document !== 'undefined') {
   });
   let orbSwipeX = null;
   let orbSwipeY = null;
+  let orbSwipeW = 1;
+  let orbSwipeQuick = false;
+  let orbDragging = false;
   document.addEventListener('touchstart', (e) => {
     if (e.touches.length !== 1 || !e.target.closest?.('#orb-hero-card')) { orbSwipeX = null; return; }
     orbSwipeX = e.touches[0].clientX;
     orbSwipeY = e.touches[0].clientY;
+    orbSwipeW = document.querySelector('#orb-hero-card .orb-viewport')?.clientWidth || 320;
+    orbSwipeQuick = !!state.ui.orbQuickMode;
+    orbDragging = false;
   }, { passive: true });
-  document.addEventListener('touchend', (e) => {
-    if (orbSwipeX == null || !e.changedTouches?.[0]) return;
-    const dx = e.changedTouches[0].clientX - orbSwipeX;
-    const dy = e.changedTouches[0].clientY - orbSwipeY;
-    orbSwipeX = null;
-    if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      document.querySelector('#orb-hero-card [data-action="orb-flip"]')?.click();
+  document.addEventListener('touchmove', (e) => {
+    if (orbSwipeX == null || !e.touches?.[0]) return;
+    const dx = e.touches[0].clientX - orbSwipeX;
+    const dy = e.touches[0].clientY - orbSwipeY;
+    if (!orbDragging && (Math.abs(dx) <= 8 || Math.abs(dx) <= Math.abs(dy) * 1.15)) return;
+    orbDragging = true;
+    const track = document.getElementById('orb-track');
+    if (!track) return;
+    const basePx = orbSwipeQuick ? -orbSwipeW : 0;
+    let clamped = dx;
+    if (!orbSwipeQuick && dx > 0) clamped = dx * 0.25;
+    if (orbSwipeQuick && dx < 0) clamped = dx * 0.25;
+    track.classList.add('is-dragging');
+    track.style.transform = `translate3d(${basePx + clamped}px, 0, 0)`;
+  }, { passive: true });
+  const endOrbSwipe = (e) => {
+    if (orbSwipeX == null) return;
+    const touch = e.changedTouches?.[0];
+    const dx = touch ? touch.clientX - orbSwipeX : 0;
+    const dy = touch ? touch.clientY - orbSwipeY : 0;
+    const track = document.getElementById('orb-track');
+    if (track) {
+      track.classList.remove('is-dragging');
+      track.style.transform = '';
     }
+    const wasQuick = orbSwipeQuick;
+    orbSwipeX = null;
+    orbDragging = false;
+    if (Math.abs(dx) >= 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      if ((dx < 0 && !wasQuick) || (dx > 0 && wasQuick)) {
+        document.querySelector('#orb-hero-card [data-action="orb-flip"]')?.click();
+      }
+    }
+  };
+  document.addEventListener('touchend', endOrbSwipe, { passive: true });
+  document.addEventListener('touchcancel', endOrbSwipe, { passive: true });
+}
+
+/** Sincroniza os dots e a posição do carrossel do Agora ao arrastar pro lado. */
+export function mountHomeCarousels() {
+  const deck = document.getElementById('now-deck');
+  if (!deck) return;
+  const w = deck.clientWidth || 1;
+  if (nowDeckIdx > 0 && Math.abs(deck.scrollLeft - nowDeckIdx * w) > 8) {
+    deck.scrollLeft = nowDeckIdx * w;
+  }
+  if (deck.dataset.deckBound === '1') return;
+  deck.dataset.deckBound = '1';
+  let raf = 0;
+  deck.addEventListener('scroll', () => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      const cw = deck.clientWidth || 1;
+      const idx = Math.max(0, Math.round(deck.scrollLeft / cw));
+      nowDeckIdx = idx;
+      document.querySelectorAll('.now-deck-dot').forEach((dot, i) => dot.classList.toggle('on', i === idx));
+    });
   }, { passive: true });
 }
 
@@ -1723,12 +1893,18 @@ const CLICK_ACTIONS = {
     openDayLeftModal();
   },
   'orb-flip': (_, render) => {
-    if (!orbSlideDir) orbSlideDir = state.ui.orbQuickMode ? 'right' : 'left';
     state.ui.orbQuickMode = !state.ui.orbQuickMode;
     haptic('light');
     playSfx('tap_soft');
     saveState({ notify: false });
     render();
+  },
+  'now-deck-go': (el) => {
+    const idx = Math.max(0, Number(el.dataset.idx) || 0);
+    nowDeckIdx = idx;
+    const deck = document.getElementById('now-deck');
+    if (deck) deck.scrollTo({ left: idx * (deck.clientWidth || 1), behavior: 'smooth' });
+    document.querySelectorAll('.now-deck-dot').forEach((dot, i) => dot.classList.toggle('on', i === idx));
   },
   'orb-toggle-bars': () => openDayLeftModal(),
   'checkin-skip': (el, render) => {
