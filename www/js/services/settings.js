@@ -14,6 +14,7 @@ import {
   whenMediaReady
 } from '../state.js';
 import { APP_VERSION } from '../version.js';
+import { ICON_PACKS, HOME_ICON_SLOTS, ICON_COLOR_SWATCHES, normalizeTonePack, resolveTonePalette, resolveHomeIconColor } from './iconThemes.js';
 import { widgetSupported, widgetEnabled, widgetCount, canPinWidget, requestPinWidget, refreshRoutineWidget } from './routineWidget.js';
 import { validateBackup, compareWithCurrent, backupDate } from './backupPreview.js';
 import {
@@ -451,8 +452,26 @@ function renderSettingsAparenciaTab() {
       <!-- CORES, CANTOS E SUPERFÍCIE -->
       <div class="settings-section col">
         ${segRow('Navegação', 'ui-nav-mode', 'mode', [['hub', 'Minimalista'], ['tabs', 'Clássico']], state.ui.navMode === 'tabs' ? 'tabs' : 'hub')}
-        ${segRow('Cores por assunto', 'ui-tones', 'id', [['suaves', 'Suaves'], ['tema', 'Só o tema'], ['vivas', 'Vivas']], state.ui.tones || 'suaves',
-          `<span class="tone-demo" aria-hidden="true">${['amber', 'lime', 'emerald', 'rose', 'orange', 'sky', 'violet', 'pink'].map((t) => `<i data-tone="${t}"></i>`).join('')}</span>`)}
+        <div class="col" style="gap:8px">
+          <div class="between" style="gap:8px">
+            <span class="tiny muted bold" style="text-transform:uppercase;letter-spacing:.06em">Cores dos ícones</span>
+            <button type="button" class="btn btn-xs btn-ghost" data-action="open-icon-colors">${Object.keys(state.ui.iconColors || {}).length ? `${Object.keys(state.ui.iconColors).length} personalizado(s)` : 'Personalizar cada ícone'}</button>
+          </div>
+          <div class="tone-pack-grid" role="radiogroup" aria-label="Pack de cores dos ícones">
+            ${ICON_PACKS.map((p) => {
+              const activePack = normalizeTonePack(state.ui.tones);
+              const t = getActiveTheme();
+              const pal = resolveTonePalette(p.id, t.primary, t.mode === 'light', t.card || t.panel);
+              const dots = ['teal', 'emerald', 'rose', 'pink'].map((k) => `<i style="background:${pal[k]}"></i>`).join('');
+              return `
+                <button type="button" class="tone-pack-card ${activePack === p.id ? 'active' : ''}" data-action="ui-tones" data-id="${p.id}" role="radio" aria-checked="${activePack === p.id}">
+                  <span class="tone-pack-dots" aria-hidden="true">${dots}</span>
+                  <span class="small bold">${p.label}</span>
+                  <span class="tiny muted trunc-1">${p.desc}</span>
+                </button>`;
+            }).join('')}
+          </div>
+        </div>
         ${segRow('Cantos', 'ui-geometry', 'geom', GEOMETRY_MODES.map(g => [g.id, `<span class="geom-preview" style="border-radius:${geomPreviewRadii[g.id]}" aria-hidden="true"></span>${g.label}`]), geometry)}
         ${segRow('Superfície', 'ui-surface', 'surface', SURFACE_MODES.map(m => [m.id, m.label]), surface)}
 
@@ -1142,6 +1161,42 @@ export async function exportBackupJson() {
   }
 }
 
+/* -------------------- CORES INDIVIDUAIS POR ÍCONE -------------------- */
+function openIconColorsModal(render, selectedId = HOME_ICON_SLOTS[0].id) {
+  const slot = HOME_ICON_SLOTS.find((s) => s.id === selectedId) || HOME_ICON_SLOTS[0];
+  const theme = getActiveTheme();
+  const isLight = theme.mode === 'light';
+  const cardHex = theme.card || theme.panel;
+  const customHex = state.ui.iconColors?.[slot.id] || '';
+  const grid = HOME_ICON_SLOTS.map((s) => {
+    const c = resolveHomeIconColor(s.id, state.ui.iconColors, isLight, cardHex);
+    const st = c ? `style="--tone:${c.tone};--tone-ink:${c.ink}"` : '';
+    return `
+      <button type="button" class="icon-color-slot ${s.id === slot.id ? 'active' : ''}" data-tone="${s.defaultTone}" ${st} data-action="icon-slot-select" data-slot="${s.id}" aria-pressed="${s.id === slot.id}">
+        <span class="hub-tile-ico">${icon(s.ico, 16)}</span>
+        <span class="tiny trunc-1" style="max-width:100%">${s.label}</span>
+      </button>`;
+  }).join('');
+  const swatches = ICON_COLOR_SWATCHES.map((hex) => `
+    <button type="button" class="icon-swatch ${customHex.toLowerCase() === hex.toLowerCase() ? 'active' : ''}" style="background:${hex}" data-action="icon-color-pick" data-slot="${slot.id}" data-hex="${hex}" aria-label="Cor ${hex}"></button>
+  `).join('');
+  openModal('Cor de cada ícone', `
+    <div class="col" style="gap:14px">
+      <div class="icon-color-grid">${grid}</div>
+      <div class="col" style="gap:8px;padding-top:8px;border-top:1px solid var(--border-subtle)">
+        <div class="between" style="gap:8px">
+          <strong class="small">${slot.label}</strong>
+          ${customHex ? `<button type="button" class="btn btn-xs btn-ghost" data-action="icon-color-reset" data-slot="${slot.id}">Usar cor do pack</button>` : '<span class="tiny muted">Usando cor do pack</span>'}
+        </div>
+        <div class="icon-swatch-grid">${swatches}</div>
+      </div>
+    </div>`,
+  `<div class="between w-full" style="gap:8px">
+    <button type="button" class="btn btn-ghost" data-action="icon-colors-reset">Restaurar todos</button>
+    <button type="button" class="btn btn-primary" data-action="open-drive-modal">Concluir</button>
+  </div>`, { noAutoFocus: true });
+}
+
 /* -------------------- EVENTOS -------------------- */
 const CLICK_ACTIONS = {
   'open-drive-modal': (_, render) => { playSfx('click'); openSettingsModal(render); },
@@ -1485,6 +1540,40 @@ const CLICK_ACTIONS = {
     applyThemePreferences();
     saveState();
     openSettingsModal(render);
+  },
+  'open-icon-colors': (_el, render) => {
+    openIconColorsModal(render, HOME_ICON_SLOTS[0].id);
+  },
+  'icon-slot-select': (el, render) => {
+    openIconColorsModal(render, el.dataset.slot);
+  },
+  'icon-color-pick': (el, render) => {
+    const slot = el.dataset.slot;
+    const hex = el.dataset.hex;
+    if (!slot || !/^#[0-9a-f]{6}$/i.test(hex || '')) return;
+    if (!state.ui.iconColors || typeof state.ui.iconColors !== 'object') state.ui.iconColors = {};
+    state.ui.iconColors[slot] = hex;
+    playSfx('click');
+    saveState();
+    render();
+    openIconColorsModal(render, slot);
+  },
+  'icon-color-reset': (el, render) => {
+    const slot = el.dataset.slot;
+    if (slot && state.ui.iconColors?.[slot]) {
+      delete state.ui.iconColors[slot];
+      playSfx('click');
+      saveState();
+      render();
+      openIconColorsModal(render, slot);
+    }
+  },
+  'icon-colors-reset': (_el, render) => {
+    state.ui.iconColors = {};
+    playSfx('click');
+    saveState();
+    render();
+    openIconColorsModal(render, HOME_ICON_SLOTS[0].id);
   },
   'theme-mode': (el, render) => {
     state.ui.themeMode = el.dataset.mode === 'auto' ? 'auto' : 'manual';

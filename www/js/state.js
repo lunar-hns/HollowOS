@@ -478,7 +478,11 @@ export function normalizeState(parsed) {
         ...defaults.ui.activeSplitIds,
         ...(migrated.ui?.activeSplitIds || {})
       },
-      expandedTasks: migrated.ui?.expandedTasks || {}
+      expandedTasks: migrated.ui?.expandedTasks || {},
+      iconColors: (migrated.ui?.iconColors && typeof migrated.ui.iconColors === 'object' && !Array.isArray(migrated.ui.iconColors))
+        ? migrated.ui.iconColors
+        : {},
+      tones: migrated.ui?.tones || 'harmonioso'
     },
     tracker: (() => {
       const rawGoal = Number(migrated.tracker?.waterGoalMl);
@@ -606,7 +610,7 @@ const SYNCED_UI_KEYS = [
   'navMode', 'navOrder', 'navGroupOrder', 'themeId', 'themeMode', 'themeDarkId', 'themeLightId',
   'geometry', 'surface', 'glass', 'wallpaper', 'sessionBg', 'animations', 'customThemes',
   'activeSplitIds', 'onboardingSeen', 'autoTimer', 'showCompletedTasksToday',
-  'quickActions', 'hiddenMods', 'tones', 'hideCheckins', 'appIcon'
+  'quickActions', 'hiddenMods', 'tones', 'hideCheckins', 'appIcon', 'iconColors'
 ];
 
 function pickKeys(obj, keys) {

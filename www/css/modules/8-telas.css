@@ -1,25 +1,20 @@
 /* Parte de css/modules/ — carregado por último: cores por assunto, telas que cabem sem rolar, painel do dia. */
 
-/* ===== cores por assunto (12 tons distintos) ===== */
-[data-tone="emerald"] { --hue: #10b981; }
-[data-tone="teal"] { --hue: #14b8a6; }
-[data-tone="cyan"] { --hue: #06b6d4; }
-[data-tone="sky"] { --hue: #38bdf8; }
-[data-tone="indigo"] { --hue: #818cf8; }
-[data-tone="violet"] { --hue: #a855f7; }
-[data-tone="pink"] { --hue: #ec4899; }
-[data-tone="rose"] { --hue: #f43f5e; }
-[data-tone="orange"] { --hue: #f97316; }
-[data-tone="amber"] { --hue: #f59e0b; }
-[data-tone="gold"] { --hue: #eab308; }
-[data-tone="lime"] { --hue: #84cc16; }
-[data-tone="slate"] { --hue: #94a3b8; }
-/* A cor do assunto puxa para o destaque do tema: Suaves (padrão), Só o tema ou Vivas (Configurações > Aparência). */
-:root { --tone-share: 74%; }
-:root[data-tones="tema"] { --tone-share: 0%; }
-:root[data-tones="vivas"] { --tone-share: 100%; }
-[data-tone] { --tone: color-mix(in oklab, var(--hue) var(--tone-share), var(--accent)); }
-:root[data-mode="light"] [data-tone] { --tone-ink: color-mix(in srgb, var(--tone) 55%, #0f172a); }
+/* ===== cores por assunto (13 tons harmônicos gerados em iconThemes.js) ===== */
+[data-tone="emerald"] { --tone: var(--tone-emerald, #10b981); }
+[data-tone="teal"] { --tone: var(--tone-teal, #14b8a6); }
+[data-tone="cyan"] { --tone: var(--tone-cyan, #06b6d4); }
+[data-tone="sky"] { --tone: var(--tone-sky, #38bdf8); }
+[data-tone="indigo"] { --tone: var(--tone-indigo, #818cf8); }
+[data-tone="violet"] { --tone: var(--tone-violet, #a855f7); }
+[data-tone="pink"] { --tone: var(--tone-pink, #ec4899); }
+[data-tone="rose"] { --tone: var(--tone-rose, #f43f5e); }
+[data-tone="orange"] { --tone: var(--tone-orange, #f97316); }
+[data-tone="amber"] { --tone: var(--tone-amber, #f59e0b); }
+[data-tone="gold"] { --tone: var(--tone-gold, #eab308); }
+[data-tone="lime"] { --tone: var(--tone-lime, #84cc16); }
+[data-tone="slate"] { --tone: var(--tone-slate, #94a3b8); }
+:root[data-mode="light"] [data-tone] { --tone-ink: color-mix(in srgb, var(--tone) 75%, #0f172a); }
 /* Extensão sutil da cor do ícone para cada página ativa (preservando contraste AA). */
 :root:not([data-tones="tema"]):not([data-profile-theme="on"]) #app-main[data-page-tone] .panel-hero {
   border-top: 2px solid color-mix(in srgb, var(--tone) 55%, var(--border-subtle));
@@ -33,14 +28,77 @@
 [data-tone] .hub-tile-ico {
   color: var(--tone-ink, var(--tone));
   background:
-    radial-gradient(circle at 30% 24%, color-mix(in srgb, var(--tone) 24%, transparent), transparent 70%),
+    radial-gradient(circle at 30% 24%, color-mix(in srgb, var(--tone) 18%, transparent), transparent 70%),
     color-mix(in srgb, var(--tone) 13%, var(--surface-2));
-  border: 1px solid color-mix(in srgb, var(--tone) 28%, var(--border-subtle));
+  border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--border-subtle));
 }
 .vida-hub[data-tone] .hub-tile {
   border-color: color-mix(in srgb, var(--tone) 18%, var(--border-subtle));
   background: var(--surface-2);
 }
+
+/* Packs de cores dos ícones (Configurações > Aparência) */
+.tone-pack-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.tone-pack-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 9px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tone-pack-card.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+}
+.tone-pack-dots { display: inline-flex; gap: 4px; margin-bottom: 2px; }
+.tone-pack-dots i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+
+.icon-color-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.icon-color-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.icon-color-slot.active {
+  border-color: var(--tone, var(--accent));
+  background: color-mix(in srgb, var(--tone, var(--accent)) 14%, var(--surface-2));
+}
+.icon-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 8px;
+}
+.icon-swatch {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+.icon-swatch.active { border-color: var(--text); transform: scale(1.08); }
 
 /* ===== botões em grade de ícones ===== */
 .hub-grid.is-dock { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }

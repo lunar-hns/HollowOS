@@ -2,6 +2,7 @@ import { state, saveState } from '../state.js';
 import { uid, esc, toast } from '../utils.js';
 import { openModal, closeModal } from '../ui.js';
 import { applyWallpaper } from './wallpaper.js';
+import { normalizeTonePack, resolveTonePalette } from './iconThemes.js';
 
 /**
  * Temas modernos curados (7 Escuros + 4 Claros) com fallback automático para IDs antigos
@@ -357,7 +358,8 @@ export function applyThemePreferences() {
   root.setAttribute('data-theme', theme.id);
   root.setAttribute('data-mode', isLight ? 'light' : 'dark');
   root.setAttribute('data-animations', state.ui.animations === false ? 'off' : 'on');
-  root.setAttribute('data-tones', ['tema', 'vivas'].includes(state.ui.tones) ? state.ui.tones : 'suaves');
+  const tonePack = normalizeTonePack(state.ui.tones);
+  root.setAttribute('data-tones', tonePack);
   root.setAttribute('data-nav-mode', state.ui.navMode === 'tabs' ? 'tabs' : 'hub');
   root.setAttribute('data-geometry', geometry);
   root.setAttribute('data-surface', surface);
@@ -390,6 +392,9 @@ export function applyThemePreferences() {
     '--scrim-opacity': String(scrim),
     '--glass-noise-opacity': noiseOn ? '0.025' : '0'
   };
+
+  const palette = resolveTonePalette(tonePack, theme.primary, isLight, theme.card || theme.panel);
+  Object.entries(palette).forEach(([k, hex]) => { vars[`--tone-${k}`] = hex; });
 
   if (isCustom && theme.border) {
     vars['--border'] = theme.border;

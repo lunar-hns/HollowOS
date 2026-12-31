@@ -1,96 +1,72 @@
 /**
- * Fotos reais leves (TheMealDB / TheCocktailDB, sufixo /preview) para o catálogo de pratos.
- * Carregadas de forma progressiva por cima da ilustração SVG offline em dishArt.js.
+ * Fotos reais verificadas 1-para-1 para pratos específicos do catálogo.
+ * Pratos sem foto exata verificada retornam '' e exibem a ilustração SVG limpa (sem foto errada).
  * Sem DOM nem state.
  */
 
 const M = (id) => `https://www.themealdb.com/images/media/meals/${id}.jpg/preview`;
 const D = (id) => `https://www.thecocktaildb.com/images/media/drink/${id}.jpg/preview`;
+const W = (path) => `https://thumb.wikimedia.org/wikipedia/commons/thumb/${path}`;
 
-const PHOTO_RULES = [
-  // Drinks & sucos
-  [/caipirinha/, D('jgvn7p1582484435')],
-  [/mojito/, D('metwgh1606770327')],
-  [/limonada|agua saborizada/, D('b3n0ge1503565473')],
-  [/sangria/, D('xrvxpp1441249280')],
-  [/milkshake|chocolate quente/, D('861tzm1504784164')],
-  [/caf[eé]/, D('ytprxy1454513855')],
-  [/ch[aá]/, D('xrsrpr1441247464')],
-  [/morango|frutas vermelhas/, D('9h1vvt1487603404')],
-  [/laranja|dourado|manga/, D('ytsxxw1441167732')],
-  [/vitamina|smoothie|suco/, D('xwqvur1468876473')],
+export const DISH_PHOTO_BY_ID = {
+  // Drinks & sucos (match exato)
+  r_caipirinha: D('jgvn7p1582484435'),
+  r_sangria: D('xrvxpp1441249280'),
+  r_limonada_suica: W('6/60/Limonada_su%C3%AD%C3%A7a.jpg/500px-Limonada_su%C3%AD%C3%A7a.jpg'),
 
-  // Café da manhã
-  [/panqueca|crepe|crepioca/, M('rwuyqx1511383174')],
-  [/omelete|tapioca/, M('hqaejl1695738653')],
-  [/mingau|overnight|aveia/, M('sng9bm1765320170')],
-  [/ovo/, M('1529446137')],
+  // Pratos brasileiros clássicos (verificados 1-para-1)
+  br_feijoada: 'https://upload.wikimedia.org/wikipedia/commons/8/84/Feijoada_01.jpg',
+  p_feijao_tropeiro: W('d/db/Feijao_Tropeiro.jpg/500px-Feijao_Tropeiro.jpg'),
+  s_caldo_verde: W('7/77/Caldo_verde_-_Jul_2008.jpg/500px-Caldo_verde_-_Jul_2008.jpg'),
+  s_canja: W('0/0d/Canja_de_galinha.jpg/500px-Canja_de_galinha.jpg'),
+  d_brigadeiro: M('dg7tad1782588053'),
+  br_pacoca: 'https://upload.wikimedia.org/wikipedia/commons/2/23/Pa%C3%A7oca.jpg',
 
-  // Pratos japoneses / Azuma
-  [/yakiudon|udon/, M('wrustq1511475474')],
-  [/ramen/, M('ip5xtp1769779958')],
-  [/sushi|sashimi|kaisendon|poke/, M('g046bb1663960946')],
-  [/tofu|missoshiru/, M('1525874812')],
+  // Massas, lanches & saladas clássicas
+  m_carbonara: M('llcbn01574260722'),
+  f_caprese: W('b/b1/Caprese-1_%28tigher_crop%29.jpg/500px-Caprese-1_%28tigher_crop%29.jpg'),
+  b_misto: W('5/50/Grilled_ham_and_cheese_014.JPG/500px-Grilled_ham_and_cheese_014.JPG'),
+  az_blt: W('b/b7/Mmm..._BLT_for_me%21_%285487341380%29.jpg/500px-Mmm..._BLT_for_me%21_%285487341380%29.jpg'),
+  d_salada_frutas: W('3/36/Sweet_Summer_Rainbow_Fruit_Salad.jpg/500px-Sweet_Summer_Rainbow_Fruit_Salad.jpg'),
 
-  // Brasileiros & sopas
-  [/feijoada|feij[aã]o/, M('xrxz7h1782592711')],
-  [/moqueca|bob[oó]|vatap[aá]/, M('e2kcut1782591669')],
-  [/cogumelo/, M('0r7y5n1782681336')],
-  [/caldo|sopa|creme de|canja|sukiyaki|nabe/, M('x2fw9e1560460636')],
-
-  // Proteínas
-  [/salm[aã]o/, M('ikizdm1763760862')],
-  [/camar[aã]o|frutos do mar/, M('1529445434')],
-  [/atum/, M('yypwwq1511304979')],
-  [/peixe|til[aá]pia/, M('ysxwuq1487323065')],
-  [/frango xadrez/, M('1525872624')],
-  [/curry/, M('sstssx1487349585')],
-  [/frango|strogonoff|coxa/, M('wyxwsp1486979827')],
-  [/carne|patinho|bife|ac[eé]m|alcatra|vaca/, M('pbzcrx1763765096')],
-
-  // Massas, burgers, lanches & pizzas
-  [/carbonara/, M('llcbn01574260722')],
-  [/lasanha/, M('wtsvxx1511296896')],
-  [/risoto/, M('xxrxux1503070723')],
-  [/espaguete|macarr[aã]o|talharim|penne/, M('5fu4ew1760524857')],
-  [/hamb[uú]rg|burger|x-/, M('lgmnff1763789847')],
-  [/wrap|burrito/, M('prrirc1763781360')],
-  [/taco/, M('dk70uv1784670127')],
-  [/pizza/, M('lrfdwz1764438393')],
-  [/sandu[ií]che|misto quente|bauru/, M('djdg8l1784578885')],
-
-  // Fit, vegetariano & saladas
-  [/abacate/, M('1549542994')],
-  [/lentilha/, M('vpxyqt1511464175')],
-  [/gr[aã]o-de-bico/, M('tvtxpq1511464705')],
-  [/salada|caprese|bowl/, M('7ytdtz1784833420')],
-
-  // Doces
-  [/brigadeiro/, M('dg7tad1782588053')],
-  [/mousse/, M('v5jrnn1764362830')],
-  [/pudim|canjica|curau|arroz doce/, M('rsqwus1511640214')],
-  [/chocolate|bolo|torta/, M('tqtywx1468317395')]
-];
-
-const CATEGORY_FALLBACK = {
-  cafe: M('rwuyqx1511383174'),
-  prato: M('wyxwsp1486979827'),
-  fit: M('7ytdtz1784833420'),
-  massa: M('5fu4ew1760524857'),
-  burger: M('lgmnff1763789847'),
-  lanche: M('djdg8l1784578885'),
-  sopa: M('x2fw9e1560460636'),
-  petisco: M('dk70uv1784670127'),
-  doce: M('tqtywx1468317395'),
-  drink: D('xwqvur1468876473')
+  // Pratos japoneses (verificados 1-para-1)
+  az_omurice: W('0/0d/Omurice_by_Taimeiken.jpg/500px-Omurice_by_Taimeiken.jpg'),
+  az_katsudon: W('a/ad/Katsudon_001.jpg/500px-Katsudon_001.jpg'),
+  az_oyakodon: W('2/29/Oyakodon_003.jpg/500px-Oyakodon_003.jpg'),
+  az_tendon: W('c/c7/Tendon_in_Tokyo.jpg/500px-Tendon_in_Tokyo.jpg'),
+  az_sukiyaki: W('3/32/Sukiyaki_01.jpg/500px-Sukiyaki_01.jpg'),
+  az_anmitsu: 'https://upload.wikimedia.org/wikipedia/commons/1/1d/Shiratama_anmitsu_by_Strolling_everyday.jpg',
+  az_choco_cake: W('6/6a/ChocolateTruffleCakeIdeal01.JPG/500px-ChocolateTruffleCakeIdeal01.JPG'),
+  az_inari_sushi: W('6/60/Sushi_platter.jpg/500px-Sushi_platter.jpg')
 };
 
-/** Resolve uma URL HTTPS verificada de foto real para qualquer prato do catálogo. */
+/** Regras estritas apenas para nomes inequívocos (sem fallback por categoria). */
+const EXACT_PHOTO_RULES = [
+  [/^caipirinha\b/, D('jgvn7p1582484435')],
+  [/^mojito\b/, D('metwgh1606770327')],
+  [/^sangria\b/, D('xrvxpp1441249280')],
+  [/^feijoada\b/, 'https://upload.wikimedia.org/wikipedia/commons/8/84/Feijoada_01.jpg'],
+  [/^brigadeiro\b/, M('dg7tad1782588053')],
+  [/^lasanha\b/, M('wtsvxx1511296896')],
+  [/^carbonara\b/, M('llcbn01574260722')],
+  [/^caldo verde\b/, W('7/77/Caldo_verde_-_Jul_2008.jpg/500px-Caldo_verde_-_Jul_2008.jpg')],
+  [/^canja\b/, W('0/0d/Canja_de_galinha.jpg/500px-Canja_de_galinha.jpg')],
+  [/^omurice\b/, W('0/0d/Omurice_by_Taimeiken.jpg/500px-Omurice_by_Taimeiken.jpg')],
+  [/^katsudon\b/, W('a/ad/Katsudon_001.jpg/500px-Katsudon_001.jpg')],
+  [/^oyakodon\b/, W('2/29/Oyakodon_003.jpg/500px-Oyakodon_003.jpg')],
+  [/^sukiyaki\b/, W('3/32/Sukiyaki_01.jpg/500px-Sukiyaki_01.jpg')]
+];
+
+/**
+ * Resolve uma URL HTTPS verificada de foto real para o prato.
+ * Retorna '' quando não houver foto exata (evitando mostrar foto de outro prato).
+ */
 export function resolveCatalogDishPhoto(dish) {
   if (!dish) return '';
-  const name = String(dish.name || '').toLowerCase();
-  for (const [re, url] of PHOTO_RULES) {
+  if (dish.id && DISH_PHOTO_BY_ID[dish.id]) return DISH_PHOTO_BY_ID[dish.id];
+  const name = String(dish.name || '').trim().toLowerCase();
+  for (const [re, url] of EXACT_PHOTO_RULES) {
     if (re.test(name)) return url;
   }
-  return CATEGORY_FALLBACK[dish.category] || CATEGORY_FALLBACK.prato;
+  return '';
 }

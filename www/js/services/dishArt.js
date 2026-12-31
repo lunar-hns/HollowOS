@@ -363,8 +363,9 @@ export function dishThumb(dish, size = 56, { variant = 'circle' } = {}) {
   const scene = sceneOf(dish);
   if (!svgs.has(scene)) svgs.set(scene, `<svg viewBox="0 0 64 64" focusable="false">${draw(scene)}</svg>`);
   const catalogPhoto = dish ? resolveCatalogDishPhoto(dish) : '';
-  const photoLayer = catalogPhoto
-    ? `<img class="dish-real-photo" src="${catalogPhoto}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`
-    : '';
+  if (!catalogPhoto) {
+    return `<span class="${cls}" style="--dt:${size}px" aria-hidden="true">${svgs.get(scene)}</span>`;
+  }
+  const photoLayer = `<img class="dish-real-photo" src="${catalogPhoto}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
   return `<span class="${cls} has-hybrid-photo" style="--dt:${size}px" aria-hidden="true">${svgs.get(scene)}${photoLayer}</span>`;
 }

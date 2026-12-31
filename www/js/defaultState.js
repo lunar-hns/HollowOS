@@ -67,6 +67,8 @@ export function createDefaultState() {
       checkinDismissed: {},
       checkinReopenDate: '',
       hideCheckins: false,
+      tones: 'harmonioso',
+      iconColors: {},
       corpoCuidadosSub: 'autocuidado',
       pendingShiftFilter: 'now',
       showCompletedTasksToday: false,

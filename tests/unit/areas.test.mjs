@@ -33,6 +33,6 @@ test('todo prato tem figura própria e toda chave tem desenho', () => {
   assert.ok(all.every((d) => /<svg/.test(dishThumb(d, 54)) && !/NaN|undefined/.test(dishThumb(d, 54))));
   assert.ok(all.every((d) => dishArt(d).length <= 3));
   assert.deepEqual(dishArt(null), ['plate']);
-  assert.ok(DISH_CATALOG.every((d) => /^https:\/\//.test(resolveCatalogDishPhoto(d))), 'todo prato do catálogo tem URL de foto HTTPS');
+  assert.ok(DISH_CATALOG.every((d) => { const u = resolveCatalogDishPhoto(d); return u === '' || /^https:\/\//.test(u); }), 'foto real do catálogo é HTTPS ou vazio (SVG limpo)');
   assert.ok(dishThumb(DISH_CATALOG[0], 84, { variant: 'card' }).includes('dish-thumb is-card'));
 });
