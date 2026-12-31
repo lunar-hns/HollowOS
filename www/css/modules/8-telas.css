@@ -2313,3 +2313,70 @@ body:has(#music-mini-bar:not(.hidden)):has(#routine-dock:not(.hidden), #session-
   scrollbar-width: none;
 }
 .sub-tabs::-webkit-scrollbar { display: none; }
+
+/* ==================== ASSISTENTE IA (VOZ & TEXTO) ==================== */
+.ai-chat-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ai-chat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 52vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.ai-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  max-width: 92%;
+  word-break: break-word;
+}
+.ai-bubble.is-user {
+  align-self: flex-end;
+  background: color-mix(in srgb, var(--primary) 16%, var(--surface-2));
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border-subtle));
+}
+.ai-bubble.is-bot {
+  align-self: flex-start;
+  background: var(--surface-2);
+}
+.ai-listen-btn {
+  align-self: flex-start;
+}
+.ai-action-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  border: 1px solid var(--border-subtle);
+}
+.ai-action-card.is-done {
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--border-subtle));
+}
+.ai-action-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.ai-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ai-composer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}

@@ -531,6 +531,7 @@ function renderTodayStrip(today, items) {
       : `<div class="minimal-home-head between">
           ${renderTopGreeting()}
           <div class="minimal-home-acts">
+            <button type="button" class="btn btn-ghost btn-sm top-act-btn" data-action="open-ai-assistant" aria-label="Assistente IA" title="Assistente IA">${icon('sparkles', 16)}</button>
             <button type="button" id="top-music-btn" class="btn btn-ghost btn-sm top-act-btn music-pill-btn ${playing ? 'is-playing' : ''}" data-action="open-music-modal" aria-label="Som e música" title="Som & Música">
               <span class="music-ico-idle" aria-hidden="true">${icon('music', 16)}</span>
               <span id="top-music-eq" class="eq-bars ${playing ? 'playing primary' : ''}" aria-hidden="true"><span></span><span></span><span></span></span>

@@ -27,6 +27,7 @@ import { kitchen, closeKitchenMode, handleKitchenClick, handleKitchenChange } fr
 import { renderTrackerAndRoutines, handleRotinaClick, handleRotinaChange, renderRoutineDock, bindRoutineTouchDrag } from './modules/rotina.js';
 import { renderCorpoGeral, handleCorpoGeralClick } from './modules/corpoGeral.js';
 import { renderNoticiasSection, handleNoticiasClick, startDailyNewsScheduler } from './modules/noticias.js';
+import { handleAssistantClick } from './modules/assistantUi.js';
 import { handleSaudeClick } from './modules/saude.js';
 import { renderDieta, handleDietaClick, handleDietaChange, handleDietaInput } from './modules/dieta.js';
 import { renderEstudos, hydrateStudyPomodoro, handleEstudosClick, handleEstudosChange } from './modules/estudos.js';
@@ -146,6 +147,7 @@ function renderTopActions() {
   if (!bar) return;
   const playing = isMusicPlaying();
   bar.innerHTML = `
+    <button type="button" class="btn btn-ghost btn-sm top-act-btn" data-action="open-ai-assistant" aria-label="Assistente IA" title="Assistente IA">${icon('sparkles', 15)}</button>
     <button type="button" id="top-music-btn" class="btn btn-ghost btn-sm top-act-btn music-pill-btn ${playing ? 'is-playing' : ''}" data-action="open-music-modal" aria-label="Som e música" title="Som & Música">
       <span class="music-ico-idle" aria-hidden="true">${icon('music', 15)}</span>
       <span id="top-music-eq" class="eq-bars ${playing ? 'playing primary' : ''}" aria-hidden="true"><span></span><span></span><span></span></span>
@@ -896,6 +898,7 @@ const CLICK_HANDLERS = [
   handleRotinaClick,
   handleCorpoGeralClick,
   handleNoticiasClick,
+  handleAssistantClick,
   handleSaudeClick,
   handleDietaClick,
   handleEstudosClick,
