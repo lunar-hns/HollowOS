@@ -23,6 +23,35 @@ test('iconThemes: normalizeTonePack mapeia legado suaves para harmonioso', () =>
   assert.equal(normalizeTonePack('invalido'), 'harmonioso');
   assert.equal(normalizeTonePack('pastel'), 'pastel');
   assert.equal(normalizeTonePack('tema'), 'tema');
+  assert.equal(normalizeTonePack('rainbow'), 'rainbow');
+});
+
+test('iconThemes: pack rainbow existe, gera 12 cores distintas e passa >= 4.8 nos 13 temas', () => {
+  const rainbowPack = ICON_PACKS.find((p) => p.id === 'rainbow');
+  assert.ok(rainbowPack, 'pack rainbow deve existir em ICON_PACKS');
+  assert.equal(rainbowPack.label, 'Arco-íris da Paleta');
+
+  const allThemes = [...BUILTIN_THEMES, ...CUSTOM_THEMES];
+  assert.equal(allThemes.length, 13, 'esperado 13 temas (11 builtin + 2 custom)');
+  const chromaticKeys = TONE_KEYS.filter((k) => k !== 'slate');
+  assert.equal(chromaticKeys.length, 12);
+
+  for (const theme of allThemes) {
+    const isLight = theme.mode === 'light';
+    const cardBg = theme.card || theme.panel || theme.bg;
+    const palette = resolveTonePalette('rainbow', theme.primary, isLight, cardBg);
+    assert.equal(Object.keys(palette).length, TONE_KEYS.length);
+
+    const distinctChromatic = new Set(chromaticKeys.map((k) => palette[k].toLowerCase()));
+    assert.equal(distinctChromatic.size, 12, `${theme.id}/rainbow deve ter 12 cores cromáticas distintas`);
+
+    for (const key of TONE_KEYS) {
+      const hex = palette[key];
+      assert.match(hex, /^#[0-9a-f]{6}$/i, `${theme.id}/rainbow/${key} inválido: ${hex}`);
+      const ratio = contrastRatio(hex, cardBg);
+      assert.ok(ratio >= 4.8, `${theme.id}/rainbow/${key} (${hex} em ${cardBg}): contraste ${ratio.toFixed(2)} < 4.8`);
+    }
+  }
 });
 
 test('iconThemes: todos os packs atingem contraste WCAG AA >= 4.5 em todos os temas', () => {

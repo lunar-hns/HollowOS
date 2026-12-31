@@ -178,7 +178,7 @@ function renderEventosSubTab() {
 const ORG_HUB_ITEMS = [
   { id: 'casa', label: 'Casa', ico: 'home', tone: 'violet', sub: 'Limpeza, compras e manutenção' },
   { id: 'dinheiro', label: 'Dinheiro', ico: 'wallet', tone: 'emerald', sub: 'Contas, orçamento e gastos' },
-  { id: 'documentos', label: 'Arquivos', ico: 'archive', tone: 'sky', sub: 'Documentos, contratos e garantias' },
+  { id: 'documentos', label: 'Documentos', ico: 'archive', tone: 'sky', sub: 'Documentos, contratos e garantias' },
   { id: 'viagens', label: 'Viagens', ico: 'plane', tone: 'slate', sub: 'Roteiros, malas e hospedagem' }
 ];
 
@@ -203,7 +203,11 @@ export function renderVida(render = () => {}) {
   const mod = getModule(sub);
   if (mod?.render) return mod.render(render);
   if (sub === 'noticias') {
-    return renderNoticiasSection(render, state.ui.vidaReturnTo === 'vida' ? { action: 'vida-sub' } : { action: 'go-home' });
+    const ret = state.ui.vidaReturnTo;
+    const backOpt = (ret === 'vida' || ret === 'extras' || ret === 'organizacao')
+      ? { action: 'vida-sub', sub: ret === 'vida' ? 'hoje' : ret }
+      : { action: 'go-home' };
+    return renderNoticiasSection(render, backOpt);
   }
   if (sub === 'inspiracao') return renderInspiracaoPage(render);
   if (sub === 'referencias') return renderRefBoardPage(render);

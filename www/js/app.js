@@ -14,6 +14,7 @@ import { refreshRoutineWidget } from './services/routineWidget.js';
 import { startNotificationScheduler, scheduleNativeRemindersSoon, onNotificationOpen } from './services/notifications.js';
 import { handlePermissionsClick, haptic, isNativeAndroid, requestInitialMobilePermissions, requestPhotosPermission } from './services/permissions.js';
 import { initSwipeEngine, closeAllSwipes } from './services/swipe.js';
+import { initRowSwipeNavigation } from './services/rowSwipeNav.js';
 import { playSfx } from './services/sound.js';
 import { audioManager } from './services/audioManager.js';
 import {
@@ -1199,6 +1200,24 @@ audioManager.init();
 applyThemePreferences();
 applyAppIconWeb(state.ui.appIcon);
 initSwipeEngine();
+initRowSwipeNavigation({
+  state,
+  navigate: (neighbor) => {
+    resetAllSubViews();
+    state.activeTab = neighbor.tab;
+    if (neighbor.tab === '07' && neighbor.sub) {
+      state.subTabs.vida = neighbor.sub;
+      if (neighbor.groupId === 'hubs-vida') state.ui.vidaReturnTo = 'home';
+    }
+    const grp = getGroupForTab(neighbor.tab);
+    if (grp) {
+      state.ui.groupLastTab = state.ui.groupLastTab || {};
+      state.ui.groupLastTab[grp.id] = neighbor.tab;
+    }
+    saveState({ notify: false });
+    render();
+  }
+});
 initThemedSelects();
 initKeyboardFit();
 initHardwareBackNavigation();

@@ -109,13 +109,13 @@ export function renderPendingDrawer(scope, { title = 'Pendências de hoje' } = {
   if (!list.length) return '';
   return `
     <details class="vida-details pending-drawer mb-3">
-      <summary>
+      <summary style="min-height:44px">
         <span class="small bold">${esc(title)}</span>
         <span class="pending-badge">${list.length}</span>
       </summary>
       <div class="pending-drawer-list">
         ${list.map((i) => `
-          <button type="button" class="diet-pick-row" ${i.attrs || ''}>
+          <button type="button" class="diet-pick-row" style="min-height:48px" ${i.attrs || ''}>
             <span class="hub-tile-ico" aria-hidden="true">${icon(i.ico || 'check', 14)}</span>
             <span class="flex-1" style="min-width:0;text-align:left">
               <strong class="small trunc-1" style="display:block">${esc(i.title)}</strong>
@@ -140,6 +140,7 @@ export function renderEuHubBar(active) {
           role="tab"
           aria-selected="${t.id === active}"
           class="eu-hub-pill ${t.id === active ? 'active' : ''}"
+          style="min-height:44px"
           data-action="vida-sub"
           data-sub="${t.id}"
         >${icon(t.ico, 13)}<span>${t.label}</span>${counts[t.id] ? `<span class="eu-hub-badge mono">${counts[t.id]}</span>` : ''}</button>`).join('')}
@@ -148,7 +149,7 @@ export function renderEuHubBar(active) {
 
 /** Hub dedicado da tela inicial (Organização ou Ferramentas). */
 export function renderScopedHub(title, tone, items, status, pendingScope = '') {
-  const backBtn = `<button type="button" class="btn btn-icon" data-action="go-home" aria-label="Voltar para Hoje">${icon('chevronLeft', 18)}</button>`;
+  const backBtn = `<button type="button" class="btn btn-icon" style="min-width:44px;min-height:44px" data-action="go-home" aria-label="Voltar para Hoje">${icon('chevronLeft', 18)}</button>`;
   const pendingList = pendingScope ? pendingItemsForScope(pendingScope) : [];
   const modCounts = {};
   for (const it of pendingList) {
@@ -169,7 +170,7 @@ export function renderScopedHub(title, tone, items, status, pendingScope = '') {
           const st = status[it.id] || {};
           const b = st.badge || modCounts[it.id] || 0;
           return `
-            <button type="button" class="diet-pick-row scoped-hub-row" data-tone="${it.tone || tone}" data-action="vida-sub" data-sub="${it.id}">
+            <button type="button" class="diet-pick-row scoped-hub-row" style="min-height:52px" data-tone="${it.tone || tone}" data-action="vida-sub" data-sub="${it.id}">
               <span class="hub-tile-ico" aria-hidden="true">${icon(it.ico, 16)}</span>
               <span class="flex-1" style="min-width:0;text-align:left">
                 <strong class="small trunc-1" style="display:block">${esc(it.label)}</strong>

@@ -2161,3 +2161,52 @@ a.news-title:hover {
     min-width: 20px;
   }
 }
+
+/* ==================== TRANSIÇÕES LATERAIS DE FILEIRA (GPU-ONLY) ==================== */
+@keyframes pageSlideFromRight {
+  from {
+    opacity: 0.72;
+    transform: translate3d(28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pageSlideFromLeft {
+  from {
+    opacity: 0.72;
+    transform: translate3d(-28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.row-swiping {
+  will-change: transform;
+}
+
+.page-slide-from-right {
+  animation: pageSlideFromRight 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.page-slide-from-left {
+  animation: pageSlideFromLeft 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+:root[data-animations="off"] .page-slide-from-right,
+:root[data-animations="off"] .page-slide-from-left {
+  animation: none !important;
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-slide-from-right,
+  .page-slide-from-left {
+    animation: none !important;
+    transform: none !important;
+  }
+}

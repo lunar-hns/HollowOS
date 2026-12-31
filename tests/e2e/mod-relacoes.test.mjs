@@ -23,7 +23,7 @@ test('pessoa: criar, falar hoje pela tela inicial, presente, momento com foto e 
   // O endereço antigo da seção continua valendo.
   await go(page, '07', 'pessoas');
   await page.click('[data-action="relacoes-add"]');
-  await page.fill('#rel-n', 'Bia'); await page.fill('#rel-e', '7'); await page.click('#vg-save');
+  await page.fill('#rel-n', 'Bia'); await page.check('#rel-track'); await page.fill('#rel-e', '7'); await page.click('#vg-save');
   assert.ok((await page.textContent('#app-main')).includes('Hora de falar'));
 
   await go(page, '01', 'hoje');

@@ -14,7 +14,8 @@ export const ICON_PACKS = [
   { id: 'pastel', label: 'Pastel', desc: 'Cores acetinadas para fundo escuro' },
   { id: 'quente', label: 'Quente', desc: 'Âmbar, coral, ouro e terracota' },
   { id: 'frio', label: 'Frio', desc: 'Ciano, safira, menta e lavanda' },
-  { id: 'vivas', label: 'Vivas', desc: '12 cores distintas de alto destaque' }
+  { id: 'vivas', label: 'Vivas', desc: '12 cores distintas de alto destaque' },
+  { id: 'rainbow', label: 'Arco-íris da Paleta', desc: '12 cores em 360° harmonizadas ao tema' }
 ];
 
 export const HOME_ICON_SLOTS = [
@@ -222,6 +223,23 @@ export function resolveTonePalette(packId, accentHex, isLight = false, cardHex =
       const lum = isLight ? clamp(darkL - 36, 28, 40) : darkL;
       out[k] = ensureWcagContrast(hslHex(h + dh, sat, lum), bgRef, 4.8);
     }
+    return out;
+  }
+
+  if (pack === 'rainbow') {
+    const chromaticKeys = TONE_KEYS.filter((k) => k !== 'slate');
+    const baseS = isLight
+      ? clamp(Math.round(52 + (s - 55) * 0.35), 42, 72)
+      : clamp(Math.round(58 + (s - 55) * 0.3), 46, 76);
+    const baseL = isLight ? 36 : 71;
+    chromaticKeys.forEach((k, i) => {
+      const hue = h + i * 30;
+      const lWave = (i % 2 === 0 ? 0 : 2);
+      const raw = hslHex(hue, baseS, isLight ? baseL - lWave : baseL + lWave);
+      out[k] = ensureWcagContrast(raw, bgRef, 4.8);
+    });
+    const slateRaw = hslHex(h, isLight ? 16 : 14, isLight ? 36 : 70);
+    out.slate = ensureWcagContrast(slateRaw, bgRef, 4.8);
     return out;
   }
 

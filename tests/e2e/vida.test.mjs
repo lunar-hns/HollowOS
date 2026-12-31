@@ -121,7 +121,7 @@ test('gestão: gasto, meta, lista, pessoa e documento', async () => {
 
   await openVida(page, 'pessoas');
   await page.locator('[data-action="relacoes-add"]').first().click();
-  await page.fill('#rel-n', 'Bia'); await page.fill('#rel-e', '7'); await page.click('#vg-save');
+  await page.fill('#rel-n', 'Bia'); await page.check('#rel-track'); await page.fill('#rel-e', '7'); await page.click('#vg-save');
   assert.ok((await page.textContent('#app-main')).includes('Hora de falar'));
   await page.click('[data-action="relacoes-talk"]');
   assert.ok((await page.textContent('#app-main')).includes('Falou hoje'));
