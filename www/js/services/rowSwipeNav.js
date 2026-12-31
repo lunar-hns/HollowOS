@@ -1,5 +1,6 @@
 import { haptic } from './permissions.js';
 import { playSfx } from './sound.js';
+import { motionOff } from './motion.js';
 
 export const ROW_NAV_GROUPS = [
   {
@@ -58,7 +59,6 @@ const ENGAGE_RATIO = 1.4;
 const COMMIT_DX = 64;
 const MAX_DRAG_PX = 140;
 const EDGE_DAMPING = 0.22;
-const SLIDE_ANIM_MS = 260;
 
 function normalizeVidaSub(sub) {
   if (sub === 'perfil' || sub === 'autoconhecimento') return 'eu';
@@ -193,20 +193,6 @@ function showPeek(el, direction, label, armed) {
   el.textContent = direction === 'prev' ? `‹ ${label}` : `${label} ›`;
 }
 
-function animationsDisabled() {
-  if (document.documentElement.getAttribute('data-animations') === 'off') return true;
-  return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
-}
-
-function playEntrySlide(main, direction) {
-  if (!main || animationsDisabled()) return;
-  const cls = direction === 'next' ? 'page-slide-from-right' : 'page-slide-from-left';
-  main.classList.remove('page-slide-from-right', 'page-slide-from-left', 'view-enter');
-  void main.offsetWidth;
-  main.classList.add(cls);
-  window.setTimeout(() => main.classList.remove(cls), SLIDE_ANIM_MS + 40);
-}
-
 /**
  * Inicializa a navegação lateral por gesto de swipe entre telas da mesma fileira em `#app-main`.
  */
@@ -227,8 +213,8 @@ export function initRowSwipeNavigation({ state, navigate }) {
   let nextNeighbor = null;
 
   const resetTransform = (animate = false) => {
-    if (animate && !animationsDisabled()) {
-      main.style.transition = `transform 200ms cubic-bezier(0.22, 1, 0.36, 1)`;
+    if (animate && !motionOff()) {
+      main.style.transition = 'transform var(--dur-base) var(--ease-spring)';
       window.setTimeout(() => {
         if (!engaged) main.style.transition = '';
       }, 220);
@@ -321,8 +307,7 @@ export function initRowSwipeNavigation({ state, navigate }) {
       resetGesture();
       haptic('light');
       playSfx('tap_soft');
-      navigate(neighbor);
-      playEntrySlide(main, dir);
+      navigate(neighbor); // app.js toca a entrada lateral na direção do gesto (services/motion.js)
       return;
     }
 

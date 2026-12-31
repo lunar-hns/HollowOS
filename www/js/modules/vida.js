@@ -23,7 +23,7 @@ import { suggest } from './formKit.js';
 import { isHidden } from '../services/registry.js';
 import { playSfx } from '../services/sound.js';
 import { reflectAutocuidadoToRoutines } from '../services/sync.js';
-import { renderVidaHeader, renderVidaHub, renderScopedHub, vidaSub, vidaEdit, editOnly } from './vidaShell.js';
+import { renderVidaHeader, renderVidaHub, renderScopedHub, vidaSub, vidaEdit, editOnly, setPageBar, vidaBackTarget, HOME_BACK } from './vidaShell.js';
 
 const EVENT_OCCASIONS = ['Encontro', 'Amigos', 'Família', 'Aniversário', 'Presente', 'Viagem', 'Compromisso', 'Outro'];
 /** O tipo antigo (Passeio, Viagem…) sai da ocasião: não se pergunta duas vezes. */
@@ -203,11 +203,10 @@ export function renderVida(render = () => {}) {
   const mod = getModule(sub);
   if (mod?.render) return mod.render(render);
   if (sub === 'noticias') {
+    // A seta mora na barra de topo comum (app.js); a tela de notícias não desenha a dela.
     const ret = state.ui.vidaReturnTo;
-    const backOpt = (ret === 'vida' || ret === 'extras' || ret === 'organizacao')
-      ? { action: 'vida-sub', sub: ret === 'vida' ? 'hoje' : ret }
-      : { action: 'go-home' };
-    return renderNoticiasSection(render, backOpt);
+    setPageBar({ title: 'Notícias', back: ['vida', 'extras', 'organizacao'].includes(ret) ? vidaBackTarget('noticias') : HOME_BACK });
+    return renderNoticiasSection(render, { action: '' });
   }
   if (sub === 'inspiracao') return renderInspiracaoPage(render);
   if (sub === 'referencias') return renderRefBoardPage(render);

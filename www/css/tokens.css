@@ -143,11 +143,23 @@
   --glass-surface-1: rgba(var(--surface-1-rgb), var(--glass-alpha));
   --glass-surface-2: rgba(var(--surface-2-rgb), var(--glass-inner-alpha));
 
-  /* --- Transições --- */
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* --- Movimento (use estes tokens; guia de uso no topo de css/motion.css) --- */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);          /* desaceleração padrão (entradas curtas, hover) */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);         /* mudanças de estado na mesma tela */
+  --ease-emphasized: cubic-bezier(0.05, 0.7, 0.1, 1);  /* entradas de página e folhas (rápido e assenta suave) */
+  --ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);        /* saídas: acelera para fora */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);    /* pequeno "quique" (pop, check, soltar o dedo) */
+  --dur-instant: 90ms;
   --dur-fast: 120ms;
   --dur-base: 180ms;
   --dur-slow: 260ms;
+  --dur-page: 280ms;    /* troca de tela */
+  --dur-sheet: 320ms;   /* modal / folha subindo */
+  --dur-exit: 200ms;    /* tudo que sai (folha descendo, toast, backdrop) */
+  --stagger-step: 28ms; /* atraso entre itens de uma lista escalonada */
+  --press-scale: 0.97;  /* encolhida ao tocar */
+  --enter-shift: 10px;  /* distância das entradas verticais */
+  --page-shift: 28px;   /* distância das entradas laterais de página */
 
   /* --- Layout & Safe Areas --- */
   --top-h: 50px;
@@ -568,38 +580,23 @@ textarea {
   top: 10px;
 }
 
-/* ==================== ANIMAÇÕES & MICRO-INTERAÇÕES ==================== */
+/* ==================== ANIMAÇÕES: KEYFRAMES CANÔNICOS ====================
+ * Todos os keyframes compartilhados moram aqui. Quem aplica (classes utilitárias, página, modais,
+ * toasts) fica em css/motion.css, carregado por último. Só transform e opacity.
+ */
 @keyframes hollowFadeUp {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes hollowScaleIn {
-  from {
-    opacity: 0;
-    transform: scale(0.96) translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
+  from { opacity: 0; transform: scale(0.96) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
 }
 
 @keyframes hollowSheetUp {
-  from {
-    opacity: 0.72;
-    transform: translate3d(0, 100%, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
+  from { opacity: 0.72; transform: translate3d(0, 100%, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 
 @keyframes hollowPop {
@@ -618,28 +615,94 @@ textarea {
   50% { transform: scaleY(1); }
 }
 
-:root[data-animations="on"] .view-enter {
-  animation: hollowFadeUp 0.22s var(--ease-out) both;
+/* --- camada de movimento (prefixo hm-) --- */
+@keyframes hmRise {
+  from { opacity: 0; transform: translate3d(0, var(--enter-shift), 0); }
+  to { opacity: 1; transform: none; }
 }
 
-:root[data-animations="on"] .modal-box {
-  animation: hollowScaleIn 0.2s var(--ease-out) both;
+@keyframes hmFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
-:root[data-animations="on"] .chk.on {
-  animation: hollowPop 0.2s ease-out;
+@keyframes hmPop {
+  0% { opacity: 0; transform: scale(0.86); }
+  60% { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 1; transform: none; }
 }
 
-:root[data-animations="on"] .w-block.on {
-  animation: hollowPop 0.16s ease-out;
+@keyframes hmPageForward {
+  from { opacity: 0; transform: translate3d(var(--page-shift), 0, 0); }
+  to { opacity: 1; transform: none; }
 }
 
+@keyframes hmPageBack {
+  from { opacity: 0; transform: translate3d(calc(var(--page-shift) * -1), 0, 0); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes hmPageFade {
+  from { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.995); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes hmSheetIn {
+  from { transform: translate3d(0, 100%, 0); }
+  to { transform: none; }
+}
+
+@keyframes hmSheetOut {
+  from { transform: translate3d(0, var(--sheet-from, 0px), 0); }
+  to { transform: translate3d(0, 100%, 0); }
+}
+
+@keyframes hmDialogIn {
+  from { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes hmDialogOut {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.97); }
+}
+
+@keyframes hmToastIn {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes hmToastOut {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.96); }
+}
+
+@keyframes hmCheck {
+  0% { transform: scale(0.8); }
+  55% { transform: scale(1.14); }
+  100% { transform: none; }
+}
+
+@keyframes hmRing {
+  from { opacity: 0.55; transform: scale(0.85); }
+  to { opacity: 0; transform: scale(1.7); }
+}
+
+@keyframes hmGlow {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* Animações desligadas (Configurações) ou sistema pedindo menos movimento: tudo vira instantâneo.
+ * O atraso também zera, senão um item escalonado ficaria invisível durante o atraso. */
 :root[data-animations="off"] *,
 :root[data-animations="off"] *::before,
 :root[data-animations="off"] *::after {
   scroll-behavior: auto !important;
   transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
   animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
   animation-iteration-count: 1 !important;
 }
 
@@ -647,7 +710,9 @@ textarea {
   *, *::before, *::after {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
   }
 }

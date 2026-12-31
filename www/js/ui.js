@@ -62,12 +62,16 @@ function attachSheetDrag(backdrop, box, bodySel, onClose) {
     const velocity = currentDy / Math.max(1, Date.now() - startTime); // px/ms
     if (currentDy >= 88 || (currentDy >= 36 && velocity > 0.52)) {
       const from = currentDy;
+      const dimmed = backdrop.style.backgroundColor;
       reset();
       box.style.setProperty('--sheet-from', `${from}px`);
       haptic('light');
       onClose();
+      // O fundo sai a partir do tom em que o dedo soltou (sem voltar a escurecer antes de sumir).
+      backdrop.style.backgroundColor = dimmed;
+      setTimeout(() => { backdrop.style.backgroundColor = ''; }, 320);
     } else {
-      box.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+      box.style.transition = 'transform var(--dur-slow) var(--ease-spring)';
       box.style.transform = '';
       backdrop.style.backgroundColor = '';
     }
@@ -233,8 +237,17 @@ function trapTabKey(ev) {
 }
 if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('keydown', trapTabKey);
 
+let openingTimer = 0;
+/** Durante a abertura, listas com [data-stagger] dentro do modal entram escalonadas (css/motion.css). */
+function markOpening(box) {
+  clearTimeout(openingTimer);
+  box.classList.add('is-opening');
+  openingTimer = setTimeout(() => box.classList.remove('is-opening'), 760);
+}
+
 function showModal(backdrop, box, title, alreadyOpen = false) {
   currentModalTitle = title;
+  if (!alreadyOpen) markOpening(box);
   backdrop.removeAttribute('aria-label');
   backdrop.setAttribute('aria-labelledby', 'modal-title');
   backdrop.classList.remove('hidden');

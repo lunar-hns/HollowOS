@@ -31,7 +31,7 @@ www/
 ├── index.html, manifest.json
 ├── sw.js                  # Service worker: núcleo pré-cacheado; músicas em cache persistente sob demanda
 ├── fonts/                 # fonts.css + woff2 auto-hospedados (OFL) e fontes da marca
-├── css/                   # tokens.css, layout.css e modules/1…5-*.css (carregados em ordem; a cascata depende dela)
+├── css/                   # tokens.css, layout.css, modules/1…8-*.css e motion.css por último (carregados em ordem; a cascata depende dela)
 └── js/
     ├── app.js             # Entrada: render, navegação, delegação global de eventos, boot
     ├── state.js           # Estado único, migrações, persistência, imagens fora do localStorage, rollover, payloads de sync/export
@@ -51,7 +51,7 @@ www/
     │   ├── permissions.js     # Permissões Android/Web e ponte nativa
     │   ├── session.js, sessionBuilders.js, timer.js, kitchen.js   # Sessões guiadas e timers
     │   ├── audioManager.js, musicPlayer.js, sound.js              # Efeitos e música
-    │   ├── themes.js, wallpaper.js, swipe.js, touchFx.js, tabConfig.js
+    │   ├── themes.js, wallpaper.js, swipe.js, rowSwipeNav.js, motion.js (troca de tela), touchFx.js (feedback de toque)
     │   ├── news.js (notícias por RSS), places.js (lugares, OpenStreetMap), lifeModel.js (agenda e contas de datas), weather.js, trackers.js
     │   └── exercisePool.js, exerciseDemos.js, sync.js
     ├── morph.js            # Reconciliação de DOM: render() altera só o que mudou (exceto Treino e Cadernos)

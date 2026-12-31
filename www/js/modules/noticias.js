@@ -502,7 +502,7 @@ export function renderNoticiasSection(render, back = { action: 'routine-sub' }) 
         <div class="news-masthead mb-3">
           <div class="between" style="gap:10px">
             <div class="row" style="gap:8px;min-width:0">
-              <button type="button" class="btn btn-icon" data-action="${back.action}" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+              ${back.action ? `<button type="button" class="btn btn-icon" data-action="${back.action}" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>` : ''}
               <div class="sec-title">Criativo</div>
             </div>
             <button type="button" class="btn btn-icon" data-action="news-creative-refresh" aria-label="Atualizar galeria" ${fetchingCreative ? 'disabled' : ''}>${icon('refresh', 15)}</button>
@@ -596,7 +596,7 @@ export function renderNoticiasSection(render, back = { action: 'routine-sub' }) 
       <div class="news-masthead mb-3">
         <div class="between" style="gap:10px">
           <div class="row" style="gap:8px;min-width:0">
-            <button type="button" class="btn btn-icon" data-action="${back.action}" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
+            ${back.action ? `<button type="button" class="btn btn-icon" data-action="${back.action}" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>` : ''}
             <div class="sec-title">${isNewspaper ? 'O Diário Hollow' : 'Notícias'}</div>
           </div>
           <div class="row" style="gap:6px">

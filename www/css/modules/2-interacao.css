@@ -352,11 +352,6 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    animation: hollowSheetUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  :root[data-animations="on"] .modal-box {
-    animation: hollowSheetUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .sheet-handle-wrap {
@@ -685,14 +680,12 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  animation: hollowSheetUp 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (min-width: 721px) {
   .picker-sheet {
     border-radius: var(--radius-lg);
     padding: 16px;
-    animation: hollowScaleIn 0.18s var(--ease-out) both;
   }
 }
 
@@ -917,7 +910,7 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
   color: var(--text);
   cursor: pointer;
   text-align: left;
-  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+  transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, scale var(--dur-fast) var(--ease-out);
 }
 
 .hub-tile-wide {
@@ -994,7 +987,7 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
   pointer-events: none;
   opacity: 0;
   transform: translate3d(0, -50%, 0) scale(0.92);
-  transition: opacity 140ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+  transition: opacity var(--dur-fast) ease, transform var(--dur-base) var(--ease-out), color var(--dur-fast) ease, border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
   box-shadow: var(--shadow-md);
 }
 
@@ -1018,67 +1011,4 @@ body:has(.kitchen-overlay:not(.hidden)) .app-fab {
   transform: translate3d(0, -50%, 0) scale(1.04);
 }
 
-/* ==================== FEEDBACK TÁTIL :active EM CARDS, BOTÕES E TILES (GPU-ONLY) ==================== */
-.hub-tile,
-.btn,
-.seg-btn,
-.group-pill,
-.notes-tag-pill,
-.picker-opt,
-.shop-rem-row {
-  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), border-color var(--dur-fast) ease, background-color var(--dur-fast) ease, color var(--dur-fast) ease, opacity var(--dur-fast) ease;
-}
-
-.hub-tile:active,
-.btn:active,
-.seg-btn:active,
-.group-pill:active,
-.notes-tag-pill:active,
-.picker-opt:active,
-.shop-rem-row:active {
-  transform: scale(0.97);
-}
-
-:root[data-animations="off"] .row-swipe-peek,
-:root[data-animations="off"] .hub-tile,
-:root[data-animations="off"] .btn,
-:root[data-animations="off"] .seg-btn,
-:root[data-animations="off"] .group-pill,
-:root[data-animations="off"] .notes-tag-pill,
-:root[data-animations="off"] .picker-opt,
-:root[data-animations="off"] .shop-rem-row {
-  transition: none !important;
-}
-
-:root[data-animations="off"] .hub-tile:active,
-:root[data-animations="off"] .btn:active,
-:root[data-animations="off"] .seg-btn:active,
-:root[data-animations="off"] .group-pill:active,
-:root[data-animations="off"] .notes-tag-pill:active,
-:root[data-animations="off"] .picker-opt:active,
-:root[data-animations="off"] .shop-rem-row:active {
-  transform: none !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .row-swipe-peek,
-  .hub-tile,
-  .btn,
-  .seg-btn,
-  .group-pill,
-  .notes-tag-pill,
-  .picker-opt,
-  .shop-rem-row {
-    transition: none !important;
-  }
-
-  .hub-tile:active,
-  .btn:active,
-  .seg-btn:active,
-  .group-pill:active,
-  .notes-tag-pill:active,
-  .picker-opt:active,
-  .shop-rem-row:active {
-    transform: none !important;
-  }
-}
+/* Feedback de toque (encolher ao tocar) e o resto do movimento: css/motion.css. */

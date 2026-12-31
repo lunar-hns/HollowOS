@@ -149,7 +149,7 @@ export function renderEuHubBar(active) {
 
 /** Hub dedicado da tela inicial (Organização ou Ferramentas). */
 export function renderScopedHub(title, tone, items, status, pendingScope = '') {
-  const backBtn = `<button type="button" class="btn btn-icon" style="min-width:44px;min-height:44px" data-action="go-home" aria-label="Voltar para Hoje">${icon('chevronLeft', 18)}</button>`;
+  setPageBar({ title, back: HOME_BACK });
   const pendingList = pendingScope ? pendingItemsForScope(pendingScope) : [];
   const modCounts = {};
   for (const it of pendingList) {
@@ -159,18 +159,15 @@ export function renderScopedHub(title, tone, items, status, pendingScope = '') {
   return `
     <section class="panel panel-hero" data-tone="${tone}">
       <div class="between mb-3" style="gap:8px">
-        <div class="row" style="gap:8px;min-width:0">
-          ${backBtn}
-          <div class="sec-title">${esc(title)}</div>
-        </div>
+        <div class="sec-title">${esc(title)}</div>
       </div>
       ${pendingScope ? renderPendingDrawer(pendingScope) : ''}
-      <div class="col" style="gap:8px">
+      <div class="col" style="gap:8px" data-stagger>
         ${items.map((it) => {
           const st = status[it.id] || {};
           const b = st.badge || modCounts[it.id] || 0;
           return `
-            <button type="button" class="diet-pick-row scoped-hub-row" style="min-height:52px" data-tone="${it.tone || tone}" data-action="vida-sub" data-sub="${it.id}">
+            <button type="button" class="diet-pick-row scoped-hub-row tfx-ripple" style="min-height:52px" data-tone="${it.tone || tone}" data-action="vida-sub" data-sub="${it.id}">
               <span class="hub-tile-ico" aria-hidden="true">${icon(it.ico, 16)}</span>
               <span class="flex-1" style="min-width:0;text-align:left">
                 <strong class="small trunc-1" style="display:block">${esc(it.label)}</strong>
@@ -184,35 +181,66 @@ export function renderScopedHub(title, tone, items, status, pendingScope = '') {
     </section>`;
 }
 
-const EXTRA_TITLES = { pomodoro: 'Pomodoro', fundos: 'Fundos', referencias: 'Ateliê' };
+const EXTRA_TITLES = { pomodoro: 'Pomodoro', fundos: 'Fundos', referencias: 'Ateliê', inspiracao: 'Inspiração', noticias: 'Notícias' };
+const SCOPED_TITLES = { organizacao: 'Organização', extras: 'Ferramentas' };
+
+/* ---------- barra de topo das telas: ‹ Voltar · TÍTULO ----------
+ * Todas as telas usam a mesma barra (a de Estudos, Treino…), desenhada por app.js FORA do painel.
+ * As telas da Vida informam título e destino do Voltar ao montar o cabeçalho (renderVidaHeader /
+ * renderScopedHub); app.js recolhe com takePageBar() logo depois de montar a tela.
+ */
+export const HOME_BACK = Object.freeze({ attrs: 'data-action="go-home"', label: 'Hoje', aria: 'Voltar para Hoje' });
+let pageBar = null;
+export function setPageBar(bar) { pageBar = bar; }
+/** Devolve e esquece a barra registrada pela tela que acabou de ser montada. */
+export function takePageBar() { const bar = pageBar; pageBar = null; return bar; }
+
+/** `back`: { attrs, label, aria } (ou null = sem Voltar). `actions`: HTML opcional à direita. */
+export function renderPageBar({ title, back = null, actions = '' }) {
+  return `
+    <div class="hub-nav-bar is-single page-bar" role="navigation" aria-label="Navegação: ${esc(title)}">
+      ${back ? `<button type="button" class="hub-back-btn tfx-ripple" ${back.attrs} aria-label="${esc(back.aria)}">${icon('chevronLeft', 16)}<span>${esc(back.label)}</span></button>` : ''}
+      <span class="hub-nav-title trunc-1">${esc(title)}</span>
+      ${actions ? `<span class="page-bar-actions">${actions}</span>` : ''}
+    </div>
+  `;
+}
+
+const backTo = (sub, label) => ({ attrs: `data-action="vida-sub" data-sub="${esc(sub)}"`, label, aria: `Voltar para ${label}` });
+
+/** Para onde a seta de uma seção da Vida leva (mesmas regras de antes, agora com rótulo). */
+export function vidaBackTarget(sub, backSub = '') {
+  if (backSub) return backTo(backSub, VIDA_TABS.find((t) => t.id === backSub)?.label || SCOPED_TITLES[backSub] || 'Vida');
+  const known = !!(VIDA_TABS.find((t) => t.id === sub) || EXTRA_TITLES[sub]);
+  const ret = state.ui.vidaReturnTo;
+  const hubMode = state.ui.navMode !== 'tabs';
+  if (known && SCOPED_TITLES[ret] && sub !== ret) return backTo(ret, SCOPED_TITLES[ret]);
+  if (known && hubMode && ret !== 'vida') return HOME_BACK;
+  if (known) return backTo('hoje', 'Vida');
+  return hubMode ? HOME_BACK : null;
+}
 
 /* ---------- cabeçalho das seções ---------- */
-export function renderVidaHeader(sub, { pencil = true, actions = '', discreetBack = false, backSub = '' } = {}) {
+/**
+ * Registra a barra de topo (‹ Voltar · TÍTULO) e devolve o cabeçalho de dentro do painel: título e
+ * ações, como em Estudos. `discreetBack` (telas de perfil) leva as ações para a própria barra.
+ */
+export function renderVidaHeader(sub, { pencil = true, actions = '', discreetBack = false, backSub = '', title: customTitle = '' } = {}) {
   const tab = VIDA_TABS.find((t) => t.id === sub);
-  const title = tab?.label || EXTRA_TITLES[sub] || 'Vida';
-  const ret = state.ui.vidaReturnTo;
-  const backToScoped = !backSub && (ret === 'organizacao' || ret === 'extras') && sub !== ret;
-  const backToHome = !backSub && !backToScoped && state.ui.navMode !== 'tabs' && ret !== 'vida';
-  const backCls = discreetBack ? 'btn-back-discreet' : 'btn btn-icon';
-  const backIco = icon('chevronLeft', discreetBack ? 16 : 18);
-  const backBtn = backSub
-    ? `<button type="button" class="${backCls}" data-action="vida-sub" data-sub="${esc(backSub)}" aria-label="Voltar">${backIco}</button>`
-    : (tab || EXTRA_TITLES[sub])
-      ? (backToScoped
-          ? `<button type="button" class="${backCls}" data-action="vida-sub" data-sub="${esc(ret)}" aria-label="Voltar">${backIco}</button>`
-          : backToHome
-            ? `<button type="button" class="${backCls}" data-action="go-home" aria-label="Voltar para Hoje">${backIco}</button>`
-            : `<button type="button" class="${backCls}" data-action="vida-sub" data-sub="hoje" aria-label="Voltar para Vida">${backIco}</button>`)
-      : (state.ui.navMode !== 'tabs' ? `<button type="button" class="${backCls}" data-action="go-home" aria-label="Voltar para Hoje">${backIco}</button>` : '');
+  const title = customTitle || tab?.label || EXTRA_TITLES[sub] || 'Vida';
+  const back = vidaBackTarget(sub, backSub);
   const pencilBtn = pencil
     ? `<button type="button" class="${discreetBack ? 'btn-back-discreet' : 'btn btn-icon'} edit-pencil-btn ${vidaEdit() ? 'active' : ''}" data-action="vida-toggle-edit" aria-pressed="${vidaEdit()}" aria-label="Modo edição" title="${vidaEdit() ? 'Concluir edição' : 'Editar'}">${icon(vidaEdit() ? 'check' : 'edit', 15)}</button>`
     : '';
+  // Telas de perfil (Eu, Relações, Pets, Carreira): as ações sobem para a barra e o painel começa direto no conteúdo.
+  if (discreetBack) {
+    if (back) setPageBar({ title, back, actions: actions + pencilBtn });
+    return back ? '' : `<div class="row mb-2 pk-page-head" style="gap:6px;justify-content:flex-end">${actions}${pencilBtn}</div>`;
+  }
+  if (back) setPageBar({ title, back });
   return `
-    <div class="between ${discreetBack ? 'mb-2 pk-page-head' : 'mb-3'}" style="gap:8px">
-      <div class="row" style="gap:${discreetBack ? '4px' : '8px'};min-width:0">
-        ${backBtn}
-        <div class="${discreetBack ? 'pk-page-title' : 'sec-title'}">${title}</div>
-      </div>
+    <div class="between mb-3" style="gap:8px">
+      <div class="sec-title" style="min-width:0">${esc(title)}</div>
       <div class="row" style="gap:6px;flex-shrink:0">
         ${actions}
         ${pencilBtn}
@@ -268,7 +296,7 @@ export function renderVidaHub(status = {}, items = [], fillCard = '') {
     const st = status[t.id] || {};
     const hidden = isHidden(t.id);
     return `
-      <button type="button" class="hub-tile ${editing && hidden ? 'is-off' : ''}" aria-label="${t.label}${st.text ? `: ${esc(st.text)}` : ''}" ${editing ? `data-action="vida-hide" data-id="${t.id}" aria-pressed="${!hidden}"` : `data-action="vida-sub" data-sub="${t.id}"`}>
+      <button type="button" class="hub-tile tfx-ripple ${editing && hidden ? 'is-off' : ''}" aria-label="${t.label}${st.text ? `: ${esc(st.text)}` : ''}" ${editing ? `data-action="vida-hide" data-id="${t.id}" aria-pressed="${!hidden}"` : `data-action="vida-sub" data-sub="${t.id}"`}>
         <span class="hub-tile-ico">${icon(t.ico, 17)}</span>
         <span class="hub-tile-title">${t.label}</span>
         ${st.badge && !editing ? `<span class="pending-badge">${st.badge}</span>` : ''}
