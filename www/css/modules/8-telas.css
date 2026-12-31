@@ -188,7 +188,10 @@
   padding: 20px;
   text-align: center;
   pointer-events: none;
+  color: var(--rb-ink, #f8fafc);
 }
+/* Texto sobre o fundo do quadro (escolhido pelo usuário), não sobre o painel do tema. */
+.rb-empty .muted { color: inherit; }
 .rb-item {
   position: absolute;
   top: 0;
@@ -628,6 +631,8 @@ a.btn { text-decoration: none; }
 .cfg-seg .tone-demo { margin: 0; }
 .cfg-seg .seg-option { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 6px 4px; font-size: 11px; letter-spacing: 0; text-transform: none; }
 .cfg-seg .geom-preview { width: 16px; height: 12px; border-width: 1.5px; border-color: currentColor; background: none; flex-shrink: 0; }
+/* Celular estreito (360px): ícone em cima do nome para "Arredondado" caber no botão. */
+@media (max-width: 400px) { .cfg-seg .seg-option:has(.geom-preview) { flex-direction: column; gap: 3px; padding: 5px 2px; } }
 #modal-body > .col > .settings-section.vida-details { padding-block: 4px; }
 #modal-body > .col > .settings-section.vida-details[open] { padding-bottom: 12px; }
 #modal-body > .col > .card.vida-details { padding-block: 2px; }

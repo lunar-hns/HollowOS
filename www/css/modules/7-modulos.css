@@ -16,7 +16,9 @@
   .modal-box .sub-tab { min-height: 40px; padding-inline: 5px; font-size: 10px; letter-spacing: 0; text-transform: none; }
   #app-main :is([data-action="switch-tab"], [data-action="rotinas-section-toggle"], [data-action="compact-tasks-toggle"], [data-action="diet-slot-open"], [data-action="workout-start-today"], .notes-tag-pill) { min-height: 40px; }
 }
-.hub-tile-title, .hub-tile-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+.hub-tile-title, .hub-tile-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: break-word; hyphens: auto; }
+/* 360px: "Documentos" quebrava em "Documento / s" na grade de 4 da Vida. */
+@media (max-width: 380px) { .vida-hub.is-dock:not(.cols-3) .hub-tile-title { font-size: 10.5px; letter-spacing: -0.01em; } }
 .hub-tile-sub { font-family: inherit; font-size: 11px; }
 .vida-hub .hub-tile { position: relative; }
 .vida-hub .pending-badge { position: absolute; top: -6px; right: -3px; }
@@ -574,6 +576,8 @@ button.est-rev-card { cursor: pointer; }
 .pk-page-head { min-height: 34px; }
 .pk-page-title { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0.02em; }
 .btn-back-discreet { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); opacity: 0.78; cursor: pointer; transition: opacity 0.16s ease, background-color 0.16s ease, color 0.16s ease; }
+.btn-back-discreet { position: relative; }
+.btn-back-discreet::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; } /* toque de 40 px, desenho de 32 px */
 .btn-back-discreet:hover, .btn-back-discreet:active { opacity: 1; background: var(--surface-2); color: var(--text); }
 .btn-back-discreet.active { opacity: 1; background: color-mix(in srgb, var(--pk-accent, var(--accent)) 22%, var(--surface-2)); color: var(--pk-accent, var(--accent)); }
 
@@ -756,6 +760,7 @@ button.est-rev-card { cursor: pointer; }
 .car-li-banner { position: relative; height: 76px; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 34%, var(--surface-3)), var(--surface-1)); }
 .car-li-edit { position: absolute; top: 8px; right: 8px; z-index: 2; display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 3px 10px; border-radius: var(--radius-pill); border: 1px solid rgba(255, 255, 255, 0.24); background: rgba(8, 12, 18, 0.56); color: #f8fafc; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; backdrop-filter: blur(8px); }
 .car-li-edit:hover { background: rgba(8, 12, 18, 0.74); }
+.car-li-edit::after { content: ''; position: absolute; inset: -6px -2px; } /* área de toque de 40px sem aumentar o selo */
 .car-li-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 4px; }
 .car-li-avatar { width: 72px; height: 72px; margin-top: -36px; border-radius: var(--radius-lg); background: var(--surface-3); color: var(--accent); display: grid; place-items: center; overflow: hidden; position: relative; z-index: 2; }
 .car-li-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }

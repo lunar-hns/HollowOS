@@ -53,12 +53,21 @@ const itemOf = (el) => items().find((x) => x.id === el.dataset.id);
 const save = (render) => { saveState(); render(); };
 
 /* ==================== PEÇAS ==================== */
+/* Capas que não carregaram (sem internet, link morto). O morph.js tira o style="display:none" que o
+   onerror põe, e a imagem quebrada voltava no render seguinte: quem falhou sai do template. */
+const failedCovers = new Set();
+function coverFailed(img) {
+  failedCovers.add(img.getAttribute('src'));
+  img.style.display = 'none';
+}
+if (typeof window !== 'undefined') window.hollowCoverFailed = coverFailed;
+
 function cover(item, cls) {
   const src = safeImageUrl(item.coverUrl);
   return `
     <span class="bib-cover ${cls}">
       <span class="bib-cover-ph" aria-hidden="true">${icon(TYPE_ICO[item.type] || 'book', 18)}</span>
-      ${src ? `<img src="${esc(src)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ''}
+      ${src && !failedCovers.has(src) ? `<img src="${esc(src)}" alt="" loading="lazy" onerror="window.hollowCoverFailed?.(this)">` : ''}
     </span>`;
 }
 

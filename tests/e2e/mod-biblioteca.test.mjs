@@ -122,3 +122,21 @@ test('biblioteca vazia e importação de CSV sem duplicar', async () => {
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test('biblioteca sem internet: capa que não carrega some e não volta quebrada depois de outro render', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  await ctx.route('https://covers.example.org/**', (r) => r.abort());
+  const { page, errors } = await openApp(ctx, server.url);
+  await page.evaluate(async () => {
+    const { state } = await import('./js/state.js');
+    for (const it of state.vida.mediaItems) it.coverUrl = `https://covers.example.org/${it.id}.jpg`;
+  });
+  await go(page, '07', 'biblioteca');
+  await page.waitForTimeout(600); // a imagem falha
+  for (let i = 0; i < 3; i++) await go(page, '07', 'biblioteca');
+  const broken = await page.$$eval('#app-main .bib-cover img', (imgs) => imgs.filter((i) => getComputedStyle(i).display !== 'none' && i.complete && i.naturalWidth === 0).length);
+  assert.equal(broken, 0, 'nenhuma capa quebrada à mostra');
+  assert.ok(await page.locator('#app-main .bib-cover-ph').count() > 0, 'o ícone de reserva continua');
+  assert.deepEqual(errors.filter((e) => !/Failed to load resource/.test(e)), []);
+  await ctx.close();
+});
