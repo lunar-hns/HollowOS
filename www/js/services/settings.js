@@ -453,7 +453,7 @@ function renderSettingsAparenciaTab() {
       <div class="settings-section col">
         ${segRow('Navegação', 'ui-nav-mode', 'mode', [['hub', 'Minimalista'], ['tabs', 'Clássico']], state.ui.navMode === 'tabs' ? 'tabs' : 'hub')}
         <div class="col" style="gap:8px">
-          <div class="between" style="gap:8px">
+          <div class="between" style="gap:8px;flex-wrap:wrap">
             <span class="tiny muted bold" style="text-transform:uppercase;letter-spacing:.06em">Cores dos ícones</span>
             <button type="button" class="btn btn-xs btn-ghost" data-action="open-icon-colors">${Object.keys(state.ui.iconColors || {}).length ? `${Object.keys(state.ui.iconColors).length} personalizado(s)` : 'Personalizar cada ícone'}</button>
           </div>
@@ -1189,6 +1189,10 @@ function openIconColorsModal(render, selectedId = HOME_ICON_SLOTS[0].id) {
           ${customHex ? `<button type="button" class="btn btn-xs btn-ghost" data-action="icon-color-reset" data-slot="${slot.id}">Usar cor do pack</button>` : '<span class="tiny muted">Usando cor do pack</span>'}
         </div>
         <div class="icon-swatch-grid">${swatches}</div>
+        <label class="row" style="gap:8px;align-items:center;margin-top:4px">
+          <span class="tiny muted">Cor livre</span>
+          <input type="color" value="${customHex || '#3ee8c0'}" data-action="icon-color-free" data-slot="${slot.id}" aria-label="Escolher cor livre">
+        </label>
       </div>
     </div>`,
   `<div class="between w-full" style="gap:8px">
@@ -1961,6 +1965,19 @@ export function handleSettingsInput(act, el) {
 }
 
 export function handleSettingsChange(act, el, render) {
+  if (act === 'icon-color-free') {
+    const slot = el.dataset.slot;
+    const hex = String(el.value || '').trim();
+    if (!slot || !/^#[0-9a-f]{6}$/i.test(hex)) return false;
+    if (!state.ui.iconColors || typeof state.ui.iconColors !== 'object') state.ui.iconColors = {};
+    state.ui.iconColors[slot] = hex;
+    playSfx('click');
+    saveState();
+    render();
+    openIconColorsModal(render, slot);
+    return true;
+  }
+
   if (act === 'sfx-upload-ev' && el.files?.[0]) {
     const evId = el.dataset.ev;
     saveCustomSfxFile(evId, el.files[0]).then(() => {

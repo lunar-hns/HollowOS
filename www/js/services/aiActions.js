@@ -18,7 +18,7 @@ export const AI_TOOL_SPECS = [
   { tool: 'set_nav_mode', args: '{ navMode: "hub"|"tabs" }', desc: 'hub=Minimalista, tabs=Clássico.' },
   { tool: 'set_surface', args: '{ surface: "solid"|"glass" }', desc: 'Superfície sólida ou vidro.' },
   { tool: 'set_geometry', args: '{ geometry: "sharp"|"balanced"|"rounded" }', desc: 'Cantos dos cards.' },
-  { tool: 'set_icon_tones', args: '{ tones: "suaves"|"vivas" }', desc: 'Saturação das cores dos ícones.' },
+  { tool: 'set_icon_tones', args: '{ tones: "harmonioso"|"tema"|"pastel"|"quente"|"frio"|"vivas" }', desc: 'Pack de cores dos ícones.' },
   { tool: 'set_hide_checkins', args: '{ hide: boolean }', desc: 'Oculta ou exibe check-ins na Home.' },
   { tool: 'set_audio', args: '{ sfxEnabled?: boolean, sfxProfile?: "soft"|"subtle"|"original", sfxVolume?: number, musicVolume?: number }', desc: 'Configura som e timbre.' },
   { tool: 'set_app_icon', args: '{ iconId: string }', desc: 'Ícone do app (default, light, mono, violet, ember, gold, emerald, sky).' },
@@ -143,7 +143,7 @@ function normalizeAction(item) {
       return { tool, args: { geometry: a.geometry }, summary: `Cantos: ${a.geometry}` };
     }
     case 'set_icon_tones': {
-      if (!['suaves', 'vivas'].includes(a.tones)) return null;
+      if (!['harmonioso', 'suaves', 'tema', 'pastel', 'quente', 'frio', 'vivas'].includes(a.tones)) return null;
       return { tool, args: { tones: a.tones }, summary: `Cores dos ícones: ${a.tones}` };
     }
     case 'set_hide_checkins': {
@@ -665,7 +665,11 @@ export function parseLocalCommand(rawText) {
     raw.push({ tool: 'set_hide_checkins', args: { hide: false } });
   }
 
-  if (/\bicones?\s+suaves?\b/.test(s)) raw.push({ tool: 'set_icon_tones', args: { tones: 'suaves' } });
+  if (/\bicones?\s+(harmoniosos?|suaves?)\b/.test(s)) raw.push({ tool: 'set_icon_tones', args: { tones: 'harmonioso' } });
+  if (/\bicones?\s+do\s+tema\b/.test(s)) raw.push({ tool: 'set_icon_tones', args: { tones: 'tema' } });
+  if (/\bicones?\s+pastel\b/.test(s)) raw.push({ tool: 'set_icon_tones', args: { tones: 'pastel' } });
+  if (/\bicones?\s+quentes?\b/.test(s)) raw.push({ tool: 'set_icon_tones', args: { tones: 'quente' } });
+  if (/\bicones?\s+frios?\b/.test(s)) raw.push({ tool: 'set_icon_tones', args: { tones: 'frio' } });
   if (/\bicones?\s+vivos?\b|\bvivas?\b/.test(s)) raw.push({ tool: 'set_icon_tones', args: { tones: 'vivas' } });
 
   if (/\bsom\s+suave\b|\bsons\s+suaves\b/.test(s)) raw.push({ tool: 'set_audio', args: { sfxProfile: 'soft' } });
