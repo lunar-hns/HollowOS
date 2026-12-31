@@ -37,7 +37,6 @@ test('home-carousels: buildNowDeckSlides gera widgets com personalidade, dieta, 
     assert.ok(html.includes('is-kind-routines'), 'deve incluir widget de rotinas essenciais');
     assert.ok(html.includes('now-rt-ico-btn'), 'deve incluir ícones circulares de rotinas essenciais');
     assert.ok(html.includes('is-kind-diet'), 'deve incluir widget de dieta');
-    assert.ok(html.includes('now-diet-thumb'), 'widget de dieta deve usar container .now-diet-thumb');
     assert.ok(html.includes('is-kind-people'), 'deve incluir widget de pessoa rastreada');
     assert.ok(html.includes('data-action="relacoes-talk" data-pid="p1"'), 'widget de pessoa deve usar data-pid');
     assert.ok(html.includes('is-kind-focus'), 'deve incluir mini-widget de Foco/Pomodoro');
@@ -76,4 +75,7 @@ test('home-carousels: container #orb-track não colide com .orb-track do círcul
   const css = fs.readFileSync(cssPath, 'utf8');
   assert.ok(css.includes('.orb-svg .orb-track'), 'regra opacity do anel SVG deve ser escopada em .orb-svg .orb-track');
   assert.ok(css.includes('.orb-carousel-track {'), 'carrossel deve usar .orb-carousel-track');
+  assert.ok(css.includes('.now-rt-ring > svg'), 'anel SVG de rotinas deve usar filho direto > svg para não deslocar ícone interno');
+  assert.ok(!css.includes('.now-rt-ring svg {'), 'não deve aplicar regra do anel em todos os svgs descendentes');
+  assert.ok(/\.now-deck-wrap\s*\{[^}]*margin-bottom:\s*12px/.test(css), '.now-deck-wrap deve ter margem inferior');
 });

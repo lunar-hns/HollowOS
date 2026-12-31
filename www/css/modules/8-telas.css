@@ -2642,7 +2642,7 @@ body:has(#music-mini-bar:not(.hidden)):has(#routine-dock:not(.hidden), #session-
   .orb-carousel-track { transition: none; }
 }
 
-.now-deck-wrap { position: relative; display: flex; flex-direction: column; width: 100%; min-width: 0; }
+.now-deck-wrap { position: relative; display: flex; flex-direction: column; width: 100%; min-width: 0; margin-bottom: 12px; }
 .now-deck-stack {
   display: flex;
   flex-direction: column;
@@ -2756,11 +2756,12 @@ body:has(#music-mini-bar:not(.hidden)):has(#routine-dock:not(.hidden), #session-
   color: inherit;
   cursor: pointer;
 }
-.now-rt-ring { position: relative; width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; }
-.now-rt-ring svg { position: absolute; inset: 0; width: 38px; height: 38px; transform: rotate(-90deg); }
+.now-rt-ring { position: relative; width: 38px; height: 38px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
+.now-rt-ring > svg { position: absolute; inset: 0; width: 38px; height: 38px; transform: rotate(-90deg); }
 .now-rt-track { fill: none; stroke: color-mix(in srgb, var(--border-strong) 45%, transparent); stroke-width: 3; }
 .now-rt-arc { fill: none; stroke: var(--tone, var(--accent)); stroke-width: 3; stroke-linecap: round; }
-.now-rt-sym { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: var(--tone-ink, var(--text-primary)); }
+.now-rt-sym { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; line-height: 1; font-size: 13px; font-weight: 700; color: var(--tone-ink, var(--text-primary)); }
+.now-rt-sym svg { position: static; width: 15px; height: 15px; transform: none; display: block; }
 .now-rt-ico-btn.is-done .now-rt-arc { stroke: var(--accent); }
 .now-rt-ico-btn.is-done .now-rt-sym { color: var(--accent); }
 .now-rt-lbl { font-size: 10px; line-height: 1.1; max-width: 50px; color: var(--text-primary); }

@@ -522,15 +522,15 @@ export function buildNowDeckSlides(today = todayISO()) {
     const nextMeal = nextEntry?.meal || null;
     const dish = nextEntry?.dish || null;
     const mealPct = Math.round((doneMeals / meals.length) * 100);
-    const thumb = dish && !nextEntry.free
-      ? dishThumb(dish, 44, { variant: 'card' })
+    const leadingHtml = dish && !nextEntry.free
+      ? `<span class="now-diet-thumb">${dishThumb(dish, 44, { variant: 'card' })}</span>`
       : `<span class="now-ico" aria-hidden="true">${icon('utensils', 18)}</span>`;
     const subText = nextEntry?.free
       ? 'Refeição livre'
       : (dish ? dish.name : (nextMeal?.time || 'Progresso do dia'));
     slides.push(`
       <article class="panel now-deck-card is-widget is-kind-diet" data-tone="lime" aria-label="Dieta">
-        <span class="now-diet-thumb">${thumb}</span>
+        ${leadingHtml}
         <span class="now-body">
           <span class="now-kind-pill">Dieta · ${doneMeals}/${meals.length}</span>
           <strong class="small now-title trunc-1">${esc(nextMeal ? nextMeal.name : 'Refeições de hoje')}</strong>
