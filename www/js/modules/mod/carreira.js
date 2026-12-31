@@ -17,7 +17,7 @@ import { renderVidaHeader } from '../vidaShell.js';
 import { avatarFrameClass, normalizeProfile } from '../../services/models/profileKit.js';
 import { safeImageUrl } from '../../utils.js';
 import { CAREER_STATUSES, mergeLinkedInData, normalizeCareerProfile, parseLinkedInCsvFiles, parseLinkedInText } from '../../services/models/linkedinImport.js';
-import { buildResumeData, renderResumeHtml, renderResumeText } from '../../services/models/resumeBuilder.js';
+import { buildResumeData, renderResumeHtml, renderResumePreviewHtml, renderResumeText } from '../../services/models/resumeBuilder.js';
 
 const DEFAULTS = { focus: { date: '', items: [] }, counters: [], tasks: [], jobs: [], wins: [], weeks: {}, profile: {} };
 const CLOSING = [['moved', 'O que andou'], ['stuck', 'O que travou'], ['next', 'Próxima semana']];
@@ -541,32 +541,99 @@ function openLinkedInImportModal(render) {
   };
 }
 
+function careerCvOpts() {
+  const saved = state.ui.careerCvOpts || {};
+  return {
+    template: ['modern', 'minimal', 'editorial'].includes(saved.template) ? saved.template : 'modern',
+    includeProjects: saved.includeProjects !== false,
+    includeCourses: saved.includeCourses !== false,
+    includeWins: saved.includeWins !== false,
+    includeAccessibility: Boolean(saved.includeAccessibility),
+    includePhoto: Boolean(saved.includePhoto)
+  };
+}
+
+function setCareerCvOpt(patch) {
+  state.ui.careerCvOpts = { ...careerCvOpts(), ...patch };
+  saveState({ notify: false });
+}
+
+function careerAvatarUrl() {
+  const euProf = normalizeProfile(state.mods?.eu?.profile, { avatar: state.profile?.avatarUrl || '' });
+  return safeImageUrl(euProf.avatar || state.profile?.avatarUrl || '');
+}
+
+function downloadResumeHtml(cv, template) {
+  const html = renderResumeHtml(cv, template);
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `curriculo-${(cv.name || 'hollowos').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.html`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toast('Currículo HTML baixado!', 'emerald');
+}
+
+function printResumePdf(cv, template) {
+  const html = renderResumeHtml(cv, template);
+  const w = window.open('', '_blank');
+  if (w) {
+    w.document.open();
+    w.document.write(html);
+    w.document.close();
+    setTimeout(() => w.print(), 250);
+  } else {
+    toast('Permita pop-ups ou use o botão HTML para salvar em PDF.', 'amber');
+  }
+}
+
+function renderResumeTab() {
+  const opts = careerCvOpts();
+  const cv = buildResumeData(state, opts);
+  const avatarUrl = opts.includePhoto ? careerAvatarUrl() : '';
+  return `
+    <div class="col" style="gap:10px" id="car-cv-tab">
+      <div class="card col" style="gap:10px">
+        <div class="seg-control" role="radiogroup" aria-label="Estilo do currículo">
+          <button type="button" class="seg-option ${opts.template === 'modern' ? 'active' : ''}" data-action="carreira-cv-tpl" data-tpl="modern">Moderno</button>
+          <button type="button" class="seg-option ${opts.template === 'minimal' ? 'active' : ''}" data-action="carreira-cv-tpl" data-tpl="minimal">Minimal</button>
+          <button type="button" class="seg-option ${opts.template === 'editorial' ? 'active' : ''}" data-action="carreira-cv-tpl" data-tpl="editorial">Editorial</button>
+        </div>
+        <div class="row-wrap" style="gap:8px 14px">
+          <label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-action="carreira-cv-opt" data-opt="includeProjects" ${opts.includeProjects ? 'checked' : ''}><span class="tiny">Projetos</span></label>
+          <label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-action="carreira-cv-opt" data-opt="includeCourses" ${opts.includeCourses ? 'checked' : ''}><span class="tiny">Cursos</span></label>
+          <label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-action="carreira-cv-opt" data-opt="includeWins" ${opts.includeWins ? 'checked' : ''}><span class="tiny">Conquistas</span></label>
+          <label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-action="carreira-cv-opt" data-opt="includeAccessibility" ${opts.includeAccessibility ? 'checked' : ''}><span class="tiny">Badges PCD</span></label>
+          <label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" data-action="carreira-cv-opt" data-opt="includePhoto" ${opts.includePhoto ? 'checked' : ''}><span class="tiny">Foto</span></label>
+        </div>
+        <div class="row-wrap" style="gap:6px">
+          <button type="button" class="btn btn-xs btn-ghost" data-action="carreira-cv-copy">${icon('copy', 12)} Copiar texto</button>
+          <button type="button" class="btn btn-xs btn-ghost" data-action="carreira-cv-dl">${icon('download', 12)} Baixar HTML</button>
+          <button type="button" class="btn btn-xs btn-primary" data-action="carreira-cv-pdf">${icon('printer', 12)} Salvar PDF</button>
+        </div>
+      </div>
+      <div class="cv-preview-wrap">${renderResumePreviewHtml(cv, opts.template, { avatarUrl })}</div>
+    </div>`;
+}
+
 function openResumeModal() {
-  let template = 'modern';
-  const opts = { includeProjects: true, includeCourses: true, includeWins: true, includeAccessibility: false };
+  const initial = careerCvOpts();
+  let template = initial.template;
+  const opts = {
+    includeProjects: initial.includeProjects,
+    includeCourses: initial.includeCourses,
+    includeWins: initial.includeWins,
+    includeAccessibility: initial.includeAccessibility,
+    includePhoto: initial.includePhoto
+  };
   const readCv = () => buildResumeData(state, opts);
 
   const paint = () => {
     const cv = readCv();
     const prev = byId('cv-preview');
     if (!prev) return;
-    prev.innerHTML = `
-      <div class="cv-mini-head">
-        <strong>${esc(cv.name)}</strong>
-        ${cv.headline ? `<span class="tiny primary">${esc(cv.headline)}</span>` : ''}
-        <span class="tiny muted">${esc([cv.location, cv.email, cv.phone].filter(Boolean).join(' · ') || 'Preencha seu perfil profissional')}</span>
-      </div>
-      <div class="tiny muted mt-2">
-        ${[
-          cv.experiences.length && `${cv.experiences.length} exp.`,
-          cv.education.length && `${cv.education.length} formação`,
-          cv.skills.length && `${cv.skills.length} competências`,
-          cv.projects.length && `${cv.projects.length} projetos`,
-          cv.courses.length && `${cv.courses.length} cursos`,
-          cv.wins.length && `${cv.wins.length} conquistas`,
-          cv.accessibilityBadges.length && `${cv.accessibilityBadges.length} inclusão/PCD`
-        ].filter(Boolean).join(' · ') || 'Adicione dados em Carreira para enriquecer o currículo.'}
-      </div>`;
+    prev.innerHTML = renderResumePreviewHtml(cv, template, { avatarUrl: opts.includePhoto ? careerAvatarUrl() : '' });
   };
 
   openModal(
@@ -574,21 +641,23 @@ function openResumeModal() {
     `
       <div class="col" style="gap:10px">
         <div class="seg-control" role="radiogroup" aria-label="Estilo do currículo">
-          <button type="button" class="seg-option active" data-cv-tpl="modern">Moderno</button>
-          <button type="button" class="seg-option" data-cv-tpl="minimal">Minimalista</button>
+          <button type="button" class="seg-option ${template === 'modern' ? 'active' : ''}" data-cv-tpl="modern">Moderno</button>
+          <button type="button" class="seg-option ${template === 'minimal' ? 'active' : ''}" data-cv-tpl="minimal">Minimal</button>
+          <button type="button" class="seg-option ${template === 'editorial' ? 'active' : ''}" data-cv-tpl="editorial">Editorial</button>
         </div>
-        <div class="col" style="gap:6px">
-          <label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" id="cv-o-prj" checked><span class="small">Incluir Projetos ativos/concluídos</span></label>
-          <label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" id="cv-o-crs" checked><span class="small">Incluir Cursos de Estudos</span></label>
-          <label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" id="cv-o-win" checked><span class="small">Incluir Conquistas do trabalho</span></label>
-          <label class="row" style="gap:8px;cursor:pointer"><input type="checkbox" id="cv-o-pcd"><span class="small">Incluir badges de inclusão / PCD do perfil Eu</span></label>
+        <div class="row-wrap" style="gap:8px 14px">
+          <label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" id="cv-o-prj" ${opts.includeProjects ? 'checked' : ''}><span class="tiny">Projetos</span></label>
+          <label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" id="cv-o-crs" ${opts.includeCourses ? 'checked' : ''}><span class="tiny">Cursos</span></label>
+          <label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" id="cv-o-win" ${opts.includeWins ? 'checked' : ''}><span class="tiny">Conquistas</span></label>
+          <label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" id="cv-o-pcd" ${opts.includeAccessibility ? 'checked' : ''}><span class="tiny">Badges PCD</span></label>
+          <label class="row" style="gap:6px;cursor:pointer"><input type="checkbox" id="cv-o-pic" ${opts.includePhoto ? 'checked' : ''}><span class="tiny">Foto</span></label>
         </div>
-        <div class="card" id="cv-preview"></div>
+        <div class="cv-preview-wrap" id="cv-preview"></div>
       </div>
     `,
-    `<button type="button" class="btn btn-ghost" id="cv-copy">${icon('copy', 13)} Texto</button>
-     <button type="button" class="btn btn-ghost" id="cv-dl">${icon('download', 13)} HTML</button>
-     <button type="button" class="btn btn-primary" id="cv-print">${icon('printer', 13)} PDF</button>`,
+    `<button type="button" class="btn btn-ghost" id="cv-copy">${icon('copy', 13)} Copiar texto</button>
+     <button type="button" class="btn btn-ghost" id="cv-dl">${icon('download', 13)} Baixar HTML</button>
+     <button type="button" class="btn btn-primary" id="cv-print">${icon('printer', 13)} Salvar PDF</button>`,
     { noAutoFocus: true }
   );
 
@@ -596,55 +665,44 @@ function openResumeModal() {
   document.querySelectorAll('[data-cv-tpl]').forEach((b) => {
     b.onclick = () => {
       template = b.dataset.cvTpl;
+      setCareerCvOpt({ template });
       document.querySelectorAll('[data-cv-tpl]').forEach((x) => x.classList.toggle('active', x.dataset.cvTpl === template));
+      paint();
     };
   });
-  [['cv-o-prj', 'includeProjects'], ['cv-o-crs', 'includeCourses'], ['cv-o-win', 'includeWins'], ['cv-o-pcd', 'includeAccessibility']].forEach(([id, k]) => {
-    byId(id).onchange = (e) => { opts[k] = e.target.checked; paint(); };
+  [['cv-o-prj', 'includeProjects'], ['cv-o-crs', 'includeCourses'], ['cv-o-win', 'includeWins'], ['cv-o-pcd', 'includeAccessibility'], ['cv-o-pic', 'includePhoto']].forEach(([id, k]) => {
+    byId(id).onchange = (e) => { opts[k] = e.target.checked; setCareerCvOpt({ [k]: opts[k] }); paint(); };
   });
   byId('cv-copy').onclick = () => safeCopy(renderResumeText(readCv()), 'Currículo copiado em texto!');
-  byId('cv-dl').onclick = () => {
-    const cv = readCv();
-    const html = renderResumeHtml(cv, template);
-    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `curriculo-${(cv.name || 'hollowos').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.html`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
-    toast('Currículo HTML baixado!', 'emerald');
-  };
-  byId('cv-print').onclick = () => {
-    const html = renderResumeHtml(readCv(), template);
-    const w = window.open('', '_blank');
-    if (w) {
-      w.document.open();
-      w.document.write(html);
-      w.document.close();
-      setTimeout(() => w.print(), 250);
-    } else {
-      toast('Permita pop-ups ou use o botão HTML para salvar em PDF.', 'amber');
-    }
-  };
+  byId('cv-dl').onclick = () => downloadResumeHtml(readCv(), template);
+  byId('cv-print').onclick = () => printResumePdf(readCv(), template);
 }
 
 /* ==================== PÁGINA ==================== */
 function renderCarreira() {
   const today = todayISO();
   const c = view();
+  const sub = ['dia', 'perfil', 'cv'].includes(state.ui.careerSubTab) ? state.ui.careerSubTab : 'dia';
   return `
     <section class="panel car">
       ${renderVidaHeader('carreira', { pencil: false, discreetBack: true, backSub: state.ui.vidaReturnTo === 'vida' ? '' : 'eu' })}
       ${renderLinkedInHero(c)}
-      ${renderCareerDashboards(c, today)}
-      ${renderToday(c, today)}
-      ${renderTasks(c, today)}
-      ${renderJobs(c, today)}
-      ${renderLinkedInSections(c)}
-      ${renderWins(c)}
-      ${renderClosing(c)}
-      ${c.counters.length < 4 ? '<button type="button" class="btn btn-ghost car-wide mt-2" data-action="carreira-contador">+ Contador do dia</button>' : ''}
+      <div class="seg-control car-subtabs mb-3" role="tablist" aria-label="Seções de Carreira">
+        <button type="button" role="tab" aria-selected="${sub === 'dia'}" class="seg-option ${sub === 'dia' ? 'active' : ''}" data-action="carreira-subtab" data-tab="dia">Dia & Vagas</button>
+        <button type="button" role="tab" aria-selected="${sub === 'perfil'}" class="seg-option ${sub === 'perfil' ? 'active' : ''}" data-action="carreira-subtab" data-tab="perfil">Perfil</button>
+        <button type="button" role="tab" aria-selected="${sub === 'cv'}" class="seg-option ${sub === 'cv' ? 'active' : ''}" data-action="carreira-subtab" data-tab="cv">Currículo</button>
+      </div>
+      ${sub === 'dia' ? `
+        ${renderCareerDashboards(c, today)}
+        ${renderToday(c, today)}
+        ${renderTasks(c, today)}
+        ${renderJobs(c, today)}
+        ${renderWins(c)}
+        ${renderClosing(c)}
+        ${c.counters.length < 4 ? '<button type="button" class="btn btn-ghost car-wide mt-2" data-action="carreira-contador">+ Contador do dia</button>' : ''}
+      ` : sub === 'perfil' ? `
+        ${renderLinkedInSections(c)}
+      ` : renderResumeTab()}
     </section>`;
 }
 
@@ -669,6 +727,32 @@ export const carreiraModule = {
     'carreira-perfil': (_, render) => openCareerProfileModal(render),
     'carreira-import-li': (_, render) => openLinkedInImportModal(render),
     'carreira-cv': () => openResumeModal(),
+    'carreira-subtab': (el, render) => {
+      state.ui.careerSubTab = el.dataset.tab || 'dia';
+      playSfx('click');
+      saveState({ notify: false });
+      render();
+    },
+    'carreira-cv-tpl': (el, render) => {
+      setCareerCvOpt({ template: el.dataset.tpl || 'modern' });
+      playSfx('click');
+      render();
+    },
+    'carreira-cv-opt': (el, render) => {
+      const k = el.dataset.opt;
+      if (!k) return;
+      setCareerCvOpt({ [k]: Boolean(el.checked) });
+      render();
+    },
+    'carreira-cv-copy': () => safeCopy(renderResumeText(buildResumeData(state, careerCvOpts())), 'Currículo copiado em texto!'),
+    'carreira-cv-dl': () => {
+      const opts = careerCvOpts();
+      downloadResumeHtml(buildResumeData(state, opts), opts.template);
+    },
+    'carreira-cv-pdf': () => {
+      const opts = careerCvOpts();
+      printResumePdf(buildResumeData(state, opts), opts.template);
+    },
     'carreira-exp': (el, render) => openExpModal(ensureProfileLive().experiences.find((x) => x.id === el.dataset.id), render),
     'carreira-edu': (el, render) => openEduModal(ensureProfileLive().education.find((x) => x.id === el.dataset.id), render),
     'carreira-cert': (el, render) => openCertModal(ensureProfileLive().certifications.find((x) => x.id === el.dataset.id), render),

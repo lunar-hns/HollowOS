@@ -39,7 +39,7 @@ import { renderProjetos, handleProjetosClick, handleProjetosChange, handleProjet
 import { renderVida, handleVidaClick, handleVidaChange } from './modules/vida.js';
 import { mountRefBoardCanvas } from './modules/refBoardUi.js';
 import { handleFundosChange, handleFundosInput } from './modules/fundos.js';
-import { resolveProfileTheme } from './services/models/profileKit.js';
+import { buildProfilePatternUri, resolveProfileTheme } from './services/models/profileKit.js';
 import { LIFE_MODULES } from './modules/mod/index.js';
 import { awardText, checkAwards } from './modules/mod/conquistas.js';
 import { registerModules } from './services/registry.js';
@@ -96,13 +96,16 @@ function syncActiveProfileTheme() {
   }
   if (profileObj) {
     const theme = resolveProfileTheme(profileObj, fallbackBg);
+    const pattern = buildProfilePatternUri(profileObj.coverPattern || 'none', theme.accent);
     root.setAttribute('data-profile-theme', 'on');
     root.style.setProperty('--profile-accent', theme.accent);
     root.style.setProperty('--profile-bg', theme.bg);
+    root.style.setProperty('--profile-pattern', pattern);
   } else {
     root.removeAttribute('data-profile-theme');
     root.style.removeProperty('--profile-accent');
     root.style.removeProperty('--profile-bg');
+    root.style.removeProperty('--profile-pattern');
   }
   syncActiveTabTone(Boolean(profileObj));
 }

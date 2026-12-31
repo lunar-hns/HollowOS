@@ -102,3 +102,68 @@ export function beautyIdeasForRoutine(routine, max = 5) {
     .filter(([title]) => !have.has(title.toLowerCase()))
     .slice(0, max);
 }
+
+/* ==================== ROTINAS ESSENCIAIS VS. OPCIONAIS + FREQUÊNCIA ==================== */
+
+/** Default `true` para rotinas legadas que não possuem o campo `essential`. */
+export function isRoutineEssential(rt) {
+  if (!rt || typeof rt !== 'object') return false;
+  return rt.essential !== false;
+}
+
+/** Retorna a chave ISO de segunda-feira da semana de `today` (YYYY-MM-DD). */
+function weekStartISO(today) {
+  const [y, m, d] = String(today || '').split('-').map(Number);
+  if (!y || !m || !d) return '';
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const dow = dt.getUTCDay(); // 0=Dom .. 6=Sáb
+  const diff = dow === 0 ? -6 : 1 - dow;
+  dt.setUTCDate(dt.getUTCDate() + diff);
+  return dt.toISOString().slice(0, 10);
+}
+
+/** Conta quantas vezes a rotina foi concluída na semana atual (seg–dom) até `today`. */
+export function routineWeekCount(rt, today) {
+  if (!rt || !today) return 0;
+  const start = weekStartISO(today);
+  const dates = new Set(Array.isArray(rt.completedDates) ? rt.completedDates : []);
+  if (rt.completedDate && typeof rt.completedDate === 'string') {
+    dates.add(rt.completedDate);
+  }
+  let count = 0;
+  for (const d of dates) {
+    if (typeof d === 'string' && d >= start && d <= today) count += 1;
+  }
+  return count;
+}
+
+/** Indica se a rotina é obrigatória hoje para os 100% do dia. */
+export function isRoutineRequiredToday(rt, dayKey, today) {
+  if (!isRoutineEssential(rt)) return false;
+  const mode = rt?.scheduleMode || 'daily';
+  if (mode === 'days') {
+    const days = Array.isArray(rt.scheduleDays) ? rt.scheduleDays : [];
+    return days.includes(dayKey);
+  }
+  if (mode === 'weekly') {
+    const target = Math.max(1, Math.min(7, Number(rt.weeklyTarget) || 3));
+    return routineWeekCount(rt, today) < target;
+  }
+  return true;
+}
+
+/** Resumo curto para badge na tela de Rotinas (ex.: "Essencial · 2/3 sem" ou "Opcional"). */
+export function routineScheduleSummary(rt, today) {
+  if (!isRoutineEssential(rt)) return 'Opcional';
+  const mode = rt?.scheduleMode || 'daily';
+  if (mode === 'days') {
+    const days = Array.isArray(rt.scheduleDays) ? rt.scheduleDays : [];
+    return days.length ? `Essencial · ${days.join('/')}` : 'Essencial · Sem dias';
+  }
+  if (mode === 'weekly') {
+    const target = Math.max(1, Math.min(7, Number(rt.weeklyTarget) || 3));
+    const count = today ? routineWeekCount(rt, today) : 0;
+    return `Essencial · ${count}/${target} sem`;
+  }
+  return 'Essencial · Diária';
+}

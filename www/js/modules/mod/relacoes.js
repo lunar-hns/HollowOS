@@ -168,6 +168,8 @@ function renderPerson(p) {
   const tastes = [['Gosta', p.likes], ['Não gosta', p.dislikes], ['Restrição alimentar', p.food]].filter(([, v]) => v);
   const prof = normalizeProfile(p.profile, { headline: p.relation || '' });
   const editing = vidaEdit();
+  const isBday = personDates(p, today).some((d) => !d.id && !d.days);
+  const trackTalk = Number(p.everyDays) > 0 || isBday;
   return `
     <section class="panel pk-themed-page" id="rel-person-${id}" style="${profileThemeStyle(prof)}">
       <div class="between mb-2 pk-page-head">
@@ -189,7 +191,7 @@ function renderPerson(p) {
         prefix: 'rel-pk',
         editAction: 'rel-pk-look',
         editing,
-        extraActionsHtml: talkBtn(p, today)
+        cornerActionsHtml: trackTalk ? talkBtn(p, today) : ''
       })}
       ${(contactLabel(p, today) || Number(p.everyDays) || p.notes) ? `
       <div class="card col mb-3">
@@ -235,13 +237,20 @@ function renderPerson(p) {
 /* ---------- formulários ---------- */
 function openPersonForm(item, render) {
   const list = peopleLive();
+  const tracking = Number(item?.everyDays) > 0;
   openForm({
     title: item ? 'Editar pessoa' : 'Nova pessoa',
     body: `
       ${field('Nome', input('rel-n', item?.name))}
       ${field('Relação (opcional)', input('rel-r', item?.relation, 'placeholder="Escolha ou escreva"') + suggest('rel-r', ['Família', 'Amizade', 'Amor', 'Trabalho']))}
       ${field('Aniversário (opcional)', input('rel-b', item?.birthday, 'type="date"'))}
-      ${field('Lembrar de falar a cada quantos dias (opcional)', input('rel-e', item?.everyDays || '', 'type="number" min="0" inputmode="numeric" placeholder="Sem lembrete"') + suggest('rel-e', [['7', '1 semana'], ['15', '15 dias'], ['30', '1 mês'], ['90', '3 meses']]))}
+      <label class="row vj-tick mb-2" style="gap:8px;cursor:pointer">
+        <input type="checkbox" id="rel-track" ${tracking ? 'checked' : ''}>
+        <span class="small">Rastrear conversas</span>
+      </label>
+      <div id="rel-track-box" class="${tracking ? '' : 'hidden'}">
+        ${field('Lembrar de falar a cada quantos dias', input('rel-e', item?.everyDays || (tracking ? '' : '15'), 'type="number" min="0" inputmode="numeric" placeholder="15"') + suggest('rel-e', [['7', '1 semana'], ['15', '15 dias'], ['30', '1 mês'], ['90', '3 meses']]))}
+      </div>
       ${field('Notas (opcional)', `<textarea class="textarea" id="rel-o">${esc(item?.notes || '')}</textarea>`, true)}`,
     list, item, make: { lastContact: '' }, render,
     onDelete: (removed) => {
@@ -252,8 +261,26 @@ function openPersonForm(item, render) {
       }
       return () => { if (wasOpen) state.ui.openPersonId = removed.id; };
     },
-    read: () => (val('rel-n') ? { name: val('rel-n'), relation: val('rel-r'), birthday: val('rel-b'), everyDays: num('rel-e'), notes: val('rel-o') } : 'Informe o nome.')
+    read: () => {
+      if (!val('rel-n')) return 'Informe o nome.';
+      const trackOn = Boolean(byId('rel-track')?.checked);
+      const every = trackOn ? (num('rel-e') || 15) : 0;
+      return { name: val('rel-n'), relation: val('rel-r'), birthday: val('rel-b'), everyDays: every, notes: val('rel-o') };
+    }
   });
+  const trackChk = byId('rel-track');
+  const trackBox = byId('rel-track-box');
+  if (trackChk && trackBox) {
+    trackChk.onchange = () => {
+      const on = trackChk.checked;
+      trackBox.classList.toggle('hidden', !on);
+      const inp = byId('rel-e');
+      if (inp) {
+        if (on && !(Number(inp.value) > 0)) inp.value = '15';
+        if (!on) inp.value = '0';
+      }
+    };
+  }
 }
 
 /** Formulário de um item da pessoa (combinado, presente, data ou momento). */

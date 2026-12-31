@@ -11,8 +11,8 @@ import { icon } from '../icons.js';
 import { haptic } from '../services/permissions.js';
 import { playSfx } from '../services/sound.js';
 import {
-  AVATAR_FRAMES, BADGE_TONES, COVER_THEMES, DEFAULT_QA_PROMPTS, MAX_PINNED_BADGES, TRAIT_CATALOG,
-  avatarFrameClass, mapsQueryUrl, normalizeProfile, profileThemeStyle, resolveProfileTheme, sortedBadges, togglePinBadge, whatsappUrl
+  AVATAR_FRAMES, BADGE_TONES, COVER_THEMES, DEFAULT_QA_PROMPTS, MAX_PINNED_BADGES, PROFILE_PATTERNS, TRAIT_CATALOG,
+  avatarFrameClass, buildProfilePatternUri, mapsQueryUrl, normalizeProfile, profileThemeStyle, resolveProfileTheme, sortedBadges, togglePinBadge, whatsappUrl
 } from '../services/models/profileKit.js';
 import { TEAM_CATALOG, resolveBadgeArt } from '../services/models/badgeArt.js';
 import { byId, field, input, suggest, val } from './formKit.js';
@@ -82,6 +82,7 @@ export function renderProfileHero({
   prefix = '',
   editAction = '',
   editing = false,
+  cornerActionsHtml = '',
   extraActionsHtml = ''
 }) {
   const p = normalizeProfile(profile);
@@ -100,10 +101,11 @@ export function renderProfileHero({
     extraActionsHtml
   ].filter(Boolean).join('');
 
+  const hasCorner = (editing && editAction) || Boolean(cornerActionsHtml);
   return `
     <div class="pk-hero is-themed mb-3" style="${profileThemeStyle(p)}">
       ${bgSrc ? `<img src="${esc(bgSrc)}" alt="" class="pk-theme-photo"><span class="pk-theme-veil" aria-hidden="true"></span>` : ''}
-      ${editing && editAction ? `<button type="button" class="pk-theme-edit" data-action="${esc(editAction)}" aria-label="Personalizar tema e perfil">${icon('sparkles', 12)} <span>Tema & moldura</span></button>` : ''}
+      ${hasCorner ? `<div class="pk-hero-corner">${cornerActionsHtml}${editing && editAction ? `<button type="button" class="pk-theme-edit" data-action="${esc(editAction)}" aria-label="Personalizar tema e perfil">${icon('sparkles', 12)} <span>Tema & moldura</span></button>` : ''}</div>` : ''}
 
       <div class="pk-themed-body">
         <div class="pk-hero-row">
@@ -310,18 +312,22 @@ export function openBadgeViewModal({ badge, profile, editing = false, onSave, re
 export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', profile, relation = '', onRelationSave = null, onSave, render }) {
   const cur = normalizeProfile(profile);
   let coverBg = cur.coverBg;
+  let coverPattern = cur.coverPattern || 'none';
   let customBg = cur.customBg || '#13404a';
   let customAccent = cur.customAccent || '#40eac4';
   let coverImage = cur.coverImage;
   let avatar = cur.avatar;
   let frame = cur.frame || 'accent';
   const canPickContact = kind === 'person' && typeof navigator !== 'undefined' && !!navigator.contacts?.select;
+  const orderedPatterns = kind === 'pet'
+    ? [...PROFILE_PATTERNS.filter((x) => x.id === 'paws' || x.id === 'bones'), ...PROFILE_PATTERNS.filter((x) => x.id !== 'paws' && x.id !== 'bones')]
+    : PROFILE_PATTERNS;
 
   openModal(
     title,
     `
       <div class="col" style="gap:12px">
-        <div class="pk-edit-prev is-themed" id="pk-prev-cover" style="${profileThemeStyle({ coverBg, customBg, customAccent })}">
+        <div class="pk-edit-prev is-themed" id="pk-prev-cover" style="${profileThemeStyle({ coverBg, coverPattern, customBg, customAccent })}">
           <img id="pk-prev-cover-img" class="pk-theme-photo" alt="" ${safeImageUrl(coverImage) ? `src="${esc(safeImageUrl(coverImage))}"` : 'hidden'}>
           <span class="pk-theme-veil" aria-hidden="true"></span>
           <div class="pk-edit-av ${avatarFrameClass({ frame })}" id="pk-prev-av">
@@ -367,6 +373,19 @@ export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', pro
           </div>
         </div>
 
+        <div>
+          <span class="label">Padrão / Wallpaper fofo</span>
+          <div class="pk-pattern-grid" id="pk-patterns-row">
+            ${orderedPatterns.map((pt) => {
+              const patUri = buildProfilePatternUri(pt.id, resolveProfileTheme({ coverBg, customBg, customAccent }).accent);
+              return `<button type="button" class="pk-pattern-chip ${coverPattern === pt.id ? 'active' : ''}" data-pk-pat="${pt.id}" aria-pressed="${coverPattern === pt.id}">
+                <span class="pk-pattern-swatch" style="--pk-pat-prev:${patUri};--pk-bg:${resolveProfileTheme({ coverBg, customBg, customAccent }).bg}"></span>
+                <span class="tiny trunc-1">${esc(pt.label)}</span>
+              </button>`;
+            }).join('')}
+          </div>
+        </div>
+
         ${kind === 'person' && onRelationSave
           ? field('Tipo de relação', input('pk-rel', relation, 'maxlength="40" placeholder="Ex: Família, Amizade, Amor"') + suggest('pk-rel', RELATION_SUGGESTIONS))
           : ''}
@@ -393,10 +412,22 @@ export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', pro
     const cov = byId('pk-prev-cover');
     const cImg = byId('pk-prev-cover-img');
     const th = resolveProfileTheme({ coverBg, customBg, customAccent });
+    const pat = buildProfilePatternUri(coverPattern, th.accent);
     if (cov) {
       cov.style.setProperty('--pk-bg', th.bg);
       cov.style.setProperty('--pk-accent', th.accent);
+      cov.style.setProperty('--pk-pattern', pat);
     }
+    document.querySelectorAll('[data-pk-pat]').forEach((b) => {
+      const on = b.dataset.pkPat === coverPattern;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', String(on));
+      const sw = b.querySelector('.pk-pattern-swatch');
+      if (sw) {
+        sw.style.setProperty('--pk-pat-prev', buildProfilePatternUri(b.dataset.pkPat, th.accent));
+        sw.style.setProperty('--pk-bg', th.bg);
+      }
+    });
     if (cImg) {
       const s = safeImageUrl(coverImage);
       if (s) cImg.src = s;
@@ -421,6 +452,9 @@ export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', pro
 
   document.querySelectorAll('[data-pk-bg]').forEach((b) => {
     b.onclick = () => { coverBg = b.dataset.pkBg; paint(); };
+  });
+  document.querySelectorAll('[data-pk-pat]').forEach((b) => {
+    b.onclick = () => { coverPattern = b.dataset.pkPat; paint(); };
   });
   byId('pk-use-custom').onclick = () => { coverBg = 'custom'; paint(); };
   byId('pk-custom-bg').oninput = (e) => { customBg = e.target.value; coverBg = 'custom'; paint(); };
@@ -468,6 +502,7 @@ export function openProfileLookModal({ title = 'Tema e perfil', kind = 'eu', pro
     const next = {
       ...cur,
       coverBg,
+      coverPattern,
       customBg: coverBg === 'custom' ? customBg : cur.customBg,
       customAccent: coverBg === 'custom' ? customAccent : cur.customAccent,
       coverImage,

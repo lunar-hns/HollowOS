@@ -185,3 +185,77 @@ export function renderResumeHtml(cv, template = 'modern') {
 </body>
 </html>`;
 }
+
+/**
+ * Preview visual fiel de folha de currículo para renderização inline no app (tabs e modal).
+ * Suporta os estilos `modern`, `minimal` e `editorial` e foto opcional.
+ */
+export function renderResumePreviewHtml(cv = {}, template = 'modern', { avatarUrl = '' } = {}) {
+  const tpl = ['modern', 'minimal', 'editorial'].includes(template) ? template : 'modern';
+  const contact = [cv.location, cv.email, cv.phone, cv.linkedinUrl, cv.portfolioUrl].filter(Boolean);
+  const safeAvatar = /^(data:image\/(png|jpeg|jpg|webp|gif);base64,|https?:\/\/)/i.test(String(avatarUrl || '').trim())
+    ? String(avatarUrl).trim()
+    : '';
+  const sec = (title, body) => (body
+    ? `<section class="cv-sheet-sec"><h3>${escHtml(title)}</h3>${body}</section>`
+    : '');
+
+  const expHtml = cv.experiences?.length
+    ? cv.experiences.map((e) => `
+      <div class="cv-sheet-item">
+        <div class="cv-sheet-row"><strong>${escHtml(e.role)}</strong><span>${escHtml(e.period || '')}</span></div>
+        ${e.company ? `<div class="cv-sheet-sub">${escHtml(e.company)}</div>` : ''}
+        ${e.summary ? `<p>${escHtml(e.summary)}</p>` : ''}
+      </div>`).join('')
+    : '';
+  const eduHtml = cv.education?.length
+    ? cv.education.map((e) => `
+      <div class="cv-sheet-item">
+        <div class="cv-sheet-row"><strong>${escHtml(e.degree || e.school)}</strong><span>${escHtml(e.period || '')}</span></div>
+        ${e.degree && e.school ? `<div class="cv-sheet-sub">${escHtml(e.school)}</div>` : ''}
+      </div>`).join('')
+    : '';
+  const skillsHtml = cv.skills?.length
+    ? `<div class="cv-sheet-chips">${cv.skills.map((s) => `<span>${escHtml(s)}</span>`).join('')}</div>`
+    : '';
+  const projHtml = cv.projects?.length
+    ? cv.projects.map((p) => `<div class="cv-sheet-item"><strong>${escHtml(p.name)}</strong>${p.goal ? `<p>${escHtml(p.goal)}</p>` : ''}</div>`).join('')
+    : '';
+  const winsHtml = cv.wins?.length
+    ? `<ul class="cv-sheet-list">${cv.wins.map((w) => `<li><strong>${escHtml(w.title)}</strong>${w.detail ? ` — ${escHtml(w.detail)}` : ''}</li>`).join('')}</ul>`
+    : '';
+  const coursesHtml = cv.courses?.length
+    ? `<div class="cv-sheet-chips">${cv.courses.map((c) => `<span>${escHtml(c.name)}${c.pct === 100 ? ' ✓' : ''}</span>`).join('')}</div>`
+    : '';
+  const certHtml = cv.certifications?.length
+    ? `<ul class="cv-sheet-list">${cv.certifications.map((c) => `<li>${escHtml([c.name, c.issuer, c.date].filter(Boolean).join(' · '))}</li>`).join('')}</ul>`
+    : '';
+  const langHtml = cv.languages?.length
+    ? `<p>${cv.languages.map((l) => `${escHtml(l.name)}${l.level ? ` (${escHtml(l.level)})` : ''}`).join(' · ')}</p>`
+    : '';
+  const hasContent = Boolean(cv.about || expHtml || eduHtml || skillsHtml || projHtml || winsHtml || coursesHtml || certHtml || langHtml);
+
+  return `
+    <article class="cv-sheet is-${tpl}" aria-label="Pré-visualização do currículo">
+      <header class="cv-sheet-head">
+        ${safeAvatar ? `<img class="cv-sheet-avatar" src="${escHtml(safeAvatar)}" alt="">` : ''}
+        <div class="cv-sheet-id">
+          <h2>${escHtml(cv.name || 'Seu Nome')}</h2>
+          ${cv.headline ? `<div class="cv-sheet-headline">${escHtml(cv.headline)}</div>` : ''}
+          ${contact.length ? `<div class="cv-sheet-contact">${contact.map((c) => `<span>${escHtml(c)}</span>`).join('')}</div>` : ''}
+          ${cv.accessibilityBadges?.length ? `<div class="cv-sheet-badges">${cv.accessibilityBadges.map((b) => `<span>${escHtml(b)}</span>`).join('')}</div>` : ''}
+        </div>
+      </header>
+      ${hasContent ? `
+        ${sec('Resumo', cv.about ? `<p>${escHtml(cv.about)}</p>` : '')}
+        ${sec('Experiência', expHtml)}
+        ${sec('Formação', eduHtml)}
+        ${sec('Competências', skillsHtml)}
+        ${sec('Projetos', projHtml)}
+        ${sec('Conquistas', winsHtml)}
+        ${sec('Cursos', coursesHtml)}
+        ${sec('Certificações', certHtml)}
+        ${sec('Idiomas', langHtml)}
+      ` : '<p class="cv-sheet-empty">Preencha seu perfil profissional em Carreira para visualizar seu currículo aqui.</p>'}
+    </article>`;
+}

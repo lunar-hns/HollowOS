@@ -340,31 +340,118 @@ export function openStandaloneTaskModal(task = null, render = () => {}) {
 /* -------------------- MODAIS DE TAREFA & ROTINA -------------------- */
 
 export function openRoutineModal(routine, render) {
+  let isEssential = routine ? routine.essential !== false : true;
+  let scheduleMode = routine?.scheduleMode || 'daily';
+  let scheduleDays = Array.isArray(routine?.scheduleDays) ? [...routine.scheduleDays] : ['Seg', 'Qua', 'Sex'];
+  let weeklyTarget = Math.max(1, Math.min(7, Number(routine?.weeklyTarget) || 3));
+
+  const renderFreqHtml = () => {
+    const modeBtns = [
+      ['daily', 'Todo dia'],
+      ['days', 'Dias fixos'],
+      ['weekly', 'X vezes/sem']
+    ].map(([id, lbl]) => `<button type="button" class="fill-chip ${scheduleMode === id ? 'on' : ''}" data-fr-mode="${id}" aria-pressed="${scheduleMode === id}">${lbl}</button>`).join('');
+    const daysHtml = scheduleMode === 'days'
+      ? `<div class="task-days mt-2">${DAYS_PT.map((d) => {
+          const on = scheduleDays.includes(d);
+          return `<button type="button" class="task-day ${on ? 'on' : ''}" data-fr-day="${d}" aria-pressed="${on}">${d}</button>`;
+        }).join('')}</div>`
+      : '';
+    const weeklyHtml = scheduleMode === 'weekly'
+      ? `<div class="between mt-2" style="gap:8px">
+          <span class="small muted">Meta por semana</span>
+          <div class="row" style="gap:6px">
+            ${[1, 2, 3, 4, 5, 6, 7].map((n) => `<button type="button" class="btn btn-xs ${weeklyTarget === n ? 'btn-primary' : 'btn-ghost'}" data-fr-target="${n}" aria-pressed="${weeklyTarget === n}">${n}×</button>`).join('')}
+          </div>
+        </div>`
+      : '';
+    return `<div class="fill-chips" data-tone="amber">${modeBtns}</div>${daysHtml}${weeklyHtml}`;
+  };
+
   openModal(
     routine ? 'Editar rotina' : 'Nova rotina',
     `
       <div class="field">
         <input class="input" id="fr-nm" maxlength="60" enterkeyhint="done" value="${esc(routine ? routine.name : '')}" placeholder="Nome. Ex: Depois do trabalho" aria-label="Nome da rotina">
       </div>
-      <label class="task-time"><span class="small muted">Lembrete (opcional)</span><input class="input" type="time" id="fr-time" value="${esc(routine ? (routine.reminderTime || '') : '')}"></label>
+      <label class="task-time mb-2"><span class="small muted">Lembrete (opcional)</span><input class="input" type="time" id="fr-time" value="${esc(routine ? (routine.reminderTime || '') : '')}"></label>
+      <div class="mt-3">
+        <span class="label">Importância</span>
+        <div class="fill-chips" data-tone="amber">
+          <button type="button" class="fill-chip ${isEssential ? 'on' : ''}" data-fr-ess="1" aria-pressed="${isEssential}">Essencial</button>
+          <button type="button" class="fill-chip ${!isEssential ? 'on' : ''}" data-fr-ess="0" aria-pressed="${!isEssential}">Opcional</button>
+        </div>
+      </div>
+      <div class="mt-3">
+        <span class="label">Frequência</span>
+        <div id="fr-freq">${renderFreqHtml()}</div>
+      </div>
     `,
     `
       <button type="button" class="btn btn-primary" id="fr-save">${routine ? 'Salvar' : 'Criar'}</button>
     `
   );
 
+  const body = document.getElementById('modal-body');
+  if (body) {
+    body.onclick = (e) => {
+      const essBtn = e.target.closest('[data-fr-ess]');
+      if (essBtn) {
+        isEssential = essBtn.dataset.frEss === '1';
+        body.querySelectorAll('[data-fr-ess]').forEach((b) => {
+          const on = (b.dataset.frEss === '1') === isEssential;
+          b.classList.toggle('on', on);
+          b.setAttribute('aria-pressed', String(on));
+        });
+        haptic('light');
+        return;
+      }
+      const modeBtn = e.target.closest('[data-fr-mode]');
+      if (modeBtn) {
+        scheduleMode = modeBtn.dataset.frMode;
+        const freq = document.getElementById('fr-freq');
+        if (freq) freq.innerHTML = renderFreqHtml();
+        haptic('light');
+        return;
+      }
+      const dayBtn = e.target.closest('[data-fr-day]');
+      if (dayBtn) {
+        const d = dayBtn.dataset.frDay;
+        scheduleDays = scheduleDays.includes(d)
+          ? scheduleDays.filter((x) => x !== d)
+          : DAYS_PT.filter((x) => x === d || scheduleDays.includes(x));
+        const freq = document.getElementById('fr-freq');
+        if (freq) freq.innerHTML = renderFreqHtml();
+        haptic('light');
+        return;
+      }
+      const targetBtn = e.target.closest('[data-fr-target]');
+      if (targetBtn) {
+        weeklyTarget = Number(targetBtn.dataset.frTarget) || 3;
+        const freq = document.getElementById('fr-freq');
+        if (freq) freq.innerHTML = renderFreqHtml();
+        haptic('light');
+      }
+    };
+  }
+
   document.getElementById('fr-nm').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) document.getElementById('fr-save').click(); };
   document.getElementById('fr-save').onclick = () => {
     const name = document.getElementById('fr-nm').value.trim();
     if (!name) { toast('Escreva um nome.', 'amber'); return; }
     const reminderTime = document.getElementById('fr-time').value.trim();
+    const meta = {
+      essential: isEssential,
+      scheduleMode,
+      scheduleDays: scheduleMode === 'days' ? scheduleDays : [],
+      weeklyTarget
+    };
 
     if (routine) {
-      routine.name = name;
-      routine.reminderTime = reminderTime;
+      Object.assign(routine, { name, reminderTime, ...meta });
     } else {
       const id = uid('rt');
-      state.routines.push({ id, name, reminderTime, completedDate: null, tasks: [] });
+      state.routines.push({ id, name, reminderTime, completedDate: null, completedDates: [], tasks: [], ...meta });
       // Já abre na tela dos passos: rotina vazia não serve para nada.
       Object.assign(state.ui, { activeRoutineId: id, openRoutineDetailId: id });
     }

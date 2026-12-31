@@ -8,6 +8,7 @@ import { getTodayDynamicItems, routineSteps } from './sessionBuilders.js';
 import { isStandaloneTaskActiveToday, isStandaloneTaskDoneToday, taskWhen } from './standaloneTasks.js';
 import { habitsOn } from './habits.js';
 import { getModule, isHidden, modulesToday } from './registry.js';
+import { isRoutineRequiredToday } from './models/rotinas.js';
 
 export const DEFAULT_WATER_GOAL_ML = 3000;
 
@@ -169,12 +170,16 @@ export function dayItems(today = todayISO()) {
     });
     const hasLinked = own.length < tasks.length;
     const ownDone = own.filter((t) => t.done).length;
+    const isDone = n === tasks.length;
+    const requiredToday = isRoutineRequiredToday(rt, dayKey, today);
     const entry = {
       key: `rt_${rt.id}`, ico: 'play', group: 'Rotinas', title: rt.name,
-      sub: `${n}/${tasks.length}`, done: n === tasks.length, part: n / tasks.length,
+      sub: `${n}/${tasks.length}`, done: isDone, part: n / tasks.length,
       nav: true, attrs: act('session-start-routine', { id: rt.id })
     };
-    if (hasLinked) {
+    if (!requiredToday && !isDone) {
+      entry.scoreWeight = 0;
+    } else if (hasLinked) {
       if (!own.length) {
         entry.scoreWeight = 0;
       } else {

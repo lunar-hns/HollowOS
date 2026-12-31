@@ -4,10 +4,12 @@ import {
   AVATAR_FRAMES,
   COVER_THEMES,
   MAX_PINNED_BADGES,
+  PROFILE_PATTERNS,
   TRAIT_CATALOG,
   affinityMeta,
   avatarFrameClass,
   buildCustomProfileGradient,
+  buildProfilePatternUri,
   mapsQueryUrl,
   normalizePhoneDigits,
   normalizeProfile,
@@ -23,6 +25,7 @@ import {
   findTeam,
   resolveBadgeArt
 } from '../../www/js/services/models/badgeArt.js';
+import { renderResumePreviewHtml } from '../../www/js/services/models/resumeBuilder.js';
 
 test('profileKit: normaliza perfil vazio com padrões seguros e mantém badges/favoritos', () => {
   const p = normalizeProfile({
@@ -106,4 +109,51 @@ test('profileKit: 20 temas, cores livres customizadas e medalhas bordadas para t
     const art = resolveBadgeArt({ label, tone: 'violet' });
     assert.ok(art.startsWith('data:image/svg+xml;utf8,'), `arte inválida para ${label}`);
   }
+});
+
+test('profileKit: PROFILE_PATTERNS (12 padrões vetoriais SVG), coverPattern e --pk-pattern', () => {
+  assert.equal(PROFILE_PATTERNS.length, 12);
+  const ids = PROFILE_PATTERNS.map((p) => p.id);
+  for (const req of ['none', 'paws', 'bones', 'hearts', 'stars', 'clouds', 'leaves', 'sakura', 'waves', 'dots', 'music', 'pixel']) {
+    assert.ok(ids.includes(req), `padrão ausente: ${req}`);
+  }
+  assert.equal(buildProfilePatternUri('none', '#40eac4'), 'none');
+  assert.equal(buildProfilePatternUri('invalido', '#40eac4'), 'none');
+  for (const pt of PROFILE_PATTERNS.filter((p) => p.id !== 'none')) {
+    const uri = buildProfilePatternUri(pt.id, '#f472b6');
+    assert.ok(uri.startsWith('url("data:image/svg+xml;utf8,'), `URI inválida para ${pt.id}`);
+    assert.ok(uri.includes('%23f472b6'), `cor accent ausente em ${pt.id}`);
+  }
+  const p = normalizeProfile({ coverBg: 'sakura', coverPattern: 'paws' });
+  assert.equal(p.coverPattern, 'paws');
+  assert.equal(normalizeProfile({ coverPattern: 'nao-existe' }).coverPattern, 'none');
+  assert.ok(profileThemeStyle(p).includes('--pk-pattern:url("data:image/svg+xml;utf8,'));
+});
+
+test('resumeBuilder: renderResumePreviewHtml gera preview nos 3 templates com foto e badges PCD', () => {
+  const cv = {
+    name: 'Alex Silva',
+    headline: 'Dev Front-end',
+    location: 'Curitiba, PR',
+    email: 'alex@example.com',
+    about: 'Construindo interfaces acessíveis.',
+    experiences: [{ role: 'Engenheiro UI', company: 'Hollow', period: '2024 – Atual', summary: 'Design system' }],
+    education: [{ degree: 'Sistemas', school: 'UFPR', period: '2020 – 2024' }],
+    skills: ['JavaScript', 'CSS'],
+    projects: [{ name: 'HollowOS', goal: 'PWA pessoal' }],
+    wins: [{ title: 'Performance 99', detail: 'Lighthouse' }],
+    accessibilityBadges: ['TEA', 'PCD']
+  };
+  for (const tpl of ['modern', 'minimal', 'editorial']) {
+    const html = renderResumePreviewHtml(cv, tpl, { avatarUrl: 'https://example.com/foto.png' });
+    assert.ok(html.includes(`class="cv-sheet is-${tpl}"`));
+    assert.ok(html.includes('Alex Silva'));
+    assert.ok(html.includes('Dev Front-end'));
+    assert.ok(html.includes('HollowOS'));
+    assert.ok(html.includes('Performance 99'));
+    assert.ok(html.includes('TEA'));
+    assert.ok(html.includes('https://example.com/foto.png'));
+  }
+  const safe = renderResumePreviewHtml(cv, 'modern', { avatarUrl: 'javascript:alert(1)' });
+  assert.equal(safe.includes('javascript:'), false, 'bloqueia URL de avatar insegura');
 });

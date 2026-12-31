@@ -39,7 +39,20 @@ import { dishThumb } from '../services/dishArt.js';
 import { isHidden } from '../services/registry.js';
 import { resolveHomeIconColor } from '../services/iconThemes.js';
 import { getActiveTheme } from '../services/themes.js';
-import { ROUTINE_MODELS, LIVE_ROUTINE_MODEL, buildRoutine, modelMinutes, parseStep, stepIdeas, beautyIdeasForRoutine, routineShiftOf } from '../services/models/rotinas.js';
+import {
+  ROUTINE_MODELS,
+  LIVE_ROUTINE_MODEL,
+  buildRoutine,
+  modelMinutes,
+  parseStep,
+  stepIdeas,
+  beautyIdeasForRoutine,
+  routineShiftOf,
+  isRoutineEssential,
+  routineWeekCount,
+  isRoutineRequiredToday,
+  routineScheduleSummary
+} from '../services/models/rotinas.js';
 import { AUTO_SLOT_PRESETS, collectSlotPendingItems, describeSlotConfig, matchesShift } from '../services/lifeActions.js';
 import { currentTurn, shiftMatches, TURN_LABELS } from '../services/models/autocuidado.js';
 import { FILL_ACTIONS, renderFillCard } from './preencher.js';
@@ -351,7 +364,7 @@ export function renderTopGreeting() {
 }
 
 /** Slot dinâmico de check-ins: mostra um por vez e some completamente da Home quando vazio ou oculto. */
-function renderCheckinSlot(today) {
+function renderCheckinSlot(today, { asSlide = false } = {}) {
   if (state.ui?.hideCheckins) return '';
   const queue = getPendingCheckins(state, today);
   if (!queue.length) return '';
@@ -419,8 +432,9 @@ function renderCheckinSlot(today) {
       </div>`;
   }
 
+  const cls = asSlide ? 'panel now-deck-card is-widget is-kind-checkin checkin-slot' : 'panel checkin-slot';
   return `
-    <section class="panel checkin-slot" data-tone="${tone}" aria-label="Check-in rápido">
+    <section class="${cls}" data-tone="${tone}" aria-label="Check-in rápido">
       <div class="between mb-2" style="gap:8px">
         <div class="row" style="gap:6px;min-width:0">
           <span class="checkin-tag mono">${esc(cur.badge)}</span>
@@ -438,6 +452,8 @@ function renderCheckinSlot(today) {
 
 let nowSkip = 0;
 let nowDeckIdx = 0;
+let nowDeckTimer = null;
+let nowDeckPaused = false;
 
 /** Rotina para sugerir agora: só com passo aberto, e a da manhã não volta à tarde (a não ser que a pessoa a tenha aberto). */
 function routineForNow(today) {
@@ -450,7 +466,7 @@ function routineForNow(today) {
   return list.find((r) => shift.test(r.name)) || list.find((r) => hour < 12 || !/manh|acord/i.test(r.name)) || null;
 }
 
-/** Monta os slides compactos do carrossel do "Agora" (mesma altura do card único). */
+/** Monta os slides compactos do carrossel do "Agora" com personalidade visual por tipo. */
 export function buildNowDeckSlides(today = todayISO()) {
   const dayKey = todayDayPT();
   const rt = routineForNow(today);
@@ -465,12 +481,11 @@ export function buildNowDeckSlides(today = todayISO()) {
   });
   const slides = [];
   let primaryKind = '';
-  let primaryId = '';
 
+  // 1. Slide Agora (.now-card) SOMENTE se suggestNow() retornar itens
   if (list.length) {
     const it = list[nowSkip % list.length];
     primaryKind = it.kind;
-    primaryId = it.id;
     const toneMap = { med: 'rose', routine: 'amber', meal: 'lime', task: 'emerald', water: 'cyan' };
     const labelMap = { med: 'Remédio', routine: 'Rotina', meal: 'Refeição', task: 'Tarefa', water: 'Hidratação' };
     const look = {
@@ -496,7 +511,7 @@ export function buildNowDeckSlides(today = todayISO()) {
       miniProg = `<div class="now-mini-prog"><i style="width:${pct}%"></i></div>`;
     }
     slides.push(`
-      <section class="panel now-card is-widget" data-tone="${toneMap[it.kind] || 'emerald'}" aria-label="Agora">
+      <section class="panel now-card is-widget is-kind-now" data-tone="${toneMap[it.kind] || 'emerald'}" aria-label="Agora">
         <span class="now-ico" aria-hidden="true">${icon(look[0], 18)}</span>
         <span class="now-body">
           <span class="now-kind-pill">${labelMap[it.kind] || 'Agora'}</span>
@@ -511,11 +526,174 @@ export function buildNowDeckSlides(today = todayISO()) {
       </section>`);
   }
 
-  // Mini-widget: Hidratação (sem duplicar se já for o card principal)
+  // 2. Check-ins como Widget dentro do carrossel (mantém .checkin-slot no próprio slide)
+  const checkinSlide = renderCheckinSlot(today, { asSlide: true });
+  if (checkinSlide) slides.push(checkinSlide);
+
+  // 3. Widget de Rotinas Essenciais com ÍCONES circulares clicáveis
+  const essentialToday = (state.routines || []).filter((r) => isRoutineEssential(r) && isRoutineRequiredToday(r, dayKey, today));
+  const essDone = essentialToday.filter((r) => routineDone(r)).length;
+  if (essentialToday.length) {
+    const circ = 2 * Math.PI * 16;
+    const iconsHtml = essentialToday.map((r) => {
+      const steps = routineSteps(r);
+      const dSteps = steps.filter((s) => s.done).length;
+      const isDone = steps.length > 0 && dSteps === steps.length;
+      const pct = steps.length ? dSteps / steps.length : (isDone ? 1 : 0);
+      const offset = (circ * (1 - pct)).toFixed(1);
+      const meta = r.scheduleMode === 'weekly'
+        ? `${routineWeekCount(r, today)}/${Math.max(1, Math.min(7, Number(r.weeklyTarget) || 3))}`
+        : '';
+      return `
+        <button type="button" class="now-rt-ico-btn ${isDone ? 'is-done' : ''}" data-action="session-start-routine" data-id="${esc(r.id)}" title="${esc(r.name)}" aria-label="${esc(r.name)}${isDone ? ' (concluída)' : ''}">
+          <span class="now-rt-ring">
+            <svg viewBox="0 0 38 38" aria-hidden="true">
+              <circle class="now-rt-track" cx="19" cy="19" r="16"></circle>
+              <circle class="now-rt-arc" cx="19" cy="19" r="16" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset}"></circle>
+            </svg>
+            <span class="now-rt-sym">${isDone ? '✓' : icon(getRoutineShiftIcon(r), 14)}</span>
+          </span>
+          <span class="now-rt-lbl trunc-1">${esc(r.name.split(' ')[0])}</span>
+          ${meta ? `<span class="now-rt-meta mono">${meta}</span>` : ''}
+        </button>`;
+    }).join('');
+    slides.push(`
+      <article class="panel now-deck-card is-widget is-kind-routines" data-tone="amber" aria-label="Rotinas essenciais">
+        <div class="now-rt-head">
+          <span class="now-kind-pill">Rotinas essenciais</span>
+          <span class="tiny mono muted">${essDone}/${essentialToday.length} feitas</span>
+        </div>
+        <div class="now-rt-strip">${iconsHtml}</div>
+      </article>`);
+  }
+
+  // 4. Widget de Dieta
+  const meals = dayMeals(state, dayKey);
+  if (meals.length) {
+    const doneMeals = meals.filter((entry) => entry.meal?.done).length;
+    const nextEntry = meals.find((entry) => !entry.meal?.done) || meals[meals.length - 1];
+    const nextMeal = nextEntry?.meal || null;
+    const dish = nextEntry?.dish || null;
+    const mealPct = Math.round((doneMeals / meals.length) * 100);
+    const thumb = dish ? dishThumb(dish, 44) : `<span class="now-ico" aria-hidden="true">${icon('utensils', 18)}</span>`;
+    slides.push(`
+      <article class="panel now-deck-card is-widget is-kind-diet" data-tone="lime" aria-label="Dieta">
+        <span class="now-diet-thumb">${thumb}</span>
+        <span class="now-body">
+          <span class="now-kind-pill">Dieta · ${doneMeals}/${meals.length}</span>
+          <strong class="small now-title">${esc(nextMeal ? nextMeal.name : 'Refeições de hoje')}</strong>
+          <span class="tiny muted">${esc(dish ? dish.name : (nextMeal?.time || 'Progresso do dia'))}</span>
+          <div class="now-mini-prog"><i style="width:${mealPct}%"></i></div>
+        </span>
+        <span class="now-actions">
+          ${nextMeal && !nextMeal.done
+            ? `<button type="button" class="btn btn-sm btn-primary" data-action="meal-toggle" data-id="${esc(nextMeal.id)}">Já comi</button>`
+            : `<button type="button" class="btn btn-sm btn-ghost" data-action="switch-tab" data-tab="02">Ver dieta</button>`}
+        </span>
+      </article>`);
+  }
+
+  // 5. Widget de Pessoas ("Conversar com")
+  const people = state.vida?.people || [];
+  const todayMD = today.slice(5);
+  const duePerson = people.find((p) => {
+    const lastTalk = p.lastTalkDate || '';
+    if (lastTalk === today) return false;
+    const isBirthday = p.birthday && String(p.birthday).slice(5) === todayMD;
+    if (isBirthday) return true;
+    const every = Number(p.everyDays) || 0;
+    if (every <= 0) return false;
+    if (!lastTalk) return true;
+    const diffMs = new Date(`${today}T12:00:00Z`).getTime() - new Date(`${lastTalk}T12:00:00Z`).getTime();
+    return Math.floor(diffMs / 86400000) >= every;
+  });
+  if (duePerson) {
+    const isBirthday = duePerson.birthday && String(duePerson.birthday).slice(5) === todayMD;
+    const diffDays = duePerson.lastTalkDate
+      ? Math.max(0, Math.floor((new Date(`${today}T12:00:00Z`).getTime() - new Date(`${duePerson.lastTalkDate}T12:00:00Z`).getTime()) / 86400000))
+      : null;
+    const statusText = isBirthday ? 'Aniversário hoje 🎉' : (diffDays === null ? 'Ainda não conversaram' : `há ${diffDays} ${diffDays === 1 ? 'dia' : 'dias'}`);
+    slides.push(`
+      <article class="panel now-deck-card is-widget is-kind-people" data-tone="pink" aria-label="Conversar com">
+        <span class="now-ico" aria-hidden="true">${icon('users', 18)}</span>
+        <span class="now-body">
+          <span class="now-kind-pill">Conversar com</span>
+          <strong class="small now-title">${esc(duePerson.name)}</strong>
+          <span class="tiny muted">${esc(statusText)}</span>
+        </span>
+        <span class="now-actions">
+          <button type="button" class="btn btn-sm btn-primary" data-action="relacoes-talk" data-id="${esc(duePerson.id)}">Falei hoje</button>
+        </span>
+      </article>`);
+  }
+
+  // 6. Widget de Projeto rastreado ativo
+  const trackedProj = (state.projects || []).find((p) => p.status === 'Ativo' && !!p.tracked);
+  if (trackedProj) {
+    let nextTask = null;
+    for (const ms of (trackedProj.milestones || [])) {
+      const found = (ms.tasks || []).find((t) => !t.done);
+      if (found) { nextTask = { ...found, mid: ms.id }; break; }
+    }
+    slides.push(`
+      <article class="panel now-deck-card is-widget is-kind-project" data-tone="sky" aria-label="Projeto">
+        <span class="now-ico" aria-hidden="true">${icon('layers', 18)}</span>
+        <span class="now-body">
+          <span class="now-kind-pill">Projeto</span>
+          <strong class="small now-title">${esc(trackedProj.name)}</strong>
+          <span class="tiny muted">${esc(nextTask ? nextTask.text : 'Sem próxima ação')}</span>
+        </span>
+        <span class="now-actions">
+          ${nextTask
+            ? `<button type="button" class="btn btn-sm btn-primary" data-action="ptask-toggle" data-pid="${esc(trackedProj.id)}" data-mid="${esc(nextTask.mid)}" data-tid="${esc(nextTask.id)}">Feito</button>`
+            : `<button type="button" class="btn btn-sm btn-ghost" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="projetos">Abrir</button>`}
+        </span>
+      </article>`);
+  }
+
+  // 7. Widget de Biblioteca rastreada
+  const trackedMedia = (state.vida?.mediaItems || []).find((m) => !!m.tracked && m.status !== 'Concluído');
+  if (trackedMedia) {
+    const prog = Number(trackedMedia.progress) || 0;
+    const tot = Number(trackedMedia.total) || 0;
+    const mPct = tot > 0 ? Math.min(100, Math.round((prog / tot) * 100)) : 0;
+    slides.push(`
+      <article class="panel now-deck-card is-widget is-kind-library" data-tone="violet" aria-label="Biblioteca">
+        <span class="now-ico" aria-hidden="true">${icon('book', 18)}</span>
+        <span class="now-body">
+          <span class="now-kind-pill">${esc(trackedMedia.type || 'Biblioteca')}</span>
+          <strong class="small now-title">${esc(trackedMedia.title)}</strong>
+          <span class="tiny muted">${prog}${tot ? `/${tot}` : ''} ${esc(trackedMedia.unit || '')}</span>
+          ${tot > 0 ? `<div class="now-mini-prog"><i style="width:${mPct}%"></i></div>` : ''}
+        </span>
+        <span class="now-actions">
+          <button type="button" class="btn btn-sm btn-primary" data-action="media-step" data-id="${esc(trackedMedia.id)}" data-delta="1">+1</button>
+        </span>
+      </article>`);
+  }
+
+  // 8. Widget de Pet com cuidados pendentes hoje
+  const petDue = (state.radar || []).find((r) => r.category === 'Pets' && !(r.history || []).includes(today));
+  if (petDue) {
+    slides.push(`
+      <article class="panel now-deck-card is-widget is-kind-pet" data-tone="amber" aria-label="Pet">
+        <span class="now-ico" aria-hidden="true">${icon('heart', 18)}</span>
+        <span class="now-body">
+          <span class="now-kind-pill">Pet</span>
+          <strong class="small now-title">${esc(petDue.name)}</strong>
+          <span class="tiny muted">Cuidado pendente hoje</span>
+        </span>
+        <span class="now-actions">
+          <button type="button" class="btn btn-sm btn-primary" data-action="radar-toggle" data-id="${esc(petDue.id)}">Feito</button>
+        </span>
+      </article>`);
+  }
+
+  // 9. Mini-widget: Hidratação (sem duplicar se já for o card principal)
   if (primaryKind !== 'water') {
     const wp = waterProgress();
     slides.push(`
-      <article class="panel now-deck-card is-widget" data-tone="cyan" aria-label="Hidratação">
+      <article class="panel now-deck-card is-widget is-kind-water" data-tone="cyan" aria-label="Hidratação">
         <span class="now-ico" aria-hidden="true">${icon('droplet', 18)}</span>
         <span class="now-body">
           <span class="now-kind-pill">Hidratação</span>
@@ -529,30 +707,10 @@ export function buildNowDeckSlides(today = todayISO()) {
       </article>`);
   }
 
-  // Mini-widget: Rotina do turno (se houver e não for o card principal)
-  if (rt && !(primaryKind === 'routine' && primaryId === rt.id)) {
-    const allSteps = routineSteps(rt);
-    const doneSteps = allSteps.filter((s) => s.done).length;
-    const pct = allSteps.length ? Math.round((doneSteps / allSteps.length) * 100) : 0;
-    slides.push(`
-      <article class="panel now-deck-card is-widget" data-tone="amber" aria-label="Rotina">
-        <span class="now-ico" aria-hidden="true">${icon(getRoutineShiftIcon(rt), 18)}</span>
-        <span class="now-body">
-          <span class="now-kind-pill">Rotina</span>
-          <strong class="small now-title">${esc(rt.name)}</strong>
-          <span class="tiny muted">${doneSteps}/${allSteps.length} passos</span>
-          <div class="now-mini-prog"><i style="width:${pct}%"></i></div>
-        </span>
-        <span class="now-actions">
-          <button type="button" class="btn btn-sm btn-primary" data-action="session-start-routine" data-id="${esc(rt.id)}">Começar</button>
-        </span>
-      </article>`);
-  }
-
-  // Mini-widget: Foco / Pomodoro
+  // 10. Mini-widget: Foco / Pomodoro
   const focusMin = Number(state.pomodoro?.focusMin) || 25;
   slides.push(`
-    <article class="panel now-deck-card is-widget" data-tone="violet" aria-label="Foco">
+    <article class="panel now-deck-card is-widget is-kind-focus" data-tone="violet" aria-label="Foco">
       <span class="now-ico" aria-hidden="true">${icon('clock', 18)}</span>
       <span class="now-body">
         <span class="now-kind-pill">Foco</span>
@@ -564,12 +722,12 @@ export function buildNowDeckSlides(today = todayISO()) {
       </span>
     </article>`);
 
-  // Mini-widget: Sono
+  // 11. Mini-widget: Sono
   const sleep = Number(state.tracker?.sleepHours) || 0;
   const sleepGoal = Number(state.tracker?.sleepGoal) || 8;
   const sleepPct = Math.min(100, Math.round((sleep / Math.max(1, sleepGoal)) * 100));
   slides.push(`
-    <article class="panel now-deck-card is-widget" data-tone="indigo" aria-label="Sono">
+    <article class="panel now-deck-card is-widget is-kind-sleep" data-tone="indigo" aria-label="Sono">
       <span class="now-ico" aria-hidden="true">${icon('moon', 18)}</span>
       <span class="now-body">
         <span class="now-kind-pill">Sono</span>
@@ -582,10 +740,10 @@ export function buildNowDeckSlides(today = todayISO()) {
       </span>
     </article>`);
 
-  // Mini-widget: Agenda
+  // 12. Mini-widget: Agenda
   const nextEv = (state.vida?.events || []).filter((e) => !e.done && e.date && e.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
   slides.push(`
-    <article class="panel now-deck-card is-widget" data-tone="emerald" aria-label="Agenda">
+    <article class="panel now-deck-card is-widget is-kind-agenda" data-tone="emerald" aria-label="Agenda">
       <span class="now-ico" aria-hidden="true">${icon('calendar', 18)}</span>
       <span class="now-body">
         <span class="now-kind-pill">Agenda</span>
@@ -600,20 +758,22 @@ export function buildNowDeckSlides(today = todayISO()) {
   return slides;
 }
 
-/** Carrossel horizontal de mini-widgets no espaço do "Agora". */
+/** Carrossel horizontal de mini-widgets sem bolinhas, com peek lateral, barra linear e pílula 1/N ›. */
 function renderNowCard(today) {
   const slides = buildNowDeckSlides(today);
   if (!slides.length) return '';
   const safeIdx = Math.min(nowDeckIdx, slides.length - 1);
+  const multi = slides.length > 1;
   return `
-    <div class="now-deck-wrap" id="now-deck-wrap">
-      <div class="now-deck" id="now-deck" role="region" aria-label="Widgets rápidos">
+    <div class="now-deck-wrap ${multi ? 'has-multi' : ''}" id="now-deck-wrap">
+      ${multi ? `
+        <div class="now-deck-chrome">
+          <div class="now-deck-progress" aria-hidden="true"><i id="now-deck-progress-bar"></i></div>
+          <button type="button" class="now-deck-pill mono" id="now-deck-pill" data-action="now-deck-next" aria-label="Próximo widget (${safeIdx + 1} de ${slides.length})">${safeIdx + 1}/${slides.length} ›</button>
+        </div>` : ''}
+      <div class="now-deck ${multi ? 'has-peek' : ''}" id="now-deck" role="region" aria-label="Widgets rápidos">
         ${slides.join('')}
       </div>
-      ${slides.length > 1 ? `
-        <div class="now-deck-dots" aria-label="Trocar widget">
-          ${slides.map((_, i) => `<button type="button" class="now-deck-dot ${i === safeIdx ? 'on' : ''}" data-action="now-deck-go" data-idx="${i}" aria-label="Widget ${i + 1} de ${slides.length}"></button>`).join('')}
-        </div>` : ''}
     </div>`;
 }
 
@@ -1372,6 +1532,39 @@ function renderRoutineDetailScreen(routine) {
     </section>
 
     <section class="panel" data-tone="amber">
+      <div class="mb-3">
+        <span class="label">Importância</span>
+        <div class="fill-chips" data-tone="amber">
+          <button type="button" class="fill-chip ${isRoutineEssential(routine) ? 'on' : ''}" data-action="routine-set-essential" data-id="${esc(routine.id)}" data-ess="1" aria-pressed="${isRoutineEssential(routine)}">Essencial</button>
+          <button type="button" class="fill-chip ${!isRoutineEssential(routine) ? 'on' : ''}" data-action="routine-set-essential" data-id="${esc(routine.id)}" data-ess="0" aria-pressed="${!isRoutineEssential(routine)}">Opcional</button>
+        </div>
+      </div>
+      <div class="mb-3">
+        <span class="label">Frequência</span>
+        <div class="fill-chips" data-tone="amber">
+          ${[['daily', 'Todo dia'], ['days', 'Dias fixos'], ['weekly', 'X vezes/sem']].map(([id, lbl]) => {
+            const on = (routine.scheduleMode || 'daily') === id;
+            return `<button type="button" class="fill-chip ${on ? 'on' : ''}" data-action="routine-set-sched-mode" data-id="${esc(routine.id)}" data-mode="${id}" aria-pressed="${on}">${lbl}</button>`;
+          }).join('')}
+        </div>
+        ${(routine.scheduleMode || 'daily') === 'days' ? `
+          <div class="task-days mt-2">
+            ${DAYS_PT.map((d) => {
+              const on = Array.isArray(routine.scheduleDays) && routine.scheduleDays.includes(d);
+              return `<button type="button" class="task-day ${on ? 'on' : ''}" data-action="routine-toggle-sched-day" data-id="${esc(routine.id)}" data-day="${d}" aria-pressed="${on}">${d}</button>`;
+            }).join('')}
+          </div>` : ''}
+        ${(routine.scheduleMode || 'daily') === 'weekly' ? `
+          <div class="between mt-2" style="gap:8px">
+            <span class="small muted">Meta por semana</span>
+            <div class="row" style="gap:4px">
+              ${[1, 2, 3, 4, 5, 6, 7].map((n) => {
+                const cur = Math.max(1, Math.min(7, Number(routine.weeklyTarget) || 3));
+                return `<button type="button" class="btn btn-xs ${cur === n ? 'btn-primary' : 'btn-ghost'}" data-action="routine-set-weekly-target" data-id="${esc(routine.id)}" data-target="${n}" aria-pressed="${cur === n}">${n}×</button>`;
+              }).join('')}
+            </div>
+          </div>` : ''}
+      </div>
       <label class="task-time mb-2"><span class="small">Lembrete</span><input class="input" type="time" id="rcfg-time" data-rid="${esc(routine.id)}" value="${esc(routine.reminderTime || '')}"></label>
       <details class="vida-details" id="rt-look">
         <summary><span class="small muted">Ícone e pausa</span><span class="tiny muted">${ROUTINE_BREAK_PRESETS.find((p) => p.sec === curBreak)?.label || ''}</span></summary>
@@ -1477,27 +1670,99 @@ if (typeof document !== 'undefined') {
   document.addEventListener('touchcancel', endOrbSwipe, { passive: true });
 }
 
-/** Sincroniza os dots e a posição do carrossel do Agora ao arrastar pro lado. */
-export function mountHomeCarousels() {
-  const deck = document.getElementById('now-deck');
-  if (!deck) return;
-  const w = deck.clientWidth || 1;
-  if (nowDeckIdx > 0 && Math.abs(deck.scrollLeft - nowDeckIdx * w) > 8) {
-    deck.scrollLeft = nowDeckIdx * w;
+const NOW_DECK_AUTO_MS = 6500;
+
+function stopNowDeckTimer() {
+  if (nowDeckTimer) {
+    clearInterval(nowDeckTimer);
+    nowDeckTimer = null;
   }
-  if (deck.dataset.deckBound === '1') return;
-  deck.dataset.deckBound = '1';
-  let raf = 0;
-  deck.addEventListener('scroll', () => {
-    if (raf) return;
-    raf = requestAnimationFrame(() => {
-      raf = 0;
-      const cw = deck.clientWidth || 1;
-      const idx = Math.max(0, Math.round(deck.scrollLeft / cw));
-      nowDeckIdx = idx;
-      document.querySelectorAll('.now-deck-dot').forEach((dot, i) => dot.classList.toggle('on', i === idx));
-    });
-  }, { passive: true });
+}
+
+function shouldAutoRotateDeck() {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return false;
+  if (document.documentElement.getAttribute('data-animations') === 'off') return false;
+  if (typeof navigator !== 'undefined' && navigator.webdriver) return false;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return false;
+  return true;
+}
+
+function updateNowDeckChrome(deck, idx) {
+  const slides = deck.querySelectorAll(':scope > section, :scope > article');
+  const total = slides.length;
+  if (!total) return;
+  const safe = Math.max(0, Math.min(idx, total - 1));
+  const pill = document.getElementById('now-deck-pill');
+  if (pill) {
+    pill.textContent = `${safe + 1}/${total} ›`;
+    pill.setAttribute('aria-label', `Próximo widget (${safe + 1} de ${total})`);
+  }
+  const bar = document.getElementById('now-deck-progress-bar');
+  if (bar) bar.style.width = `${Math.round(((safe + 1) / total) * 100)}%`;
+}
+
+function scrollNowDeckTo(deck, idx, smooth = true) {
+  const slides = deck.querySelectorAll(':scope > section, :scope > article');
+  const total = slides.length;
+  if (!total) return;
+  const safe = ((idx % total) + total) % total;
+  nowDeckIdx = safe;
+  const target = slides[safe];
+  const left = target ? target.offsetLeft : 0;
+  if (typeof deck.scrollTo === 'function') {
+    deck.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' });
+  } else {
+    deck.scrollLeft = left;
+  }
+  updateNowDeckChrome(deck, safe);
+}
+
+/** Sincroniza pílula/barra de progresso e auto-rotação inteligente do carrossel do Agora. */
+export function mountHomeCarousels() {
+  stopNowDeckTimer();
+  const deck = document.getElementById('now-deck');
+  const wrap = document.getElementById('now-deck-wrap');
+  if (!deck) return;
+  const slides = deck.querySelectorAll(':scope > section, :scope > article');
+  const total = slides.length;
+  if (nowDeckIdx >= total) nowDeckIdx = 0;
+  if (nowDeckIdx > 0 && slides[nowDeckIdx]) {
+    deck.scrollLeft = slides[nowDeckIdx].offsetLeft;
+  }
+  updateNowDeckChrome(deck, nowDeckIdx);
+
+  if (deck.dataset.deckBound !== '1') {
+    deck.dataset.deckBound = '1';
+    let raf = 0;
+    deck.addEventListener('scroll', () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const list = deck.querySelectorAll(':scope > section, :scope > article');
+        const step = list[1] ? Math.max(1, list[1].offsetLeft - list[0].offsetLeft) : Math.max(1, deck.clientWidth || 1);
+        const idx = Math.max(0, Math.min(list.length - 1, Math.round(deck.scrollLeft / step)));
+        nowDeckIdx = idx;
+        updateNowDeckChrome(deck, idx);
+      });
+    }, { passive: true });
+    if (wrap) {
+      const pause = () => { nowDeckPaused = true; };
+      const resume = () => { nowDeckPaused = false; };
+      wrap.addEventListener('pointerdown', pause, { passive: true });
+      wrap.addEventListener('touchstart', pause, { passive: true });
+      wrap.addEventListener('mouseenter', pause, { passive: true });
+      wrap.addEventListener('mouseleave', resume, { passive: true });
+    }
+  }
+
+  if (total > 1 && shouldAutoRotateDeck()) {
+    nowDeckTimer = setInterval(() => {
+      if (nowDeckPaused || document.hidden) return;
+      const curDeck = document.getElementById('now-deck');
+      if (!curDeck) { stopNowDeckTimer(); return; }
+      scrollNowDeckTo(curDeck, nowDeckIdx + 1, true);
+    }, NOW_DECK_AUTO_MS);
+  }
 }
 
 /** Seleciona a rotina ativa na tela dedicada de Rotinas. */
@@ -1631,8 +1896,9 @@ function renderRoutineScreen(today) {
       ${rt ? `
         <div class="rt-active-head mt-3">
           <div class="col" style="gap:2px;min-width:0;flex:1">
-            <div class="row" style="gap:8px">
+            <div class="row" style="gap:8px;flex-wrap:wrap">
               <strong class="rt-active-name trunc-1">${esc(rt.name)}</strong>
+              <span class="badge ${isRoutineEssential(rt) ? 'badge-amber' : 'badge-muted'} rt-ess-badge">${esc(routineScheduleSummary(rt, today))}</span>
               ${rt.reminderTime ? `<span class="tiny mono muted">${esc(rt.reminderTime)}</span>` : ''}
             </div>
             <span class="tiny mono muted">${doneCount}/${steps.length} feitos${mins ? ` · ${mins} min restantes` : ''}${lite ? ' · Modo Lite' : ''}</span>
@@ -1876,7 +2142,7 @@ export function renderTrackerAndRoutines() {
     return renderRoutineScreen(today);
   }
   const items = dayItems(today);
-  return renderTodayStrip(today, items) + renderCheckinSlot(today) + renderNowCard(today) + renderDayPanel(today, items) + renderFillCard();
+  return renderTodayStrip(today, items) + renderNowCard(today) + renderDayPanel(today, items) + renderFillCard();
 }
 
 /* -------------------- EVENTOS -------------------- */
@@ -1901,10 +2167,55 @@ const CLICK_ACTIONS = {
   },
   'now-deck-go': (el) => {
     const idx = Math.max(0, Number(el.dataset.idx) || 0);
-    nowDeckIdx = idx;
     const deck = document.getElementById('now-deck');
-    if (deck) deck.scrollTo({ left: idx * (deck.clientWidth || 1), behavior: 'smooth' });
-    document.querySelectorAll('.now-deck-dot').forEach((dot, i) => dot.classList.toggle('on', i === idx));
+    if (deck) scrollNowDeckTo(deck, idx, true);
+  },
+  'now-deck-next': () => {
+    nowDeckPaused = true;
+    const deck = document.getElementById('now-deck');
+    if (deck) scrollNowDeckTo(deck, nowDeckIdx + 1, true);
+  },
+  'routine-set-essential': (el, render) => {
+    const rt = findRoutine(el.dataset.id);
+    if (!rt) return;
+    rt.essential = el.dataset.ess === '1';
+    haptic('light');
+    saveState();
+    render();
+  },
+  'routine-set-sched-mode': (el, render) => {
+    const rt = findRoutine(el.dataset.id);
+    if (!rt) return;
+    rt.scheduleMode = el.dataset.mode || 'daily';
+    if (rt.scheduleMode === 'days' && (!Array.isArray(rt.scheduleDays) || !rt.scheduleDays.length)) {
+      rt.scheduleDays = ['Seg', 'Qua', 'Sex'];
+    }
+    if (rt.scheduleMode === 'weekly' && !Number(rt.weeklyTarget)) {
+      rt.weeklyTarget = 3;
+    }
+    haptic('light');
+    saveState();
+    render();
+  },
+  'routine-toggle-sched-day': (el, render) => {
+    const rt = findRoutine(el.dataset.id);
+    if (!rt) return;
+    const day = el.dataset.day;
+    const cur = Array.isArray(rt.scheduleDays) ? rt.scheduleDays : [];
+    rt.scheduleDays = cur.includes(day)
+      ? cur.filter((d) => d !== day)
+      : DAYS_PT.filter((d) => d === day || cur.includes(d));
+    haptic('light');
+    saveState();
+    render();
+  },
+  'routine-set-weekly-target': (el, render) => {
+    const rt = findRoutine(el.dataset.id);
+    if (!rt) return;
+    rt.weeklyTarget = Math.max(1, Math.min(7, Number(el.dataset.target) || 3));
+    haptic('light');
+    saveState();
+    render();
   },
   'orb-toggle-bars': () => openDayLeftModal(),
   'checkin-skip': (el, render) => {

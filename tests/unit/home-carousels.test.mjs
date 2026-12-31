@@ -2,24 +2,62 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { state } from '../../www/js/state.js';
 import { buildNowDeckSlides, renderTrackerAndRoutines } from '../../www/js/modules/rotina.js';
 
-test('home-carousels: buildNowDeckSlides gera múltiplos mini-widgets distintos', () => {
-  const slides = buildNowDeckSlides('2026-12-31');
-  assert.ok(slides.length >= 4, `esperava >= 4 widgets, veio ${slides.length}`);
-  const html = slides.join('\n');
-  assert.ok(html.includes('Pomodoro'), 'deve incluir mini-widget de Foco/Pomodoro');
-  assert.ok(html.includes('Sono'), 'deve incluir mini-widget de Sono');
-  assert.ok(html.includes('Agenda'), 'deve incluir mini-widget de Agenda');
-  assert.ok(html.includes('now-deck-card'), 'mini-widgets extras usam classe now-deck-card');
+test('home-carousels: buildNowDeckSlides gera widgets com personalidade, dieta, rotinas, pessoa e check-in', () => {
+  const prevRoutines = state.routines;
+  const prevDiet = state.diet;
+  const prevVida = state.vida;
+  const prevHide = state.ui.hideCheckins;
+
+  state.routines = [{
+    id: 'rt_test_1',
+    name: 'Manhã Teste',
+    icon: 'sun',
+    essential: true,
+    scheduleMode: 'daily',
+    tasks: [{ id: 't1', title: 'Água', done: false, essential: true }]
+  }];
+  state.diet = {
+    ...(state.diet || {}),
+    meals: [{ id: 'm1', name: 'Almoço', time: '12:00', done: false }]
+  };
+  state.vida = {
+    ...(state.vida || {}),
+    people: [{ id: 'p1', name: 'Ana', everyDays: 7, lastTalkDate: '2026-12-01' }]
+  };
+  state.ui.hideCheckins = false;
+
+  try {
+    const slides = buildNowDeckSlides('2026-12-31');
+    assert.ok(slides.length >= 6, `esperava >= 6 widgets, veio ${slides.length}`);
+    const html = slides.join('\n');
+    assert.ok(html.includes('is-kind-routines'), 'deve incluir widget de rotinas essenciais');
+    assert.ok(html.includes('now-rt-ico-btn'), 'deve incluir ícones circulares de rotinas essenciais');
+    assert.ok(html.includes('is-kind-diet'), 'deve incluir widget de dieta');
+    assert.ok(html.includes('is-kind-people'), 'deve incluir widget de pessoa rastreada');
+    assert.ok(html.includes('data-action="relacoes-talk"'), 'widget de pessoa deve ter botão Falei hoje');
+    assert.ok(html.includes('is-kind-focus'), 'deve incluir mini-widget de Foco/Pomodoro');
+    assert.ok(html.includes('is-kind-sleep'), 'deve incluir mini-widget de Sono');
+    assert.ok(html.includes('is-kind-agenda'), 'deve incluir mini-widget de Agenda');
+    assert.ok(html.includes('now-deck-card'), 'mini-widgets extras usam classe now-deck-card');
+  } finally {
+    state.routines = prevRoutines;
+    state.diet = prevDiet;
+    state.vida = prevVida;
+    state.ui.hideCheckins = prevHide;
+  }
 });
 
-test('home-carousels: renderRotina inclui carrossel real #orb-track com 2 faces e #now-deck', () => {
+test('home-carousels: renderRotina remove .now-deck-dots e usa chrome linear + pílula', () => {
   const html = renderTrackerAndRoutines();
   assert.ok(html.includes('id="orb-track"'), 'deve renderizar #orb-track');
   assert.equal((html.match(/class="orb-slide"/g) || []).length, 2, 'deve ter 2 .orb-slide lado a lado');
   assert.ok(html.includes('id="now-deck"'), 'deve renderizar #now-deck');
-  assert.ok(html.includes('class="now-deck-dots"'), 'deve renderizar indicadores .now-deck-dots');
+  assert.ok(!html.includes('class="now-deck-dots"'), 'não deve renderizar .now-deck-dots');
+  assert.ok(html.includes('id="now-deck-pill"'), 'deve renderizar pílula 1/N ›');
+  assert.ok(html.includes('id="now-deck-progress-bar"'), 'deve renderizar barra linear de auto-rotação');
 });
 
 test('home-carousels: container #orb-track não colide com .orb-track do círculo SVG', () => {

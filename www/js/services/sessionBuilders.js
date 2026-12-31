@@ -326,11 +326,24 @@ export function routineDone(routine, opts) {
   return steps.length > 0 && steps.every((t) => t.done);
 }
 
-/** Acerta a data de conclusão pelos passos; devolve true se a rotina fechou agora. */
+/** Acerta a data de conclusão pelos passos e mantém `completedDates` (últimos 60 dias); devolve true se a rotina fechou agora. */
 export function settleRoutine(routine, today = todayISO()) {
   const was = routine.completedDate === today;
   const now = routineDone(routine);
   routine.completedDate = now ? today : null;
+  const cutoff = (() => {
+    const [y, m, d] = String(today || '').split('-').map(Number);
+    if (!y || !m || !d) return '';
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    dt.setUTCDate(dt.getUTCDate() - 60);
+    return dt.toISOString().slice(0, 10);
+  })();
+  const set = new Set(Array.isArray(routine.completedDates) ? routine.completedDates : []);
+  if (now) set.add(today);
+  else set.delete(today);
+  routine.completedDates = [...set]
+    .filter((d) => typeof d === 'string' && (!cutoff || d >= cutoff))
+    .sort();
   return now && !was;
 }
 

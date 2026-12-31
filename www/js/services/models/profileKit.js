@@ -28,6 +28,48 @@ export const COVER_THEMES = [
   { id: 'charcoal', label: 'Grafite', bg: 'linear-gradient(145deg, #18181b 0%, #32323a 52%, #0b0b0e 100%)', accent: '#eab308' }
 ];
 
+export const PROFILE_PATTERNS = [
+  { id: 'none', label: 'Limpo' },
+  { id: 'paws', label: 'Patinhas' },
+  { id: 'bones', label: 'Ossinhos & Patinhas' },
+  { id: 'hearts', label: 'Corações' },
+  { id: 'stars', label: 'Estrelinhas & Brilhos' },
+  { id: 'clouds', label: 'Nuvens fofas' },
+  { id: 'leaves', label: 'Folhinhas' },
+  { id: 'sakura', label: 'Sakura / Flores' },
+  { id: 'waves', label: 'Ondinhas' },
+  { id: 'dots', label: 'Confete / Bolinhas' },
+  { id: 'music', label: 'Notas musicais' },
+  { id: 'pixel', label: 'Gamepad / Estrelas' }
+];
+
+/**
+ * Gera SVG tile vetorial em alta resolução (data URI) para padrões fofos de capa e fundo.
+ * Devolve `'none'` quando patternId é `'none'` ou inválido.
+ */
+export function buildProfilePatternUri(patternId = 'none', accentHex = '#40eac4') {
+  const id = String(patternId || 'none').trim();
+  if (!id || id === 'none' || !PROFILE_PATTERNS.some((p) => p.id === id)) return 'none';
+  const c = /^#[0-9a-f]{6}$/i.test(String(accentHex || '').trim()) ? String(accentHex).trim() : '#40eac4';
+  const tiles = {
+    paws: `<g fill="${c}" fill-opacity="0.22"><g transform="translate(18 20) rotate(-14)"><ellipse cx="0" cy="4" rx="5.5" ry="4.6"/><circle cx="-5.5" cy="-2.2" r="2.2"/><circle cx="-1.8" cy="-4.8" r="2.2"/><circle cx="2.2" cy="-4.6" r="2.2"/><circle cx="5.8" cy="-1.8" r="2.2"/></g><g transform="translate(68 64) rotate(18)"><ellipse cx="0" cy="4" rx="5.2" ry="4.4"/><circle cx="-5.2" cy="-2" r="2.1"/><circle cx="-1.6" cy="-4.6" r="2.1"/><circle cx="2.2" cy="-4.4" r="2.1"/><circle cx="5.4" cy="-1.6" r="2.1"/></g></g>`,
+    bones: `<g fill="${c}" fill-opacity="0.22"><g transform="translate(22 22) rotate(-20)"><rect x="-8" y="-2.5" width="16" height="5" rx="2"/><circle cx="-8.5" cy="-2.8" r="3"/><circle cx="-8.5" cy="2.8" r="3"/><circle cx="8.5" cy="-2.8" r="3"/><circle cx="8.5" cy="2.8" r="3"/></g><g transform="translate(70 66) rotate(16)"><ellipse cx="0" cy="4" rx="4.8" ry="4"/><circle cx="-4.8" cy="-1.8" r="1.9"/><circle cx="-1.4" cy="-4.2" r="1.9"/><circle cx="2" cy="-4" r="1.9"/><circle cx="5" cy="-1.4" r="1.9"/></g><g transform="translate(68 20) rotate(12)"><circle cx="0" cy="0" r="1.6"/></g></g>`,
+    hearts: `<g fill="${c}" fill-opacity="0.22"><path transform="translate(14 14) scale(0.95)" d="M10 18s-7-4.4-8.8-8.7C-.1 6.2 2.2 3 5.4 3c1.9 0 3.5 1 4.6 2.5C11.1 4 12.7 3 14.6 3c3.2 0 5.5 3.2 4.2 6.3C17 13.6 10 18 10 18z"/><path transform="translate(56 54) rotate(14) scale(0.75)" d="M10 18s-7-4.4-8.8-8.7C-.1 6.2 2.2 3 5.4 3c1.9 0 3.5 1 4.6 2.5C11.1 4 12.7 3 14.6 3c3.2 0 5.5 3.2 4.2 6.3C17 13.6 10 18 10 18z"/></g>`,
+    stars: `<g fill="${c}" fill-opacity="0.24"><path d="M22 10l2.2 6.2L30 18.4l-5.8 2.2L22 26.8l-2.2-6.2L14 18.4l5.8-2.2z"/><path d="M70 54l1.8 4.8L76.6 60.6l-4.8 1.8L70 67.2l-1.8-4.8L63.4 60.6l4.8-1.8z"/><circle cx="64" cy="20" r="2.2"/><circle cx="24" cy="68" r="1.8"/><path d="M48 34l1 2.8 2.8 1-2.8 1-1 2.8-1-2.8-2.8-1 2.8-1z"/></g>`,
+    clouds: `<g fill="${c}" fill-opacity="0.20"><path d="M14 30h22a6 6 0 0 0 0-12 7 7 0 0 0-13.2-2.2A5.5 5.5 0 0 0 14 30z"/><path d="M54 70h20a5.5 5.5 0 0 0 0-11 6.5 6.5 0 0 0-12.2-2A5 5 0 0 0 54 70z"/></g>`,
+    leaves: `<g fill="none" stroke="${c}" stroke-width="1.8" stroke-linecap="round" stroke-opacity="0.24"><path d="M16 32c2-12 12-18 20-16-2 12-12 18-20 16z" fill="${c}" fill-opacity="0.12"/><path d="M16 32c6-6 12-10 18-14"/><path d="M58 72c1-10 10-16 18-14-1 10-10 16-18 14z" fill="${c}" fill-opacity="0.12"/><path d="M58 72c5-5 10-8 16-12"/></g>`,
+    sakura: `<g fill="${c}" fill-opacity="0.22"><g transform="translate(24 24)"><ellipse cx="0" cy="-7" rx="3.5" ry="5.5"/><ellipse cx="6.6" cy="-2.2" rx="3.5" ry="5.5" transform="rotate(72 6.6 -2.2)"/><ellipse cx="4.1" cy="5.7" rx="3.5" ry="5.5" transform="rotate(144 4.1 5.7)"/><ellipse cx="-4.1" cy="5.7" rx="3.5" ry="5.5" transform="rotate(216 -4.1 5.7)"/><ellipse cx="-6.6" cy="-2.2" rx="3.5" ry="5.5" transform="rotate(288 -6.6 -2.2)"/><circle cx="0" cy="0" r="2.2" fill-opacity="0.35"/></g><g transform="translate(68 64) scale(0.8) rotate(22)"><ellipse cx="0" cy="-7" rx="3.5" ry="5.5"/><ellipse cx="6.6" cy="-2.2" rx="3.5" ry="5.5" transform="rotate(72 6.6 -2.2)"/><ellipse cx="4.1" cy="5.7" rx="3.5" ry="5.5" transform="rotate(144 4.1 5.7)"/><ellipse cx="-4.1" cy="5.7" rx="3.5" ry="5.5" transform="rotate(216 -4.1 5.7)"/><ellipse cx="-6.6" cy="-2.2" rx="3.5" ry="5.5" transform="rotate(288 -6.6 -2.2)"/><circle cx="0" cy="0" r="2.2" fill-opacity="0.35"/></g></g>`,
+    waves: `<g fill="none" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-opacity="0.22"><path d="M-8 24c12-10 24 10 36 0s24 10 36 0 24 10 36 0"/><path d="M-8 56c12-10 24 10 36 0s24 10 36 0 24 10 36 0"/><path d="M-8 88c12-10 24 10 36 0s24 10 36 0 24 10 36 0"/></g>`,
+    dots: `<g fill="${c}" fill-opacity="0.24"><circle cx="18" cy="18" r="3.4"/><circle cx="66" cy="24" r="2.4"/><circle cx="42" cy="48" r="4"/><circle cx="20" cy="70" r="2.2"/><circle cx="72" cy="68" r="3.2"/><rect x="44" y="14" width="5" height="5" rx="1.2" transform="rotate(24 46.5 16.5)"/></g>`,
+    music: `<g fill="${c}" fill-opacity="0.22"><path d="M24 16v15a4 4 0 1 1-2-3.5V14l12-3v13a4 4 0 1 1-2-3.5v-7.5z"/><g transform="translate(52 46) scale(0.9)"><path d="M12 10v14a3.6 3.6 0 1 1-2-3.2V8l10-2.6v12a3.6 3.6 0 1 1-2-3.2V8.2z"/></g></g>`,
+    pixel: `<g fill="${c}" fill-opacity="0.22"><path d="M16 24h6v-6h4v6h6v4h-6v6h-4v-6h-6z"/><path d="M62 56h12v4h-12zm4-4h4v12h-4z"/><rect x="64" y="18" width="5" height="5"/><rect x="69" y="23" width="5" height="5"/><rect x="20" y="62" width="6" height="6"/><rect x="26" y="62" width="6" height="6"/></g>`
+  };
+  const body = tiles[id];
+  if (!body) return 'none';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">${body}</svg>`;
+  return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
+}
+
 export const AVATAR_FRAMES = [
   { id: 'accent', label: 'Tema' },
   { id: 'clean', label: 'Limpa' },
@@ -184,6 +226,7 @@ export function normalizeProfile(raw = {}, fallback = {}) {
   const isCustomBg = p.coverBg === 'custom' && validHex(p.customBg);
   return {
     coverBg: isCustomBg ? 'custom' : (COVER_THEMES.some((t) => t.id === p.coverBg) ? p.coverBg : (fallback.coverBg || 'azuma')),
+    coverPattern: PROFILE_PATTERNS.some((t) => t.id === p.coverPattern) ? p.coverPattern : (fallback.coverPattern || 'none'),
     customBg: validHex(p.customBg),
     customAccent: validHex(p.customAccent),
     coverImage: String(p.coverImage || ''),
@@ -241,7 +284,8 @@ export function resolveProfileTheme(profile, fallbackBg = 'azuma') {
 /** CSS custom properties para aplicar o tema personalizado de um perfil em cards, listas e páginas. */
 export function profileThemeStyle(profile, fallbackBg = 'azuma') {
   const theme = resolveProfileTheme(profile, fallbackBg);
-  return `--pk-accent:${theme.accent};--pk-bg:${theme.bg}`;
+  const pattern = buildProfilePatternUri(profile?.coverPattern || 'none', theme.accent);
+  return `--pk-accent:${theme.accent};--pk-bg:${theme.bg};--pk-pattern:${pattern}`;
 }
 
 /** Classe CSS da moldura personalizada do avatar quadrado arredondado. */

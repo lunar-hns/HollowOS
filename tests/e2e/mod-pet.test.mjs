@@ -34,7 +34,8 @@ test('pet: cadastro com foto, cuidado na tela inicial, saúde, gasto e desfazer'
   await page.click('#vg-save');
   assert.ok((await pets(page))[0].photo.startsWith('data:image/'));
 
-  // Cuidados prontos: cada toque soma uma vez.
+  // Cuidados prontos: cada toque soma uma vez (botão só aparece no modo edição).
+  await page.click('[data-action="vida-toggle-edit"]');
   await page.click('[data-action="pet-model"]');
   await page.locator('[data-action="pet-care"]').first().click();
   assert.ok((await page.textContent('#app-main')).includes('1 de 2 vezes'));
@@ -44,6 +45,7 @@ test('pet: cadastro com foto, cuidado na tela inicial, saúde, gasto e desfazer'
   await page.click('[data-action="pet-add"]');
   await page.fill('#pet-n', 'Mia');
   await page.click('#vg-save');
+  await page.click('[data-action="vida-toggle-edit"]');
   await page.click('[data-action="pet-care-add"]');
   await page.fill('#pet-n', 'Remédio'); await page.click('#vg-save');
   await openHome(page);

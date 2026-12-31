@@ -92,7 +92,8 @@ const row = (action, id, title, meta, trail = '') => `
 function renderCareList(bag, today, { actionToggle, actionEdit, actionAdd, actionModel, title, modelLabel, editing = true, showEmptyModel = true }) {
   const prog = petProgress(bag, today);
   if (!bag.cares.length) {
-    if (!showEmptyModel && !editing) return '';
+    if (!editing) return '';
+    if (!showEmptyModel) return '';
     return `
       <div class="between mb-2"><div class="label mb-0">${esc(title)}</div></div>
       <div class="row-wrap mb-3">
@@ -251,6 +252,7 @@ function renderPetList(all, today) {
   const shared = renderSharedPeriodic(today);
   const bag = sharedBagView();
   const sharedProg = petProgress(bag, today);
+  const editing = vidaEdit();
   return `
     <section class="panel" id="pet-list">
       ${renderVidaHeader(ID, { pencil: true, discreetBack: true, actions: addBtn('pet-add', 'Pet') })}
@@ -269,8 +271,8 @@ function renderPetList(all, today) {
               actionAdd: 'pet-shared-care-add',
               actionModel: all.length > 1 || !bag.cares.length ? 'pet-shared-model' : '',
               modelLabel: 'Alimentar / água para todos',
-              editing: true,
-              showEmptyModel: all.length > 1
+              editing,
+              showEmptyModel: editing && all.length > 1
             })}
             ${shared.due}
           </div>
@@ -278,7 +280,7 @@ function renderPetList(all, today) {
         <div class="col mb-3" style="gap:8px">
           <div class="between">
             <span class="label mb-0">Meus pets (${all.length})</span>
-            ${!bag.cares.length && all.length === 1 ? '<button type="button" class="btn btn-xs btn-ghost" data-action="pet-shared-care-add">+ Cuidado para todos</button>' : ''}
+            ${editing && !bag.cares.length && all.length === 1 ? '<button type="button" class="btn btn-xs btn-ghost" data-action="pet-shared-care-add">+ Cuidado para todos</button>' : ''}
           </div>
           ${all.map((x) => renderPetRow(x, today)).join('')}
         </div>
@@ -328,7 +330,7 @@ function renderPetDetail(p, all, today) {
         actionModel: 'pet-model',
         modelLabel: 'Usar cuidados prontos',
         editing,
-        showEmptyModel: true
+        showEmptyModel: editing
       })}
       ${renderProfileMuralAndQa({ profile: prof, prefix: 'pet-pk', includePhotos: true, editing })}
       ${blocks.map(([, , html]) => html).join('')}
