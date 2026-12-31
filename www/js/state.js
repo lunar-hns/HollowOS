@@ -516,6 +516,15 @@ export function normalizeState(parsed) {
         ...(migrated.news?.todayEventsCache || {})
       }
     },
+    inspiration: {
+      collections: Array.isArray(migrated.inspiration?.collections) && migrated.inspiration.collections.length
+        ? migrated.inspiration.collections
+        : defaults.inspiration.collections,
+      saved: Array.isArray(migrated.inspiration?.saved) ? migrated.inspiration.saved : [],
+      cache: migrated.inspiration?.cache && typeof migrated.inspiration.cache === 'object'
+        ? migrated.inspiration.cache
+        : { fetchedAtMs: 0, items: [] }
+    },
     diet: {
       ...defaults.diet,
       ...(migrated.diet || {}),
@@ -627,6 +636,7 @@ function computeFingerprint(src) {
   try {
     const view = userDataView(src);
     view.news = omitKeys(view.news, NEWS_CACHE_KEYS);
+    if (view.inspiration) view.inspiration = omitKeys(view.inspiration, ['cache']);
     // dayScore é calculado a partir do resto: sozinho não conta como edição.
     return JSON.stringify(view, (k, v) => (k === 'dayScore' ? undefined : v));
   } catch (err) {

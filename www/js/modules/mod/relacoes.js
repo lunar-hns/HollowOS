@@ -11,7 +11,7 @@ import {
 } from '../../services/models/relacoes.js';
 import { closeModal, openModal } from '../../ui.js';
 import { addBtn, adds, byId, empty, field, input, num, openForm, select, suggest, val } from '../formKit.js';
-import { renderEuHubBar, renderPendingDrawer, renderVidaHeader, vidaEdit } from '../vidaShell.js';
+import { renderEuHubBar, renderVidaHeader, vidaEdit } from '../vidaShell.js';
 import { avatarFrameClass, normalizeProfile, profileThemeStyle, whatsappUrl } from '../../services/models/profileKit.js';
 import { createProfileHandlers, renderMiniMedals, renderProfileHero, renderProfileMuralAndQa, renderProfileTraitsAndFavs } from '../profileKitUi.js';
 import { block, checkRow, goTo, quickAdd, takeQuick } from './viagens.js';
@@ -48,18 +48,34 @@ function dateLabel(p, d, today) {
   return `${esc(d.label)} ${countdownLabel(d.days)}${age ? ` · ${plural(age, 'ano', 'anos')}` : ''}`;
 }
 
+function roleIconOf(relation = '') {
+  const r = String(relation || '').toLowerCase();
+  if (/trabalh|coleg|chefe|client/.test(r)) return 'briefcase';
+  if (/amor|namorad|espos|parceir|crush/.test(r)) return 'heart';
+  if (/fam[ií]li|m[aã]e|pai|irm[aã]|filh|av[oó]|ti[oa]/.test(r)) return 'home';
+  return 'users';
+}
+
 function personRow({ p, date }, today) {
   const pending = (p.pending || []).filter((i) => !i.done).length;
   const next = date ? null : personDates(p, today)[0];
   const prof = normalizeProfile(p.profile);
   const av = safeImageUrl(prof.avatar);
   const wa = whatsappUrl(prof.phone);
+  const isBday = personDates(p, today).some((d) => !d.id && !d.days);
+  const trackTalk = Number(p.everyDays) > 0 || isBday;
   const meta = [p.relation === p.name ? '' : esc(p.relation || ''), next ? `${esc(next.label.toLowerCase())} ${countdownLabel(next.days)}` : '', pending ? plural(pending, 'combinado', 'combinados') : ''].filter(Boolean).join(' · ');
   return `
-    <article class="card rel-person pk-themed-card" style="${profileThemeStyle(prof)}">
+    <article class="card rel-person pk-select-banner pk-themed-card" style="${profileThemeStyle(prof)}">
+      <div class="rel-banner-corner">
+        ${p.relation ? `<span class="rel-role-ico" title="${esc(p.relation)}" aria-label="${esc(p.relation)}">${icon(roleIconOf(p.relation), 12)}</span>` : ''}
+        ${vidaEdit() ? `<button type="button" class="btn btn-icon danger" data-action="relacoes-del" data-pid="${esc(p.id)}" aria-label="Apagar ${esc(p.name)}" title="Apagar">${icon('trash', 14)}</button>` : ''}
+        ${wa ? `<a class="btn btn-icon pk-wa-ico" href="${esc(wa)}" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp de ${esc(p.name)}">${icon('message', 14)}</a>` : ''}
+        ${trackTalk ? talkBtn(p, today) : ''}
+      </div>
       <button type="button" class="vj-main rel-person-hit" data-action="relacoes-open" data-id="${esc(p.id)}">
-        <span class="pk-avatar-xs ${avatarFrameClass(prof)}">${av ? `<img src="${esc(av)}" alt="">` : icon('user', 16)}</span>
-        <span class="col flex-1" style="gap:2px;min-width:0">
+        <span class="pk-avatar-xs ${avatarFrameClass(prof)}">${av ? `<img src="${esc(av)}" alt="">` : icon('user', 18)}</span>
+        <span class="col flex-1" style="gap:3px;min-width:0;padding-right:52px">
           <span class="row" style="gap:6px;align-items:center;min-width:0">
             <span class="small bold trunc-1">${esc(p.name)}</span>
             ${renderMiniMedals(prof.badges, 4)}
@@ -69,11 +85,6 @@ function personRow({ p, date }, today) {
           ${contactLabel(p, today)}
         </span>
       </button>
-      <div class="row" style="gap:4px;flex-shrink:0">
-        ${vidaEdit() ? `<button type="button" class="btn btn-icon danger" data-action="relacoes-del" data-pid="${esc(p.id)}" aria-label="Apagar ${esc(p.name)}" title="Apagar">${icon('trash', 15)}</button>` : ''}
-        ${wa ? `<a class="btn btn-icon pk-wa-ico" href="${esc(wa)}" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp de ${esc(p.name)}">${icon('message', 15)}</a>` : ''}
-        ${talkBtn(p, today)}
-      </div>
     </article>`;
 }
 
@@ -130,7 +141,6 @@ function renderList() {
     <section class="panel" id="rel-list">
       ${renderVidaHeader('relacoes', { pencil: true, discreetBack: true, actions: addBtn('relacoes-add', 'Pessoa') })}
       ${renderEuHubBar('relacoes')}
-      ${renderPendingDrawer('eu', { title: 'Pendências em Eu, Relações e Pets' })}
       ${group('Agora', near)}
       ${group(near.length ? 'Outras pessoas' : 'Pessoas', rest)}
       ${list.length ? `

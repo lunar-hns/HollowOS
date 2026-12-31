@@ -103,6 +103,42 @@ function syncActiveProfileTheme() {
     root.style.removeProperty('--profile-accent');
     root.style.removeProperty('--profile-bg');
   }
+  syncActiveTabTone(Boolean(profileObj));
+}
+
+function syncActiveTabTone(isProfileThemed = false) {
+  const main = document.getElementById('app-main');
+  if (!main) return;
+  if (isProfileThemed) {
+    main.removeAttribute('data-page-tone');
+    main.removeAttribute('data-tone');
+    return;
+  }
+  const tab = state.activeTab;
+  const sub = state.subTabs?.vida || '';
+  const rsub = state.subTabs?.routine || '';
+  let tone = '';
+  if (tab === '02') tone = 'lime';
+  else if (tab === '03') tone = 'sky';
+  else if (tab === '04') tone = 'orange';
+  else if (tab === '05') tone = 'amber';
+  else if (tab === '06') tone = 'indigo';
+  else if (tab === '08') tone = 'teal';
+  else if (tab === '09' || tab === '10') tone = 'rose';
+  else if (tab === '01' && rsub === 'noticias') tone = 'cyan';
+  else if (tab === '07') {
+    if (sub === 'biblioteca') tone = 'violet';
+    else if (sub === 'organizacao') tone = 'gold';
+    else if (sub === 'inspiracao') tone = 'pink';
+    else if (sub === 'extras' || sub === 'noticias') tone = 'cyan';
+  }
+  if (tone) {
+    main.setAttribute('data-page-tone', tone);
+    main.setAttribute('data-tone', tone);
+  } else {
+    main.removeAttribute('data-page-tone');
+    main.removeAttribute('data-tone');
+  }
 }
 
 function renderTopbarBrand() {

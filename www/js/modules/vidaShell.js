@@ -107,7 +107,7 @@ export function renderPendingDrawer(scope, { title = 'Pendências de hoje' } = {
   const list = pendingItemsForScope(scope);
   if (!list.length) return '';
   return `
-    <details class="vida-details pending-drawer mb-3" open>
+    <details class="vida-details pending-drawer mb-3">
       <summary>
         <span class="small bold">${esc(title)}</span>
         <span class="pending-badge">${list.length}</span>

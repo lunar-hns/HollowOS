@@ -229,6 +229,11 @@ export function createDefaultState() {
       lastFetchAt: '',
       items: []
     },
+    inspiration: {
+      collections: [{ id: 'col_fav', name: 'Favoritas' }],
+      saved: [],
+      cache: { fetchedAtMs: 0, items: [] }
+    },
 
     /* -------------------- ABA 02: DIETA & PREPARO SEMANAL -------------------- */
     diet: {

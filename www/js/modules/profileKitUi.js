@@ -169,10 +169,22 @@ export function renderProfileTraitsAndFavs({ profile, prefix, showFavorites = tr
         ${editing ? `<button type="button" class="btn btn-xs btn-ghost" data-action="${prefix}-fav-edit">${hasFav ? 'Editar' : '+ Definir'}</button>` : ''}
       </div>
       ${hasFav ? `
-        <div class="pk-fav-rows">
-          ${fav.love.length ? `<div class="pk-fav-line"><span class="pk-fav-tag is-love">Ama</span><span class="tiny">${fav.love.map(esc).join(' · ')}</span></div>` : ''}
-          ${fav.like.length ? `<div class="pk-fav-line"><span class="pk-fav-tag is-like">Gosta</span><span class="tiny">${fav.like.map(esc).join(' · ')}</span></div>` : ''}
-          ${fav.dislike.length ? `<div class="pk-fav-line"><span class="pk-fav-tag is-dislike">Evita</span><span class="tiny muted">${fav.dislike.map(esc).join(' · ')}</span></div>` : ''}
+        <div class="pk-tastes-board">
+          ${fav.love.length ? `
+            <div class="pk-taste-box is-love">
+              <div class="pk-taste-head">${icon('heartFill', 12)} <span>Ama</span></div>
+              <div class="pk-taste-chips">${fav.love.map((x) => `<span class="pk-taste-chip">${esc(x)}</span>`).join('')}</div>
+            </div>` : ''}
+          ${fav.like.length ? `
+            <div class="pk-taste-box is-like">
+              <div class="pk-taste-head">${icon('star', 12)} <span>Gosta</span></div>
+              <div class="pk-taste-chips">${fav.like.map((x) => `<span class="pk-taste-chip">${esc(x)}</span>`).join('')}</div>
+            </div>` : ''}
+          ${fav.dislike.length ? `
+            <div class="pk-taste-box is-dislike">
+              <div class="pk-taste-head">${icon('x', 12)} <span>Odeia / Evita</span></div>
+              <div class="pk-taste-chips">${fav.dislike.map((x) => `<span class="pk-taste-chip">${esc(x)}</span>`).join('')}</div>
+            </div>` : ''}
         </div>`
         : `<p class="tiny muted">O que ama, gosta e prefere evitar.</p>`}
     </div>` : '';
@@ -710,25 +722,84 @@ export function openAddBadgeModal({ kind = 'eu', profile, onSave, render }) {
 /** Modal de Favoritos (Ama / Gosta / Não gosta). */
 export function openFavoritesModal({ profile, onSave, render }) {
   const cur = normalizeProfile(profile);
-  const split = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
-  openModal(
-    'Favoritos',
-    `
-      ${field('Ama (separado por vírgula)', input('pk-f-love', cur.favorites.love.join(', '), 'placeholder="Ex: Café, Lamen, Gatos"'))}
-      ${field('Gosta (separado por vírgula)', input('pk-f-like', cur.favorites.like.join(', '), 'placeholder="Ex: Chuva, Livros, Passear"'))}
-      ${field('Não gosta / evita (separado por vírgula)', input('pk-f-dis', cur.favorites.dislike.join(', '), 'placeholder="Ex: Barulho alto, Coentro"'), true)}
-    `,
-    `<button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
-     <button type="button" class="btn btn-primary" id="pk-f-save">Salvar</button>`
-  );
-  byId('pk-f-save').onclick = () => {
-    cur.favorites = { love: split(val('pk-f-love')), like: split(val('pk-f-like')), dislike: split(val('pk-f-dis')) };
-    onSave(cur);
-    playSfx('pop');
-    saveState();
-    closeModal();
-    render();
+  const draft = {
+    love: [...cur.favorites.love],
+    like: [...cur.favorites.like],
+    dislike: [...cur.favorites.dislike]
   };
+  const sections = [
+    ['love', 'Ama', 'is-love', 'heartFill', 'Ex: Café, Lamen, Gatos'],
+    ['like', 'Gosta', 'is-like', 'star', 'Ex: Chuva, Livros, Passear'],
+    ['dislike', 'Odeia / Evita', 'is-dislike', 'x', 'Ex: Barulho alto, Coentro']
+  ];
+  const draw = () => {
+    openModal(
+      'Favoritos',
+      `
+        <div class="pk-tastes-board">
+          ${sections.map(([key, label, cls, ico, ph]) => `
+            <div class="pk-taste-box ${cls}">
+              <div class="pk-taste-head">${icon(ico, 12)} <span>${label}</span></div>
+              <div class="pk-taste-chips mb-2">
+                ${draft[key].map((item, idx) => `
+                  <button type="button" class="pk-taste-chip" data-pk-rm="${key}" data-idx="${idx}" aria-label="Remover ${esc(item)}">${esc(item)} ×</button>
+                `).join('') || '<span class="tiny muted">Nenhum ainda</span>'}
+              </div>
+              <div class="row" style="gap:6px">
+                <input class="input flex-1" id="pk-f-inp-${key}" placeholder="${ph}" autocomplete="off">
+                <button type="button" class="btn btn-sm btn-ghost" data-pk-add="${key}">+</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `,
+      `<button type="button" class="btn btn-ghost" data-action="close-modal">Cancelar</button>
+       <button type="button" class="btn btn-primary" id="pk-f-save">Salvar</button>`,
+      { noAutoFocus: true }
+    );
+    const addItems = (key) => {
+      const inp = byId(`pk-f-inp-${key}`);
+      const parts = String(inp?.value || '').split(',').map((x) => x.trim()).filter(Boolean);
+      if (!parts.length) return;
+      for (const p of parts) {
+        if (!draft[key].some((x) => x.toLowerCase() === p.toLowerCase())) draft[key].push(p);
+      }
+      draw();
+    };
+    document.querySelectorAll('[data-pk-add]').forEach((b) => {
+      b.onclick = () => addItems(b.dataset.pkAdd);
+    });
+    document.querySelectorAll('[data-pk-rm]').forEach((b) => {
+      b.onclick = () => {
+        draft[b.dataset.pkRm].splice(Number(b.dataset.idx), 1);
+        draw();
+      };
+    });
+    sections.forEach(([key]) => {
+      byId(`pk-f-inp-${key}`)?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          addItems(key);
+        }
+      });
+    });
+    byId('pk-f-save').onclick = () => {
+      sections.forEach(([key]) => {
+        const inp = byId(`pk-f-inp-${key}`);
+        const parts = String(inp?.value || '').split(',').map((x) => x.trim()).filter(Boolean);
+        for (const p of parts) {
+          if (!draft[key].some((x) => x.toLowerCase() === p.toLowerCase())) draft[key].push(p);
+        }
+      });
+      cur.favorites = { love: draft.love, like: draft.like, dislike: draft.dislike };
+      onSave(cur);
+      playSfx('pop');
+      saveState();
+      closeModal();
+      render();
+    };
+  };
+  draw();
 }
 
 /** Modal para criar ou editar uma Pergunta & Resposta específica do perfil. */

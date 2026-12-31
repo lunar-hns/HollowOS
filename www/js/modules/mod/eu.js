@@ -14,7 +14,7 @@ import { addDays } from '../../services/lifeModel.js';
 import { isFoodOrWeight, letterReady, moveBlock, pauseBest, pauseMinutes, sortLetters, spanLabel, waitLabel } from '../../services/models/eu.js';
 import { adds, byId, field, input, openForm, removeWithUndo, suggest, val } from '../formKit.js';
 import { weekKeyFor } from '../revisao.js';
-import { renderEuHubBar, renderPendingDrawer, renderVidaHeader, vidaEdit } from '../vidaShell.js';
+import { renderEuHubBar, renderVidaHeader, vidaEdit } from '../vidaShell.js';
 import { normalizeProfile, profileThemeStyle } from '../../services/models/profileKit.js';
 import { createProfileHandlers, muralGridClass, renderProfileHero, renderProfileMuralAndQa, renderProfileTraitsAndFavs } from '../profileKitUi.js';
 
@@ -341,7 +341,6 @@ function renderEu() {
     <section class="panel eu pk-themed-page" style="${profileThemeStyle(prof)}">
       ${renderVidaHeader('eu', { pencil: true, discreetBack: true })}
       ${renderEuHubBar('eu')}
-      ${renderPendingDrawer('eu', { title: 'Pendências em Eu, Relações e Pets' })}
       ${renderProfileHero({
         name: state.profile?.name || 'Meu perfil',
         subtitle: m ? `“${m.content}”` : '',

@@ -553,27 +553,63 @@ export function renderNoticiasSection(render, back = { action: 'routine-sub' }) 
     : allItems.filter(i => i.category === activeReaderCat);
 
   const showWarning = lastFetchMeta.usedFallback || lastFetchMeta.failedCategories.length > 0 || lastFetchMeta.error;
+  const isNewspaper = state.ui.newsLayout === 'newspaper';
+  const wx = liveWeatherState.data;
+  const renderNewsCard = (item, { isLead = false, showCat = true } = {}) => {
+    const saved = pinnedUrls.has((item.url || item.title || '').toLowerCase());
+    const href = safeHref(item.url);
+    const meta = [showCat ? item.category : '', item.source, formatRelativeTime(item.pubDate)].filter(Boolean).map(esc).join(' · ');
+    const thumb = safeImageUrl(item.image);
+    const body = isLead && !isNewspaper
+      ? `${thumb ? `<img class="nw-hero-img" src="${esc(thumb)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}
+         <span class="nw-kicker">${meta}</span>
+         <span class="nw-hero-title">${esc(item.title)}</span>
+         ${item.snippet ? `<span class="news-snippet">${esc(item.snippet)}</span>` : ''}`
+      : `<span class="tiny muted trunc-1">${meta}</span>
+         <span class="news-title">${esc(item.title)}</span>
+         ${isLead && item.snippet ? `<span class="news-snippet">${esc(item.snippet)}</span>` : ''}`;
+    return `
+      <article class="news-card nw-card ${isLead ? (isNewspaper ? 'news-card-lead' : 'nw-hero-card news-card-lead') : ''}">
+        ${href
+          ? `<a class="${isLead && !isNewspaper ? 'nw-main nw-hero-link' : 'nw-main nw-has-thumb'}" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${isLead && !isNewspaper ? body : `<span class="flex-1 col" style="gap:3px;min-width:0">${body}</span>${thumb ? `<img class="nw-thumb" src="${esc(thumb)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}`}</a>`
+          : `<div class="nw-main">${body}</div>`}
+        <button type="button" class="btn btn-icon nw-save ${saved ? 'on' : ''}" data-action="news-pin-headline" data-idx="${allItems.indexOf(item)}" data-view="${briefView}" aria-pressed="${saved}" aria-label="${saved ? 'Tirar dos salvos' : 'Salvar'}: ${esc(item.title)}">${icon('star', 16)}</button>
+      </article>`;
+  };
+  const renderGroupedNewspaper = (list) => {
+    const groups = new Map();
+    for (const it of list) {
+      const cat = it.category || 'Geral';
+      if (!groups.has(cat)) groups.set(cat, []);
+      groups.get(cat).push(it);
+    }
+    return Array.from(groups.entries()).map(([cat, entries]) => `
+      <div class="np-section">
+        <div class="np-section-head"><span>${esc(cat)}</span><span class="tiny mono dim">${entries.length}</span></div>
+        <div class="np-columns">${entries.map((it, i) => renderNewsCard(it, { isLead: i === 0, showCat: false })).join('')}</div>
+      </div>`).join('');
+  };
   return `
     ${renderCompactContextBar(render)}
 
-    <section class="panel panel-hero page-news-editorial">
+    <section class="panel panel-hero page-news-editorial ${isNewspaper ? 'is-newspaper' : ''}">
       <div class="news-masthead mb-3">
         <div class="between" style="gap:10px">
           <div class="row" style="gap:8px;min-width:0">
             <button type="button" class="btn btn-icon" data-action="${back.action}" data-sub="hoje" aria-label="Voltar">${icon('chevronLeft', 18)}</button>
-            <div class="sec-title">Notícias</div>
+            <div class="sec-title">${isNewspaper ? 'O Diário Hollow' : 'Notícias'}</div>
           </div>
           <div class="row" style="gap:6px">
-            <button type="button" class="btn btn-sm btn-ghost" data-action="session-start-news" aria-label="Ler por 5 minutos">${icon('play', 12)} 5 min</button>
+            <button type="button" class="btn btn-xs ${isNewspaper ? 'btn-primary' : 'btn-ghost'}" data-action="news-layout-toggle" aria-pressed="${isNewspaper}">${isNewspaper ? 'App' : 'Jornal'}</button>
             <button type="button" class="btn btn-icon" data-action="news-manage-cats" aria-label="Categorias" title="Categorias">${icon('sliders', 14)}</button>
             <button type="button" class="btn btn-icon" data-action="news-fetch-real" aria-label="${fetchingNews ? 'Atualizando' : 'Atualizar'}" title="Atualizar" ${fetchingNews ? 'disabled' : ''}>${icon('refresh', 15)}</button>
           </div>
         </div>
-      </div>
-
-      <div class="seg-control mb-3" role="tablist" aria-label="Modo de leitura">
-        <button type="button" role="tab" aria-selected="true" class="seg-option active" data-action="news-mode" data-mode="news">Notícias</button>
-        <button type="button" role="tab" aria-selected="false" class="seg-option" data-action="news-mode" data-mode="creative">Criativo</button>
+        ${isNewspaper ? `
+          <div class="np-edition-bar">
+            <span>${esc(fmtFullDateBR(activeBrief?.date || todayISO()))}</span>
+            <span>${wx ? `${wx.icon} ${wx.temp}°C · ${esc(wx.city || state.userCity || '')}` : esc(state.userCity || 'Edição diária')}</span>
+          </div>` : ''}
       </div>
 
       ${allItems.length ? (() => {
@@ -654,24 +690,9 @@ export function renderNoticiasSection(render, back = { action: 'routine-sub' }) 
       ${fetchingNews && !visibleItems.length
         ? renderNewsSkeleton()
         : (visibleItems.length ? `
-          <div class="news-grid">
-            ${visibleItems.slice(0, shown).map((item, i) => {
-              const saved = pinnedUrls.has((item.url || item.title || '').toLowerCase());
-              const href = safeHref(item.url);
-              const isLead = i === 0 && visibleItems.length > 1;
-              const meta = [activeReaderCat === 'Todas' ? item.category : '', item.source, formatRelativeTime(item.pubDate)].filter(Boolean).map(esc).join(' · ');
-              const body = `
-                <span class="tiny muted trunc-1">${meta}</span>
-                <span class="news-title">${esc(item.title)}</span>
-                ${isLead && item.snippet ? `<span class="news-snippet">${esc(item.snippet)}</span>` : ''}`;
-              const thumb = safeImageUrl(item.image);
-              return `
-                <article class="news-card nw-card ${isLead ? 'news-card-lead' : ''}">
-                  ${href ? `<a class="nw-main nw-has-thumb" href="${esc(href)}" target="_blank" rel="noopener noreferrer"><span class="flex-1 col" style="gap:3px;min-width:0">${body}</span>${thumb ? `<img class="nw-thumb" src="${esc(thumb)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}</a>` : `<div class="nw-main">${body}</div>`}
-                  <button type="button" class="btn btn-icon nw-save ${saved ? 'on' : ''}" data-action="news-pin-headline" data-idx="${allItems.indexOf(item)}" data-view="${briefView}" aria-pressed="${saved}" aria-label="${saved ? 'Tirar dos salvos' : 'Salvar'}: ${esc(item.title)}">${icon('star', 16)}</button>
-                </article>`;
-            }).join('')}
-          </div>
+          ${isNewspaper
+            ? renderGroupedNewspaper(visibleItems.slice(0, shown))
+            : `<div class="news-grid">${visibleItems.slice(0, shown).map((item, i) => renderNewsCard(item, { isLead: i === 0 && visibleItems.length > 1, showCat: activeReaderCat === 'Todas' })).join('')}</div>`}
           ${visibleItems.length > shown ? `<button type="button" class="btn btn-ghost nw-wide mt-3" data-action="news-more">Mostrar mais (${visibleItems.length - shown})</button>` : ''}
         ` : `
           <div class="empty-state-box">
@@ -794,6 +815,12 @@ const CLICK_ACTIONS = {
       return;
     }
     runAiNewsCuration({ silent: false, render });
+  },
+  'news-layout-toggle': (_, render) => {
+    state.ui.newsLayout = state.ui.newsLayout === 'newspaper' ? 'app' : 'newspaper';
+    playSfx('click');
+    saveState({ notify: false });
+    render();
   },
   'news-mode': (el, render) => {
     state.ui.newsMode = el.dataset.mode === 'creative' ? 'creative' : 'news';

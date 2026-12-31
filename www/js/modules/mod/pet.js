@@ -16,7 +16,7 @@ import {
 import { closeModal, openModal } from '../../ui.js';
 import { addBtn, byId, empty, field, input, num, openForm, select, val } from '../formKit.js';
 import { fillChips, moreAdd, openRadarForm } from '../saude.js';
-import { caresOf, lateCares, renderEuHubBar, renderPendingDrawer, renderVidaHeader, vidaEdit } from '../vidaShell.js';
+import { caresOf, lateCares, renderEuHubBar, renderVidaHeader, vidaEdit } from '../vidaShell.js';
 import { avatarFrameClass, normalizeProfile, profileThemeStyle } from '../../services/models/profileKit.js';
 import { createProfileHandlers, renderMiniMedals, renderProfileHero, renderProfileMuralAndQa, renderProfileTraitsAndFavs } from '../profileKitUi.js';
 import { appendTo, checkBtn, daysField, feedback, readDays, renderCareRow, toggleRadar } from './autocuidado.js';
@@ -229,10 +229,10 @@ function renderPetRow(p, today) {
   const pendingHealth = petPending(p, today).filter((x) => daysBetween(today, x.date) <= 7)[0];
   const meta = [p.species || '', age, prog.total ? `Únicos: ${prog.done}/${prog.total}` : ''].filter(Boolean).join(' · ');
   return `
-    <article class="card rel-person pk-themed-card" style="${profileThemeStyle(prof, 'amber')}">
+    <article class="card rel-person pk-select-banner pk-themed-card" style="${profileThemeStyle(prof, 'amber')}">
       <button type="button" class="vj-main rel-person-hit" data-action="pet-open" data-id="${esc(p.id)}">
-        <span class="pk-avatar-xs ${avatarFrameClass(prof)}">${av ? `<img src="${esc(av)}" alt="">` : icon('paw', 16)}</span>
-        <span class="col flex-1" style="gap:2px;min-width:0">
+        <span class="pk-avatar-xs ${avatarFrameClass(prof)}">${av ? `<img src="${esc(av)}" alt="">` : icon('paw', 18)}</span>
+        <span class="col flex-1" style="gap:3px;min-width:0">
           <span class="row" style="gap:6px;align-items:center;min-width:0">
             <span class="small bold trunc-1">${esc(p.name)}</span>
             ${renderMiniMedals(prof.badges, 4)}
@@ -250,24 +250,32 @@ function renderPetRow(p, today) {
 function renderPetList(all, today) {
   const shared = renderSharedPeriodic(today);
   const bag = sharedBagView();
+  const sharedProg = petProgress(bag, today);
   return `
     <section class="panel" id="pet-list">
       ${renderVidaHeader(ID, { pencil: true, discreetBack: true, actions: addBtn('pet-add', 'Pet') })}
       ${renderEuHubBar(ID)}
-      ${renderPendingDrawer('eu', { title: 'Pendências em Eu, Relações e Pets' })}
       ${all.length ? `
-        ${renderCareList(bag, today, {
-          title: 'Cuidados para todos',
-          actionToggle: 'pet-shared-care',
-          actionEdit: 'pet-shared-care-edit',
-          actionAdd: 'pet-shared-care-add',
-          actionModel: all.length > 1 || !bag.cares.length ? 'pet-shared-model' : '',
-          modelLabel: 'Alimentar / água para todos',
-          editing: true,
-          showEmptyModel: all.length > 1
-        })}
-        ${shared.due}
-        <div class="col mb-3" style="gap:6px">
+        <details class="vida-details pet-shared-bar mb-3" id="pet-shared-details">
+          <summary>
+            <span class="small bold">Cuidar de todos</span>
+            <span class="tiny muted">${sharedProg.total ? `${sharedProg.done}/${sharedProg.total}` : 'Configurar'}</span>
+          </summary>
+          <div class="mt-2">
+            ${renderCareList(bag, today, {
+              title: 'Cuidados para todos',
+              actionToggle: 'pet-shared-care',
+              actionEdit: 'pet-shared-care-edit',
+              actionAdd: 'pet-shared-care-add',
+              actionModel: all.length > 1 || !bag.cares.length ? 'pet-shared-model' : '',
+              modelLabel: 'Alimentar / água para todos',
+              editing: true,
+              showEmptyModel: all.length > 1
+            })}
+            ${shared.due}
+          </div>
+        </details>
+        <div class="col mb-3" style="gap:8px">
           <div class="between">
             <span class="label mb-0">Meus pets (${all.length})</span>
             ${!bag.cares.length && all.length === 1 ? '<button type="button" class="btn btn-xs btn-ghost" data-action="pet-shared-care-add">+ Cuidado para todos</button>' : ''}

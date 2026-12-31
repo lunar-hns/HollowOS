@@ -30,7 +30,7 @@ import { renderScale } from './bemestar.js';
 import { suggestNow } from '../services/wellness.js';
 import { getPendingCheckins, skipCheckin, reopenCheckins, WEEK_RHYTHMS, MOOD_LABELS } from '../services/checkins.js';
 import { isStandaloneTaskActiveToday, isStandaloneTaskDoneToday, taskWhen } from '../services/standaloneTasks.js';
-import { addWaterMl, byUrgency, dayItems, minutesOf, moduleItemAction, moduleItems, scoreOf, urgency } from '../services/dayPlan.js';
+import { addWaterMl, byUrgency, dayItems, minutesOf, moduleItemAction, moduleItems, scoreOf, urgency, waterProgress } from '../services/dayPlan.js';
 import { addDays } from '../services/lifeModel.js';
 import { habitsOn, toggleHabit } from '../services/habits.js';
 import { areaById, areaOf, areaStats } from '../services/areas.js';
@@ -434,6 +434,7 @@ function renderCheckinSlot(today) {
     </section>`;
 }
 
+let orbSlideDir = '';
 let nowSkip = 0;
 
 /** Rotina para sugerir agora: só com passo aberto, e a da manhã não volta à tarde (a não ser que a pessoa a tenha aberto). */
@@ -465,24 +466,42 @@ function renderNowCard(today) {
   });
   if (!list.length) return '';
   const it = list[nowSkip % list.length];
+  const toneMap = { med: 'rose', routine: 'amber', meal: 'lime', task: 'emerald', water: 'cyan' };
+  const labelMap = { med: 'Remédio', routine: 'Rotina', meal: 'Refeição', task: 'Tarefa', water: 'Hidratação' };
   const look = {
     med: ['heart', 'Já tomei', `data-action="med-toggle" data-gid="${esc(it.gid)}" data-id="${esc(it.id)}"`],
     routine: ['play', 'Começar', `data-action="session-start-routine" data-id="${esc(it.id)}"`],
     meal: ['utensils', 'Já comi', `data-action="meal-toggle" data-id="${esc(it.id)}"`],
     task: it.time ? ['clock', 'Feito', `data-action="standalone-task-toggle" data-id="${esc(it.id)}"`] : ['target', 'Só 5 min', `data-action="session-start-task-focus" data-id="${esc(it.id)}" data-title="${esc(it.title)}" data-min="5"`],
-    water: ['droplet', 'Bebi', 'data-action="water-quick-inc"']
+    water: ['droplet', '+250 ml', 'data-action="water-quick-inc"']
   }[it.kind];
+  let miniProg = '';
+  let titleText = it.title;
+  let subText = it.sub;
+  if (it.kind === 'water') {
+    const wp = waterProgress();
+    titleText = 'Beber água';
+    subText = `${wp.label}`;
+    miniProg = `<div class="now-mini-prog"><i style="width:${wp.pct}%"></i></div>`;
+  } else if (it.kind === 'routine') {
+    const rtObj = state.routines.find((r) => r.id === it.id);
+    const allSteps = rtObj ? routineSteps(rtObj) : [];
+    const doneSteps = allSteps.filter((s) => s.done).length;
+    const pct = allSteps.length ? Math.round((doneSteps / allSteps.length) * 100) : 0;
+    miniProg = `<div class="now-mini-prog"><i style="width:${pct}%"></i></div>`;
+  }
   return `
-    <section class="panel now-card" aria-label="Agora">
+    <section class="panel now-card is-widget" data-tone="${toneMap[it.kind] || 'emerald'}" aria-label="Agora">
       <span class="now-ico" aria-hidden="true">${icon(look[0], 18)}</span>
       <span class="now-body">
-        <span class="tiny mono primary">AGORA</span>
-        <strong class="small now-title">${esc(it.title)}</strong>
-        <span class="tiny muted">${esc(it.sub)}</span>
+        <span class="now-kind-pill">${labelMap[it.kind] || 'Agora'}</span>
+        <strong class="small now-title">${esc(titleText)}</strong>
+        <span class="tiny muted">${esc(subText)}</span>
+        ${miniProg}
       </span>
       <span class="now-actions">
         <button type="button" class="btn btn-sm btn-primary" ${look[2]}>${look[1]}</button>
-        ${list.length > 1 ? '<button type="button" class="btn btn-xs btn-ghost" data-action="now-other">Outra</button>' : ''}
+        ${list.length > 1 ? '<button type="button" class="btn btn-xs btn-ghost" data-action="now-other">Outra ›</button>' : ''}
       </span>
     </section>`;
 }
@@ -525,6 +544,8 @@ function renderTodayStrip(today, items) {
   const playing = isMusicPlaying();
   const showCheckinPill = !hasCheckins && !state.ui?.hideCheckins;
 
+  const slideCls = orbSlideDir ? ` is-slide-${orbSlideDir}` : '';
+  orbSlideDir = '';
   return `
     ${isClassic
       ? `<div class="classic-user-bar"><button type="button" class="classic-user-chip" data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="eu" aria-label="Abrir perfil">${renderTopGreeting()}</button></div>`
@@ -542,7 +563,7 @@ function renderTodayStrip(today, items) {
     <section class="panel panel-hero gh-widget orb-hero ${full ? 'is-full' : ''}" id="orb-hero-card">
 
       ${!quickMode ? `
-        <div class="orb-stage">
+        <div class="orb-stage${slideCls}">
           <button
             type="button"
             class="gh-rings-wrap orb-btn"
@@ -567,7 +588,7 @@ function renderTodayStrip(today, items) {
             </div>
           </button>
         </div>` : `
-        <div class="orb-quick-face" role="region" aria-label="Completar rápido">
+        <div class="orb-quick-face${slideCls}" role="region" aria-label="Completar rápido">
           ${quickItems.length ? `
             <div class="orb-quick-grid">
               ${quickItems.map((it) => `
@@ -821,9 +842,9 @@ function renderDayPanel(today, items) {
     return `
       <section class="panel day-panel" id="hoje-tasks-card" aria-label="Vida e dia">
         <div class="area-grid cols-3" role="group" aria-label="Vida e Dia">
-          ${renderHomeSessionTile({ label: 'Organização', ico: 'archive', tone: 'violet', pending: orgPending, pct: orgPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="organizacao"' })}
-          ${renderHomeSessionTile({ label: 'Eu', ico: 'user', tone: 'emerald', pending: euPending, pct: euPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="eu"' })}
-          ${renderHomeSessionTile({ label: 'Ferramentas', ico: 'sparkles', tone: 'sky', pending: extrasPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="extras"' })}
+          ${renderHomeSessionTile({ label: 'Organização', ico: 'archive', tone: 'gold', pending: orgPending, pct: orgPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="organizacao"' })}
+          ${renderHomeSessionTile({ label: 'Eu', ico: 'user', tone: 'pink', pending: euPending, pct: euPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="eu"' })}
+          ${renderHomeSessionTile({ label: 'Ferramentas', ico: 'sparkles', tone: 'cyan', pending: extrasPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="extras"' })}
         </div>
       </section>
       <section class="panel classic-tasks-panel" aria-label="Tarefas">
@@ -843,17 +864,17 @@ function renderDayPanel(today, items) {
     <section class="panel day-panel" id="hoje-tasks-card" aria-label="Sessões e contexto de hoje">
       <div class="area-grid" role="group" aria-label="Sessões">
         ${renderHomeSessionTile({ label: 'Corpo', ico: 'heart', tone: 'rose', pending: corpoPending, pct: corpoPct, attrs: 'data-action="switch-tab" data-tab="09"' })}
-        ${renderHomeSessionTile({ label: 'Treino', ico: 'dumbbell', tone: 'rose', pending: treinoPending, attrs: 'data-action="switch-tab" data-tab="04"' })}
-        ${renderHomeSessionTile({ label: 'Dieta', ico: 'utensils', tone: 'emerald', pending: dietaPending, pct: dietaPct, attrs: 'data-action="switch-tab" data-tab="02"' })}
-        ${renderHomeSessionTile({ label: 'Mente', ico: 'compass', tone: 'emerald', attrs: 'data-action="switch-tab" data-tab="08"' })}
+        ${renderHomeSessionTile({ label: 'Treino', ico: 'dumbbell', tone: 'orange', pending: treinoPending, attrs: 'data-action="switch-tab" data-tab="04"' })}
+        ${renderHomeSessionTile({ label: 'Dieta', ico: 'utensils', tone: 'lime', pending: dietaPending, pct: dietaPct, attrs: 'data-action="switch-tab" data-tab="02"' })}
+        ${renderHomeSessionTile({ label: 'Mente', ico: 'compass', tone: 'teal', attrs: 'data-action="switch-tab" data-tab="08"' })}
         ${renderHomeSessionTile({ label: 'Estudos', ico: 'graduation', tone: 'sky', pending: estudosPending, attrs: 'data-action="switch-tab" data-tab="03"' })}
-        ${renderHomeSessionTile({ label: 'Projetos', ico: 'folder', tone: 'sky', pending: projetosPending, attrs: 'data-action="switch-tab" data-tab="06"' })}
-        ${renderHomeSessionTile({ label: 'Cadernos', ico: 'notebook', tone: 'violet', attrs: 'data-action="switch-tab" data-tab="05"' })}
+        ${renderHomeSessionTile({ label: 'Projetos', ico: 'folder', tone: 'indigo', pending: projetosPending, attrs: 'data-action="switch-tab" data-tab="06"' })}
+        ${renderHomeSessionTile({ label: 'Cadernos', ico: 'notebook', tone: 'amber', attrs: 'data-action="switch-tab" data-tab="05"' })}
         ${renderHomeSessionTile({ label: 'Biblioteca', ico: 'book', tone: 'violet', pending: bibPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="biblioteca"' })}
         ${renderHomeSessionTile({ label: 'Tarefas', ico: 'check', tone: 'emerald', pending: tarefasPending, pct: tarefasPct, active: area?.id === 'tarefas', pressed: area?.id === 'tarefas', attrs: 'data-action="home-area" data-id="tarefas"' })}
-        ${renderHomeSessionTile({ label: 'Eu', ico: 'user', tone: 'emerald', pending: euPending, pct: euPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="eu"' })}
-        ${renderHomeSessionTile({ label: 'Organização', ico: 'archive', tone: 'violet', pending: orgPending, pct: orgPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="organizacao"' })}
-        ${renderHomeSessionTile({ label: 'Ferramentas', ico: 'sparkles', tone: 'sky', pending: extrasPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="extras"' })}
+        ${renderHomeSessionTile({ label: 'Eu', ico: 'user', tone: 'pink', pending: euPending, pct: euPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="eu"' })}
+        ${renderHomeSessionTile({ label: 'Organização', ico: 'archive', tone: 'gold', pending: orgPending, pct: orgPct, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="organizacao"' })}
+        ${renderHomeSessionTile({ label: 'Ferramentas', ico: 'sparkles', tone: 'cyan', pending: extrasPending, attrs: 'data-action="goto-tab-sub" data-tab="07" data-mod="vida" data-sub="extras"' })}
       </div>
       ${areaBodyHtml}
     </section>`;
@@ -1696,6 +1717,7 @@ const CLICK_ACTIONS = {
     openDayLeftModal();
   },
   'orb-flip': (_, render) => {
+    if (!orbSlideDir) orbSlideDir = state.ui.orbQuickMode ? 'right' : 'left';
     state.ui.orbQuickMode = !state.ui.orbQuickMode;
     haptic('light');
     playSfx('tap_soft');

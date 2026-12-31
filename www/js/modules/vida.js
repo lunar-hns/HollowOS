@@ -8,6 +8,7 @@ import { PLACE_KINDS, searchPlaces } from '../services/places.js';
 import { addDays, countdownLabel, daysBetween, eventDate, nextYearly } from '../services/lifeModel.js';
 import { parseReminderTime } from '../services/notifications.js';
 import { renderNoticiasSection } from './noticias.js';
+import { renderInspiracaoPage, INSPIRACAO_ACTIONS } from './inspiracao.js';
 import { dayItems } from '../services/dayPlan.js';
 import { renderFillCard } from './preencher.js';
 import { getModule, getModules, modulesStatus } from '../services/registry.js';
@@ -181,8 +182,9 @@ const ORG_HUB_ITEMS = [
 ];
 
 const EXTRAS_HUB_ITEMS = [
+  { id: 'inspiracao', label: 'Inspiração', ico: 'sparkles', tone: 'pink', sub: 'Brincadeiras artísticas, ideias e mural Pinterest' },
   { id: 'pomodoro', label: 'Pomodoro', ico: 'clock', tone: 'violet', sub: 'Cronômetro e rotina de foco configurável' },
-  { id: 'noticias', label: 'Notícias', ico: 'globe', tone: 'sky', sub: 'Manchetes do dia e clima' },
+  { id: 'noticias', label: 'Notícias', ico: 'globe', tone: 'sky', sub: 'Manchetes do dia, Modo Jornal e clima' },
   { id: 'conquistas', label: 'Conquistas', ico: 'trophy', tone: 'slate', sub: 'Medalhas e marcos alcançados' },
   { id: 'dados', label: 'Dados & Revisão', ico: 'barChart', tone: 'emerald', sub: 'Histórico, gráficos e revisão da semana' }
 ];
@@ -201,6 +203,7 @@ export function renderVida(render = () => {}) {
   if (sub === 'noticias') {
     return renderNoticiasSection(render, state.ui.vidaReturnTo === 'vida' ? { action: 'vida-sub' } : { action: 'go-home' });
   }
+  if (sub === 'inspiracao') return renderInspiracaoPage(render);
   if (sub === 'bemestar') return renderBemEstar();
   if (GESTAO_RENDERERS[sub]) return GESTAO_RENDERERS[sub]();
   if (sub === 'dados') return renderDadosSection();
@@ -662,6 +665,7 @@ const CLICK_ACTIONS = {
   ...BEMESTAR_ACTIONS,
   ...DADOS_ACTIONS,
   ...FUNDOS_ACTIONS,
+  ...INSPIRACAO_ACTIONS,
   'vida-sub': (el, render) => {
     const cur = vidaSub();
     if (el.dataset.sub !== 'hoje' && state.activeTab === '07') {
