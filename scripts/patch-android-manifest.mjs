@@ -405,14 +405,14 @@ if (fs.existsSync(path.dirname(appIconDest)) && fs.existsSync(appIconSrc)) {
 }
 
 const APP_ICON_SPECS = [
-  { id: 'default', alias: '.LauncherDefault', bg: '#071015', bg2: '#13323D', glow: '#40EAC4', fg: '#7CF7DC', fg2: '#22C9A6', ring: '#40EAC4', light: false },
-  { id: 'light', alias: '.LauncherLight', bg: '#E6EDF6', bg2: '#FFFFFF', glow: '#94A3B8', fg: '#0F172A', fg2: '#334155', ring: '#334155', light: true },
-  { id: 'mono', alias: '.LauncherMono', bg: '#070709', bg2: '#1B1C24', glow: '#D4D4D8', fg: '#FFFFFF', fg2: '#A1A1AA', ring: '#A1A1AA', light: false },
-  { id: 'violet', alias: '.LauncherViolet', bg: '#0E0720', bg2: '#31145C', glow: '#C084FC', fg: '#E9D5FF', fg2: '#A855F7', ring: '#C084FC', light: false },
-  { id: 'ember', alias: '.LauncherEmber', bg: '#1B070C', bg2: '#4B1424', glow: '#FB7185', fg: '#FECDD3', fg2: '#F43F5E', ring: '#FB7185', light: false },
-  { id: 'gold', alias: '.LauncherGold', bg: '#140F05', bg2: '#3A280A', glow: '#FBBF24', fg: '#FEF08A', fg2: '#EAB308', ring: '#FBBF24', light: false },
-  { id: 'emerald', alias: '.LauncherEmerald', bg: '#041710', bg2: '#0D3B2A', glow: '#34D399', fg: '#A7F3D0', fg2: '#10B981', ring: '#34D399', light: false },
-  { id: 'sky', alias: '.LauncherSky', bg: '#051224', bg2: '#0E325C', glow: '#38BDF8', fg: '#BAE6FD', fg2: '#0EA5E9', ring: '#38BDF8', light: false }
+  { id: 'default', alias: '.AppIconDefault', bg: '#061116', bg2: '#0E3E4A', glow: '#40EAC4', fg: '#86FCE0', fg2: '#22C9A6', ring: '#40EAC4', light: false },
+  { id: 'light', alias: '.AppIconLight', bg: '#E2ECF7', bg2: '#FFFFFF', glow: '#60A5FA', fg: '#0F172A', fg2: '#1E293B', ring: '#475569', light: true },
+  { id: 'mono', alias: '.AppIconMono', bg: '#070709', bg2: '#1B1C24', glow: '#D4D4D8', fg: '#FFFFFF', fg2: '#A1A1AA', ring: '#A1A1AA', light: false },
+  { id: 'violet', alias: '.AppIconViolet', bg: '#0D0620', bg2: '#3B1670', glow: '#C084FC', fg: '#F3E8FF', fg2: '#A855F7', ring: '#C084FC', light: false },
+  { id: 'ember', alias: '.AppIconEmber', bg: '#1B070C', bg2: '#4B1424', glow: '#FB7185', fg: '#FECDD3', fg2: '#F43F5E', ring: '#FB7185', light: false },
+  { id: 'gold', alias: '.AppIconGold', bg: '#140F05', bg2: '#3A280A', glow: '#FBBF24', fg: '#FEF08A', fg2: '#EAB308', ring: '#FBBF24', light: false },
+  { id: 'emerald', alias: '.AppIconEmerald', bg: '#041710', bg2: '#0D3B2A', glow: '#34D399', fg: '#A7F3D0', fg2: '#10B981', ring: '#34D399', light: false },
+  { id: 'sky', alias: '.AppIconSky', bg: '#051224', bg2: '#0E325C', glow: '#38BDF8', fg: '#BAE6FD', fg2: '#0EA5E9', ring: '#38BDF8', light: false }
 ];
 const HOLLOW_VECTOR_PATH = 'M106,256a150,150 0,1 0,300 0a150,150 0,1 0,-300 0Z M188,244a92,92 0,1 0,184 0a92,92 0,1 0,-184 0Z M256,244a24,24 0,1 0,48 0a24,24 0,1 0,-48 0Z';
 // Zona segura Android 108dp->66dp (raio 156px em viewport 512) e HyperOS squircle/parallax (~58dp / 137px).
@@ -433,8 +433,8 @@ if (fs.existsSync(resRoot)) {
   fs.mkdirSync(mipmapAnyDpiDir, { recursive: true });
   fs.mkdirSync(mipmapAnyDpiV26Dir, { recursive: true });
   for (const spec of APP_ICON_SPECS) {
-    const glowAlpha = spec.light ? '3D' : '54';
-    const ringAlpha = spec.light ? '0.24' : '0.34';
+    const glowAlpha = spec.light ? '28' : '54';
+    const ringAlpha = spec.light ? '0.26' : '0.34';
     const bgXml = `<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
@@ -580,8 +580,20 @@ if (fs.existsSync(manifestPath)) {
     console.log('[patch-android-manifest] Receiver do widget registrado no manifesto.');
   }
 
-  // Activity aliases para troca de ícone nativo no Android (somente LauncherDefault ativo por padrão)
-  if (!xml.includes('android:name=".LauncherDefault"')) {
+  // Activity aliases para troca de ícone nativo no Android (somente AppIconDefault ativo por padrão).
+  // Aliases .AppIcon* invalidam cache antigo de .Launcher* no Xiaomi HyperOS / MIUI.
+  if (xml.includes('android:name=".Launcher')) {
+    const cleaned = xml.replace(
+      /[ \t]*<activity-alias\b[^>]*android:name="\.Launcher[^"]*"[\s\S]*?<\/activity-alias>\s*/g,
+      ''
+    );
+    if (cleaned !== xml) {
+      xml = cleaned;
+      fs.writeFileSync(manifestPath, xml, 'utf8');
+      console.log('[patch-android-manifest] Aliases legados .Launcher* removidos.');
+    }
+  }
+  if (!xml.includes('android:name=".AppIconDefault"')) {
     // Remove apenas o intent-filter LAUNCHER da MainActivity para evitar ícone duplicado na gaveta
     xml = xml.replace(
       /<intent-filter>\s*<action android:name="android\.intent\.action\.MAIN"\s*\/>\s*<category android:name="android\.intent\.category\.LAUNCHER"\s*\/>\s*<\/intent-filter>/,

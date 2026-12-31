@@ -10,13 +10,13 @@ export const HOLLOW_MARK_PATH = 'M106 256a150 150 0 1 0 300 0a150 150 0 1 0 -300
 export const APP_ICONS = [
   {
     id: 'default',
-    alias: 'LauncherDefault',
+    alias: 'AppIconDefault',
     label: 'Obsidian Glow',
     sub: 'Ciano luminoso',
-    bg: '#071015',
-    bg2: '#13323d',
+    bg: '#061116',
+    bg2: '#0e3e4a',
     glow: '#40eac4',
-    fg: '#7cf7dc',
+    fg: '#86fce0',
     fg2: '#22c9a6',
     ring: 'rgba(64, 234, 196, 0.34)',
     sheen: 'rgba(255, 255, 255, 0.14)',
@@ -24,21 +24,21 @@ export const APP_ICONS = [
   },
   {
     id: 'light',
-    alias: 'LauncherLight',
+    alias: 'AppIconLight',
     label: 'Porcelana',
     sub: 'Claro arquitetônico',
-    bg: '#e6edf6',
+    bg: '#e2ecf7',
     bg2: '#ffffff',
-    glow: '#94a3b8',
+    glow: '#60a5fa',
     fg: '#0f172a',
-    fg2: '#334155',
-    ring: 'rgba(15, 23, 42, 0.16)',
+    fg2: '#1e293b',
+    ring: 'rgba(15, 23, 42, 0.20)',
     sheen: 'rgba(255, 255, 255, 0.72)',
     light: true
   },
   {
     id: 'mono',
-    alias: 'LauncherMono',
+    alias: 'AppIconMono',
     label: 'Carbono Matte',
     sub: 'Preto puro + prata',
     bg: '#070709',
@@ -52,13 +52,13 @@ export const APP_ICONS = [
   },
   {
     id: 'violet',
-    alias: 'LauncherViolet',
+    alias: 'AppIconViolet',
     label: 'Eclipse Violeta',
     sub: 'Orquídea neon',
-    bg: '#0e0720',
-    bg2: '#31145c',
+    bg: '#0d0620',
+    bg2: '#3b1670',
     glow: '#c084fc',
-    fg: '#e9d5ff',
+    fg: '#f3e8ff',
     fg2: '#a855f7',
     ring: 'rgba(192, 132, 252, 0.36)',
     sheen: 'rgba(233, 213, 255, 0.14)',
@@ -66,7 +66,7 @@ export const APP_ICONS = [
   },
   {
     id: 'ember',
-    alias: 'LauncherEmber',
+    alias: 'AppIconEmber',
     label: 'Solar Brasa',
     sub: 'Rubi & coral quente',
     bg: '#1b070c',
@@ -80,7 +80,7 @@ export const APP_ICONS = [
   },
   {
     id: 'gold',
-    alias: 'LauncherGold',
+    alias: 'AppIconGold',
     label: 'Ouro Real',
     sub: 'Bronze & champanhe',
     bg: '#140f05',
@@ -94,7 +94,7 @@ export const APP_ICONS = [
   },
   {
     id: 'emerald',
-    alias: 'LauncherEmerald',
+    alias: 'AppIconEmerald',
     label: 'Aurora Boreal',
     sub: 'Esmeralda & menta',
     bg: '#041710',
@@ -108,7 +108,7 @@ export const APP_ICONS = [
   },
   {
     id: 'sky',
-    alias: 'LauncherSky',
+    alias: 'AppIconSky',
     label: 'Prisma Oceano',
     sub: 'Safira & azul gelo',
     bg: '#051224',
@@ -140,7 +140,7 @@ export function buildAppIconSvg(id, { size = 64, rounded = true, shape = 'squirc
         <stop offset="100%" stop-color="${ic.bg}"/>
       </linearGradient>
       <radialGradient id="gl_${uid}" cx="50%" cy="22%" r="64%">
-        <stop offset="0%" stop-color="${ic.glow}" stop-opacity="${ic.light ? '0.24' : '0.34'}"/>
+        <stop offset="0%" stop-color="${ic.glow}" stop-opacity="${ic.light ? '0.18' : '0.34'}"/>
         <stop offset="100%" stop-color="${ic.glow}" stop-opacity="0"/>
       </radialGradient>
       <linearGradient id="fg_${uid}" x1="18%" y1="12%" x2="82%" y2="88%">

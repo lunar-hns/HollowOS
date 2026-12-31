@@ -71,11 +71,19 @@ test('appIcons: applyAppIcon chama plugin nativo no Android e faz fallback segur
 test('appIcons: patch-android-manifest gera ícones adaptativos em mipmap-anydpi-v26 dentro da zona segura', () => {
   const repoRoot = path.resolve(import.meta.dirname, '../..');
   const scriptPath = path.join(repoRoot, 'scripts/patch-android-manifest.mjs');
+  const pluginSrc = fs.readFileSync(path.join(repoRoot, 'android-src/AppIconPlugin.java'), 'utf8');
   const monoPath = path.join(repoRoot, 'android-res/drawable/ic_hollow_mono.xml');
   const monoXml = fs.readFileSync(monoPath, 'utf8');
   const monoScaleMatch = monoXml.match(/android:scaleX="([0-9.]+)"/);
   assert.ok(monoScaleMatch, 'ic_hollow_mono.xml deve definir scaleX');
   assert.ok(Number(monoScaleMatch[1]) <= 0.62, `ic_hollow_mono.xml scaleX=${monoScaleMatch[1]} deve ficar <= 0.62`);
+
+  for (const ic of APP_ICONS) {
+    assert.ok(
+      pluginSrc.includes(`ICON_ALIASES.put("${ic.id}", ".${ic.alias}")`),
+      `AppIconPlugin.java deve registrar ${ic.id} -> .${ic.alias}`
+    );
+  }
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hollow-icon-test-'));
   try {
@@ -95,6 +103,8 @@ test('appIcons: patch-android-manifest gera ícones adaptativos em mipmap-anydpi
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity-alias android:name=".LauncherDefault" android:enabled="true" android:targetActivity=".MainActivity">
+        </activity-alias>
     </application>
 </manifest>
 `,
@@ -102,11 +112,16 @@ test('appIcons: patch-android-manifest gera ícones adaptativos em mipmap-anydpi
     );
 
     execFileSync(process.execPath, [scriptPath], { cwd: tmpDir, stdio: 'pipe' });
+    // Executa novamente para garantir idempotência sem duplicar aliases.
+    execFileSync(process.execPath, [scriptPath], { cwd: tmpDir, stdio: 'pipe' });
 
     const manifest = fs.readFileSync(path.join(manifestDir, 'AndroidManifest.xml'), 'utf8');
     assert.ok(!manifest.includes('@drawable/ic_appicon_'), 'Manifesto não deve referenciar @drawable/ic_appicon_');
+    assert.ok(!manifest.includes('android:name=".Launcher'), 'Manifesto não deve manter aliases legados .Launcher*');
 
     for (const ic of APP_ICONS) {
+      const aliasCount = (manifest.match(new RegExp(`android:name="\\.${ic.alias}"`, 'g')) || []).length;
+      assert.equal(aliasCount, 1, `alias .${ic.alias} deve aparecer exatamente 1 vez`);
       assert.ok(manifest.includes(`android:icon="@mipmap/ic_appicon_${ic.id}"`), `alias ${ic.id} deve usar @mipmap/`);
       assert.ok(manifest.includes(`android:roundIcon="@mipmap/ic_appicon_${ic.id}"`), `alias ${ic.id} roundIcon deve usar @mipmap/`);
 

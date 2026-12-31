@@ -20,14 +20,14 @@ public class AppIconPlugin extends Plugin {
     private static final Map<String, String> ICON_ALIASES = new LinkedHashMap<>();
 
     static {
-        ICON_ALIASES.put("default", ".LauncherDefault");
-        ICON_ALIASES.put("light", ".LauncherLight");
-        ICON_ALIASES.put("mono", ".LauncherMono");
-        ICON_ALIASES.put("violet", ".LauncherViolet");
-        ICON_ALIASES.put("ember", ".LauncherEmber");
-        ICON_ALIASES.put("gold", ".LauncherGold");
-        ICON_ALIASES.put("emerald", ".LauncherEmerald");
-        ICON_ALIASES.put("sky", ".LauncherSky");
+        ICON_ALIASES.put("default", ".AppIconDefault");
+        ICON_ALIASES.put("light", ".AppIconLight");
+        ICON_ALIASES.put("mono", ".AppIconMono");
+        ICON_ALIASES.put("violet", ".AppIconViolet");
+        ICON_ALIASES.put("ember", ".AppIconEmber");
+        ICON_ALIASES.put("gold", ".AppIconGold");
+        ICON_ALIASES.put("emerald", ".AppIconEmerald");
+        ICON_ALIASES.put("sky", ".AppIconSky");
     }
 
     @PluginMethod
