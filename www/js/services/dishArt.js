@@ -350,6 +350,18 @@ export const dishPhoto = (id) => {
 };
 
 const svgs = new WeakMap();
+
+/* Fotos do catálogo que já carregaram. O app.js põe .is-loaded no evento load, mas o morph.js remove
+   classes que não estão no template: no render seguinte a foto voltava a opacity 0 e o Cardápio
+   ficava só com a ilustração. Quem já carregou entra no template com a classe. */
+const loadedPhotos = new Set();
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('load', (e) => {
+    const t = e.target;
+    if (t?.tagName === 'IMG' && t.classList?.contains('dish-real-photo')) loadedPhotos.add(t.getAttribute('src'));
+  }, true);
+}
+
 /**
  * Miniatura redonda (ou banner de card) do prato.
  * Prioridade: 1) foto do usuário, 2) foto real do catálogo (lazy online), 3) ilustração SVG offline.
@@ -367,6 +379,6 @@ export function dishThumb(dish, size = 56, { variant = 'circle' } = {}) {
   if (!catalogPhoto) {
     return `<span class="${cls}" style="--dt:${size}px" aria-hidden="true">${svgs.get(scene)}</span>`;
   }
-  const photoLayer = `<img class="dish-real-photo" src="${catalogPhoto}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
+  const photoLayer = `<img class="dish-real-photo${loadedPhotos.has(catalogPhoto) ? ' is-loaded' : ''}" src="${catalogPhoto}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
   return `<span class="${cls} has-hybrid-photo" style="--dt:${size}px" aria-hidden="true">${svgs.get(scene)}${photoLayer}</span>`;
 }

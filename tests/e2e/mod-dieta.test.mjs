@@ -194,6 +194,26 @@ test('montar com pouco tempo: só pratos rápidos, sem repetir no mesmo dia', as
   await ctx.close();
 });
 
+test('cardápio: foto real do prato continua visível depois de carregar e de outro render', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  // Fotos do catálogo vêm de fora; aqui um PNG local faz o papel delas.
+  const png = await (await fetch(`${server.url}icons/icon-192.png`)).arrayBuffer();
+  await ctx.route(/themealdb|thecocktaildb|wikimedia/, (r) => r.fulfill({ contentType: 'image/png', body: Buffer.from(png) }));
+  const { page, errors } = await openApp(ctx, server.url);
+  await openDiet(page, 'cardapio');
+  await page.waitForFunction(() => [...document.querySelectorAll('#app-main img.dish-real-photo')].some((i) => i.naturalWidth > 0));
+  await openDiet(page, 'cardapio'); // o morph remove classes fora do template
+  await page.waitForTimeout(200);
+  const r = await page.$$eval('#app-main img.dish-real-photo', (imgs) => {
+    const loaded = imgs.filter((i) => i.naturalWidth > 0);
+    return { loaded: loaded.length, hidden: loaded.filter((i) => getComputedStyle(i).opacity === '0').length };
+  });
+  assert.ok(r.loaded > 0, 'alguma foto carregou');
+  assert.equal(r.hidden, 0, `${r.hidden} de ${r.loaded} fotos carregadas ficaram invisíveis`);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('cozinha: depois que o último timer toca com a cozinha fechada, o relógio de fundo para', async () => {
   const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
   const { page, errors } = await openApp(ctx, server.url);
