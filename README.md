@@ -1,6 +1,6 @@
 <div align="center">
 
-# HOLLOWOS `v7.7`
+# HOLLOWOS `v7.22`
 
 **Seu dia inteiro em uma tela.**
 
@@ -8,7 +8,7 @@ Rotinas guiadas, hábitos, tarefas, treino, dieta com quase 300 receitas, estudo
 Funciona sem internet, sem conta e sem anúncios.
 
 [![PWA](https://img.shields.io/badge/PWA-funciona%20offline-40eac4?style=flat-square)](#como-rodar-localmente)
-[![Android](https://img.shields.io/badge/Android-APK%20v7.8.0-38bdf8?style=flat-square)](https://github.com/lunar-hns/HollowOS/releases/latest)
+[![Android](https://img.shields.io/badge/Android-APK%20v7.22.0-38bdf8?style=flat-square)](https://github.com/lunar-hns/HollowOS/releases/latest)
 [![Privacidade](https://img.shields.io/badge/Dados-ficam%20no%20aparelho-4ade80?style=flat-square)](#privacidade--segurança)
 
 ![Hoje, Vida, Dieta e Estudos](docs/telas.jpg)
@@ -44,13 +44,13 @@ Quem tem TDAH esquece o que não está à vista e trava quando a tela pede decis
 ### Saúde & Corpo
 - **Corpo:** água, sono, peso, remédios, saúde e autocuidado por turno.
 - **Treino:** academia, casa e praça, planos prontos, carga registrada, descanso automático, GIFs demonstrativos e evolução por exercício.
-- **Dieta:** cardápio da semana montado em um toque, **296 pratos com ilustração SVG própria** — incluindo **160 receitas de *Rune Factory: Guardians of Azuma*** e **51 clássicos da culinária brasileira** — com filtro por coleção, troca rápida, lista de compras automática e **Modo Cozinha** com timers.
+- **Dieta:** cardápio da semana montado em um toque, **298 pratos** com fotos reais e ilustração SVG própria — incluindo **160 receitas de *Rune Factory: Guardians of Azuma*** e **51 clássicos da culinária brasileira** — com filtro por coleção, troca rápida, lista de compras automática, **Modo Cozinha** com timers e **importação de receitas de sites** (cole o link).
 - **Mente:** respiração guiada, pausas rápidas e técnicas de descompressão.
 
 ### Cadernos, Projetos, Biblioteca & Estudos
 - **Cadernos:** texto, foto e áudio, barra de formatação na parte inferior (ergonômica para digitar no celular) e busca global.
 - **Projetos:** abre direto na estante com capas personalizadas (cores, estilos ou foto da galeria), marcos, próximo passo e Caixa de ideias.
-- **Biblioteca:** livros, filmes, séries e jogos com progresso, empréstimos e citações.
+- **Biblioteca:** livros, filmes, séries, animes e jogos com progresso, empréstimos e citações. Sincroniza sozinha com **MyAnimeList, AniList, Letterboxd, Goodreads, Trakt e Steam** (basta o seu usuário).
 - **Estudos:** estante de cadernos de estudo com capas próprias, Pomodoro, provas com revisão dividida e cartões (flashcards) com repetição espaçada.
 
 ### Hub Eu (Eu · Carreira · Relações · Pets)
@@ -64,6 +64,11 @@ Quem tem TDAH esquece o que não está à vista e trava quando a tela pede decis
   - Seções de **Experiências**, **Formação** (com importação dos Cursos), **Competências**, **Certificações** e **Idiomas**.
   - **Importação 100% offline do LinkedIn** (CSVs da exportação oficial ou texto colado do perfil/PDF, com mesclagem sem duplicatas e Desfazer).
   - **Criador de Currículo (CV):** modelos *Moderno* e *Minimalista*, toggles de Projetos/Cursos/Conquistas/badges PCD e exportação em texto, HTML ou impressão em PDF.
+
+### Assistente, Notícias & Inspiração
+- **Assistente de IA por voz e texto:** pede em linguagem natural ("marca água", "tarefa dentista sexta 15h") e o app mostra uma **prévia antes de aplicar**, com Desfazer. Comandos simples funcionam **offline**; para o resto, use a sua própria chave do **Google Gemini**, **Groq** ou **OpenRouter/OpenAI**.
+- **Notícias & Modo Jornal:** manchetes com clima local, curadoria e resumo falado.
+- **Inspiração:** coleções de imagens (inclusive do Pinterest) e um **quadro de referências** estilo PureRef para montar painéis no celular.
 
 ### Organização & Extras
 | Hub | Seções incluídas |
@@ -82,6 +87,7 @@ Temas prontos ou criados por você, **Criador de Fundos** em página dedicada (g
 - **100% Local-First:** o que você escreve fica no seu navegador ou aparelho, sem servidor próprio (`localStorage` + `IndexedDB`).
 - **Backup & Sync opcionais:** exportação e importação em `.json` (incluindo fotos, capas e áudios dos Cadernos) ou sincronização em um toque com **Google Drive** (pasta privada `appDataFolder`), automática ao abrir o app e a cada alteração.
 - **Higiene de URLs e Mídia:** validação estrita de links (`http/https`) e imagens (`safeImageUrl`) contra scripts embutidos e CSS injection.
+- **IA só se você quiser:** o assistente não manda nada para fora até você colocar a sua chave; aí só o pedido vai para o provedor escolhido.
 - **Segredos ficam no aparelho:** tokens e credenciais da conta Google nunca vão para o backup do Drive nem para arquivos exportados.
 - **Sem perda silenciosa:** antes de baixar do Drive, importar, resetar ou restaurar, uma cópia local é guardada em *Configurações › Backup › Cópias automáticas*. Em conflito de sincronização o app pergunta qual versão manter.
 
@@ -107,8 +113,8 @@ npm run serve        # ou: cd www && python3 -m http.server 8000
 ```bash
 npm run lint                                    # ESLint
 npm run check                                   # sintaxe, imports, cache offline e versão
-npm test                                        # testes de unidade (197 testes, sem navegador)
-npx playwright install chromium && npm run test:e2e   # testes ponta a ponta no Chromium (153 testes)
+npm test                                        # testes de unidade (sem navegador)
+npx playwright install chromium && npm run test:e2e   # testes ponta a ponta no Chromium
 ```
 
 O CI roda toda a suíte antes de compilar o APK. Mapa do código e regras de dados: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) e [`docs/MODULOS.md`](docs/MODULOS.md).
@@ -117,7 +123,7 @@ O CI roda toda a suíte antes de compilar o APK. Mapa do código e regras de dad
 O projeto usa **Capacitor 8**. O GitHub Actions compila a cada push na `main` (APK fica nos *artifacts*) e **publica uma Release só quando você cria uma tag `v*`**:
 
 ```bash
-npm version minor      # ex.: 7.6.3 -> 7.7.0: atualiza package.json, www/ (versão, cache do SW) e cria a tag v7.7.0
+npm version minor      # ex.: 7.22.0 -> 7.23.0: atualiza package.json, www/ (versão, cache do SW) e cria a tag v7.23.0
 git push --follow-tags # dispara o build assinado + GitHub Release
 ```
 
